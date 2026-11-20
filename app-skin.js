@@ -146,6 +146,40 @@
     pills.addEventListener('scroll', function () { snapNext = true; });
   }
 
+  // ── the home page on a wide screen (Kelly's 32-inch, 2200px and up), looks only ──
+  // Jake 2026-11-20: Kelly uses the app the most and her screen is 32 inches. On that
+  // width the Dashboard becomes two columns: the day on the left, and a side column with
+  // the bins, the crew line and what needs her. The real cards are MOVED into the side
+  // column and back to their marked places, never rebuilt, so every button and every
+  // re-draw keeps working. Normal and Frosted glass never get this.
+  var SIDE_IDS = ['card-binavail', 'card-fleetcrew', 'dash-needs-you', 'dash-review-followups'];
+  var wideMq = window.matchMedia('(min-width:2200px)');
+  var side = null, sideMarks = [];
+  function layoutHome() {
+    var dash = document.getElementById('view-dashboard');
+    var want = signedIn && (current === 'green' || current === 'dark') && wideMq.matches;
+    if (want && !side) {
+      side = document.createElement('div');
+      side.id = 'jk-side';
+      SIDE_IDS.forEach(function (id) {
+        var el = document.getElementById(id);
+        var mark = document.createComment('jk-side:' + id);
+        el.parentNode.insertBefore(mark, el);
+        sideMarks.push([mark, el]);
+        side.appendChild(el);
+      });
+      dash.appendChild(side);
+      dash.classList.add('jk-wide');
+    } else if (!want && side) {
+      sideMarks.forEach(function (pr) { pr[0].parentNode.insertBefore(pr[1], pr[0]); pr[0].remove(); });
+      sideMarks = [];
+      side.remove();
+      side = null;
+      dash.classList.remove('jk-wide');
+    }
+  }
+  wideMq.addEventListener('change', layoutHome);
+
   // ── turning a look on ──
   function apply(look) {
     current = look;
@@ -160,6 +194,7 @@
       Chart.defaults.borderColor = skin ? 'rgba(255,255,255,.12)' : CHART.borderColor;
     }
     if (look === 'dark' && (!topBar || topFor !== who)) buildTop();
+    layoutHome();
     snapNext = true;
     if (skin && !running) { running = true; requestAnimationFrame(loop); }
     if (!skin) running = false;

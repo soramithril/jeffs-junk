@@ -255,3 +255,57 @@ html.jj-skin body.signed-in #view-dashboard .djj-seg:not(.is-active) .djj-seg-ba
 @media (prefers-reduced-motion:reduce){
   html.jj-skin body.signed-in #view-dashboard #card-today-jobs > div:first-child::after{animation:none;display:none}
 }
+
+/* ── v764: the looks on Kelly's 32-inch screen, and the Look button out of the way ──
+   Jake 2026-11-20: "this is our laptop, I don't use the app that much, Kelly uses it the
+   most and her screen is 32 inches ... you can change anything and everything". */
+
+/* The Look button was a wide pill beside Help, on top of the rows' own buttons (Email,
+   Skip, Schedule sit at the far right). Now a small round swatch above the back-to-top
+   arrow; its name shows in the menu and on hover. */
+@media(min-width:901px){#jj-look{right:29px;bottom:146px} #jj-look-menu{right:52px;bottom:-60px}}
+#jj-look-btn{width:44px;height:44px;padding:0;font-size:0;position:relative}
+#jj-look-btn::before{content:"";position:absolute;inset:9px;border-radius:999px;border:2px solid rgba(255,255,255,.85);
+  background:conic-gradient(#63e08e 0 33%,#56b9ee 0 66%,#f4f6f3 0)}
+
+/* Leftover bright tags: the Christmas countdown and the "out today" date tags. */
+html.jj-skin.jj-xmas body.signed-in #dash-strip-date::after{background:rgba(255,90,82,.14);color:#FF8A84;border-color:rgba(255,90,82,.35)}
+html.jj-skin body.signed-in [style*="background:#fdecee"]{background:rgba(255,90,82,.15) !important}
+
+/* Dark glass, 1900px and up: one row. Logo, pages, search, New Job, name. */
+@media(min-width:1900px){
+  html.jj-skin-dark body.signed-in #jk-top{display:flex;align-items:center;gap:18px;padding:12px 40px 14px}
+  html.jj-skin-dark body.signed-in #jk-top .jk-row{display:contents}
+  html.jj-skin-dark body.signed-in #jk-top .jk-logo{order:1}
+  html.jj-skin-dark body.signed-in #jk-top .jk-pills{order:2}
+  html.jj-skin-dark body.signed-in #jk-top .jk-find{order:3;margin:0 0 0 auto;min-width:260px;max-width:440px}
+  html.jj-skin-dark body.signed-in #jk-top .jk-new{order:4}
+  html.jj-skin-dark body.signed-in #jk-top .jk-me{order:5}
+  html.jj-skin-dark body.signed-in .main{padding-top:86px}
+  html.jj-skin-dark body.signed-in #view-dashboard .djj-jumpbar{top:72px !important}
+  html.jj-skin-dark body.signed-in #nav-more.more-flyout{top:76px}
+}
+
+/* Green, 1900px and up: the side menu stays open with its names. There is room, and
+   nobody should have to hover to read what a picture means. The page moves over for it. */
+@media(min-width:1900px){
+  html.jj-skin-green body.signed-in{--sidebar-rail:var(--sidebar-w)}
+  html.jj-skin-green body.signed-in .sidebar{width:var(--sidebar-w);--nav-txt:1;box-shadow:none}
+  /* style.css hides the name and Sign out while the menu is narrow and not hovered */
+  html.jj-skin-green body.signed-in .sidebar .user-meta{display:flex}
+  html.jj-skin-green body.signed-in .sidebar .user-signout{display:flex}
+}
+
+/* The wide home page (app-skin.js layoutHome moves the cards; 2200px and up). */
+html.jj-skin body.signed-in #view-dashboard.active.jk-wide{display:grid;grid-template-columns:minmax(0,1fr) 860px;column-gap:24px;align-items:start}
+html.jj-skin body.signed-in #view-dashboard.jk-wide > *{grid-column:1;min-width:0}
+html.jj-skin body.signed-in #view-dashboard.jk-wide > #dash-strip{grid-column:1 / -1}
+html.jj-skin body.signed-in #view-dashboard.jk-wide > #jk-side{grid-column:2;grid-row:2 / span 20}
+/* the search box takes the strip's spare room, so the date and the alerts sit on its line */
+html.jj-skin body.signed-in #view-dashboard.jk-wide #dash-strip{flex-wrap:nowrap}
+html.jj-skin body.signed-in #view-dashboard.jk-wide #dash-strip-date{flex:none}
+html.jj-skin body.signed-in #view-dashboard.jk-wide #dash-strip #global-search-wrap{order:2;flex:1 1 auto !important;max-width:900px;min-width:0;margin:0 !important}
+html.jj-skin body.signed-in #view-dashboard.jk-wide #dash-strip > :not(#global-search-wrap):not(#dash-strip-date){order:3;flex:none;margin-left:auto}
+/* in the side column the email rows are one column again (style.css gives them two at this width) */
+html.jj-skin body.signed-in #jk-side #dash-needs-you > .chart-card{column-count:1}
+html.jj-skin body.signed-in #jk-side #dash-bin-by-size{gap:8px}
