@@ -8,6 +8,9 @@
 // Events (recipients per Jake, 2026-07-10):
 //   quote-created {name, city}  -> Jeff
 //   daily-bins                  -> Jeff, Barbara, Jake (counts today's bin drops + pickups)
+//   message {id}                -> the person it was sent to, or for an Everyone post every
+//                                  device except the sender's (2026-11-25, staff messages;
+//                                  fired by the messages_notify trigger)
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
 
@@ -74,9 +77,18 @@ Deno.serve(async (req) => {
     }
     let title = "Jeff's Junk";
     let msg = '';
-    if (body.event === 'quote-created') {
+    let subsQuery = db.from('push_subscriptions').select('*');
+    if (body.event === 'message') {
+      const { data: m, error } = await db.from('messages').select('*').eq('id', body.id).single();
+      if (error || !m) return new Response('no such message', { status: 404, headers: CORS });
+      title = '\u{1F4AC} ' + m.sender_name + (m.recipient_id ? '' : ' to Everyone');
+      const text = m.body.length > 140 ? m.body.slice(0, 139) + '…' : m.body;
+      msg = (m.job_id ? `Job ${m.job_id}: ` : '') + text;
+      subsQuery = m.recipient_id ? subsQuery.eq('user_id', m.recipient_id) : subsQuery.neq('user_id', m.sender_id);
+    } else if (body.event === 'quote-created') {
       title = '\u{1F4CB} New junk quote';
       msg = [body.name, body.city].filter(Boolean).join(' — ') || 'A new junk quote was booked.';
+      subsQuery = subsQuery.in('email', RECIPIENTS[body.event]);
     } else if (body.event === 'daily-bins') {
       const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Toronto' });
       const [dr, pu] = await Promise.all([
@@ -86,12 +98,12 @@ Deno.serve(async (req) => {
       const d = dr.count ?? 0, p = pu.count ?? 0;
       title = '\u{1F69B} Today’s bins';
       msg = `${d} bin drop${d !== 1 ? 's' : ''} · ${p} pickup${p !== 1 ? 's' : ''}`;
+      subsQuery = subsQuery.in('email', RECIPIENTS[body.event]);
     } else {
       return new Response('unknown event', { status: 400, headers: CORS });
     }
 
-    const emails = RECIPIENTS[body.event] ?? [];
-    const { data: subs } = await db.from('push_subscriptions').select('*').in('email', emails);
+    const { data: subs } = await subsQuery;
     webpush.setVapidDetails('mailto:hello@jeffsjunk.ca', cfg.vapid_public_key, cfg.vapid_private_key);
     const results = await Promise.all((subs ?? []).map((s) =>
       webpush.sendNotification(
