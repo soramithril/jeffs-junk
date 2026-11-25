@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '772';
+var APP_VERSION = '773';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -2991,6 +2991,7 @@ function render(name, bg){
   else if(name==='landscaping') renderLandscapingPage();
   else if(name==='usage') renderUsage();
   else if(name==='suggestions') renderSuggestions();
+  else if(name==='messages') renderMessages();
   else if(name==='prospects'){ if(typeof renderProspects==='function') renderProspects(); }
   else if(name==='clients'){ renderClients(); setTimeout(function(){ atabsSync('csort'); }, 60); }
   else if(name==='analytics') switchAnalyticsTab(_anaTab||'overview');
@@ -6753,6 +6754,7 @@ var PALETTE_PAGES=[
   {p:'documents',     n:'Documents',         h:'Business PDFs', a:'files paperwork'},
   {p:'writtenquotes', n:'Written Quotes',    h:'Typed quotes for clients, as a PDF', a:'quote quotes estimate pdf'},
   {p:'suggestions',   n:'Suggestions',       h:'The note board', a:'notes ideas'},
+  {p:'messages',      n:'Messages',          h:'Notes between the team', a:'message chat dm handover shift notes'},
   {p:'bookings',      n:'Bookings',          h:'What came in from the website', a:'website online'},
   {p:'emailtemplates',n:'Email Templates',   h:'What we send', a:'email'},
   {p:'ourprices',     n:'Bin & Junk Prices', h:'The price list', a:'prices rates'},
@@ -14101,7 +14103,7 @@ var NAV_ICO={
   "go('bookings')":'schedule', "go('analytics')":'analytics', "go('ourprices')":'pricing',
   "openFurniturePrices()":'furniture', "go('team')":'clients', "openUserManager()":'clients',
   "go('staffcheckin')":'confirmed', "go('emailtemplates')":'email', "goJwg('inventory')":'allJobs',
-  "goJwg('clothing')":'clothing', "go('suggestions')":'advisor', "openPushSettings()":'bell'
+  "goJwg('clothing')":'clothing', "go('suggestions')":'advisor', "go('messages')":'email', "openPushSettings()":'bell'
 };
 // Distinct tile colour per nav item so the flyout — and, since v416, the main
 // rail too — reads as a colourful app grid. Rail items are listed first; the
@@ -14118,7 +14120,7 @@ var NAV_COLOR={
   "go('ourprices')":'green', "openFurniturePrices()":'pink',
   "go('team')":'indigo', "openUserManager()":'blue', "go('staffcheckin')":'teal',
   "go('emailtemplates')":'amber', "goJwg('inventory')":'olive', "goJwg('clothing')":'red',
-  "go('suggestions')":'yellow', "openPushSettings()":'orange'
+  "go('suggestions')":'yellow', "go('messages')":'cyan', "openPushSettings()":'orange'
 };
 function paintNavIcons(){
   if(!window.JWGIcons) return;
@@ -14841,6 +14843,7 @@ async function loadSignedInApp() {
   applySettingsVisibility();
   trackPageView('dashboard');
   if(typeof refreshSuggBadge==='function') refreshSuggBadge();
+  if(typeof startMessages==='function') startMessages();
   document.getElementById('login-screen').style.display = 'none';
   document.body.classList.add('signed-in');
   // Keep the push service worker registered/updated on devices that enabled it
@@ -14893,7 +14896,7 @@ function trackPageView(page){
   });
 }
 var PAGE_LABELS={dashboard:'Dashboard',jobs:'All Jobs',clients:'Clients',landscaping:'Extra Jobs',
-  jwgscheduler:'JWG Scheduler',documents:'Documents',writtenquotes:'Written Quotes',junkquotes:'Junk Quotes',suggestions:'Suggestions',livejobs:'Live Jobs',
+  jwgscheduler:'JWG Scheduler',documents:'Documents',writtenquotes:'Written Quotes',junkquotes:'Junk Quotes',suggestions:'Suggestions',messages:'Messages',livejobs:'Live Jobs',
   dispatch:'Dispatch',crew:'Crew Schedule',damage:'Damage Reports',
   vehicles:'Vehicles',maintenance:'Vehicles · Maintenance tab',
   bininventory:'Bin Fleet',binmap:'Bin Fleet · Map tab',

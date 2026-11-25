@@ -1,0 +1,253 @@
+// ── STAFF MESSAGES (Jake, 2026-11-25) ─────────────────────────────────────
+// People on different shifts leave each other notes: to one person, or to
+// Everyone (the shift handover board). A message can point at a job number.
+// Tables: messages + message_reads (supabase/migrations/20261125_staff_messages.sql).
+// The database fills in who sent it and decides who may read it; a new message
+// also buzzes phones through the send-push edge function. New messages arrive
+// live while the dashboard is open, and the unread count sits on the nav button.
+(function(){
+  'use strict';
+
+  var EVERYONE = 'all';
+  var _people = [];        // [{id, name}] everyone who can be messaged
+  var _msgs = [];          // oldest first
+  var _readers = {};       // message id -> [user ids who opened it]
+  var _open = EVERYONE;    // the conversation on screen: EVERYONE or a person's id
+  var _started = false;
+
+  function host(){ return document.getElementById('messages-page'); }
+  function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
+  function myId(){
+    if(!currentUser || !currentUser.id) throw new Error('Messages need a signed-in user');
+    return currentUser.id;
+  }
+  function nameOf(id){
+    for(var i=0;i<_people.length;i++) if(_people[i].id===id) return _people[i].name;
+    return 'Someone';
+  }
+  function pageOpen(){
+    var v = document.getElementById('view-messages');
+    return !!(v && v.classList.contains('active'));
+  }
+
+  // Which conversation a message belongs to, seen from me.
+  function threadOf(m){
+    if(!m.recipient_id) return EVERYONE;
+    return m.sender_id===myId() ? m.recipient_id : m.sender_id;
+  }
+  function inThread(key){ return _msgs.filter(function(m){ return threadOf(m)===key; }); }
+  function isUnread(m){
+    var me = myId();
+    return m.sender_id!==me && (_readers[m.id]||[]).indexOf(me)===-1;
+  }
+
+  function fmtTime(iso){
+    var d = new Date(iso), now = new Date();
+    var t = d.toLocaleTimeString('en-CA',{hour:'numeric',minute:'2-digit'});
+    if(d.toDateString()===now.toDateString()) return t;
+    return d.toLocaleDateString('en-CA',{month:'short',day:'numeric'})+', '+t;
+  }
+
+  // ── Loading ──
+  async function load(){
+    var res = await Promise.all([
+      db.rpc('message_people'),
+      db.from('messages').select('*').order('created_at',{ascending:false}).limit(500)
+    ]);
+    if(res[0].error) throw res[0].error;
+    if(res[1].error) throw res[1].error;
+    _people = (res[0].data||[]).filter(function(p){ return p.id!==myId(); });
+    _msgs = (res[1].data||[]).reverse();
+    _readers = {};
+    if(!_msgs.length) return;
+    var r = await db.from('message_reads').select('message_id,user_id').gte('message_id', _msgs[0].id);
+    if(r.error) throw r.error;
+    r.data.forEach(addReader);
+  }
+  function addReader(row){
+    var list = _readers[row.message_id] || (_readers[row.message_id] = []);
+    if(list.indexOf(row.user_id)===-1) list.push(row.user_id);
+  }
+
+  // ── Page ──
+  async function renderMessages(){
+    var el = host(); if(!el) return;
+    el.innerHTML = '<div class="msg-empty">Loading messages…</div>';
+    try { await load(); }
+    catch(e){ el.innerHTML = '<div class="msg-empty msg-error">Couldn\'t load messages: '+esc(e.message)+'</div>'; return; }
+    if(!_people.length){ el.innerHTML = '<div class="msg-empty">Messages are for the office team.</div>'; return; }
+    el.innerHTML =
+      '<div class="msg-wrap" id="msg-wrap">'+
+        '<div class="msg-list" id="msg-list"></div>'+
+        '<div class="msg-thread">'+
+          '<div class="msg-head"><button class="msg-back" onclick="MessagesPage.back()">&#8592;</button><span id="msg-head-name"></span></div>'+
+          '<div class="msg-scroll" id="msg-scroll"></div>'+
+          '<div class="msg-compose">'+
+            '<textarea id="msg-body" rows="2" maxlength="2000" placeholder="Write a message… (Ctrl+Enter sends)"></textarea>'+
+            '<div class="msg-compose-row">'+
+              '<input id="msg-job" type="text" placeholder="Job # (optional)" autocomplete="off">'+
+              '<button class="btn btn-primary" id="msg-send" onclick="MessagesPage.send()">Send</button>'+
+            '</div>'+
+          '</div>'+
+        '</div>'+
+      '</div>';
+    document.getElementById('msg-body').addEventListener('keydown', function(e){
+      if(e.key==='Enter' && (e.ctrlKey||e.metaKey)){ e.preventDefault(); send(); }
+    });
+    paintList(); paintThread(); markOpenRead();
+  }
+
+  function paintList(){
+    var el = document.getElementById('msg-list'); if(!el) return;
+    var rows = [{key:EVERYONE, name:'Everyone'}].concat(_people.map(function(p){ return {key:p.id, name:p.name}; }));
+    rows.forEach(function(r){
+      var t = inThread(r.key);
+      r.last = t.length ? t[t.length-1] : null;
+      r.unread = t.filter(isUnread).length;
+    });
+    // Everyone stays on top; people with the newest message next.
+    var people = rows.slice(1).sort(function(a,b){
+      var ta = a.last ? a.last.created_at : '', tb = b.last ? b.last.created_at : '';
+      return ta===tb ? a.name.localeCompare(b.name) : (ta < tb ? 1 : -1);
+    });
+    el.innerHTML = [rows[0]].concat(people).map(function(r){
+      var preview = r.last ? (r.last.sender_id===myId() ? 'You: ' : (r.key===EVERYONE ? r.last.sender_name+': ' : ''))+r.last.body : 'No messages yet';
+      return '<button class="msg-row'+(r.key===_open?' active':'')+'" onclick="MessagesPage.open(\''+esc(r.key)+'\')">'+
+        '<span class="msg-avatar'+(r.key===EVERYONE?' all':'')+'">'+(r.key===EVERYONE?'&#128226;':esc(r.name.charAt(0)))+'</span>'+
+        '<span class="msg-row-txt"><span class="msg-row-name">'+esc(r.name)+'</span><span class="msg-row-prev">'+esc(preview)+'</span></span>'+
+        (r.unread ? '<span class="msg-count">'+r.unread+'</span>' : '')+
+      '</button>';
+    }).join('');
+  }
+
+  function seenLine(m){
+    var others = (_readers[m.id]||[]).filter(function(id){ return id!==m.sender_id; });
+    if(m.recipient_id) return others.length ? 'Seen' : 'Sent';
+    return others.length ? 'Seen by '+others.map(nameOf).join(', ') : 'Not seen yet';
+  }
+
+  function paintThread(){
+    var el = document.getElementById('msg-scroll'); if(!el) return;
+    document.getElementById('msg-head-name').textContent = _open===EVERYONE ? 'Everyone' : nameOf(_open);
+    var t = inThread(_open);
+    if(!t.length){
+      el.innerHTML = '<div class="msg-empty">'+(_open===EVERYONE
+        ? 'Nothing posted yet. Anything here reaches the whole office team.'
+        : 'No messages with '+esc(nameOf(_open))+' yet.')+'</div>';
+      return;
+    }
+    var me = myId();
+    el.innerHTML = t.map(function(m){
+      var mine = m.sender_id===me;
+      return '<div class="msg-bubble'+(mine?' mine':'')+'">'+
+        (!mine && _open===EVERYONE ? '<div class="msg-from">'+esc(m.sender_name)+'</div>' : '')+
+        '<div class="msg-text">'+esc(m.body)+'</div>'+
+        (m.job_id ? '<button class="msg-job" data-job="'+esc(m.job_id)+'" onclick="MessagesPage.openJob(this.dataset.job)">Job '+esc(m.job_id)+' &#8594;</button>' : '')+
+        '<div class="msg-meta">'+fmtTime(m.created_at)+(mine ? ' · '+seenLine(m) : '')+'</div>'+
+      '</div>';
+    }).join('');
+    el.scrollTop = el.scrollHeight;
+  }
+
+  function open(key){
+    _open = key;
+    var wrap = document.getElementById('msg-wrap');
+    if(wrap) wrap.classList.add('thread-open');   // phones: list -> conversation
+    paintList(); paintThread(); markOpenRead();
+    var box = document.getElementById('msg-body'); if(box) box.focus();
+  }
+  function back(){
+    var wrap = document.getElementById('msg-wrap');
+    if(wrap) wrap.classList.remove('thread-open');
+  }
+
+  // Everything unread in the open conversation counts as read once it is on screen.
+  async function markOpenRead(){
+    var unread = inThread(_open).filter(isUnread);
+    if(!unread.length) return;
+    var me = myId();
+    var r = await db.from('message_reads').upsert(
+      unread.map(function(m){ return {message_id:m.id, user_id:me}; }),
+      {onConflict:'message_id,user_id', ignoreDuplicates:true});
+    if(r.error){ toast('Couldn\'t mark messages read: '+r.error.message, 'error'); return; }
+    unread.forEach(function(m){ addReader({message_id:m.id, user_id:me}); });
+    paintList(); refreshBadge();
+  }
+
+  async function send(){
+    var box = document.getElementById('msg-body');
+    var jobEl = document.getElementById('msg-job');
+    var btn = document.getElementById('msg-send');
+    var body = box.value.trim();
+    var job = jobEl.value.trim();
+    if(!body){ toast('Write a message first.'); box.focus(); return; }
+    btn.disabled = true;
+    try {
+      if(job){
+        var j = await db.from('jobs').select('job_id').eq('job_id', job).maybeSingle();
+        if(j.error) throw j.error;
+        if(!j.data){ toast('⚠ There is no job '+job+'.', 'error'); jobEl.focus(); return; }
+      }
+      var r = await db.from('messages').insert({
+        recipient_id: _open===EVERYONE ? null : _open,
+        body: body,
+        job_id: job || null
+      }).select().single();
+      if(r.error) throw r.error;
+      addMessage(r.data);
+      box.value = ''; jobEl.value = '';
+      paintList(); paintThread();
+    } catch(e){
+      toast('⚠ Message not sent: '+e.message, 'error');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  function addMessage(m){
+    for(var i=0;i<_msgs.length;i++) if(_msgs[i].id===m.id) return false;
+    _msgs.push(m);
+    return true;
+  }
+
+  function openJob(jobId){
+    if(typeof openEdit!=='function') throw new Error('openEdit is missing');
+    openEdit(jobId);
+  }
+
+  // ── Badge + live delivery (started once at sign-in) ──
+  async function refreshBadge(){
+    var el = document.getElementById('nav-msg-badge');
+    if(!el) return;
+    var r = await db.rpc('message_unread_count');
+    if(r.error) throw r.error;
+    var n = r.data || 0;
+    el.textContent = n;
+    el.style.display = n ? 'inline-flex' : 'none';
+  }
+
+  function onInsert(payload){
+    var m = payload.new;
+    if(m.sender_id===myId()) return;     // my own, already on screen from send()
+    if(pageOpen() && _people.length){
+      if(!addMessage(m)) return;
+      paintList();
+      if(threadOf(m)===_open){ paintThread(); markOpenRead(); return; }
+    }
+    refreshBadge();
+    toast('💬 '+m.sender_name+(m.recipient_id?'':' to Everyone')+': '+(m.body.length>60?m.body.slice(0,59)+'…':m.body));
+  }
+
+  function startMessages(){
+    if(_started) return;
+    _started = true;
+    refreshBadge();
+    db.channel('staff-messages')
+      .on('postgres_changes', {event:'INSERT', schema:'public', table:'messages'}, onInsert)
+      .subscribe();
+  }
+
+  window.renderMessages = renderMessages;
+  window.startMessages = startMessages;
+  window.MessagesPage = { open:open, back:back, send:send, openJob:openJob };
+})();
