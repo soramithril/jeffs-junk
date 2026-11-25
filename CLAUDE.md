@@ -80,7 +80,7 @@ The dashboard is one static site, three files at repo root:
 
 Other folders:
 - `docs/` — business PDFs.
-- `assets/` — includes `intro-bg.mp4` (~8 MB). Don't churn this.
+- `assets/` — includes `intro-bg.mp4` (~8 MB), no longer loaded since v772 (it played behind the old loading card). Don't churn this.
 
 GitHub Pages auto-deploys from `main` branch root. Repo is `soramithril/jeffs-junk`.
 
@@ -102,8 +102,10 @@ Edit files in place — no temp clones, no copying around. Then:
    nothing about how the page looks, so it never replaces step 4. Never end a deploy without
    step 4, and fix-forward fast if it's broken.
    Note for live checks: screenshots hang in the automation browser on this machine — verify
-   via DOM/JS evals instead. The console always shows benign intro-video autoplay errors
-   (AbortError/DOMException from `intro-bg.mp4`) — ignore those; a SyntaxError is the killer.
+   via DOM/JS evals instead. A SyntaxError is the killer. (Before v772 the console also
+   showed benign AbortErrors from the intro video; the video is gone, so those should stop.)
+   `JJStartup` in the console gives the sign-in timings: `home` = dashboard drawn, `rest` =
+   clients and price lists in, both in ms after sign-in.
 2. If you changed `app.js`, bump THREE things to the same number, in lockstep:
    - `<script src="app.js?v=N">` in `index.html` (near the bottom)
    - `var APP_VERSION = 'N';` near the top of `app.js`
@@ -121,6 +123,21 @@ Edit files in place — no temp clones, no copying around. Then:
 ## Auto-update banner
 
 `app.js` polls `version.txt` every 5 minutes (with `cache: 'no-store'` to bypass browser caching). When the fetched version differs from `APP_VERSION`, a **full-page blocking overlay** appears (dark blurred backdrop, "Update now" card, no dismiss — clicking anywhere reloads). Users are forced to refresh before continuing; Jake wants it this way (re-confirmed 2026-08-10). This works around GitHub Pages' fixed cache headers — users on stale HTML still get the takeover once their cached HTML expires and they pick up the polling code.
+
+## Startup in two waves (gotcha, v772)
+
+There is no loading screen. Sign-in shows the dashboard at once with grey skeletons, and
+`loadAllFromSupabase()` fills it in two waves: wave 1 is what the home screen shows (fetched
+together), wave 2 is everything else (all clients, price lists, email templates, quote
+emails) in the background. Until wave 2 is in (`_startupDone`):
+- every page but the dashboard waits in the `render` wrapper (the `render = function` near
+  `loadJobsPage`, which is what every caller reaches) under a shimmer, then draws;
+- pop-ups that read `clients`, `competitors`, `ourPricesV2`, `emailPresets`,
+  `referralSources` or `quoteCorrespondence` start with
+  `if(!_afterStartup(fnName, arguments)) return;`, which opens them once the data is in.
+
+A new pop-up or startup task that reads wave-2 data needs that same guard. The dashboard
+itself must only read wave-1 data.
 
 ## Modal pattern (gotcha)
 

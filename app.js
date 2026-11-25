@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '770';
+var APP_VERSION = '772';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -1577,29 +1577,6 @@ function saveGeo() {
   try { localStorage.setItem('jj-geo', JSON.stringify(geoCache)); } catch(e){}
 }
 
-// ── Show loading overlay ───────────────────────────────────
-function showLoading(msg, pct) {
-  var el = document.getElementById('sb-loading');
-  if (el) { el.style.display='flex'; }
-  var msgEl = document.getElementById('sb-loading-msg');
-  if (msgEl) msgEl.textContent = msg || 'Loading...';
-  if (pct !== undefined) setLoadProgress(pct);
-}
-function setLoadProgress(pct) {
-  var bar = document.getElementById('load-progress-bar');
-  if (bar) bar.style.width = pct + '%';
-}
-function hideLoading() {
-  setLoadProgress(100);
-  setTimeout(function(){
-    var el = document.getElementById('sb-loading');
-    if (el) el.style.display='none';
-    var f1Vid=document.getElementById('f1-bg-video');if(f1Vid){f1Vid.pause();f1Vid.removeAttribute('src');f1Vid.load();}
-    setLoadProgress(0);
-    var mainEl=document.getElementById('main');if(mainEl)mainEl.scrollTop=0;
-  }, 350);
-}
-
 // ── Pagination state ───────────────────────────────────────
 var jobsPage = 0;
 var jobsPageSize = 50;
@@ -1612,206 +1589,281 @@ var jobsLoading = false;
 // silently did nothing until the dashboard happened to refresh (Kelly, 2026-10-08).
 var jobsPageRows = [];
 
-// ── Load ALL data from Supabase on startup ─────────────────
-async function loadAllFromSupabase() {
-  showLoading('Connecting...', 5);
-  try {
-    // Only load what the dashboard actually needs upfront:
-    // 1. Job counts by status (for stat cards)
-    showLoading('Loading jobs...', 15);
-    var rcount = await db.from('jobs').select('*', {count:'exact', head:true});
-    jobsTotal = rcount.count || 0;
+// ── Startup data, in two waves (v772) ──────────────────────
+// The dashboard is on screen from the moment you sign in, holding grey skeletons, and
+// fills in as its data lands. Wave 1 fetches what the home screen shows, all at once.
+// Wave 2 then fetches everything else (all clients, price lists, email templates, quote
+// emails) in the background. Before v772 all ~30 requests ran one after another behind a
+// full-screen loading card with an 8 MB video, including 8 MB of clients and quote emails
+// the home screen never shows (Jake, 2026-11-25).
+//
+// Until wave 2 is in, every page but the dashboard waits in render(), and the pop-ups
+// that read clients or price lists wait in _afterStartup(). Times are kept in
+// window.JJStartup and logged to the console as "[startup]".
+var _startupDone = false, _startupResolve = null;
+var _startupData = new Promise(function(res){ _startupResolve = res; });
+var _startupRender = {};   // pages waiting to draw: name -> true
 
-    // 2. Today's jobs only
-    showLoading("Loading today's schedule...", 30);
-    var today = todayStr();
-    var rtoday = await db.from('jobs').select('*').eq('date', today).order('time');
-    var todayJobs = (rtoday.data || []).map(dbToJob);
-
-    // 3. Most recent 20 jobs for the dashboard table
-    showLoading('Loading recent jobs...', 45);
-    var rrecent = await db.from('jobs').select('*').order('date', {ascending:false}).range(0, 19);
-    var recentJobs = (rrecent.data || []).map(dbToJob);
-
-    // Merge today + recent without duplicates
-    var seen = {};
-    jobs = [];
-    todayJobs.concat(recentJobs).forEach(function(j) {
-      if (!seen[j.id]) { seen[j.id] = true; jobs.push(j); }
-    });
-
-    // Recurring runs — needed by any job detail opened before the Jobs page loads
-    await loadRecurRuns();
-
-    // 4. Bins (small table, load all)
-    showLoading('Loading bin inventory...', 60);
-    var rb = await db.from('bin_items').select('*');
-    binItems = rb.data || [];
-
-    // Load vehicles + vehicle blocks from Supabase
-    showLoading('Loading vehicles...', 75);
-    try {
-      var rveh = await db.from('vehicles').select('*').order('created_at');
-      var rvehBlocks = await db.from('vehicle_blocks').select('*');
-      if(!rveh.error && rveh.data) {
-        vehicles = rveh.data.map(function(r){
-          return {vid:r.vid, name:r.name, type:r.type, color:r.color||'#22c55e', notes:r.notes||'', active:true,
-                  stickerMonth:r.sticker_month||'', stickerYear:r.sticker_year||'',
-                  oilDate:r.oil_date||'', oilKm:r.oil_km?String(r.oil_km):'', oilInterval:r.oil_interval?String(r.oil_interval):'',
-                  vehicleStatus:r.vehicle_status||'Available', leaderboardOnly:!!r.leaderboard_only};
-        });
-        vehBlocks = {};
-        _vehBlocksSaved = {};
-        (rvehBlocks.data||[]).forEach(function(r){
-          if(!vehBlocks[r.vid]) vehBlocks[r.vid] = {};
-          vehBlocks[r.vid][r.date] = {reason:r.reason||'', notes:r.notes||'', openEnded:!!r.open_ended, openFrom:r.open_from||null, cost:r.cost!=null?Number(r.cost):null};
-          if(!_vehBlocksSaved[r.vid]) _vehBlocksSaved[r.vid] = {};
-          _vehBlocksSaved[r.vid][r.date] = JSON.stringify(_vehBlockRow(r.vid, r.date, vehBlocks[r.vid][r.date]));
-        });
-      }
-    } catch(e) {
-      console.warn('Vehicles load error:', e);
-    }
-    extendOpenBlocks();
-
-    // Load crew members + today's vehicle assignments
-    showLoading('Loading crew...', 80);
-    try {
-      // Load the FULL team master once (both divisions) into teamRoster and build
-      // the colour maps, then derive the junk-side list from it. Dispatch, pickers,
-      // the crew schedule and the leaderboard only see Junk/Bins + active people;
-      // the colour maps still cover EVERYONE so avatars match across every screen.
-      var rCrew = await db.from('crew_members').select('*').order('name');
-      teamRoster = rCrew.data || [];
-      buildTeamMaps();
-      crewMembers = teamRoster.filter(function(r){ return r.active && r.on_junk; })
-        .map(function(r){ return {id:r.id, name:r.name, color:r.color||null}; });
-      vehicleAssignments = await loadTodaysDrivers();
-    } catch(e){ console.warn('Crew/assignments load error:', e); }
-
-    await loadScheduleAway();
-
-    // Load crew availability blocks (employee time-off / bookings)
-    try {
-      var rCrewBlocks = await db.from('crew_blocks').select('*');
-      crewBlocks = {};
-      (rCrewBlocks.data || []).forEach(function(r){
-        if(!crewBlocks[r.crew_member_id]) crewBlocks[r.crew_member_id] = {};
-        if(!crewBlocks[r.crew_member_id][r.date]) crewBlocks[r.crew_member_id][r.date] = [];
-        crewBlocks[r.crew_member_id][r.date].push({id:r.id, role:r.role||'', notes:r.notes||'', allDay:!!r.all_day, slotStart:r.slot_start||'', slotEnd:r.slot_end||''});
-      });
-    } catch(e){ console.warn('Crew blocks load error:', e); }
-
-    // Auto-assign default crew to vehicles on app load
-    ensureAutoAssignments();
-
-    // Background-load ALL clients (Supabase caps at 1000 per request, so paginate)
-    clients = [];
-    try {
-      var pageSize = 1000, from = 0, keepGoing = true;
-      while (keepGoing) {
-        var rcAll = await db.from('clients').select(CLIENT_LIST_COLS).order('name').range(from, from + pageSize - 1);
-        if (rcAll.data && rcAll.data.length) {
-          rcAll.data.forEach(function(c){ clients.push(dbToClient(c)); });
-          from += rcAll.data.length;
-          if (rcAll.data.length < pageSize) keepGoing = false;
-        } else { keepGoing = false; }
-      }
-    } catch(e){ console.warn('Clients background load error:', e); }
-
-    // Load competitors and our_prices from Supabase (authoritative source)
-    showLoading('Loading pricing data...', 88);
-    try {
-      var rComps = await db.from('competitors').select('*').order('name');
-      if(!rComps.error && rComps.data && rComps.data.length) {
-        competitors = rComps.data.map(function(r){
-          return {id:r.comp_id, name:r.name, website:r.website||'', area:r.area||'Default',
-                  bins:r.bins||{}, junk:r.junk||{}, binFuel:r.bin_fuel!=null?String(r.bin_fuel):'', notes:r.notes||''};
-        });
-      }
-    } catch(e){ console.warn('Competitors load error:',e); }
-
-    try {
-      var rPrices = await db.from('our_prices').select('*');
-      if(!rPrices.error && rPrices.data && rPrices.data.length) {
-        applyOurPrices(rPrices.data);
-        // Derive pricingAreas entirely from Supabase data — authoritative
-        pricingAreas = Object.keys(ourPricesV2);
-      }
-    } catch(e){ console.warn('Our prices load error:',e); }
-
-    // Load email presets from Supabase
-    try {
-      var rPresets = await db.from('email_presets').select('*');
-      if(!rPresets.error && rPresets.data && rPresets.data.length) {
-        rPresets.data.forEach(function(r){
-          emailPresets[r.preset_key] = {subject:r.subject||'', body:r.body||''};
-        });
-      }
-    } catch(e){ console.warn('Email presets load error:',e); }
-
-    // Load furniture price overrides (Settings → Furniture Prices) from Supabase
-    try {
-      var rFurn = await db.from('furniture_prices').select('*');
-      if(!rFurn.error && rFurn.data) applyFurniturePrices(rFurn.data);
-    } catch(e){ console.warn('Furniture prices load error:',e); }
-
-    // Load quote correspondence (emails sent from the app) so client profiles show history
-    try {
-      var rQuotes = await db.from('quote_correspondence').select('*').order('sent_at',{ascending:false});
-      if(!rQuotes.error && rQuotes.data) quoteCorrespondence = rQuotes.data;
-    } catch(e){ console.warn('Quote correspondence load error:',e); }
-
-    // Load referral sources from Supabase
-    try {
-      var rRef = await db.from('referral_sources').select('name').order('name');
-      if(!rRef.error && rRef.data) {
-        referralSources = rRef.data.map(function(r){return r.name;});
-        populateReferralDropdowns();
-      }
-    } catch(e){ console.warn('Referral sources load error:',e); }
-
-    hideLoading();
-    // ── Bin housekeeping on load ──
-    // No auto-drop lives here any more. It used to call auto_drop_bins on every page
-    // load and mark a bin dropped purely because its drop-off date had passed — the
-    // RPC has no cancelled-job filter, so a cancelled job's bin was re-stamped as out
-    // on every single load, forever. Bin 20-07 sat unbookable for seven weeks on
-    // cancelled job 39655, and the fix that cleared it on 16 Aug was undone two minutes
-    // later by the next page load. A bin is dropped when a person says so; assigning
-    // the bin number is that act (see binAssignIsDrop). Auto-pickup went the same way.
-    _suppressBinNotify = true;
-    try {
-      // Reconcile bin_items.status with actual assignments:
-      // any bin assigned to a currently-dropped Bin Rental job must be 'out'.
-      // Cancelled jobs are excluded: a cancelled job's leftover 'dropped' flag was
-      // re-marking its bin 'out' on every page load (bin 20-07, cancelled job 39655).
-      var assignedOutJobs = await db.from('jobs').select('bin_bid')
-        .eq('service','Bin Rental')
-        .eq('bin_instatus','dropped')
-        .neq('status','Cancelled')
-        .not('bin_bid','is',null);
-      if(assignedOutJobs.data && assignedOutJobs.data.length){
-        var outBids = assignedOutJobs.data.map(function(r){return r.bin_bid;}).filter(function(b){return b;});
-        var staleInYard = binItems.filter(function(b){ return b.status==='in' && outBids.indexOf(b.bid)>=0; }).map(function(b){return b.bid;});
-        if(staleInYard.length){
-          await db.from('bin_items').update({status:'out'}).in('bid',staleInYard);
-          binItems.forEach(function(b){ if(staleInYard.indexOf(b.bid)>=0) b.status='out'; });
-        }
-      }
-    } catch(e){ console.warn('Bin reconcile error:',e); }
-    setTimeout(function(){ _suppressBinNotify = false; }, 5000);
-    renderDash();
-    toast('✓ Dashboard ready');
-
-  } catch(e) {
-    hideLoading();
-    console.error('Load error:', e);
-    toast('⚠ Could not load data from Supabase');
+function _startupBegin(){
+  if(_startupDone){   // signing in again on the same page load
+    _startupDone = false;
+    _startupData = new Promise(function(res){ _startupResolve = res; });
   }
+  document.body.classList.add('startup-loading');
+}
+function _startupFinish(){
+  _startupDone = true;
+  document.body.classList.remove('startup-loading');
+  _startupResolve();
+}
+// For pop-ups that read clients, price lists or email templates. True = go ahead now.
+// False = not loaded yet: the pop-up opens itself as soon as the data is in. A second
+// call while one is waiting is dropped (the search box fires on both focus and click).
+var _startupWaiting = [];
+function _afterStartup(fn, args){
+  if(_startupDone) return true;
+  if(_startupWaiting.indexOf(fn) !== -1) return false;
+  _startupWaiting.push(fn);
+  toast('One moment, still loading clients…', 'warn');
+  _startupData.then(function(){
+    _startupWaiting.splice(_startupWaiting.indexOf(fn), 1);
+    fn.apply(null, args);
+  });
+  return false;
+}
+// A page opened before wave 2 is in shows a shimmer and draws once it lands.
+function _renderAfterStartup(name){
+  var el = document.getElementById('view-'+name);
+  if(!el) throw new Error('No view for page '+name);
+  el.classList.add('view-waiting');
+  if(_startupRender[name]) return;
+  _startupRender[name] = true;
+  _startupData.then(function(){
+    delete _startupRender[name];
+    el.classList.remove('view-waiting');
+    if(el.classList.contains('active')) render(name);
+  });
 }
 
-// Load clients in small chunks without blocking UI
+// Wave 1: everything the home screen shows. Resolves once the dashboard is drawn; wave 2
+// carries on in the background.
+async function loadAllFromSupabase() {
+  var t0 = performance.now();
+  window.JJStartup = {};
+  _startupBegin();
+  paintDashSkeletons();
+  document.body.classList.add('dash-booting');
+  try {
+    await loadHomeData();
+    renderDash();
+    document.body.classList.remove('dash-booting');
+    JJStartup.home = Math.round(performance.now() - t0);
+    console.log('[startup] dashboard drawn ' + JJStartup.home + ' ms after sign-in');
+    toast('✓ Dashboard ready');
+  } catch(e) {
+    document.body.classList.remove('dash-booting');
+    console.error('Load error:', e);
+    toast('⚠ Could not load data from Supabase — refresh the page');
+  }
+  loadRestData().catch(function(e){
+    console.error('Background load error:', e);
+    toast('⚠ Could not load clients and price lists — refresh the page', 'error');
+  }).then(function(){
+    JJStartup.rest = Math.round(performance.now() - t0);
+    console.log('[startup] clients and price lists loaded ' + JJStartup.rest + ' ms after sign-in');
+    _startupFinish();
+  });
+}
+
+async function loadHomeData() {
+  var today = todayStr();
+  var r = await Promise.all([
+    db.from('jobs').select('*', {count:'exact', head:true}),          // job count for the stat cards
+    db.from('jobs').select('*').eq('date', today).order('time'),        // today's jobs
+    db.from('jobs').select('*').order('date', {ascending:false}).range(0, 19),   // the 20 most recent
+    loadRecurRuns(),    // needed by any job detail opened before the Jobs page loads
+    db.from('bin_items').select('*'),
+    db.from('vehicles').select('*').order('created_at'),
+    db.from('vehicle_blocks').select('*'),
+    // The FULL team master (both divisions), see the crew block below.
+    db.from('crew_members').select('*').order('name'),
+    // Crew availability blocks (employee time-off / bookings)
+    db.from('crew_blocks').select('*')
+  ]);
+  var rcount = r[0], rtoday = r[1], rrecent = r[2], rb = r[4];
+  var rveh = r[5], rvehBlocks = r[6], rCrew = r[7], rCrewBlocks = r[8];
+
+  jobsTotal = rcount.count || 0;
+  var todayJobs = (rtoday.data || []).map(dbToJob);
+  var recentJobs = (rrecent.data || []).map(dbToJob);
+  // Merge today + recent without duplicates
+  var seen = {};
+  jobs = [];
+  todayJobs.concat(recentJobs).forEach(function(j) {
+    if (!seen[j.id]) { seen[j.id] = true; jobs.push(j); }
+  });
+
+  binItems = rb.data || [];
+
+  try {
+    if(!rveh.error && rveh.data) {
+      vehicles = rveh.data.map(function(r){
+        return {vid:r.vid, name:r.name, type:r.type, color:r.color||'#22c55e', notes:r.notes||'', active:true,
+                stickerMonth:r.sticker_month||'', stickerYear:r.sticker_year||'',
+                oilDate:r.oil_date||'', oilKm:r.oil_km?String(r.oil_km):'', oilInterval:r.oil_interval?String(r.oil_interval):'',
+                vehicleStatus:r.vehicle_status||'Available', leaderboardOnly:!!r.leaderboard_only};
+      });
+      vehBlocks = {};
+      _vehBlocksSaved = {};
+      (rvehBlocks.data||[]).forEach(function(r){
+        if(!vehBlocks[r.vid]) vehBlocks[r.vid] = {};
+        vehBlocks[r.vid][r.date] = {reason:r.reason||'', notes:r.notes||'', openEnded:!!r.open_ended, openFrom:r.open_from||null, cost:r.cost!=null?Number(r.cost):null};
+        if(!_vehBlocksSaved[r.vid]) _vehBlocksSaved[r.vid] = {};
+        _vehBlocksSaved[r.vid][r.date] = JSON.stringify(_vehBlockRow(r.vid, r.date, vehBlocks[r.vid][r.date]));
+      });
+    }
+  } catch(e) {
+    console.warn('Vehicles load error:', e);
+  }
+  extendOpenBlocks();
+
+  try {
+    // The FULL team master once (both divisions) into teamRoster, and the colour maps,
+    // then the junk-side list from it. Dispatch, pickers, the crew schedule and the
+    // leaderboard only see Junk/Bins + active people; the colour maps still cover
+    // EVERYONE so avatars match across every screen.
+    teamRoster = rCrew.data || [];
+    buildTeamMaps();
+    crewMembers = teamRoster.filter(function(r){ return r.active && r.on_junk; })
+      .map(function(r){ return {id:r.id, name:r.name, color:r.color||null}; });
+  } catch(e){ console.warn('Crew/assignments load error:', e); }
+
+  try {
+    crewBlocks = {};
+    (rCrewBlocks.data || []).forEach(function(r){
+      if(!crewBlocks[r.crew_member_id]) crewBlocks[r.crew_member_id] = {};
+      if(!crewBlocks[r.crew_member_id][r.date]) crewBlocks[r.crew_member_id][r.date] = [];
+      crewBlocks[r.crew_member_id][r.date].push({id:r.id, role:r.role||'', notes:r.notes||'', allDay:!!r.all_day, slotStart:r.slot_start||'', slotEnd:r.slot_end||''});
+    });
+  } catch(e){ console.warn('Crew blocks load error:', e); }
+
+  // Second step, together: these read the crew list and bins built above.
+  var r2 = await Promise.all([loadTodaysDrivers(), loadScheduleAway(), reconcileBinStatus()]);
+  vehicleAssignments = r2[0];
+
+  // Auto-assign default crew to vehicles on app load
+  ensureAutoAssignments();
+}
+
+// ── Bin housekeeping on load ──
+// No auto-drop lives here any more. It used to call auto_drop_bins on every page
+// load and mark a bin dropped purely because its drop-off date had passed — the
+// RPC has no cancelled-job filter, so a cancelled job's bin was re-stamped as out
+// on every single load, forever. Bin 20-07 sat unbookable for seven weeks on
+// cancelled job 39655, and the fix that cleared it on 16 Aug was undone two minutes
+// later by the next page load. A bin is dropped when a person says so; assigning
+// the bin number is that act (see binAssignIsDrop). Auto-pickup went the same way.
+async function reconcileBinStatus() {
+  _suppressBinNotify = true;
+  try {
+    // Reconcile bin_items.status with actual assignments:
+    // any bin assigned to a currently-dropped Bin Rental job must be 'out'.
+    // Cancelled jobs are excluded: a cancelled job's leftover 'dropped' flag was
+    // re-marking its bin 'out' on every page load (bin 20-07, cancelled job 39655).
+    var assignedOutJobs = await db.from('jobs').select('bin_bid')
+      .eq('service','Bin Rental')
+      .eq('bin_instatus','dropped')
+      .neq('status','Cancelled')
+      .not('bin_bid','is',null);
+    if(assignedOutJobs.data && assignedOutJobs.data.length){
+      var outBids = assignedOutJobs.data.map(function(r){return r.bin_bid;}).filter(function(b){return b;});
+      var staleInYard = binItems.filter(function(b){ return b.status==='in' && outBids.indexOf(b.bid)>=0; }).map(function(b){return b.bid;});
+      if(staleInYard.length){
+        await db.from('bin_items').update({status:'out'}).in('bid',staleInYard);
+        binItems.forEach(function(b){ if(staleInYard.indexOf(b.bid)>=0) b.status='out'; });
+      }
+    }
+  } catch(e){ console.warn('Bin reconcile error:',e); }
+  setTimeout(function(){ _suppressBinNotify = false; }, 5000);
+}
+
+// Wave 2: everything the home screen doesn't show, all at once, in the background.
+async function loadRestData() {
+  var r = await Promise.all([
+    loadAllClients().catch(function(e){ console.warn('Clients background load error:', e); return []; }),
+    db.from('competitors').select('*').order('name'),
+    db.from('our_prices').select('*'),
+    db.from('email_presets').select('*'),
+    db.from('furniture_prices').select('*'),
+    db.from('quote_correspondence').select('*').order('sent_at',{ascending:false}),
+    db.from('referral_sources').select('name').order('name')
+  ]);
+  var rComps = r[1], rPrices = r[2], rPresets = r[3], rFurn = r[4], rQuotes = r[5], rRef = r[6];
+  clients = r[0];
+
+  // Competitors and our_prices from Supabase (authoritative source)
+  try {
+    if(!rComps.error && rComps.data && rComps.data.length) {
+      competitors = rComps.data.map(function(r){
+        return {id:r.comp_id, name:r.name, website:r.website||'', area:r.area||'Default',
+                bins:r.bins||{}, junk:r.junk||{}, binFuel:r.bin_fuel!=null?String(r.bin_fuel):'', notes:r.notes||''};
+      });
+    }
+  } catch(e){ console.warn('Competitors load error:',e); }
+
+  try {
+    if(!rPrices.error && rPrices.data && rPrices.data.length) {
+      applyOurPrices(rPrices.data);
+      // Derive pricingAreas entirely from Supabase data — authoritative
+      pricingAreas = Object.keys(ourPricesV2);
+    }
+  } catch(e){ console.warn('Our prices load error:',e); }
+
+  // Email presets
+  try {
+    if(!rPresets.error && rPresets.data && rPresets.data.length) {
+      rPresets.data.forEach(function(r){
+        emailPresets[r.preset_key] = {subject:r.subject||'', body:r.body||''};
+      });
+    }
+  } catch(e){ console.warn('Email presets load error:',e); }
+
+  // Furniture price overrides (Settings → Furniture Prices)
+  try {
+    if(!rFurn.error && rFurn.data) applyFurniturePrices(rFurn.data);
+  } catch(e){ console.warn('Furniture prices load error:',e); }
+
+  // Quote correspondence (emails sent from the app) so client profiles show history
+  try {
+    if(!rQuotes.error && rQuotes.data) quoteCorrespondence = rQuotes.data;
+  } catch(e){ console.warn('Quote correspondence load error:',e); }
+
+  // Referral sources
+  try {
+    if(!rRef.error && rRef.data) {
+      referralSources = rRef.data.map(function(r){return r.name;});
+      populateReferralDropdowns();
+    }
+  } catch(e){ console.warn('Referral sources load error:',e); }
+}
+
+// All clients, 1,000 per request (the Supabase cap), every page at once. cid breaks ties
+// in the name order, so two pages can never both hold, or both skip, a same-named client.
+async function loadAllClients() {
+  var rc = await db.from('clients').select('cid', {count:'exact', head:true});
+  if(rc.error) throw new Error('Could not count clients: ' + rc.error.message);
+  var pageSize = 1000, reqs = [];
+  for(var from = 0; from < rc.count; from += pageSize){
+    reqs.push(db.from('clients').select(CLIENT_LIST_COLS).order('name').order('cid').range(from, from + pageSize - 1));
+  }
+  var pages = await Promise.all(reqs);
+  var out = [];
+  pages.forEach(function(p){
+    if(p.error) throw new Error('Could not load clients: ' + p.error.message);
+    p.data.forEach(function(c){ out.push(dbToClient(c)); });
+  });
+  return out;
+}
 
 // ── Load a page of jobs from Supabase ──────────────────────
 async function loadJobsPage(page) {
@@ -2071,6 +2123,10 @@ var _origRender = render;
 // dashboard in place. Dropping it here made every live update replay the full first-load
 // (skeletons, entrance animations, jump to top) — the flash renderDash's bg flag exists to stop.
 render = function(name, bg) {
+  // Every page but the dashboard can read clients or price lists, which arrive a moment
+  // after sign-in (see loadAllFromSupabase). Until then the page waits under a shimmer.
+  // Here, not in the render() above: this wrapper is what every caller reaches.
+  if (name !== 'dashboard' && !_startupDone) { _renderAfterStartup(name); return; }
   if (name === 'jobs') {
     loadJobsPage(jobsPage);
     return;
@@ -2344,6 +2400,7 @@ function openAddClient(){
 // only refreshes when Clients reloads — and Save writes the whole customer, so a colleague's
 // newer staff note or photo was put back the way this tab last saw it.
 async function editClient(cid){
+  if(!_afterStartup(editClient, arguments)) return;   // reads clients / price lists (v772)
   var r=await db.from('clients').select(CLIENT_LIST_COLS).eq('cid',cid).single();
   if(r.error||!r.data){ toast('⚠ Couldn\'t load this customer to edit: '+(r.error?r.error.message:'not found'),'error'); return; }
   var cl=dbToClient(r.data);
@@ -4575,6 +4632,19 @@ function renderGreeting(){
   }
   sumEl.innerHTML=bits.join('. ')+'.';
 }
+// ── Skeleton loading: show placeholders while data loads (v18) ──
+// Also painted the instant you sign in, before any data has arrived (v772). Only boxes
+// the dashboard always redraws get one, so a placeholder can never be left behind.
+function paintDashSkeletons(){
+  var skTodayJobs=document.getElementById('dash-today-jobs');
+  if(skTodayJobs) skTodayJobs.innerHTML=skeletonRows(4);
+  var skBinsOut=document.getElementById('dash-bins-out-list');
+  if(skBinsOut) skBinsOut.innerHTML=skeletonRows(3);
+  var skBinSize=document.getElementById('dash-bin-by-size');
+  if(skBinSize) skBinSize.innerHTML=skeletonCards(4);
+  var skStrip=document.getElementById('dash-fleet-strip-items');
+  if(skStrip) skStrip.innerHTML=Array(5).join('<div class="skeleton" style="width:96px;height:24px;border-radius:99px"></div>');
+}
 async function renderDash(bg){
   // bg=true → background data refresh (realtime): swap content in place only.
   // Skeletons, entrance animations and scroll-to-top are arrival behaviors — replaying
@@ -4582,14 +4652,10 @@ async function renderDash(bg){
   // Banner: kick off fetch + re-render every time dashboard renders
   if(typeof _renderUnassignedBinBanner === 'function') _renderUnassignedBinBanner();
   if(typeof _loadUnassignedBinAlertJobs === 'function') _loadUnassignedBinAlertJobs(true);
-  if(!bg){
-  // ── Skeleton loading: show placeholders while data loads (v18) ──
-  var skTodayJobs=document.getElementById('dash-today-jobs');
-  if(skTodayJobs) skTodayJobs.innerHTML=skeletonRows(4);
-  var skBinsOut=document.getElementById('dash-bins-out-list');
-  if(skBinsOut) skBinsOut.innerHTML=skeletonRows(3);
-  var skBinSize=document.getElementById('dash-bin-by-size');
-  if(skBinSize) skBinSize.innerHTML=skeletonCards(4);
+  // At sign-in the skeletons are already up and their entrance has just played
+  // (loadAllFromSupabase, body.dash-booting): the content swaps in where they stand.
+  if(!bg && !document.body.classList.contains('dash-booting')){
+  paintDashSkeletons();
 
   // Re-trigger entrance animations
   document.querySelectorAll('#view-dashboard .dash-section').forEach(function(el){
@@ -6562,6 +6628,7 @@ function _gsRows(){
 // The strip's search box is only a handle: it is readonly and every keystroke happens
 // in here instead. One search UI, one set of shortcuts, one place results are drawn.
 function openPalette(){
+  if(!_afterStartup(openPalette, arguments)) return;   // reads clients / price lists (v772)
   var p=document.getElementById('palette'), sc=document.getElementById('pal-scrim');
   if(!p) return;
   p.classList.add('open'); sc.classList.add('open');
@@ -7935,6 +8002,7 @@ function renderClientsPagination() {
 
 function openClientDetailSafe(e, cid){ e.preventDefault(); e.stopPropagation(); openClientDetail(cid); }
 async function openClientDetail(cid){
+  if(!_afterStartup(openClientDetail, arguments)) return;   // reads clients / price lists (v772)
   var cl = clients.find(function(c){return c.cid===cid;});
   if (!cl) {
     var r = await db.from('clients').select(CLIENT_LIST_COLS).eq('cid',cid).single();
@@ -11107,6 +11175,7 @@ document.getElementById('job-modal').addEventListener('focusin',function(e){
 });
 
 function newJob(){
+  if(!_afterStartup(newJob, arguments)) return;   // reads clients / price lists (v772)
   editId=null;
   _convertFromQuoteId=null;
   _selectedClientObj=null;
@@ -11578,6 +11647,7 @@ function realName(j){
   return j.name || '';
 }
 async function openEdit(id){
+  if(!_afterStartup(openEdit, arguments)) return;   // reads clients / price lists (v772)
   if(!mGuard())return;
   _convertFromQuoteId=null;
   _resetJobModalScroll();
@@ -12618,6 +12688,7 @@ async function confirmReopenJob(){
   toast('▶ Job reopened for '+fd(d)+'.');
 }
 async function openDetail(id, returnCid){
+  if(!_afterStartup(openDetail, arguments)) return;   // reads clients / price lists (v772)
   var j=null;jobs.forEach(function(jj){if(jj.id===id)j=jj;});
   if(!j){
     var r=await db.from('jobs').select('*').eq('job_id',id).single();
@@ -13587,6 +13658,7 @@ function markEmailUnconfirmed(id){
 }
 
 function newJobForClient(cid){
+  if(!_afterStartup(newJobForClient, arguments)) return;   // reads clients / price lists (v772)
   var cl=clients.find(function(c){return c.cid===cid;});
   newJob();
   if(!cl)return;
@@ -13604,6 +13676,7 @@ function newJobForClient(cid){
 }
 
 function convertQuoteToJob(quoteId){
+  if(!_afterStartup(convertQuoteToJob, arguments)) return;   // reads clients / price lists (v772)
   var q=null;jobs.forEach(function(j){if(j.id===quoteId)q=j;});
   if(!q)return;
   closeM('detail-modal');
@@ -15304,6 +15377,7 @@ function guessPresetKey(j) {
 /* presetKey overrides the guess — the review follow-up passes 'review_request'
    so the modal opens on the right template instead of the confirmation one. */
 async function openEmailModal(id, presetKey) {
+  if(!_afterStartup(openEmailModal, arguments)) return;   // reads clients / price lists (v772)
   var j = null; jobs.forEach(function(jj){if(jj.id===id)j=jj;});
   if (!j) {
     // Not in memory (e.g. opened from the Booked Today widget) — fetch it
@@ -16412,6 +16486,7 @@ function furnAddNewRow(){
   nameEl.value=''; feeEl.value=''; valEl.value='';
 }
 function openFurniturePrices(){
+  if(!_afterStartup(openFurniturePrices, arguments)) return;   // reads clients / price lists (v772)
   var rows='';
   drdGroupedOrder().forEach(function(G){
     rows+='<div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:1.5px;color:var(--accent);margin:12px 0 2px">'+G.grp+'</div>';

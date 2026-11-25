@@ -55,6 +55,7 @@ function reviewTextBtnHtml(j){
 }
 
 async function openReviewText(jobId){
+  if(!_afterStartup(openReviewText, arguments)) return;   // falls back to the client's phone (v772)
   var j = jobs.find(function(x){ return x.id === jobId; });
   if(!j){
     // Not in memory (the Review follow-ups card lists jobs weeks old) — fetch it.
