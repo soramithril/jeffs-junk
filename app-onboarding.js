@@ -191,9 +191,21 @@ function helpSections(){
   return ['All'].concat(order.filter(function(s){ return present[s]; }));
 }
 
+// restricted:true = admin pages (canAccessAnalytics); restricted:'owner' = owner pages
+// (canAccessOwner), the same gates go() uses, so nobody is toured round a page they can't open.
 function accessiblePages(){
-  var allowed = (typeof canAccessAnalytics==='function') && canAccessAnalytics();
-  return PAGE_TOURS.filter(function(p){ return !p.restricted || allowed; });
+  return PAGE_TOURS.filter(function(p){
+    if(!p.restricted) return true;
+    if(p.restricted === 'owner') return canAccessOwner();
+    return canAccessAnalytics();
+  });
+}
+
+// A tour's view is a go() page name, or 'jwg:<tab>' for a Jeff White Group page
+// (Schedule, Lawn & Grounds, Snow & Ice, Inventory, Clothing), which open with goJwg().
+function _goTourView(view){
+  if(view.indexOf('jwg:') === 0) goJwg(view.slice(4));
+  else go(view);
 }
 
 function openHelp(){
@@ -332,7 +344,7 @@ function renderSeqStep(){
   var step = _seq[_seqI];
   if(step.view && step.view !== _seqView){
     _seqView = step.view;
-    if(typeof go === 'function') go(step.view);
+    _goTourView(step.view);
     setTimeout(function(){ anchorSeqStep(true); }, 150);
   } else {
     anchorSeqStep(false);
