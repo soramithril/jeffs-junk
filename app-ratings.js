@@ -290,7 +290,7 @@
     // controls bar
     var isCustom = WEEK_PRESETS.indexOf(st.weeksN) === -1;
     h += '<div style="display:flex;align-items:center;gap:10px;margin:20px 0 14px;background:#fff;border:1px solid #e9ecef;border-radius:14px;padding:8px 12px;flex-wrap:wrap">'
-      +  '<div style="display:flex;gap:3px;background:#f1f3f5;border-radius:10px;padding:3px">'
+      +  '<div data-tour="sc-view" style="display:flex;gap:3px;background:#f1f3f5;border-radius:10px;padding:3px">'
       +  [['cards','Crew cards'],['grid','Team grid']].map(function(p){
            var sel = st.view === p[0];
            return '<button onclick="StaffRatings.setView(\''+p[0]+'\')" style="border:none;cursor:pointer;font-family:\'Inter\',sans-serif;font-size:12.5px;font-weight:700;padding:8px 16px;border-radius:8px;background:'+(sel?'#fff':'transparent')+';color:'+(sel?'#1a1a2e':'#868e96')+';box-shadow:'+(sel?'0 1px 4px rgba(0,0,0,.10)':'none')+'">'+p[1]+'</button>';
@@ -298,7 +298,7 @@
       +  '</div>'
       +  '<div style="width:1px;height:24px;background:#e9ecef"></div>'
       +  '<span style="font-size:10.5px;font-weight:700;letter-spacing:.6px;color:#adb5bd;text-transform:uppercase">History</span>'
-      +  '<div style="display:flex;gap:4px">'
+      +  '<div data-tour="sc-history" style="display:flex;gap:4px">'
       +  WEEK_PRESETS.map(function(n){
            var sel = st.weeksN === n;
            return '<button onclick="StaffRatings.setWeeks(\''+n+'\')" style="cursor:pointer;font-family:\'Inter\',sans-serif;font-size:12px;font-weight:700;padding:7px 11px;border-radius:99px;border:1px solid '+(sel?'#1a1a2e':'#e9ecef')+';background:'+(sel?'#1a1a2e':'#fff')+';color:'+(sel?'#fff':'#868e96')+'">'+(n==='all'?'All':(n==='ytd'?'Year to Date':n+'w'))+'</button>';

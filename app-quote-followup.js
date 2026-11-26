@@ -227,7 +227,7 @@ async function renderJunkQuotesPage(){
       + tile('booked', '✅ Booked', '#15803d', '#dcfce7')
       + tile('lost', '✕ Not going ahead', '#475569', '#f1f5f9')
     + '</div>'
-    + (rowsHtml || '<div style="font-size:15px;font-weight:700;color:var(--muted);padding:12px 4px">' + empty + '</div>');
+    + (rowsHtml ? '<div data-tour="junkquotes-list">' + rowsHtml + '</div>' : '<div style="font-size:15px;font-weight:700;color:var(--muted);padding:12px 4px">' + empty + '</div>');
 }
 
 // The buttons, shared by the dashboard row, the page and the quote's own box (which

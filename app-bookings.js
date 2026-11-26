@@ -103,7 +103,7 @@ async function renderBookings(){
   var html = '';
 
   // ── Hero summary ─────────────────────────────────────────
-  html += '<div class="chart-card" style="padding:24px 28px;margin-bottom:16px;background:linear-gradient(135deg,rgba(34,197,94,.06),rgba(34,197,94,0));border:1px solid var(--border)">'+
+  html += '<div class="chart-card" data-tour="bk-hero" style="padding:24px 28px;margin-bottom:16px;background:linear-gradient(135deg,rgba(34,197,94,.06),rgba(34,197,94,0));border:1px solid var(--border)">'+
             '<div style="display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap">'+
               '<div>'+
                 '<div style="font-size:11px;font-weight:700;letter-spacing:.6px;color:var(--muted);text-transform:uppercase">Jobs Booked</div>'+
@@ -119,7 +119,7 @@ async function renderBookings(){
           '</div>';
 
   // ── Per-user breakdown — initial avatars + medals ────────
-  html += '<div class="chart-card" style="padding:16px 20px;margin-bottom:16px">'+
+  html += '<div class="chart-card" data-tour="bk-users" style="padding:16px 20px;margin-bottom:16px">'+
             '<div class="card-head" style="margin-bottom:14px"><span class="emo">👤</span>By User</div>';
   if(!userArr.length){
     html += '<div style="color:var(--muted);font-size:13px;padding:6px 0">No bookings in this period.</div>';
@@ -145,7 +145,7 @@ async function renderBookings(){
   html += '</div>';
 
   // ── 7-day chart ──────────────────────────────────────────
-  html += '<div class="chart-card" style="padding:16px 20px;margin-bottom:16px">'+
+  html += '<div class="chart-card" data-tour="bk-week" style="padding:16px 20px;margin-bottom:16px">'+
             '<div class="card-head" style="margin-bottom:18px"><span class="emo">📊</span>Last 7 Days</div>'+
             '<div style="display:flex;align-items:flex-end;gap:14px;height:190px;padding:0 4px">';
   chartDays.forEach(function(d){
@@ -171,7 +171,7 @@ async function renderBookings(){
   html += '</div></div>';
 
   // ── Job list — zebra, service badges, jid styling ───────
-  html += '<div class="chart-card" style="padding:0;overflow:hidden">'+
+  html += '<div class="chart-card" data-tour="bk-list" style="padding:0;overflow:hidden">'+
             '<div style="padding:14px 18px;border-bottom:1px solid var(--border)">'+
               '<div class="card-head" style="margin:0"><span class="emo">🧾</span>Bookings — '+_bookingsRangeLabel(range)+'</div>'+
               '<div style="font-size:11px;color:var(--muted);margin-top:2px">Click a row to open the job</div>'+
