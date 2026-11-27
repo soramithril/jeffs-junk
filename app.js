@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '775';
+var APP_VERSION = '776';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -2920,6 +2920,7 @@ function go(name){
   // (Maintenance→Vehicles was first; v444 added Map→Bin Fleet, the three reports→Analytics,
   // and Margin Console→Bin & Junk Prices). Deep links and tours keep working unchanged.
   if(name==='maintenance'){ _fleetTab='maintenance'; name='vehicles'; }
+  else if(name==='damage'){ _fleetTab='damage'; name='vehicles'; }
   else if(name==='vehicles'){ _fleetTab='vehicles'; }
   else if(name==='binmap'){ _binTab='map'; name='bininventory'; }
   else if(name==='bininventory'){ _binTab='fleet'; }
@@ -2938,6 +2939,8 @@ function go(name){
   if(el) el.classList.add('active');
   document.querySelectorAll('.nav-item').forEach(function(n){
     if(n.getAttribute('onclick')==="go('"+name+"')")n.classList.add('active');
+    // Junk quotes is the second tab of the Quotes menu item (nav tidy, 2026-11-27).
+    if(name==='junkquotes' && n.getAttribute('onclick')==="go('photoquotes')")n.classList.add('active');
   });
   render(name);
   // Every page switch starts at the top. Only the dashboard used to do this, so
@@ -2984,6 +2987,15 @@ function goJwg(tab){
   });
   if(window.JWG && typeof window.JWG.switchTab==='function') window.JWG.switchTab(tab);
 }
+// Lawn & Grounds and Snow & Ice are one menu item (nav tidy, 2026-11-27): it opens the
+// season we are in, November to April being winter. The other season is the tab beside it.
+function goJwgSeason(){
+  var m=new Date().getMonth();
+  goJwg(m>=10||m<=3 ? 'winter' : 'summer');
+  document.querySelectorAll('.nav-item').forEach(function(n){
+    if(n.getAttribute('onclick')==='goJwgSeason()') n.classList.add('active');
+  });
+}
 function render(name, bg){
   if(name==='dashboard'){ renderDash(bg); }
   else if(name==='livejobs') renderLiveJobs();
@@ -3003,7 +3015,6 @@ function render(name, bg){
   else if(name==='bookings') renderBookings();
   else if(name==='staffcheckin') renderStaffCheckin();
   else if(name==='bininventory') switchBinTab(_binTab||'fleet');
-  else if(name==='damage') renderDamageReports();
   else if(name==='vehicles'){ switchFleetTab(_fleetTab||'vehicles'); }
   else if(name==='crew') renderCrew();
   else if(name==='team') renderTeamPage();
@@ -14098,10 +14109,10 @@ function paintSvcTabIcons(){
 var NAV_ICO={
   "newJob()":'newJob', "go('dashboard')":'dashboard', "go('jobs')":'allJobs',
   "goJwg('schedule')":'schedule', "go('clients')":'clients', "go('landscaping')":'landscaping',
-  "goJwg('summer')":'summerWinter', "go('documents')":'documents', "go('writtenquotes')":'edit', "go('usage')":'analytics',
+  "goJwgSeason()":'summerWinter', "go('documents')":'documents', "go('writtenquotes')":'edit', "go('usage')":'analytics',
   "go('livejobs')":'liveJobs', "go('dispatch')":'dispatch', "go('vehicles')":'vehicles',
   "go('crew')":'clients', "go('damage')":'damage', "go('bininventory')":'junk',
-  "go('drdcalc')":'junkQuote', "go('pricing')":'pricing', "go('junkquotes')":'confirmed', "go('photoquotes')":'pricing',
+  "go('drdcalc')":'junkQuote', "go('pricing')":'pricing', "go('junkquotes')":'confirmed', "go('photoquotes')":'confirmed',
   "go('bookings')":'schedule', "go('analytics')":'analytics', "go('ourprices')":'pricing',
   "openFurniturePrices()":'furniture', "go('team')":'clients', "openUserManager()":'clients',
   "go('staffcheckin')":'confirmed', "go('emailtemplates')":'email', "goJwg('inventory')":'allJobs',
@@ -14113,11 +14124,11 @@ var NAV_ICO={
 var NAV_COLOR={
   "newJob()":'green', "go('dashboard')":'blue', "go('jobs')":'amber',
   "goJwg('schedule')":'violet', "go('clients')":'teal', "go('landscaping')":'olive',
-  "goJwg('summer')":'yellow',
+  "goJwgSeason()":'yellow',
   "go('documents')":'slate', "go('writtenquotes')":'green', "go('usage')":'violet', "go('livejobs')":'cyan',
   "go('dispatch')":'indigo', "go('vehicles')":'green', "go('crew')":'orange',
   "go('damage')":'red', "go('bininventory')":'bin',
-  "go('drdcalc')":'violet', "go('pricing')":'yellow', "go('junkquotes')":'orange', "go('photoquotes')":'pink', "go('bookings')":'pink',
+  "go('drdcalc')":'violet', "go('pricing')":'yellow', "go('junkquotes')":'orange', "go('photoquotes')":'orange', "go('bookings')":'pink',
   "go('analytics')":'blue',
   "go('ourprices')":'green', "openFurniturePrices()":'pink',
   "go('team')":'indigo', "openUserManager()":'blue', "go('staffcheckin')":'teal',
@@ -14658,6 +14669,7 @@ function setUserCardSignedIn(username, role){
   if(nameEl) nameEl.textContent = username || '—';
   if(roleEl) roleEl.textContent = roleLabel(role);
   if(signoutBtn) signoutBtn.style.display='';
+  document.getElementById('user-bell').style.display='';
   var jeffBtn = document.getElementById('jeff-view-btn');
   if(jeffBtn) jeffBtn.style.display = (username === 'Jake') ? '' : 'none';
   var staffBtn = document.getElementById('staff-view-btn');
@@ -17266,18 +17278,18 @@ function makeVehicleListRow(v,ov){
 var _fleetTab = 'vehicles';
 var _binTab = 'fleet', _anaTab = 'overview', _opTab = 'prices';
 function switchFleetTab(tab){
-  var isVeh = tab !== 'maintenance';
-  _fleetTab = isVeh ? 'vehicles' : 'maintenance';
-  var pv=document.getElementById('fleet-tab-vehicles'), pm=document.getElementById('fleet-tab-maintenance');
-  if(pv) pv.style.display = isVeh ? '' : 'none';
-  if(pm) pm.style.display = isVeh ? 'none' : '';
-  var bv=document.getElementById('fleet-tab-btn-vehicles'), bm=document.getElementById('fleet-tab-btn-maintenance');
-  if(bv) bv.classList.toggle('active', isVeh);
-  if(bm) bm.classList.toggle('active', !isVeh);
+  if(['vehicles','maintenance','damage'].indexOf(tab)===-1) throw new Error('No fleet tab '+tab);
+  _fleetTab = tab;
+  var isVeh = tab==='vehicles';
+  ['vehicles','maintenance','damage'].forEach(function(t){
+    document.getElementById('fleet-tab-'+t).style.display = t===tab ? '' : 'none';
+    document.getElementById('fleet-tab-btn-'+t).classList.toggle('active', t===tab);
+  });
   var add=document.getElementById('fleet-add-vehicle-btn'); if(add) add.style.display = isVeh ? '' : 'none';
   if(isVeh){ renderVehicles(); if(typeof loadMaintenanceForVehicles==='function') loadMaintenanceForVehicles().then(renderVehicles); }
-  else { renderMaintenance(); }
-  trackPageView(isVeh?'vehicles':'maintenance');
+  else if(tab==='maintenance'){ renderMaintenance(); }
+  else { renderDamageReports(); }
+  trackPageView(tab);
 }
 // Bin Fleet page: Fleet | Map tabs (Bin Map merged in v444)
 function switchBinTab(tab){

@@ -175,6 +175,11 @@
   transition:background var(--transition), color var(--transition);
   flex-shrink:0;
 }
+/* Up to four buttons share the card (alerts, Jeff's view, staff view, sign out), so they
+   sit close together and the name keeps its room. */
+.user-card .user-signout{padding:4px;margin-left:-5px;}
+.user-card .user-signout svg{width:16px;height:16px;}
+.user-role{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .user-signout:hover{background:var(--surface);color:var(--red);}
 .user-signin-label{
   font-size:13px;font-weight:600;color:var(--text-secondary);

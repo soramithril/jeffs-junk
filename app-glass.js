@@ -40,7 +40,7 @@ window.JJGlass = (function () {
   var CHART = { color: Chart.defaults.color, borderColor: Chart.defaults.borderColor };
   // Which side-menu buttons go where, by the page they open.
   var PILLS = ["go('dashboard')", "go('clients')", "go('jobs')", "go('bininventory')", "goJwg('schedule')", "go('landscaping')"];
-  var RAIL = ["go('pricing')", "go('drdcalc')", "go('junkquotes')", "go('livejobs')", "go('dispatch')"];
+  var RAIL = ["go('pricing')", "go('drdcalc')", "go('photoquotes')", "go('livejobs')", "go('dispatch')"];
   var ICO = {
     more: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
     mail: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 7l9 6 9-6"/>',
@@ -55,7 +55,7 @@ window.JJGlass = (function () {
     "go('landscaping')": '<path d="M12 22V12M12 12C12 7 8 4 4 4c0 5 3 8 8 8zM12 14c0-4 3-7 8-7 0 4-3 7-8 7z"/>',
     "go('pricing')": '<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
     "go('drdcalc')": '<path d="M4 11V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3"/><path d="M2 13a2 2 0 0 1 4 0v2h12v-2a2 2 0 0 1 4 0v5H2zM5 18v2M19 18v2"/>',
-    "go('junkquotes')": '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>',
+    "go('photoquotes')": '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>',
     "go('livejobs')": '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
     "go('dispatch')": '<path d="M1 16V6h13v10M14 9h4l4 4v3h-8"/><circle cx="6" cy="17" r="2"/><circle cx="17" cy="17" r="2"/>'
   };
