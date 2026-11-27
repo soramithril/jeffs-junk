@@ -1,5 +1,5 @@
 /* ── NEEDS QUOTING (app-photo-quotes.js, 2026-11-26) ──────────────────────
-   Office posts photos, Jeff/Josh/Jake price them. Three groups of cards:
+   Office posts photos, the quoting team each price them. Three groups of cards:
    waiting for a price, priced (ready to book), done. */
 .pq-top{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:16px}
 .pq-title{font-size:22px;font-weight:800;color:var(--text)}
@@ -44,10 +44,28 @@
 .pq-quote-row input{width:100%;min-width:0}
 .pq-to{white-space:nowrap;font-size:13px;color:var(--muted)}
 .pq-quote input{border:1px solid var(--border);border-radius:8px;background:var(--surface2);padding:8px 10px;font-size:14px;font-family:inherit;color:var(--text)}
-.pq-price{margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--accent-light)}
-.pq-amt{font-size:22px;font-weight:800;color:var(--accent)}
-.pq-by{font-size:12px;color:var(--muted)}
-.pq-qnote{font-size:13.5px;margin-top:4px;color:var(--text)}
+.pq-quote-actions{display:flex;justify-content:flex-end;gap:8px}
+.pq-learn{font-size:12.5px;font-weight:600;color:#4152b3;margin-top:6px}
+.pq-learn:empty{display:none}
+/* Everyone's prices, one row each; the one the office used is highlighted. */
+.pq-prices{margin-top:10px;display:flex;flex-direction:column;gap:6px}
+.pq-price{padding:8px 10px;border-radius:10px;background:var(--surface2);border:1px solid var(--border)}
+.pq-price.chosen{background:var(--accent-light);border-color:rgba(22,163,74,.35)}
+.pq-price-main{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pq-who{font-weight:700;font-size:13.5px;min-width:44px;color:var(--text)}
+.pq-amt{font-size:18px;font-weight:800;color:var(--accent)}
+.pq-chosen{font-size:11.5px;font-weight:700;color:var(--accent)}
+.pq-use{margin-left:auto;padding:4px 12px;font-size:12.5px}
+.pq-qnote{font-size:13px;margin-top:3px;color:var(--text)}
+.pq-link{border:none;background:none;padding:2px 0 0;font:inherit;font-size:12px;font-weight:600;color:var(--accent);cursor:pointer}
+/* The AI's read of the photos. */
+.pq-ai{margin-top:10px;padding:10px 12px;border-radius:10px;background:#f4f6ff;border:1px solid #d9e0f7;font-size:13.5px;color:var(--text);display:flex;flex-direction:column;gap:5px}
+.pq-ai-h{font-size:12px;font-weight:800;letter-spacing:.03em;color:#4152b3}
+.pq-ai-size{font-size:12.5px;font-weight:700;color:#4152b3}
+.pq-flags{display:flex;flex-wrap:wrap;gap:5px}
+.pq-flags span{font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:99px;background:#fff7ed;color:#9a3412;border:1px solid #fdba74}
+.pq-ai-price{font-weight:800;color:#4152b3}
+.pq-ai-price small{font-weight:600;color:var(--muted)}
 .pq-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
 .pq-doneby{margin-top:8px;font-size:12.5px;color:var(--muted)}
 .pq-empty{padding:40px 16px;text-align:center;color:var(--muted);font-size:14px}
