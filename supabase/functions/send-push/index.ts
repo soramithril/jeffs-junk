@@ -11,9 +11,10 @@
 //   message {id}                -> the person it was sent to, or for an Everyone post every
 //                                  device except the sender's (2026-11-25, staff messages;
 //                                  fired by the messages_notify trigger)
-//   photo-quote {id}            -> Jeff, Josh, Jake (photo_quoter_ids()): the office posted
+//   photo-quote {id}            -> the quoting team (photo_quoter_ids()): the office posted
 //                                  photos that need a price (2026-11-26, Needs quoting)
-//   photo-quoted {id}           -> whoever posted that request: a price came back
+//   photo-priced {id}           -> whoever posted the request: one of the quoting team put
+//                                  in a price (id is the photo_quote_prices row, 2026-11-27)
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
 
@@ -88,21 +89,21 @@ Deno.serve(async (req) => {
       const text = m.body.length > 140 ? m.body.slice(0, 139) + '…' : m.body;
       msg = (m.job_id ? `Job ${m.job_id}: ` : '') + text;
       subsQuery = m.recipient_id ? subsQuery.eq('user_id', m.recipient_id) : subsQuery.neq('user_id', m.sender_id);
-    } else if (body.event === 'photo-quote' || body.event === 'photo-quoted') {
+    } else if (body.event === 'photo-quote') {
       const { data: q, error } = await db.from('photo_quotes').select('*').eq('id', body.id).single();
       if (error || !q) return new Response('no such photo quote', { status: 404, headers: CORS });
-      if (body.event === 'photo-quote') {
-        const { data: ids, error: idErr } = await db.rpc('photo_quoter_ids');
-        if (idErr) throw idErr;
-        const n = q.photos.length;
-        title = '\u{1F4F8} Needs quoting';
-        msg = [q.customer_name, `${n} photo${n !== 1 ? 's' : ''}`, q.city].filter(Boolean).join(' · ');
-        subsQuery = subsQuery.in('user_id', ids ?? []);
-      } else {
-        title = `\u{1F4B2} Quoted $${q.price}${q.price_high ? '–$' + q.price_high : ''} by ${q.quoted_by_name}`;
-        msg = [q.customer_name, q.quote_note].filter(Boolean).join(' — ');
-        subsQuery = subsQuery.eq('user_id', q.created_by);
-      }
+      const { data: ids, error: idErr } = await db.rpc('photo_quoter_ids');
+      if (idErr) throw idErr;
+      const n = q.photos.length;
+      title = '\u{1F4F8} Needs quoting';
+      msg = [q.customer_name, `${n} photo${n !== 1 ? 's' : ''}`, q.city].filter(Boolean).join(' · ');
+      subsQuery = subsQuery.in('user_id', ids ?? []);
+    } else if (body.event === 'photo-priced') {
+      const { data: p, error } = await db.from('photo_quote_prices').select('*, photo_quotes(customer_name, created_by)').eq('id', body.id).single();
+      if (error || !p) return new Response('no such price', { status: 404, headers: CORS });
+      title = `\u{1F4B2} ${p.quoter_name} priced ${p.photo_quotes.customer_name}`;
+      msg = [`$${p.price}${p.price_high ? '–$' + p.price_high : ''}`, p.note].filter(Boolean).join(' — ');
+      subsQuery = subsQuery.eq('user_id', p.photo_quotes.created_by);
     } else if (body.event === 'quote-created') {
       title = '\u{1F4CB} New junk quote';
       msg = [body.name, body.city].filter(Boolean).join(' — ') || 'A new junk quote was booked.';
