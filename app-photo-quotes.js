@@ -71,7 +71,7 @@
     el.innerHTML =
       '<div class="pq-top">'+
         '<div><div class="pq-title">Needs quoting</div>'+
-        '<div class="pq-sub">Post a customer\'s photos and Jeff, Josh or Jake send a price back from their phone.</div></div>'+
+        '<div class="pq-sub">Post a customer\'s photos and the quoting team sends a price back from their phone.</div></div>'+
         '<button class="btn btn-primary" id="pq-new-btn" onclick="PhotoQuotes.toggleForm()">📸 New request</button>'+
       '</div>'+
       '<div id="pq-form-host"></div>'+
@@ -156,7 +156,7 @@
       upsertRow(r.data);
       document.getElementById('pq-form-host').innerHTML = ''; _photos = [];
       paintFeed(); refreshBadge();
-      toast('📸 Sent to Jeff, Josh and Jake.');
+      toast('📸 Sent to the quoting team.');
     } catch(e){
       toast('⚠ Not posted: '+e.message, 'error');
       btn.disabled = false;
@@ -194,7 +194,7 @@
             '<input id="pq-n-'+q.id+'" class="pq-quote-note" type="text" placeholder="Note (optional)">'+
             '<button class="btn btn-primary" id="pq-send-'+q.id+'" onclick="PhotoQuotes.sendPrice('+q.id+')">Send price</button>'+
           '</div>'
-        : '<div class="pq-wait">⏳ Waiting for Jeff, Josh or Jake</div>';
+        : '<div class="pq-wait">⏳ Waiting for the quoting team</div>';
     } else {
       bottom = '<div class="pq-price">'+
           '<div class="pq-amt">'+priceText(q)+'</div>'+

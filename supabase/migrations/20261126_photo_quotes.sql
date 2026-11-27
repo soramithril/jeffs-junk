@@ -92,7 +92,7 @@ begin
 
   -- A price coming in.
   if (new.price, new.price_high, new.quote_note) is distinct from (old.price, old.price_high, old.quote_note) then
-    if not is_photo_quoter() then raise exception 'Only % can send a price', array_to_string(photo_quoter_names(), ', '); end if;
+    if not is_photo_quoter() then raise exception 'Only the quoting team can send a price'; end if;
     if old.quoted_at is not null then raise exception 'Already quoted by %', old.quoted_by_name; end if;
     if new.price is null then raise exception 'A quote needs a price'; end if;
     new.quoted_by := auth.uid();
