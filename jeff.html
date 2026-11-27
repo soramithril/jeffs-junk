@@ -18,6 +18,9 @@
 </script>
 <link rel="icon" type="image/png" href="assets/app-icon-192.png">
 <link rel="apple-touch-icon" href="assets/app-icon-180.png">
+<!-- Its own manifest (2026-11-26): iPhones only allow phone alerts for a Home Screen app
+     with one, and this app's Home Screen icon must open jeff.html, not the dashboard. -->
+<link rel="manifest" href="jeff-manifest.json">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Jeff's App">
 <meta name="theme-color" content="#16a34a">
@@ -96,7 +99,10 @@ a:hover{color:#15803d}
   var state = {
     screen:'home', dayOffset:0, truckIdx:0, angle:0, filter:'all',
     toast:'', busy:'', fleet:null, fleetErr:false, jobs:null, syncedAt:'',
-    authChecked:false, authed:false, me:null
+    authChecked:false, authed:false, me:null, user:null,
+    // Needs quoting (2026-11-26): requests still waiting for a price, shown to the quoting team only.
+    quoter:false, pq:null, pqErr:false, pqId:null,
+    push:null   // alerts on this phone: 'on' | 'off' | 'na' (can't, e.g. Safari not on the Home Screen)
   };
   var lastScreen = null;
   var toastTimer = null, feedTimer = null, pendingJob = null;
@@ -199,7 +205,81 @@ a:hover{color:#15803d}
   // Pulls the real fleet from Supabase (vehicles + odometer + maintenance + today's
   // driver) plus live Geotab position, and builds one model per truck. Non-fleet
   // (leaderboard-only personal) trucks are excluded, matching the desktop fleet views.
-  function loadAll(){ loadFleet(); loadJobs(); }
+  function loadAll(){ loadFleet(); loadJobs(); loadPQ(); }
+
+  // ---------- Needs quoting ----------
+  // The office posts a customer's photos (dashboard, Needs Quoting page); the first of the
+  // quoting team to send a price answers it. Table photo_quotes — the database checks who
+  // may price and refuses a second price.
+  function loadPQ(){
+    if(!state.quoter) return;
+    db.from('photo_quotes').select('*').is('done_at',null).is('quoted_at',null)
+      .order('created_at',{ascending:true}).limit(50)
+      .then(function(r){
+        if(r.error){ setState({ pqErr:true }); return; }
+        setState({ pq:r.data, pqErr:false });
+      })
+      .catch(function(){ setState({ pqErr:true }); });
+  }
+  function findPQ(id){ return (state.pq||[]).filter(function(q){ return q.id===id; })[0] || null; }
+  function money(n){ return '$'+Number(n).toLocaleString('en-CA',{maximumFractionDigits:2}); }
+  function openPQ(arg){ state.pqId=parseInt(arg,10); nav('pq'); }
+
+  async function sendPrice(){
+    var lo=parseFloat(document.getElementById('pq-lo').value);
+    var hiRaw=document.getElementById('pq-hi').value.trim();
+    var hi=hiRaw ? parseFloat(hiRaw) : null;
+    var note=document.getElementById('pq-note').value.trim();
+    if(!(lo>0)){ showToast('Put in a price'); document.getElementById('pq-lo').focus(); return; }
+    if(hi!==null && !(hi>=lo)){ showToast('High price must be at least the low one'); return; }
+    setBusy('Sending…','');
+    var r = await db.from('photo_quotes').update({ price:lo, price_high:hi, quote_note:note||null })
+      .eq('id', state.pqId).select().single();
+    setBusy('');
+    if(r.error){
+      showToast('⚠ '+r.error.message);
+      loadPQ();   // someone else may have priced it first
+      return;
+    }
+    state.pqId=null;
+    nav('home');
+    showToast('💲 Sent to '+r.data.created_by_name);
+    loadPQ();
+  }
+
+  // ---------- phone alerts (same push setup as the dashboard's 🔔 Notifications) ----------
+  function pushSupported(){ return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
+  function b64uToBytes(s){ var p='='.repeat((4-s.length%4)%4); var b=atob((s+p).replace(/-/g,'+').replace(/_/g,'/')); var a=new Uint8Array(b.length); for(var i=0;i<b.length;i++) a[i]=b.charCodeAt(i); return a; }
+  async function checkPush(){
+    var standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone===true;
+    if(!pushSupported() || (/iPhone|iPad|iPod/.test(navigator.userAgent) && !standalone)){ setState({ push:'na' }); return; }
+    var reg = await navigator.serviceWorker.register('sw.js');
+    var sub = await reg.pushManager.getSubscription();
+    setState({ push: (sub && Notification.permission==='granted') ? 'on' : 'off' });
+  }
+  async function enablePush(){
+    try{
+      var perm = await Notification.requestPermission();
+      if(perm!=='granted'){ showToast('Alerts were not allowed'); return; }
+      var reg = await navigator.serviceWorker.register('sw.js');
+      var res = await fetch(SB_URL+'/functions/v1/send-push', {
+        method:'POST',
+        headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer '+SB_KEY, 'apikey':SB_KEY },
+        body: JSON.stringify({ action:'public-key' })
+      });
+      if(!res.ok) throw new Error('alert service answered '+res.status);
+      var cfg = await res.json();
+      var sub = await reg.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey:b64uToBytes(cfg.publicKey) });
+      var k = sub.toJSON();
+      var ins = await db.from('push_subscriptions').upsert({
+        user_id: state.user.id, display_name: state.me.name, email: state.user.email,
+        endpoint: k.endpoint, p256dh: k.keys.p256dh, auth: k.keys.auth
+      }, { onConflict:'endpoint' });
+      if(ins.error) throw ins.error;
+      setState({ push:'on' });
+      showToast('🔔 Alerts are on');
+    }catch(e){ console.error('enablePush:', e); showToast('⚠ Couldn\'t turn on alerts'); }
+  }
 
   function loadFleet(){
     Promise.all([
@@ -437,6 +517,7 @@ a:hover{color:#15803d}
     delPhoto:delPhoto,
     retryJobs:function(){ showToast('🔄 Trying again…'); loadJobs(); },
     retryPhotoSave:retryPhotoSave, giveUpPhotoSave:giveUpPhotoSave,
+    openPQ:openPQ, sendPrice:sendPrice, enablePush:enablePush,
     goDash:function(){ try{ localStorage.setItem('jjLayout','dashboard'); }catch(e){} location.href='index.html'; }
   };
 
@@ -522,6 +603,29 @@ a:hover{color:#15803d}
         '<div><div class="jn" style="color:#be185d">'+pVal+'</div><div class="jk">Picks</div></div>'+
       '</div>';
 
+    // Needs quoting: only for the quoting team, and only when something is waiting.
+    var pqCard = '';
+    if(state.quoter && state.pq && state.pq.length){
+      pqCard = '<div class="qhero" style="border-color:#f4d58a">'+
+          '<div class="qhead" style="cursor:default"><div class="qtitle">Needs Quoting</div><div class="qcount" style="color:#d97706">'+state.pq.length+'</div></div>'+
+          state.pq.map(function(q){
+            var n=q.photos.length;
+            return '<div class="pa qrow" data-act="openPQ" data-arg="'+q.id+'">'+
+                '<div style="width:46px;height:46px;border-radius:11px;flex:none;background:#eef1ee center/cover no-repeat;background-image:url(\''+cloudinaryThumb(q.photos[0],120)+'\')"></div>'+
+                '<div style="flex:1;min-width:0"><div class="qwho">'+esc(q.customer_name)+'</div><div class="qaddr">'+esc([q.city, n+' photo'+(n!==1?'s':''), 'from '+q.created_by_name].filter(Boolean).join(' · '))+'</div></div>'+
+                '<div style="font-size:15px;font-weight:800;color:#d97706">Price ›</div>'+
+              '</div>';
+          }).join('')+
+        '</div>';
+    }
+    var pushRow = (state.quoter && state.push==='off')
+      ? '<div class="pa" data-act="enablePush" style="display:flex;align-items:center;gap:12px;background:#fff;border:1px solid #e7eae8;border-radius:16px;padding:11px 14px;cursor:pointer">'+
+          '<div style="font-size:20px">🔔</div>'+
+          '<div style="flex:1"><div style="font-weight:800;font-size:14px;color:#17223a">Turn on alerts</div><div style="font-size:12px;color:#98a0aa">Get a buzz when photos need quoting</div></div>'+
+          '<div style="color:#c2cbd2;font-size:20px">›</div>'+
+        '</div>'
+      : '';
+
     return '<div class="screenpad" style="flex:1 0 auto;background:linear-gradient(180deg,#f7f9f7,#edf1ee);padding:calc(env(safe-area-inset-top, 0px) + 22px) 18px calc(env(safe-area-inset-bottom, 0px) + 24px);display:flex;flex-direction:column;gap:12px">'+
       dashPill+
       '<div style="display:flex;align-items:center;justify-content:space-between;margin-top:2px">'+
@@ -531,6 +635,8 @@ a:hover{color:#15803d}
         '</div>'+
         '<div style="width:38px;height:38px;border-radius:12px;background:linear-gradient(160deg,#22c55e,#15803d);display:flex;align-items:center;justify-content:center;font-size:19px;box-shadow:0 6px 14px rgba(22,163,74,.34)">🚛</div>'+
       '</div>'+
+
+      pqCard+
 
       quotesCard+
 
@@ -542,6 +648,46 @@ a:hover{color:#15803d}
         '<div style="width:44px;height:44px;border-radius:14px;background:#eaf3ff;display:flex;align-items:center;justify-content:center;font-size:22px">🚛</div>'+
         '<div style="flex:1"><div style="font-weight:800;font-size:17px;color:#17223a">Trucks</div><div style="font-size:13px;color:#98a0aa">Oil, stickers &amp; more</div></div>'+
         '<div style="color:#c2cbd2;font-size:22px">›</div>'+
+      '</div>'+
+
+      pushRow+
+    '</div>';
+  }
+
+  // One Needs quoting request: big photos to swipe through, then the price box.
+  function pqHTML(){
+    var back = '<div class="pa" data-act="goHome" style="width:44px;height:44px;border-radius:50%;background:#fff;border:1px solid #e7eae8;display:flex;align-items:center;justify-content:center;font-size:22px;color:#5b6472;box-shadow:0 4px 12px rgba(20,40,25,.05);cursor:pointer;flex:none">‹</div>';
+    var open = '<div class="screenpad" style="flex:1 0 auto;background:linear-gradient(180deg,#f7f9f7,#edf1ee);padding:calc(env(safe-area-inset-top, 0px) + 22px) 18px calc(env(safe-area-inset-bottom, 0px) + 24px);display:flex;flex-direction:column;gap:14px">';
+    var q = findPQ(state.pqId);
+    if(!q){
+      return open+'<div style="display:flex;align-items:center;gap:12px">'+back+'<div style="font-family:\'Bebas Neue\',sans-serif;font-size:32px;color:#17223a;line-height:1">Needs Quoting</div></div>'+
+        '<div style="background:#fff;border:1px solid #e7eae8;border-radius:22px;padding:34px 20px;text-align:center"><div style="font-size:38px">✅</div><div style="font-size:15px;color:#5b6472;margin-top:8px">This one has already been priced.</div></div></div>';
+    }
+    var where = [q.address, q.city].filter(Boolean).join(', ');
+    var photos = q.photos.map(function(u){
+      return '<a href="'+esc(u)+'" target="_blank" rel="noopener" style="flex:0 0 100%;scroll-snap-align:center;height:300px;border-radius:18px;background:#1b1f1c center/cover no-repeat;background-image:url(\''+cloudinaryThumb(u,900)+'\')"></a>';
+    }).join('');
+    var n=q.photos.length;
+    var inp = 'width:100%;min-width:0;border:1px solid #dfe4e0;border-radius:14px;background:#fff;padding:14px;font-size:20px;font-weight:700;font-family:inherit;color:#17223a';
+    return open+
+      '<div style="display:flex;align-items:center;gap:12px">'+back+
+        '<div style="flex:1;min-width:0"><div style="font-family:\'Bebas Neue\',sans-serif;font-size:32px;letter-spacing:.5px;color:#17223a;line-height:.95">'+esc(q.customer_name)+'</div>'+
+        '<div style="font-size:13px;color:#5b6472">'+esc(q.service)+(where?' · '+esc(where):'')+'</div></div>'+
+      '</div>'+
+      '<div class="jscroll" style="display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -18px;padding:0 18px">'+photos+'</div>'+
+      '<div style="text-align:center;font-size:12px;color:#98a0aa;margin-top:-6px">'+(n>1?'Swipe for all '+n+' photos · ':'')+'tap a photo to zoom</div>'+
+      (q.note ? '<div style="background:#fff;border:1px solid #e7eae8;border-radius:16px;padding:12px 14px;font-size:15px;line-height:1.45;color:#17223a;white-space:pre-wrap">'+esc(q.note)+'</div>' : '')+
+      '<div style="font-size:12px;color:#98a0aa">From '+esc(q.created_by_name)+' · '+esc(fmtTime(q.created_at))+'</div>'+
+      '<div style="background:#fff;border:1px solid #e7eae8;border-radius:22px;padding:16px;box-shadow:0 6px 16px rgba(20,40,25,.05);display:flex;flex-direction:column;gap:10px">'+
+        '<div style="font-family:\'Bebas Neue\',sans-serif;font-size:24px;color:#17223a;line-height:1">Your price</div>'+
+        '<div style="display:flex;align-items:center;gap:8px">'+
+          '<input id="pq-lo" type="number" inputmode="decimal" min="1" placeholder="$ Price" style="'+inp+'">'+
+          '<span style="font-size:14px;font-weight:700;color:#98a0aa">to</span>'+
+          '<input id="pq-hi" type="number" inputmode="decimal" min="1" placeholder="$ High" style="'+inp+'">'+
+        '</div>'+
+        '<div style="font-size:12px;color:#98a0aa;margin-top:-4px">High is optional, for a range</div>'+
+        '<input id="pq-note" type="text" placeholder="Note (optional)" style="'+inp+';font-size:15px;font-weight:500">'+
+        '<div class="pa" data-act="sendPrice" style="display:flex;align-items:center;justify-content:center;gap:9px;background:linear-gradient(150deg,#16a34a,#12813b);color:#fff;border-radius:15px;padding:16px 0;font-size:17px;font-weight:800;box-shadow:0 10px 22px rgba(22,163,74,.3);cursor:pointer">Send price</div>'+
       '</div>'+
     '</div>';
   }
@@ -825,14 +971,24 @@ a:hover{color:#15803d}
     else if(viewKey==='home') html=homeHTML();
     else if(viewKey==='jobs') html=jobsHTML();
     else if(viewKey==='photos') html=photosHTML();
+    else if(viewKey==='pq') html=pqHTML();
     else html=trucksHTML();
 
     var changed = viewKey!==lastScreen;
-    // Home (and the splash) are static — no scroll. Other screens scroll.
-    var isStatic = viewKey==='home' || viewKey==='splash';
+    // Home (and the splash) are static — no scroll. Other screens scroll. Home scrolls
+    // too while a Needs quoting card is on it, so nothing gets pushed off the bottom.
+    var isStatic = viewKey==='splash' || (viewKey==='home' && !(state.quoter && state.pq && state.pq.length));
     scroll.style.overflowY = isStatic ? 'hidden' : 'auto';
     var keepScroll = (changed || isStatic) ? 0 : scroll.scrollTop;
+    // A background reload redraws the screen; keep whatever is half-typed (the price box).
+    var typed = {}, focusId = '';
+    if(!changed){
+      screen.querySelectorAll('input[id]').forEach(function(el){ typed[el.id]=el.value; });
+      if(document.activeElement && document.activeElement.id && typed.hasOwnProperty(document.activeElement.id)) focusId=document.activeElement.id;
+    }
     screen.innerHTML = html;
+    Object.keys(typed).forEach(function(id){ var el=document.getElementById(id); if(el) el.value=typed[id]; });
+    if(focusId) document.getElementById(focusId).focus();
     var inner = screen.firstElementChild;
     if(inner && changed && html.indexOf('jscreen')<0) inner.className += ' jscreen';
     scroll.scrollTop = keepScroll;
@@ -872,9 +1028,13 @@ a:hover{color:#15803d}
     state.me = { name:name };
     if(name==='Jake'){ isJake=true; try{ localStorage.setItem('jjDashUser','Jake'); }catch(e){} }
     render();
+    var q = await db.rpc('is_photo_quoter');
+    if(q.error){ console.error('is_photo_quoter:', q.error); return; }
+    state.quoter = q.data===true;
+    if(state.quoter){ loadPQ(); checkPush(); }
   }
   function onAuthed(session){
-    state.authed=true; state.authChecked=true;
+    state.authed=true; state.authChecked=true; state.user=session.user;
     render();
     loadMe(session.user);
     loadAll();

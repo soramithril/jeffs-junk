@@ -14718,7 +14718,7 @@ async function openPushSettings(){
   ov.onclick = function(e){ if (e.target === ov) ov.remove(); };
   ov.innerHTML = '<div class="modal modal-sm" style="--modal-w:min(92vw,440px)">'
     + '<h3 style="margin:0 0 4px">🔔 Notifications</h3>'
-    + '<div style="font-size:13px;color:var(--muted);margin-bottom:14px">New junk quotes go to Jeff; the morning bin summary goes to Jeff, Barbara and Jake. Enabling on a device that isn\'t on those lists does nothing bad — it just stays quiet.</div>'
+    + '<div style="font-size:13px;color:var(--muted);margin-bottom:14px">New junk quotes go to Jeff; the morning bin summary goes to Jeff, Barbara and Jake; Needs quoting requests go to the quoting team, and their prices come back to whoever posted; messages go to whoever they are for. Enabling on a device that isn\'t on those lists does nothing bad — it just stays quiet.</div>'
     + body
     + '<div style="display:flex;justify-content:flex-end;margin-top:16px"><button class="btn btn-ghost" onclick="document.getElementById(\'push-settings-overlay\').remove()">Close</button></div>'
     + '</div>';
