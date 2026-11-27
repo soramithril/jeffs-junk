@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '773';
+var APP_VERSION = '775';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -2992,6 +2992,7 @@ function render(name, bg){
   else if(name==='usage') renderUsage();
   else if(name==='suggestions') renderSuggestions();
   else if(name==='messages') renderMessages();
+  else if(name==='photoquotes') renderPhotoQuotes();
   else if(name==='prospects'){ if(typeof renderProspects==='function') renderProspects(); }
   else if(name==='clients'){ renderClients(); setTimeout(function(){ atabsSync('csort'); }, 60); }
   else if(name==='analytics') switchAnalyticsTab(_anaTab||'overview');
@@ -6744,6 +6745,7 @@ var PALETTE_PAGES=[
   {p:'landscaping',   n:'Extra Jobs',        h:'Possible · scheduled · done', a:'extra'},
   {p:'pricing',       n:'Bin Pricing',       h:'Quote a bin rental', a:'quote price bin'},
   {p:'drdcalc',       n:'Furniture Quote',   h:'Fill the truck', a:'quote drd calculator junk'},
+  {p:'photoquotes',   n:'Needs Quoting',     h:'Customer photos waiting for a price', a:'quote photos pictures price jeff josh'},
   {p:'junkquotes',    n:'Junk Quotes',       h:'Which quotes booked, and who to call', a:'quote quotes follow up followup booked converted'},
   {p:'livejobs',      n:'Live Jobs',         h:'Trucks on the road right now', a:'gps tracking'},
   {p:'dispatch',      n:'Dispatch',          h:'Plan the runs', a:'routes'},
@@ -14099,7 +14101,7 @@ var NAV_ICO={
   "goJwg('summer')":'summerWinter', "go('documents')":'documents', "go('writtenquotes')":'edit', "go('usage')":'analytics',
   "go('livejobs')":'liveJobs', "go('dispatch')":'dispatch', "go('vehicles')":'vehicles',
   "go('crew')":'clients', "go('damage')":'damage', "go('bininventory')":'junk',
-  "go('drdcalc')":'junkQuote', "go('pricing')":'pricing', "go('junkquotes')":'confirmed',
+  "go('drdcalc')":'junkQuote', "go('pricing')":'pricing', "go('junkquotes')":'confirmed', "go('photoquotes')":'pricing',
   "go('bookings')":'schedule', "go('analytics')":'analytics', "go('ourprices')":'pricing',
   "openFurniturePrices()":'furniture', "go('team')":'clients', "openUserManager()":'clients',
   "go('staffcheckin')":'confirmed', "go('emailtemplates')":'email', "goJwg('inventory')":'allJobs',
@@ -14115,7 +14117,7 @@ var NAV_COLOR={
   "go('documents')":'slate', "go('writtenquotes')":'green', "go('usage')":'violet', "go('livejobs')":'cyan',
   "go('dispatch')":'indigo', "go('vehicles')":'green', "go('crew')":'orange',
   "go('damage')":'red', "go('bininventory')":'bin',
-  "go('drdcalc')":'violet', "go('pricing')":'yellow', "go('junkquotes')":'orange', "go('bookings')":'pink',
+  "go('drdcalc')":'violet', "go('pricing')":'yellow', "go('junkquotes')":'orange', "go('photoquotes')":'pink', "go('bookings')":'pink',
   "go('analytics')":'blue',
   "go('ourprices')":'green', "openFurniturePrices()":'pink',
   "go('team')":'indigo', "openUserManager()":'blue', "go('staffcheckin')":'teal',
@@ -14844,6 +14846,7 @@ async function loadSignedInApp() {
   trackPageView('dashboard');
   if(typeof refreshSuggBadge==='function') refreshSuggBadge();
   if(typeof startMessages==='function') startMessages();
+  if(typeof startPhotoQuotes==='function') startPhotoQuotes();
   document.getElementById('login-screen').style.display = 'none';
   document.body.classList.add('signed-in');
   // Keep the push service worker registered/updated on devices that enabled it
@@ -14896,7 +14899,7 @@ function trackPageView(page){
   });
 }
 var PAGE_LABELS={dashboard:'Dashboard',jobs:'All Jobs',clients:'Clients',landscaping:'Extra Jobs',
-  jwgscheduler:'JWG Scheduler',documents:'Documents',writtenquotes:'Written Quotes',junkquotes:'Junk Quotes',suggestions:'Suggestions',messages:'Messages',livejobs:'Live Jobs',
+  jwgscheduler:'JWG Scheduler',documents:'Documents',writtenquotes:'Written Quotes',junkquotes:'Junk Quotes',photoquotes:'Needs Quoting',suggestions:'Suggestions',messages:'Messages',livejobs:'Live Jobs',
   dispatch:'Dispatch',crew:'Crew Schedule',damage:'Damage Reports',
   vehicles:'Vehicles',maintenance:'Vehicles · Maintenance tab',
   bininventory:'Bin Fleet',binmap:'Bin Fleet · Map tab',

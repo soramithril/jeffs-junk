@@ -38,6 +38,7 @@
 <link rel="stylesheet" href="app-brief.css?v=706">
 <link rel="stylesheet" href="app-kelly-list.css?v=750">
 <link rel="stylesheet" href="app-messages.css?v=773">
+<link rel="stylesheet" href="app-photo-quotes.css?v=775">
 <link rel="stylesheet" href="app-fun.css?v=706">
 <link rel="stylesheet" href="app-halloween.css?v=708">
 <link rel="stylesheet" href="app-christmas.css?v=718">
@@ -183,6 +184,7 @@
     <div class="nav-label">Quote a job</div>
     <button class="nav-item nav-item-daily" onclick="go('pricing')"><span class="icon"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></span><span>Bin Pricing</span></button>
     <button class="nav-item nav-item-daily" onclick="go('drdcalc')"><span class="icon"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="10" x2="10" y2="10"/><line x1="12" y1="10" x2="14" y2="10"/><line x1="16" y1="10" x2="16.01" y2="10"/><line x1="8" y1="14" x2="10" y2="14"/><line x1="12" y1="14" x2="14" y2="14"/><line x1="16" y1="14" x2="16.01" y2="14"/><line x1="8" y1="18" x2="10" y2="18"/><line x1="12" y1="18" x2="14" y2="18"/><line x1="16" y1="18" x2="16.01" y2="18"/></svg></span><span>Furniture Quote</span></button>
+    <button class="nav-item nav-item-daily" onclick="go('photoquotes')"><span class="icon"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></span><span>Needs Quoting</span><span id="nav-pq-badge" title="Needs quoting requests waiting on you" style="display:none;align-items:center;justify-content:center;margin-left:auto;min-width:19px;height:19px;padding:0 6px;border-radius:99px;background:var(--warn);color:#fff;font-size:10.5px;font-weight:800"></span></button>
     <button class="nav-item nav-item-daily" onclick="go('junkquotes')"><span class="icon"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></span><span>Junk Quotes</span></button>
     <div class="nav-label admin-only">Sales</div>
     <button class="nav-item nav-item-daily admin-only" onclick="go('prospects')"><span class="icon"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg></span><span class="nav-txt"><span>Prospects</span></span><span id="nav-prospects-badge" title="Follow-ups due" style="display:none;align-items:center;justify-content:center;margin-left:auto;min-width:19px;height:19px;padding:0 6px;border-radius:99px;background:var(--warn);color:#fff;font-size:10.5px;font-weight:800"></span></button>
@@ -468,6 +470,7 @@
 <div id="view-team" class="view"><div id="team-page"></div></div>
 <div id="view-suggestions" class="view"><div id="suggestions-page"></div></div>
 <div id="view-messages" class="view"><div id="messages-page"></div></div>
+<div id="view-photoquotes" class="view"><div id="photoquotes-page"></div></div>
 <div id="view-prospects" class="view"><div id="prospects-page"></div></div>
 
 <!-- ═══════════════ BOOKINGS ═══════════════ -->
@@ -3157,7 +3160,7 @@
 <script src="jwg-stamp.js?v=466"></script>
 <script src="app-fun.js?v=706"></script>
 <script src="app-icons-3d.js?v=614"></script>
-<script src="app.js?v=773"></script>
+<script src="app.js?v=775"></script>
 <script src="app-halloween.js?v=708"></script>
 <script src="app-christmas.js?v=716"></script>
 <script src="app-mobile.js?v=629"></script>
@@ -3174,6 +3177,7 @@
 <script src="app-team.js?v=682"></script>
 <script src="app-suggestions.js?v=770"></script>
 <script src="app-messages.js?v=773"></script>
+<script src="app-photo-quotes.js?v=775"></script>
 <script src="app-fbcollect.js?v=690"></script>
 <script src="app-fbdoor.js?v=698"></script>
 <script src="app-quote-visit.js?v=713"></script>

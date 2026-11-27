@@ -1,0 +1,59 @@
+/* ── NEEDS QUOTING (app-photo-quotes.js, 2026-11-26) ──────────────────────
+   Office posts photos, Jeff/Josh/Jake price them. Three groups of cards:
+   waiting for a price, priced (ready to book), done. */
+.pq-top{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:16px}
+.pq-title{font-size:22px;font-weight:800;color:var(--text)}
+.pq-sub{font-size:13.5px;color:var(--muted);margin-top:2px}
+
+.pq-form{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow-sm);padding:16px;margin-bottom:18px;display:flex;flex-direction:column;gap:12px}
+.pq-form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+.pq-form label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:600;color:var(--muted)}
+.pq-form input,.pq-form select,.pq-form textarea{border:1px solid var(--border);border-radius:8px;background:var(--surface2);padding:8px 10px;font-size:14px;font-family:inherit;color:var(--text)}
+.pq-form textarea{resize:vertical}
+.pq-photos-row{display:flex;align-items:center;gap:10px}
+.pq-add-photos{cursor:pointer}
+.pq-hint{font-size:12.5px;color:var(--muted)}
+.pq-thumbs{display:flex;flex-wrap:wrap;gap:8px}
+.pq-thumb{position:relative;width:84px;height:84px;border-radius:10px;overflow:hidden;background:var(--surface2);border:1px solid var(--border)}
+.pq-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.pq-thumb-up{display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--muted);text-align:center;padding:4px}
+.pq-thumb-x{position:absolute;top:3px;right:3px;width:22px;height:22px;border-radius:50%;border:none;background:rgba(0,0,0,.6);color:#fff;font-size:14px;line-height:1;cursor:pointer}
+.pq-form-actions{display:flex;justify-content:flex-end;gap:8px}
+
+.pq-sec{margin-bottom:22px}
+.pq-sec-h{font-size:13px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.pq-n{min-width:20px;height:20px;padding:0 6px;border-radius:99px;background:var(--surface2);border:1px solid var(--border);color:var(--text);font-size:11px;display:inline-flex;align-items:center;justify-content:center;letter-spacing:0}
+.pq-none{font-size:13.5px;color:var(--muted);padding:6px 2px}
+.pq-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}
+.pq-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow-sm);overflow:hidden;display:flex;flex-direction:column}
+.pq-card.pq-waiting{border-top:3px solid var(--warn)}
+.pq-card.pq-priced{border-top:3px solid var(--accent)}
+.pq-card.pq-done{opacity:.7}
+.pq-strip{display:flex;gap:4px;overflow-x:auto;background:var(--surface2);padding:4px}
+.pq-ph{flex:none;width:120px;height:96px;border:none;padding:0;border-radius:6px;overflow:hidden;cursor:zoom-in;background:var(--n4)}
+.pq-ph img{width:100%;height:100%;object-fit:cover;display:block}
+.pq-body{padding:12px 14px;display:flex;flex-direction:column;gap:4px}
+.pq-name{font-size:16px;font-weight:700;color:var(--text);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pq-svc{font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--surface2);border:1px solid var(--border);color:var(--muted)}
+.pq-line{font-size:13px;color:var(--text)}
+.pq-note{font-size:13.5px;line-height:1.45;white-space:pre-wrap;color:var(--text);background:var(--surface2);border-radius:8px;padding:7px 10px;margin-top:4px}
+.pq-meta{font-size:11.5px;color:var(--muted);margin-top:2px}
+.pq-wait{margin-top:8px;font-size:13px;font-weight:600;color:var(--muted)}
+.pq-quote{margin-top:10px;display:flex;flex-direction:column;gap:8px}
+.pq-quote-row{display:flex;align-items:center;gap:6px;font-weight:700;color:var(--text)}
+.pq-quote-row input{width:100%;min-width:0}
+.pq-to{white-space:nowrap;font-size:13px;color:var(--muted)}
+.pq-quote input{border:1px solid var(--border);border-radius:8px;background:var(--surface2);padding:8px 10px;font-size:14px;font-family:inherit;color:var(--text)}
+.pq-price{margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--accent-light)}
+.pq-amt{font-size:22px;font-weight:800;color:var(--accent)}
+.pq-by{font-size:12px;color:var(--muted)}
+.pq-qnote{font-size:13.5px;margin-top:4px;color:var(--text)}
+.pq-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.pq-doneby{margin-top:8px;font-size:12.5px;color:var(--muted)}
+.pq-empty{padding:40px 16px;text-align:center;color:var(--muted);font-size:14px}
+.pq-error{color:#dc2626}
+
+@media (max-width:760px){
+  .pq-top{flex-direction:column}
+  .pq-cards{grid-template-columns:1fr}
+}
