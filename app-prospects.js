@@ -486,6 +486,8 @@
   function prospectRow(p, due){
     var cat = catOf(p.biz_type), m = minutesFor(p.city), lv = lastVisit(p.id), pri = prioOf(p);
     return { src:'p', id:p.id, name:p.business_name || '(no name)', phone:p.phone || '',
+      // For the phone app: where the door is, the line to open with, who to ask for.
+      addr: [p.address, p.city].filter(Boolean).join(', '), opener: p.biz_type ? cat[3] : '', ask: p.biz_type ? cat[4] : '',
       pill: due ? ['Follow-up due', '#fbbf24'] : (pri ? ['Priority ' + pri, PRI[pri][2]] : null),
       sub: [ p.biz_type ? cat[1] : '', p.city || '', m !== null ? m + ' min out' : '',
              lv ? 'last ' + fdate(lv.visited_on) + (lv.outcome ? ', ' + lv.outcome : '') : 'never called' ]
@@ -494,6 +496,7 @@
   function leadRow(x){
     var i = JJPermitLeads.callInfo(x);
     return { src:'l', id:x.id, name:i.title, phone:i.phone, sub:i.sub,
+      addr: [x.address, x.town].filter(Boolean).join(', '), opener:'', ask:'',
       pill: i.pot === 'due' ? ['Follow-up due', '#fbbf24']
           : (i.past ? ['Past customer', '#86efac'] : ['Permit · ' + i.age, '#fb923c']) };
   }
@@ -1214,6 +1217,22 @@
                 patch:function(){ return { stage:'lost', next_action_date:null }; } }
   };
 
+  // One outcome on one row of the call list, written to the log and the record.
+  async function logOutcome(src, id, out){
+    if(src === 'l') return JJPermitLeads.outcome(+id, out);
+    var q = QUICK[out];
+    if(!q) throw new Error('Unknown call outcome: ' + out);
+    var r = await db.from('prospect_visits').insert({
+      prospect_id: id, visited_on: today(), kind: 'call',
+      spoke_to: out === 'noanswer' ? 'nobody in' : '', outcome: q.log, created_by: me()
+    });
+    if(r.error){ toast('Couldn’t log that: ' + r.error.message, 'error'); return false; }
+    var r2 = await db.from('prospects').update(q.patch()).eq('id', id);
+    if(r2.error){ toast('Logged, but the record didn’t update: ' + r2.error.message, 'error'); return false; }
+    toast(q.say);
+    return true;
+  }
+
   var API = {
     async open(){
       S.screen = '';
@@ -1250,23 +1269,14 @@
     },
     // One tap on Booked / No answer / Call back / Not interested.
     async quick(src, id, out){
-      if(src === 'l'){
-        if(!(await JJPermitLeads.outcome(+id, out))) return;
-      } else {
-        var q = QUICK[out];
-        if(!q) throw new Error('Unknown call outcome: ' + out);
-        var r = await db.from('prospect_visits').insert({
-          prospect_id: id, visited_on: today(), kind: 'call',
-          spoke_to: out === 'noanswer' ? 'nobody in' : '', outcome: q.log, created_by: me()
-        });
-        if(r.error){ toast('Couldn’t log that: ' + r.error.message, 'error'); return; }
-        var r2 = await db.from('prospects').update(q.patch()).eq('id', id);
-        if(r2.error){ toast('Logged, but the record didn’t update: ' + r2.error.message, 'error'); return; }
-        toast(q.say);
-      }
+      if(!(await logOutcome(src, id, out))) return;
       await API.open();
       API.badge();
     },
+    // The phone app (jeff.html, Prospects tab) shows the same Today list and logs the
+    // same four outcomes, without this page around them.
+    async phoneRows(){ return (await load()) ? todayRows() : null; },
+    phoneLog: logOutcome,
     // The number beside Prospects in the menu: follow-ups whose day has come.
     async badge(){
       var el = document.getElementById('nav-prospects-badge');

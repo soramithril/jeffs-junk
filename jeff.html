@@ -26,11 +26,11 @@
 <meta name="theme-color" content="#16a34a">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Geist+Mono:wght@500;600&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box}
 html,body{margin:0}
-body{background:radial-gradient(1200px 760px at 50% -8%,#eef1f3,#e0e4e7);font-family:'Inter',system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased;color:#17223a}
+body{background:radial-gradient(1200px 760px at 50% -8%,#eef1f3,#e0e4e7);font-family:Geist,'Inter',system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased;color:#17223a}
 a{color:#16a34a;text-decoration:none}
 a:hover{color:#15803d}
 @keyframes screenIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
@@ -46,16 +46,16 @@ a:hover{color:#15803d}
    of their own and the three job numbers share one strip underneath. */
 .qhero{background:#fff;border:1px solid #e7eae8;border-radius:24px;box-shadow:0 10px 26px rgba(20,40,25,.07);overflow:hidden}
 .qhead{display:flex;align-items:baseline;justify-content:space-between;padding:15px 18px 10px;cursor:pointer}
-.qtitle{font-family:'Bebas Neue',sans-serif;font-size:30px;line-height:1;letter-spacing:.4px;color:#17223a}
+.qtitle{font-family:Geist,sans-serif;font-weight:700;letter-spacing:-.03em;font-size:30px;line-height:1;letter-spacing:.4px;color:#17223a}
 .qcount{font-size:12px;font-weight:800;color:#0d6efd}
 .qrow{display:flex;align-items:center;gap:13px;padding:12px 18px;border-top:1px solid #f0f2f0;cursor:pointer}
-.qtm{min-width:56px;font-family:'Bebas Neue',sans-serif;font-size:25px;line-height:1;color:#0d6efd;white-space:nowrap}
+.qtm{min-width:56px;font-family:Geist,sans-serif;font-weight:700;letter-spacing:-.03em;font-size:25px;line-height:1;color:#0d6efd;white-space:nowrap}
 .qwho{font-weight:800;font-size:15px;color:#17223a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .qaddr{font-size:12px;color:#98a0aa;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .jstrip{display:flex;background:#fff;border:1px solid #e7eae8;border-radius:20px;box-shadow:0 6px 16px rgba(20,40,25,.05);overflow:hidden;cursor:pointer}
 .jstrip>div{flex:1;padding:12px 8px;text-align:center}
 .jstrip>div+div{border-left:1px solid #f0f2f0}
-.jn{font-family:'Bebas Neue',sans-serif;font-size:36px;line-height:.9}
+.jn{font-family:Geist,sans-serif;font-weight:700;letter-spacing:-.03em;font-size:36px;line-height:.9}
 .jk{font-size:10px;font-weight:800;letter-spacing:.7px;text-transform:uppercase;color:#98a0aa;margin-top:3px}
 .wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:40px 20px}
 .phone{position:relative;width:426px;height:898px;border-radius:56px;background:linear-gradient(150deg,#15171b,#000);padding:12px;box-shadow:0 50px 100px rgba(0,0,0,.32),0 6px 20px rgba(0,0,0,.2)}
@@ -66,6 +66,66 @@ a:hover{color:#15803d}
   .phone{width:100vw;height:100vh;border-radius:0;padding:0;box-shadow:none}
   .glass{border-radius:0}
 }
+/* ── The one phone app (2026-11-27): Jeff and Josh open the same app. A forest header,
+   a sheet that rides up over it, and a frosted tab bar along the bottom. ── */
+.screenpad{padding-bottom:calc(env(safe-area-inset-bottom, 0px) + 108px)!important}
+[data-act="goHome"]{display:none!important}
+.hx{flex:1 0 auto;display:flex;flex-direction:column;background:#f2f4f2;color:#101814}
+.hero{background:radial-gradient(120% 90% at 85% -10%,#1f6a3d 0%,transparent 55%),linear-gradient(165deg,#0b2416,#14472a 60%,#071a10);color:#fff;padding:calc(env(safe-area-inset-top, 0px) + 26px) 20px 42px}
+.hero .dt{font:500 10.5px 'Geist Mono',ui-monospace,monospace;letter-spacing:.16em;text-transform:uppercase;color:#7fe0a2}
+.hero .hi{font-size:28px;font-weight:700;letter-spacing:-.03em;margin-top:3px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.av{flex:none;width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.2);font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;letter-spacing:0}
+.dash{display:inline-block;margin-top:8px;font-size:12px;font-weight:700;color:#b9f3cd;background:rgba(255,255,255,.1);border-radius:99px;padding:5px 11px;cursor:pointer}
+.stats{display:flex;margin-top:16px}
+.stats div{flex:1}.stats div+div{border-left:1px solid rgba(255,255,255,.14);padding-left:14px}
+.stats b{font-size:28px;font-weight:600;letter-spacing:-.03em;display:block;line-height:1}
+.stats span{font-size:11px;color:#a8cbb6}
+.sheet{flex:1;margin-top:-22px;background:#f2f4f2;border-radius:26px 26px 0 0;padding:18px 0 0;display:flex;flex-direction:column;gap:13px}
+.lbl{display:flex;justify-content:space-between;align-items:baseline;padding:0 20px;font-size:18px;font-weight:700;letter-spacing:-.02em}
+.lbl small{font-size:12.5px;font-weight:600;color:#0f7a36}
+.reel{display:flex;gap:10px;padding:0 16px 4px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none}.reel::-webkit-scrollbar{display:none}
+.nx{margin:0 16px;background:#101814;color:#fff;border-radius:22px;padding:15px;display:flex;flex-direction:column;gap:12px;box-shadow:0 10px 22px rgba(16,24,20,.2)}
+.nx .top{display:flex;align-items:center;gap:13px}
+.nx .tm{flex:none;font-size:27px;font-weight:600;letter-spacing:-.04em;color:#30d158;line-height:1}
+.nx b{font-size:15px;display:block;letter-spacing:-.01em}.nx .ad{font-size:12.5px;color:#9db0a5}
+.nx .btns{display:flex;gap:8px}
+.nx .btns a,.nx .btns div{flex:1;text-align:center;border-radius:14px;padding:11px 0;font-size:14px;font-weight:700;background:rgba(255,255,255,.1);color:#fff;text-decoration:none;cursor:pointer}
+.nx .btns .go{background:#30d158;color:#03230e}
+.quiet{margin:0 16px;background:#fff;border-radius:18px;padding:13px 15px;display:flex;align-items:center;gap:10px;font-size:14px;cursor:pointer}
+.quiet i{width:9px;height:9px;border-radius:50%;flex:none}.quiet span{margin-left:auto;color:#74807a;font-size:13px;white-space:nowrap}
+.wrapx{margin:0 16px}
+.large{padding:calc(env(safe-area-inset-top, 0px) + 28px) 20px 2px;font-size:32px;font-weight:800;letter-spacing:-.04em}
+.cardx{margin:0 16px;background:#fff;border-radius:20px;overflow:hidden}
+.vrow{display:flex;align-items:center;gap:12px;padding:13px 15px;border-top:1px solid #eef1ee;cursor:pointer}
+.vrow:first-child{border-top:none}
+.vrow .tm{flex:none;min-width:62px;font-size:17px;font-weight:600;letter-spacing:-.02em;color:#0f7a36}
+.vrow b{font-size:15px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vrow small{font-size:12.5px;color:#74807a;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vrow .st{flex:none;font-size:13px;font-weight:700;color:#0f7a36}
+.sec{padding:4px 20px 0;font:600 10.5px 'Geist Mono',ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase;color:#74807a}
+.emptyx{margin:0 16px;background:#fff;border-radius:20px;padding:26px 18px;text-align:center;color:#74807a;font-size:14px}
+.round{margin:0 16px;border-radius:20px;padding:15px 17px;color:#fff;background:radial-gradient(120% 120% at 90% 0%,#1f6a3d,transparent 60%),linear-gradient(160deg,#0b2416,#14472a)}
+.round b{font-size:20px;letter-spacing:-.02em;display:block}.round span{font-size:12.5px;color:#a8cbb6}
+.door{margin:0 16px;background:#fff;border-radius:20px;padding:13px 15px;display:flex;flex-direction:column;gap:4px}
+.door .k{font:600 9.5px 'Geist Mono',ui-monospace,monospace;letter-spacing:.1em;text-transform:uppercase}
+.door b{font-size:16px;letter-spacing:-.01em}.door .sb{font-size:12.5px;color:#74807a}
+.door q{quotes:none;font-size:13px;font-style:italic;line-height:1.4;margin-top:2px}
+.door .ask{font-size:12px;color:#74807a}
+.door .acts{display:flex;gap:7px;margin-top:8px}
+.door .acts a,.door .acts div{flex:1;text-align:center;font-size:13px;font-weight:700;border-radius:13px;padding:10px 0;background:#f2f4f2;color:#101814;text-decoration:none;cursor:pointer}
+.door .acts .go{background:#101814;color:#fff}
+#tabs{position:absolute;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom, 0px) + 12px);z-index:60;display:flex;background:rgba(255,255,255,.74);-webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6);border:1px solid rgba(255,255,255,.8);border-radius:30px;padding:6px;box-shadow:0 10px 28px rgba(16,24,20,.18)}
+#tabs:empty{display:none}
+#tabs div{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10px;font-weight:600;color:#74807a;padding:7px 0 6px;border-radius:24px;position:relative;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#tabs .on{background:#101814;color:#fff}
+#tabs svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#tabs em{position:absolute;top:2px;left:calc(50% + 6px);font:600 9.5px 'Geist Mono',ui-monospace,monospace;font-style:normal;background:#ff9f0a;color:#231500;border-radius:99px;padding:0 5px}
+#sheet:empty{display:none}
+#sheet{position:absolute;inset:0;z-index:85;background:rgba(10,18,13,.45);display:flex;align-items:flex-end}
+#sheet .in{width:100%;background:#fff;border-radius:26px 26px 0 0;padding:18px 16px calc(env(safe-area-inset-bottom, 0px) + 18px);display:flex;flex-direction:column;gap:9px}
+#sheet h3{margin:0;font-size:19px;letter-spacing:-.02em}#sheet p{margin:0 0 4px;font-size:13px;color:#74807a}
+#sheet .o{border-radius:15px;padding:14px 0;text-align:center;font-size:15px;font-weight:700;background:#f2f4f2;cursor:pointer}
+#sheet .o.go{background:#30d158;color:#03230e}#sheet .o.x{background:none;color:#74807a}
 </style>
 </head>
 <body>
@@ -76,6 +136,8 @@ a:hover{color:#15803d}
         <div id="screen" style="flex:1 0 auto;display:flex;flex-direction:column"></div>
       </div>
 
+      <div id="tabs"></div>
+      <div id="sheet"></div>
       <div id="toast"></div>
       <div id="busy"></div>
     </div>
@@ -86,7 +148,11 @@ a:hover{color:#15803d}
 <input id="jeff-date-input" type="date" style="position:fixed;opacity:0;pointer-events:none;width:1px;height:1px">
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0"></script>
-<script src="pq-phone.js?v=775"></script>
+<script src="pq-phone.js?v=777"></script>
+<!-- The dashboard's own Prospects code: the Prospects tab shows its Today list and logs
+     through it, so the phone and the dashboard can never rank or log differently. -->
+<script src="app-permit-leads.js?v=777"></script>
+<script src="app-prospects.js?v=777"></script>
 <script>
 (function(){
   "use strict";
@@ -100,7 +166,8 @@ a:hover{color:#15803d}
   var state = {
     screen:'home', dayOffset:0, truckIdx:0, angle:0, filter:'all',
     toast:'', busy:'', fleet:null, fleetErr:false, jobs:null, syncedAt:'',
-    authChecked:false, authed:false, me:null
+    authChecked:false, authed:false, me:null, crewId:null,
+    pros:null, prosErr:false, logFor:null   // Prospects tab: the round, and the door being logged
   };
   var lastScreen = null;
   var toastTimer = null, feedTimer = null, pendingJob = null;
@@ -117,6 +184,8 @@ a:hover{color:#15803d}
   // supabase-js persists the session in localStorage under the same key the dashboard
   // uses (same origin + project), so a dashboard login carries straight into this app.
   var db = supabase.createClient(SB_URL, SB_KEY);
+  window.db = db;                                   // app-prospects.js / app-permit-leads.js read these two
+  window.toast = function(m){ showToast(m); };
   // Cloudinary unsigned upload — same account/preset as the dashboard (see app.js).
   var CLOUDINARY_CLOUD_NAME = 'dglezca2l';
   var CLOUDINARY_PRESET = 'jeffs_junk';
@@ -203,7 +272,7 @@ a:hover{color:#15803d}
   // Pulls the real fleet from Supabase (vehicles + odometer + maintenance + today's
   // driver) plus live Geotab position, and builds one model per truck. Non-fleet
   // (leaderboard-only personal) trucks are excluded, matching the desktop fleet views.
-  function loadAll(){ loadFleet(); loadJobs(); }
+  function loadAll(){ loadFleet(); loadJobs(); loadPros(); }
 
   function loadFleet(){
     Promise.all([
@@ -277,7 +346,7 @@ a:hover{color:#15803d}
   function loadJobs(){
     var since = ymd(dateFromOffset(-3));
     db.from('jobs')
-      .select('job_id,service,status,name,city,address,time,date,bin_dropoff,bin_pickup,bin_dropoff_time,bin_pickup_time,junk_date,junk_time,fb_date,fb_time,photos,bin_size')
+      .select('job_id,service,status,name,city,address,time,date,bin_dropoff,bin_pickup,bin_dropoff_time,bin_pickup_time,junk_date,junk_time,fb_date,fb_time,photos,bin_size,assigned_crew_ids,quote_bins')
       .neq('status','Cancelled')
       .or('date.gte.'+since+',bin_dropoff.gte.'+since+',bin_pickup.gte.'+since+',junk_date.gte.'+since+',fb_date.gte.'+since)
       .limit(1500)
@@ -436,7 +505,10 @@ a:hover{color:#15803d}
     pickTruck:function(arg){ pickTruck(arg); }, onLoc:refreshFleet,
     setAngle:function(arg){ setAngle(arg); }, nextAngle:nextAngle,
     addPhoto:function(arg){ addPhoto(arg); },
-    goQuotes:function(){ state.filter='Quote'; nav('photos'); },
+    goQuotes:function(){ nav('quotes'); }, goPhotos:function(){ state.filter='all'; nav('photos'); },
+    tab:function(arg){ nav(arg); },
+    logOpen:function(arg){ state.logFor=findPro(arg); renderSheet(); }, logClose:function(){ state.logFor=null; renderSheet(); }, logPick:logPick,
+    retryPros:function(){ showToast('🔄 Trying again…'); loadPros(); },
     openVisit:function(id){ location.href='quotes.html?from=jeff&q='+encodeURIComponent(id); },
     delPhoto:delPhoto,
     retryJobs:function(){ showToast('🔄 Trying again…'); loadJobs(); },
@@ -447,109 +519,165 @@ a:hover{color:#15803d}
   // ---------- helpers ----------
   function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
-  // Today's quote jobs (Junk Quote booked for today), with time + location.
-  function todaysQuotes(){
-    var T=todayISO();
-    // Same rule the dashboard uses (jobSchedDate in app.js): the quote date wins,
-    // and the booking date is only a fallback. The old three-way OR put a quote on
-    // BOTH days whenever the two differed - 47 of the 641 quotes on file. fb_date is
-    // dropped entirely: no Junk Quote has ever carried one.
-    return (state.jobs||[]).filter(function(j){ return j.service==='Junk Quote' && (j.junk_date||j.date)===T; })
-      .map(function(j){
-        var tm = j.junk_date ? j.junk_time : j.time;
-        return { id:j.job_id, who:[j.name,j.city].filter(Boolean).join(' · '), addr:j.address||'', time:prettyTime(tm), tk:timeKey(tm) };
-      })
-      .sort(function(a,b){ return a.tk-b.tk; });
+  // ---------- screens ----------
+  // Who gets the Prospects tab: Josh does the rounds; Jake sees it too so he can check it.
+  function hasProspects(){ return !!state.me && (state.me.name==='Josh' || state.me.name==='Jake'); }
+
+  // Junk Quote visits that are mine to do: my name is on them, or nobody's is yet.
+  // The quote date wins over the booking date (same rule as the dashboard's jobSchedDate).
+  function visitDay(j){ return j.junk_date || j.date; }
+  function myVisits(){
+    return (state.jobs||[]).filter(function(j){
+      if(j.service!=='Junk Quote') return false;
+      var crew = j.assigned_crew_ids || [];
+      return !state.crewId || !crew.length || crew.indexOf(state.crewId)>=0;
+    }).map(function(j){
+      var tm = j.junk_date ? j.junk_time : j.time;
+      return { id:j.job_id, day:visitDay(j), name:j.name||'Quote '+j.job_id, addr:[j.address,j.city].filter(Boolean).join(', '),
+               time:prettyTime(tm), tk:timeKey(tm), sent:j.quote_bins!=null };
+    }).sort(function(a,b){ return a.day===b.day ? a.tk-b.tk : (a.day<b.day?-1:1); });
+  }
+  function mapsUrl(addr){ return 'https://www.google.com/maps?q='+encodeURIComponent(addr); }
+
+  function homeHTML(){
+    var loaded = state.jobs!==null, T=todayISO();
+    var today = loaded ? dayStops(T) : [];
+    var visits = loaded ? myVisits().filter(function(v){ return v.day===T; }) : [];
+    var toPrice = PQPhone.count();
+    var num = function(v){ return loaded ? v : '·'; };
+    var stats = hasProspects()
+      ? [[num(visits.length),'your visits'],[toPrice,'to price'],[state.pros?state.pros.length:'·','doors to knock']]
+      : [[num(today.length),'stops today'],[num(today.filter(function(s){return s.label==='Drop';}).length),'bin drops'],[num(today.filter(function(s){return s.label==='Pick';}).length),'pickups']];
+    var h=new Date().getHours(), hello = h<12?'Morning':h<17?'Afternoon':'Evening';
+    var who = state.me && state.me.name ? state.me.name : '';
+    var showDash = isJake || who==='Jake';
+
+    var next = visits.filter(function(v){ return !v.sent; })[0];
+    var nextCard = !loaded ? '<div class="emptyx">Loading…</div>'
+      : state.jobsErr && !state.jobs.length ? '<div class="emptyx pa" data-act="retryJobs">Couldn\'t load your day. Tap to try again.</div>'
+      : next ? '<div class="nx"><div class="top"><span class="tm">'+esc(next.time||'Today')+'</span><div style="min-width:0"><b>Quote visit · '+esc(next.name)+'</b><span class="ad">'+esc(next.addr)+'</span></div></div>'+
+          '<div class="btns">'+(next.addr?'<a href="'+mapsUrl(next.addr)+'" target="_blank" rel="noopener">Directions</a>':'')+'<div class="go pa" data-act="openVisit" data-arg="'+esc(next.id)+'">Start quote</div></div></div>'
+      : '<div class="emptyx">No quote visits left today.</div>';
+
+    var flagged=TRUCKS().filter(function(t){ return t.alerts && t.alerts.length; });
+    flagged.sort(function(a,b){ return (b.worst==='bad'?1:0)-(a.worst==='bad'?1:0); });
+    var truckRow = flagged.length
+      ? '<div class="quiet pa" data-act="openAlert"><i style="background:'+(flagged[0].worst==='bad'?'#ff453a':'#ff9f0a')+'"></i><b>'+esc(shortName(flagged[0].name))+'</b>&nbsp;'+esc(flagged[0].alerts[0].text.toLowerCase())+'<span>'+(flagged.length>1?'+'+(flagged.length-1)+' more ':'')+'›</span></div>'
+      : '';
+
+    return '<div class="hx screenpad" style="padding:0">'+
+      '<div class="hero"><div class="dt">'+esc(new Date().toLocaleDateString('en-US',{weekday:'short', month:'short', day:'numeric'}))+'</div>'+
+        '<div class="hi"><span>'+hello+(who?', '+esc(who):'')+'</span><span class="av">'+esc(who.charAt(0))+'</span></div>'+
+        (showDash?'<span class="dash pa" data-act="goDash">⇄ Full dashboard</span>':'')+
+        '<div class="stats">'+stats.map(function(x){ return '<div><b>'+x[0]+'</b><span>'+x[1]+'</span></div>'; }).join('')+'</div></div>'+
+      '<div class="sheet">'+
+        (toPrice ? '<div class="lbl">Needs your price <small>'+toPrice+' waiting</small></div><div class="reel">'+PQPhone.tiles()+'</div>' : '')+
+        '<div class="lbl">Next up</div>'+nextCard+
+        truckRow+
+        '<div class="wrapx">'+PQPhone.alertsRow()+'</div>'+
+      '</div></div>';
   }
 
-  // ---------- screens ----------
-  function homeHTML(){
-    var trucks=TRUCKS();
-    var flagged=[]; trucks.forEach(function(t){ if(t.alerts && t.alerts.length) flagged.push(t); });
-    flagged.sort(function(a,b){ return (b.worst==='bad'?1:0)-(a.worst==='bad'?1:0); });
-    var alert='';
-    if(flagged.length){
-      var lead=flagged[0], urgent=lead.worst==='bad';
-      var extra=flagged.length>1 ? ' · +'+(flagged.length-1)+' more truck'+(flagged.length>2?'s':'') : '';
-      alert =
-      '<div class="pa" data-act="openAlert" style="display:flex;align-items:center;gap:12px;background:linear-gradient(180deg,#fffdf3,#fff6dd);border:1px solid #f4e1a4;border-radius:20px;padding:13px 15px;cursor:pointer">'+
-        '<div style="width:44px;height:44px;border-radius:13px;background:#fdecb8;display:flex;align-items:center;justify-content:center;font-size:22px">'+(urgent?'🔴':'🟡')+'</div>'+
-        '<div style="flex:1"><div style="font-weight:800;font-size:15px;color:#7c5e12">'+esc(lead.name)+' needs attention</div><div style="font-size:13px;color:#a1801f;margin-top:1px">'+esc(lead.alerts.map(function(a){return a.text;}).join(' · '))+extra+'</div></div>'+
-        '<div style="color:#d6b24a;font-size:22px">›</div>'+
-      '</div>';
-    }
-    var loaded = state.jobs!==null;
-    var today = loaded ? dayStops(todayISO()) : [];
-    var nDrops = today.filter(function(s){return s.label==='Drop';}).length;
-    var nPicks = today.filter(function(s){return s.label==='Pick';}).length;
-    var jVal = loaded ? today.length : '·', dVal = loaded ? nDrops : '·', pVal = loaded ? nPicks : '·';
-    var eyebrow = new Date().toLocaleDateString('en-US',{weekday:'long', month:'short', day:'numeric'});
-    var who = state.me && state.me.name ? state.me.name : 'there';
-    var showDash = isJake || (state.me && state.me.name==='Jake');
-    var dashPill = showDash ? ('<div class="pa" data-act="goDash" style="display:flex;align-items:center;justify-content:center;gap:8px;background:#eef2ff;border:1px solid #d9e0f7;border-radius:14px;padding:11px;font-size:13px;font-weight:800;color:#4152b3;cursor:pointer">⇄ Switch to full dashboard</div>') : '';
-
-    // Today's quotes lead the screen: the whole card is theirs and every quote is
-    // listed, because hiding the third one behind a '+2 more' is what buried them.
-    var quotes = loaded ? todaysQuotes() : [];
-    var qRows;
-    if(!loaded){
-      qRows = '<div class="qrow"><div style="flex:1;font-size:14px;color:#98a0aa">Loading…</div></div>';
-    } else if(quotes.length){
-      qRows = quotes.map(function(q){
-        // A tap starts the quote visit on the phone Quotes page (quotes.html).
-        return '<div class="pa qrow" data-act="openVisit" data-arg="'+esc(q.id)+'">'+
-            '<div class="qtm">'+esc(q.time||'—')+'</div>'+
-            '<div style="flex:1;min-width:0"><div class="qwho">'+esc(q.who||'Quote')+'</div>'+(q.addr?'<div class="qaddr">'+esc(q.addr)+'</div>':'')+'</div>'+
-            '<div style="font-size:15px;font-weight:800;color:#16a34a">Start ›</div>'+
-          '</div>';
-      }).join('');
-    } else {
-      qRows = '<div class="pa qrow" data-act="goQuotes">'+
-          '<div style="flex:1;font-size:14px;color:#98a0aa">No quotes today — tap to add photos</div>'+
-          '<div style="color:#c2cbd2;font-size:20px">›</div>'+
-        '</div>';
-    }
-    var quotesCard =
-      '<div class="qhero">'+
-        '<div class="pa qhead" data-act="goQuotes">'+
-          '<div class="qtitle">Today&rsquo;s Quotes</div>'+
-          (quotes.length?'<div class="qcount">'+quotes.length+'</div>':'')+
-        '</div>'+
-        qRows+
-      '</div>';
-    // One strip instead of a giant green panel plus two tiles: the same three numbers,
-    // the same tap through to the day's list, a quarter of the height.
-    var jobsStrip =
-      '<div class="pa jstrip" data-act="goJobs">'+
-        '<div><div class="jn" style="color:#16a34a">'+jVal+'</div><div class="jk">Stops</div></div>'+
-        '<div><div class="jn" style="color:#0e7490">'+dVal+'</div><div class="jk">Drops</div></div>'+
-        '<div><div class="jn" style="color:#be185d">'+pVal+'</div><div class="jk">Picks</div></div>'+
-      '</div>';
-
-    return '<div class="screenpad" style="flex:1 0 auto;background:linear-gradient(180deg,#f7f9f7,#edf1ee);padding:calc(env(safe-area-inset-top, 0px) + 22px) 18px calc(env(safe-area-inset-bottom, 0px) + 24px);display:flex;flex-direction:column;gap:12px">'+
-      dashPill+
-      '<div style="display:flex;align-items:center;justify-content:space-between;margin-top:2px">'+
-        '<div>'+
-          '<div style="font-size:11px;font-weight:800;letter-spacing:1.6px;color:#16a34a;text-transform:uppercase">'+esc(eyebrow)+'</div>'+
-          '<div style="font-family:\'Bebas Neue\',sans-serif;font-size:27px;line-height:.95;color:#17223a;letter-spacing:.5px;margin-top:2px">Hey '+esc(who)+' 👋</div>'+
-        '</div>'+
-        '<div style="width:38px;height:38px;border-radius:12px;background:linear-gradient(160deg,#22c55e,#15803d);display:flex;align-items:center;justify-content:center;font-size:19px;box-shadow:0 6px 14px rgba(22,163,74,.34)">🚛</div>'+
-      '</div>'+
-
-      PQPhone.card()+
-
-      quotesCard+
-
-      jobsStrip+
-
-      alert+
-
-      '<div class="pa" data-act="goTrucks" style="display:flex;align-items:center;gap:14px;background:#fff;border:1px solid #e7eae8;border-radius:20px;padding:13px 16px;box-shadow:0 6px 16px rgba(20,40,25,.05);cursor:pointer">'+
-        '<div style="width:44px;height:44px;border-radius:14px;background:#eaf3ff;display:flex;align-items:center;justify-content:center;font-size:22px">🚛</div>'+
-        '<div style="flex:1"><div style="font-weight:800;font-size:17px;color:#17223a">Trucks</div><div style="font-size:13px;color:#98a0aa">Oil, stickers &amp; more</div></div>'+
-        '<div style="color:#c2cbd2;font-size:22px">›</div>'+
-      '</div>'+
+  // Quotes tab: photos waiting on a price, then my quote visits for the week.
+  function quotesHTML(){
+    var loaded = state.jobs!==null, T=todayISO();
+    var pq = PQPhone.rows();
+    var visits = loaded ? myVisits().filter(function(v){ return v.day>=T; }) : [];
+    var byDay = {}, days = [];
+    visits.forEach(function(v){ if(!byDay[v.day]){ byDay[v.day]=[]; days.push(v.day); } byDay[v.day].push(v); });
+    var dayName = function(d){
+      if(d===T) return 'Today';
+      if(d===ymd(dateFromOffset(1))) return 'Tomorrow';
+      return new Date(d+'T12:00:00').toLocaleDateString('en-US',{weekday:'long', month:'short', day:'numeric'});
+    };
+    var list = !loaded ? '<div class="emptyx">Loading…</div>'
+      : !days.length ? '<div class="emptyx">No quote visits coming up. When the office books one, it shows here.</div>'
+      : days.map(function(d){
+          return '<div class="sec">'+esc(dayName(d))+'</div><div class="cardx">'+byDay[d].map(function(v){
+            return '<div class="vrow pa" data-act="openVisit" data-arg="'+esc(v.id)+'"><span class="tm">'+esc(v.time||'—')+'</span>'+
+              '<span style="flex:1;min-width:0"><b>'+esc(v.name)+'</b><small>'+esc(v.addr)+'</small></span>'+
+              '<span class="st">'+(v.sent?'Sent ✓':'Start ›')+'</span></div>';
+          }).join('')+'</div>';
+        }).join('');
+    return '<div class="hx screenpad" style="padding:0;gap:12px">'+
+      '<div class="large">Quotes</div>'+
+      (pq ? '<div class="lbl">Photos to price</div><div class="cardx">'+pq+'</div>' : '')+
+      '<div class="lbl">Quote visits</div>'+list+
+      '<div class="quiet pa" data-act="goPhotos" style="margin-top:4px"><b>📷 Add photos to a job</b><span>›</span></div>'+
     '</div>';
+  }
+
+  // Prospects tab (Josh): the dashboard's own Today list — follow-ups due, then fresh
+  // permits, then the best businesses nobody has called — one card per door.
+  function loadPros(){
+    if(!hasProspects()) return;
+    JJProspects.phoneRows().then(function(rows){
+      if(rows===null){ setState({ prosErr:true }); return; }
+      setState({ pros:rows, prosErr:false });
+    });
+  }
+  function prospectsHTML(){
+    var body;
+    if(state.pros===null) body = '<div class="emptyx'+(state.prosErr?' pa" data-act="retryPros">Couldn\'t load the round. Tap to try again.':'">Loading the round…')+'</div>';
+    else if(!state.pros.length) body = '<div class="emptyx">Nothing on the round right now.</div>';
+    else {
+      var due = state.pros.filter(function(r){ return r.pill && r.pill[0]==='Follow-up due'; }).length;
+      body = '<div class="round"><b>Today\'s round</b><span>'+state.pros.length+' door'+(state.pros.length!==1?'s':'')+(due?' · '+due+' follow-up'+(due!==1?'s':'')+' due':'')+'</span></div>'+
+        state.pros.map(function(r){
+          var tel = String(r.phone||'').replace(/[^0-9+]/g,'');
+          return '<div class="door">'+
+            (r.pill?'<span class="k" style="color:'+(r.pill[0]==='Follow-up due'?'#b36b00':r.src==='l'?'#0a84ff':'#0f7a36')+'">'+esc(r.pill[0])+'</span>':'<span class="k" style="color:#74807a">'+(r.src==='l'?'Permit':'Business')+'</span>')+
+            '<b>'+esc(r.name)+'</b><span class="sb">'+esc(r.sub)+'</span>'+
+            (r.opener?'<q>“'+esc(r.opener)+'”</q>':'')+
+            (r.ask?'<span class="ask">Ask for: '+esc(r.ask)+'</span>':'')+
+            '<div class="acts">'+
+              (r.addr?'<a href="'+mapsUrl(r.addr)+'" target="_blank" rel="noopener">Directions</a>':'')+
+              (tel?'<a href="tel:'+esc(tel)+'">Call</a>':'')+
+              '<div class="go pa" data-act="logOpen" data-arg="'+r.src+'|'+esc(r.id)+'">Log it</div>'+
+            '</div></div>';
+        }).join('');
+    }
+    return '<div class="hx screenpad" style="padding:0;gap:10px"><div class="large">Prospects</div>'+body+'</div>';
+  }
+  function findPro(arg){
+    var bits=String(arg).split('|');
+    return (state.pros||[]).filter(function(r){ return r.src===bits[0] && String(r.id)===bits[1]; })[0] || null;
+  }
+  function renderSheet(){
+    var el=document.getElementById('sheet'), r=state.logFor;
+    if(!r){ el.innerHTML=''; return; }
+    var o=function(key,label,cls){ return '<div class="o pa'+(cls?' '+cls:'')+'" data-act="logPick" data-arg="'+key+'">'+label+'</div>'; };
+    el.innerHTML='<div class="in"><h3>'+esc(r.name)+'</h3><p>How did it go? This goes in the same log as the dashboard.</p>'+
+      o('booked','Booked a bin','go')+o('callback','Come back in a week')+o('noanswer','Nobody in · try tomorrow')+o('no','Not interested')+
+      '<div class="o x pa" data-act="logClose">Cancel</div></div>';
+  }
+  async function logPick(out){
+    var r=state.logFor; if(!r) return;
+    state.logFor=null; renderSheet();
+    setBusy('Saving…','');
+    var ok = await JJProspects.phoneLog(r.src, r.id, out);
+    setBusy('');
+    if(ok) loadPros();
+  }
+
+  var TAB_ICON = {
+    home:'<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/>',
+    quotes:'<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3"/>',
+    prospects:'<path d="M12 21s7-6.2 7-11.500A7 7 0 0 0 5 9.500C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/>',
+    jobs:'<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+    trucks:'<path d="M2 7h11v9H2zM13 10h5l3 3v3h-8z"/><circle cx="7" cy="18" r="1.800"/><circle cx="17" cy="18" r="1.800"/>'
+  };
+  function renderTabs(viewKey){
+    var el=document.getElementById('tabs');
+    if(viewKey==='splash'){ el.innerHTML=''; return; }
+    var on = viewKey==='photos' ? 'quotes' : viewKey;
+    var tabs=[['home','Today'],['quotes','Quotes']];
+    if(hasProspects()) tabs.push(['prospects','Prospects']);
+    tabs.push(['jobs','The Day'],['trucks','Trucks']);
+    var n=PQPhone.count();
+    el.innerHTML=tabs.map(function(t){
+      return '<div data-act="tab" data-arg="'+t[0]+'"'+(t[0]===on?' class="on"':'')+'><svg viewBox="0 0 24 24">'+TAB_ICON[t[0]]+'</svg>'+t[1]+(t[0]==='quotes'&&n?'<em>'+n+'</em>':'')+'</div>';
+    }).join('');
   }
 
   function jobsHTML(){
@@ -591,36 +719,36 @@ a:hover{color:#15803d}
       // Never claim a free day when the truth is a failed load.
       stops = '<div class="pa" data-act="retryJobs" style="margin-top:8px;background:#fff;border:1px solid #f0b27a;border-radius:22px;padding:34px 20px;text-align:center;box-shadow:0 6px 16px rgba(20,40,25,.05);cursor:pointer">'+
         '<div style="font-size:40px">📡</div>'+
-        '<div style="font-family:\'Bebas Neue\',sans-serif;font-size:26px;color:#17223a;margin-top:8px;letter-spacing:.5px">Couldn\'t load your day</div>'+
+        '<div style="font-family:Geist,sans-serif;font-weight:700;letter-spacing:-.03em;font-size:26px;color:#17223a;margin-top:8px;letter-spacing:.5px">Couldn\'t load your day</div>'+
         '<div style="font-size:14px;color:#5b6472;margin-top:4px">No signal, or the server didn\'t answer. Tap to try again.</div>'+
       '</div>';
     } else {
       stops = '<div style="margin-top:8px;background:#fff;border:1px solid #e7eae8;border-radius:22px;padding:38px 20px;text-align:center;box-shadow:0 6px 16px rgba(20,40,25,.05)">'+
         '<div style="font-size:44px">🌤️</div>'+
-        '<div style="font-family:\'Bebas Neue\',sans-serif;font-size:28px;color:#17223a;margin-top:8px;letter-spacing:.5px">Nothing booked</div>'+
+        '<div style="font-family:Geist,sans-serif;font-weight:700;letter-spacing:-.03em;font-size:28px;color:#17223a;margin-top:8px;letter-spacing:.5px">Nothing booked</div>'+
         '<div style="font-size:14px;color:#98a0aa;margin-top:2px">No stops on this day.</div>'+
       '</div>';
     }
     return '<div class="screenpad" style="flex:1 0 auto;background:linear-gradient(180deg,#f7f9f7,#edf1ee);padding:calc(env(safe-area-inset-top, 0px) + 22px) 18px calc(env(safe-area-inset-bottom, 0px) + 24px);display:flex;flex-direction:column;gap:14px">'+
       '<div style="display:flex;align-items:center;gap:12px">'+
         '<div class="pa" data-act="goHome" style="width:44px;height:44px;border-radius:50%;background:#fff;border:1px solid #e7eae8;display:flex;align-items:center;justify-content:center;font-size:22px;color:#5b6472;box-shadow:0 4px 12px rgba(20,40,25,.05);cursor:pointer">‹</div>'+
-        '<div style="font-family:\'Bebas Neue\',sans-serif;font-size:36px;letter-spacing:.6px;color:#17223a;line-height:1;flex:1">The Day</div>'+
+        '<div style="font-family:Geist,sans-serif;font-weight:700;letter-spacing:-.03em;font-size:36px;letter-spacing:.6px;color:#17223a;line-height:1;flex:1">The Day</div>'+
         '<div class="pa" data-act="onPick" style="width:44px;height:44px;border-radius:13px;background:#fff;border:1px solid #e7eae8;display:flex;align-items:center;justify-content:center;font-size:19px;box-shadow:0 4px 12px rgba(20,40,25,.05);cursor:pointer">📅</div>'+
       '</div>'+
 
       '<div style="background:#fff;border:1px solid #e7eae8;border-radius:22px;padding:14px 12px;box-shadow:0 6px 16px rgba(20,40,25,.05)">'+
         '<div style="display:flex;align-items:center;justify-content:space-between">'+
           '<div class="pa" data-act="onPrev" style="width:44px;height:44px;border-radius:50%;background:#f1f4f2;display:flex;align-items:center;justify-content:center;font-size:22px;color:#5b6472;cursor:pointer">‹</div>'+
-          '<div data-act="onPick" style="text-align:center;cursor:pointer"><div style="font-family:\'Bebas Neue\',sans-serif;font-size:34px;letter-spacing:1px;color:#16a34a;line-height:.9">'+esc(lab)+'</div><div style="font-size:13px;font-weight:600;color:#5b6472;margin-top:3px">'+esc(dateStr)+'</div></div>'+
+          '<div data-act="onPick" style="text-align:center;cursor:pointer"><div style="font-family:Geist,sans-serif;font-weight:700;letter-spacing:-.03em;font-size:34px;letter-spacing:1px;color:#16a34a;line-height:.9">'+esc(lab)+'</div><div style="font-size:13px;font-weight:600;color:#5b6472;margin-top:3px">'+esc(dateStr)+'</div></div>'+
           '<div class="pa" data-act="onNext" style="width:44px;height:44px;border-radius:50%;background:#f1f4f2;display:flex;align-items:center;justify-content:center;font-size:22px;color:#5b6472;cursor:pointer">›</div>'+
         '</div>'+
         '<div style="text-align:center;font-size:11px;color:#aab1b9;margin-top:8px;letter-spacing:.4px">‹ › to change day, or 📅 to jump to any date</div>'+
       '</div>'+
 
       '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px">'+
-        '<div style="background:#ecfdf3;border:1px solid #c9ecd6;border-radius:16px;padding:11px 8px;text-align:center"><div style="font-family:\'Bebas Neue\',sans-serif;font-size:38px;line-height:.8;color:#16a34a">'+(loaded?arr.length:'·')+'</div><div style="font-size:10px;font-weight:800;letter-spacing:.5px;color:#15803d;text-transform:uppercase;margin-top:4px">Stops</div></div>'+
-        '<div style="background:#ecfbff;border:1px solid #bce6f2;border-radius:16px;padding:11px 8px;text-align:center"><div style="font-family:\'Bebas Neue\',sans-serif;font-size:38px;line-height:.8;color:#0e7490">'+(loaded?nDrops:'·')+'</div><div style="font-size:10px;font-weight:800;letter-spacing:.5px;color:#0e7490;text-transform:uppercase;margin-top:4px">Drops</div></div>'+
-        '<div style="background:#fdeef5;border:1px solid #f3cadd;border-radius:16px;padding:11px 8px;text-align:center"><div style="font-family:\'Bebas Neue\',sans-serif;font-size:38px;line-height:.8;color:#be185d">'+(loaded?nPicks:'·')+'</div><div style="font-size:10px;font-weight:800;letter-spacing:.5px;color:#be185d;text-transform:uppercase;margin-top:4px">Picks</div></div>'+
+        '<div style="background:#ecfdf3;border:1px solid #c9ecd6;border-radius:16px;padding:11px 8px;text-align:center"><div style="font-family:Geist,sans-serif;font-weight:700;letter-spacing:-.03em;font-size:38px;line-height:.8;color:#16a34a">'+(loaded?arr.length:'·')+'</div><div style="font-size:10px;font-weight:800;letter-spacing:.5px;color:#15803d;text-transform:uppercase;margin-top:4px">Stops</div></div>'+
+        '<div style="background:#ecfbff;border:1px solid #bce6f2;border-radius:16px;padding:11px 8px;text-align:center"><div style="font-family:Geist,sans-serif;font-weight:700;letter-spacing:-.03em;font-size:38px;line-height:.8;color:#0e7490">'+(loaded?nDrops:'·')+'</div><div style="font-size:10px;font-weight:800;letter-spacing:.5px;color:#0e7490;text-transform:uppercase;margin-top:4px">Drops</div></div>'+
+        '<div style="background:#fdeef5;border:1px solid #f3cadd;border-radius:16px;padding:11px 8px;text-align:center"><div style="font-family:Geist,sans-serif;font-weight:700;letter-spacing:-.03em;font-size:38px;line-height:.8;color:#be185d">'+(loaded?nPicks:'·')+'</div><div style="font-size:10px;font-weight:800;letter-spacing:.5px;color:#be185d;text-transform:uppercase;margin-top:4px">Picks</div></div>'+
       '</div>'+
 
       stops+
@@ -669,8 +797,8 @@ a:hover{color:#15803d}
     }
     return '<div class="screenpad" style="flex:1 0 auto;background:linear-gradient(180deg,#f7f9f7,#edf1ee);padding:calc(env(safe-area-inset-top, 0px) + 22px) 18px calc(env(safe-area-inset-bottom, 0px) + 24px);display:flex;flex-direction:column;gap:14px">'+
       '<div style="display:flex;align-items:center;gap:12px">'+
-        '<div class="pa" data-act="goHome" style="width:44px;height:44px;border-radius:50%;background:#fff;border:1px solid #e7eae8;display:flex;align-items:center;justify-content:center;font-size:22px;color:#5b6472;box-shadow:0 4px 12px rgba(20,40,25,.05);cursor:pointer">‹</div>'+
-        '<div style="flex:1"><div style="font-family:\'Bebas Neue\',sans-serif;font-size:32px;letter-spacing:.5px;color:#17223a;line-height:.95">Quotes &amp; Jobs</div><div style="font-size:13px;color:#5b6472">Tap a job, add photos</div></div>'+
+        '<div class="pa" data-act="goQuotes" style="width:44px;height:44px;border-radius:50%;background:#fff;border:1px solid #e7eae8;display:flex;align-items:center;justify-content:center;font-size:22px;color:#5b6472;box-shadow:0 4px 12px rgba(20,40,25,.05);cursor:pointer">‹</div>'+
+        '<div style="flex:1"><div style="font-family:Geist,sans-serif;font-weight:700;letter-spacing:-.03em;font-size:32px;letter-spacing:.5px;color:#17223a;line-height:.95">Quotes &amp; Jobs</div><div style="font-size:13px;color:#5b6472">Tap a job, add photos</div></div>'+
       '</div>'+
       '<div style="display:flex;gap:7px;background:#e9ede9;border-radius:14px;padding:5px">'+
         '<div data-act="setAll" style="'+(f==='all'?segOn:segOff)+'">All</div>'+
@@ -685,7 +813,7 @@ a:hover{color:#15803d}
     var head =
       '<div style="display:flex;align-items:center;gap:12px">'+
         '<div class="pa" data-act="goHome" style="width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);display:flex;align-items:center;justify-content:center;font-size:22px;color:#e6e9ec;cursor:pointer;flex-shrink:0">‹</div>'+
-        '<div style="font-family:\'Bebas Neue\',sans-serif;font-size:32px;letter-spacing:.6px;color:#fff;line-height:1;flex:1">Trucks</div>'+
+        '<div style="font-family:Geist,sans-serif;font-weight:700;letter-spacing:-.03em;font-size:32px;letter-spacing:.6px;color:#fff;line-height:1;flex:1">Trucks</div>'+
         '<div class="pa" data-act="onLoc" style="width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);display:flex;align-items:center;justify-content:center;font-size:17px;cursor:pointer;flex-shrink:0">🔄</div>'+
       '</div>';
     var open = '<div class="screenpad" style="flex:1 0 auto;background:radial-gradient(135% 90% at 50% 24%,#14161a 0%,#0a0b0e 58%,#060708 100%);padding:calc(env(safe-area-inset-top, 0px) + 22px) 18px calc(env(safe-area-inset-bottom, 0px) + 24px);display:flex;flex-direction:column;color:#f4f6f7">';
@@ -742,7 +870,7 @@ a:hover{color:#15803d}
     }
 
     var odoBlock = '<div style="text-align:center;margin-top:2px">'+
-        '<div style="font-family:\'Bebas Neue\',sans-serif;font-size:52px;line-height:.9;color:#fff;letter-spacing:1px">'+(t.odoKm!=null?Number(t.odoKm).toLocaleString():'—')+'</div>'+
+        '<div style="font-family:Geist,sans-serif;font-weight:700;letter-spacing:-.03em;font-size:52px;line-height:.9;color:#fff;letter-spacing:1px">'+(t.odoKm!=null?Number(t.odoKm).toLocaleString():'—')+'</div>'+
         '<div style="font-size:11px;font-weight:700;color:#8b9299;letter-spacing:1.5px;margin-top:1px">KM ON THE CLOCK</div>'+
       '</div>';
 
@@ -816,7 +944,7 @@ a:hover{color:#15803d}
   function renderToast(){
     var el = document.getElementById('toast');
     if(state.toast){
-      el.innerHTML = '<div style="position:absolute;bottom:52px;left:50%;transform:translateX(-50%);z-index:70;background:#17223a;color:#fff;padding:12px 20px;border-radius:999px;font-size:14px;font-weight:700;box-shadow:0 12px 30px rgba(0,0,0,.28);white-space:nowrap;animation:toastIn .22s ease both">'+esc(state.toast)+'</div>';
+      el.innerHTML = '<div style="position:absolute;bottom:calc(env(safe-area-inset-bottom, 0px) + 100px);left:50%;transform:translateX(-50%);z-index:70;background:#17223a;color:#fff;padding:12px 20px;border-radius:999px;font-size:14px;font-weight:700;box-shadow:0 12px 30px rgba(0,0,0,.28);white-space:nowrap;animation:toastIn .22s ease both">'+esc(state.toast)+'</div>';
     } else { el.innerHTML=''; }
   }
 
@@ -829,14 +957,15 @@ a:hover{color:#15803d}
     var html;
     if(viewKey==='splash') html='<div style="flex:1 0 auto;display:flex;align-items:center;justify-content:center;color:#98a0aa;font-size:15px;background:linear-gradient(180deg,#f7f9f7,#edf1ee)">Loading…</div>';
     else if(viewKey==='home') html=homeHTML();
+    else if(viewKey==='quotes') html=quotesHTML();
+    else if(viewKey==='prospects') html=prospectsHTML();
     else if(viewKey==='jobs') html=jobsHTML();
     else if(viewKey==='photos') html=photosHTML();
     else html=trucksHTML();
 
     var changed = viewKey!==lastScreen;
     // Home (and the splash) are static — no scroll. Other screens scroll.
-    // Home scrolls too while the Needs Quoting card is on it, so nothing is pushed off the bottom.
-    var isStatic = viewKey==='splash' || (viewKey==='home' && !PQPhone.card());
+    var isStatic = viewKey==='splash';
     scroll.style.overflowY = isStatic ? 'hidden' : 'auto';
     var keepScroll = (changed || isStatic) ? 0 : scroll.scrollTop;
     screen.innerHTML = html;
@@ -845,6 +974,8 @@ a:hover{color:#15803d}
     scroll.scrollTop = keepScroll;
     lastScreen = viewKey;
 
+    renderTabs(viewKey);
+    renderSheet();
     renderToast();
     renderBusy();
   }
@@ -877,6 +1008,11 @@ a:hover{color:#15803d}
     var name = (user.email||'').split('@')[0];
     try{ var r = await db.from('user_profiles').select('username').eq('id', user.id).single(); if(r.data && r.data.username) name=r.data.username; }catch(e){}
     state.me = { name:name };
+    // The dashboard's Prospects code logs who made the call and shows its messages this way.
+    window.currentUser = { displayName:name, email:user.email };
+    var c = await db.from('crew_members').select('id').eq('name', name).limit(1);
+    if(c.error) console.error('crew lookup:', c.error); else state.crewId = c.data.length ? c.data[0].id : null;
+    loadPros();
     if(name==='Jake'){ isJake=true; try{ localStorage.setItem('jjDashUser','Jake'); }catch(e){} }
     render();
   }

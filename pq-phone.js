@@ -1,14 +1,13 @@
 // ── NEEDS QUOTING ON THE PHONE (Jake, 2026-11-27) ──────────────────────────
-// One screen for both phone apps: Jeff's app (jeff.html) and the Quotes app
-// (quotes.html, Josh). The office posts a customer's photos on the dashboard; each of the
+// Part of the one phone app Jeff and Josh both use (jeff.html). The office posts a customer's photos on the dashboard; each of the
 // quoting team puts in their own price here. Your price goes in blind: the others'
 // prices and the AI's read of the photos only show once yours is in (the database
 // enforces that — see supabase/migrations/20261127_photo_quote_team_prices.sql).
 //
-// The host app calls PQPhone.init({db, user, mount, onChange}) once signed in, puts
-// PQPhone.card() on its home screen, and redraws when onChange fires. Everything else —
-// the photos, the price box, the reveal, turning on alerts — happens in a panel this
-// file draws over `mount`.
+// The host app calls PQPhone.init({db, user, mount, onChange}) once signed in, draws
+// PQPhone.tiles() / rows() / alertsRow() on its own screens, and redraws when onChange
+// fires. Everything else — the photos, the price ruler, the reveal, turning on alerts —
+// happens in a panel this file draws over `mount`.
 (function(){
   'use strict';
 
@@ -17,7 +16,7 @@
 
   var H = null;            // {db, user, mount, onChange}
   var quoter = false;
-  var rows = [];           // open requests, oldest first
+  var rows_ = [];          // open requests, oldest first
   var mine = {};           // request id -> my price row
   var push = null;         // 'on' | 'off' | 'na'
   var panel = null;        // the open panel element
@@ -29,22 +28,22 @@
   function range(p){ return money(p.price)+(p.price_high ? '–'+money(p.price_high) : ''); }
   function when(iso){ return new Date(iso).toLocaleString('en-CA',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}); }
   function find(id){
-    for(var i=0;i<rows.length;i++) if(rows[i].id===id) return rows[i];
+    for(var i=0;i<rows_.length;i++) if(rows_[i].id===id) return rows_[i];
     throw new Error('No Needs quoting request '+id);
   }
-  function waiting(){ return rows.filter(function(q){ return !mine[q.id]; }); }
+  function waiting(){ return rows_.filter(function(q){ return !mine[q.id]; }); }
 
   // ── data ──
   async function load(){
     var q = await H.db.rpc('is_photo_quoter');
     if(q.error) throw q.error;
     quoter = q.data===true;
-    if(!quoter){ rows = []; mine = {}; return; }
+    if(!quoter){ rows_ = []; mine = {}; return; }
     var r = await H.db.from('photo_quotes').select('*').is('done_at', null).order('created_at', {ascending:true}).limit(50);
     if(r.error) throw r.error;
     var p = await H.db.from('photo_quote_prices').select('*').eq('quoter_id', H.user.id).in('request_id', r.data.map(function(x){ return x.id; }));
     if(p.error) throw p.error;
-    rows = r.data;
+    rows_ = r.data;
     mine = {};
     p.data.forEach(function(x){ mine[x.request_id] = x; });
   }
@@ -52,25 +51,41 @@
     load().then(function(){ H.onChange(); }, function(e){ console.error('Needs quoting load failed:', e); });
   }
 
-  // ── home card (the host puts this string on its home screen) ──
-  function card(){
+  // ── what the host draws on its own screens ──
+  function ago(iso){
+    var m = Math.max(0, Math.round((Date.now() - new Date(iso)) / 60000));
+    if(m < 60) return m+' min';
+    if(m < 1440) return Math.round(m/60)+' hr';
+    return Math.round(m/1440)+' d';
+  }
+  function count(){ return quoter ? waiting().length : 0; }
+  // Big photo tiles, swiped sideways (the home screen).
+  function tiles(){
     if(!quoter) return '';
-    var list = waiting();
-    var alerts = push==='off'
+    return waiting().map(function(q){
+      var n = q.photos.length;
+      return '<button type="button" class="pqp-tile" style="background-image:url(\''+esc(thumb(q.photos[0],400))+'\')" onclick="PQPhone.open('+q.id+')">'+
+          '<span class="pqp-n">'+n+' photo'+(n!==1?'s':'')+'</span><span class="pqp-w">'+ago(q.created_at)+'</span>'+
+          '<span class="pqp-t"><b>'+esc(q.customer_name)+'</b><small>'+esc([q.city, 'from '+q.created_by_name].filter(Boolean).join(' · '))+'</small></span>'+
+        '</button>';
+    }).join('');
+  }
+  // The same requests as a plain list (the Quotes tab), priced ones included.
+  function rows(){
+    if(!quoter) return '';
+    return rows_.map(function(q){
+      var n = q.photos.length, m = mine[q.id];
+      return '<button type="button" class="pqp-row" onclick="PQPhone.open('+q.id+')">'+
+          '<span class="pqp-thumb" style="background-image:url(\''+esc(thumb(q.photos[0],160))+'\')"></span>'+
+          '<span class="pqp-row-txt"><b>'+esc(q.customer_name)+'</b><small>'+esc([q.city, n+' photo'+(n!==1?'s':''), 'from '+q.created_by_name].filter(Boolean).join(' · '))+'</small></span>'+
+          (m ? '<span class="pqp-mine">'+range(m)+'</span>' : '<span class="pqp-go">Price</span>')+
+        '</button>';
+    }).join('');
+  }
+  function alertsRow(){
+    return quoter && push==='off'
       ? '<button type="button" class="pqp-alerts" onclick="PQPhone.enablePush()"><span>🔔</span><span><b>Turn on alerts</b><br><small>Get a buzz when photos need quoting</small></span><span class="pqp-chev">›</span></button>'
       : '';
-    if(!list.length) return alerts;
-    return '<div class="pqp-card">'+
-        '<div class="pqp-card-h"><span class="pqp-title">Needs Quoting</span><span class="pqp-count">'+list.length+'</span></div>'+
-        list.map(function(q){
-          var n = q.photos.length;
-          return '<button type="button" class="pqp-row" onclick="PQPhone.open('+q.id+')">'+
-              '<span class="pqp-thumb" style="background-image:url(\''+esc(thumb(q.photos[0],120))+'\')"></span>'+
-              '<span class="pqp-row-txt"><b>'+esc(q.customer_name)+'</b><small>'+esc([q.city, n+' photo'+(n!==1?'s':''), 'from '+q.created_by_name].filter(Boolean).join(' · '))+'</small></span>'+
-              '<span class="pqp-go">Price ›</span>'+
-            '</button>';
-        }).join('')+
-      '</div>'+alerts;
   }
 
   // ── the panel ──
@@ -90,44 +105,94 @@
   }
   function head(q){
     var where = [q.address, q.city].filter(Boolean).join(', ');
-    return '<div class="pqp-head"><button type="button" class="pqp-back" onclick="PQPhone.close()">‹</button>'+
+    return '<div class="pqp-head"><button type="button" class="pqp-back" onclick="PQPhone.close()" aria-label="Back">‹</button>'+
       '<div><div class="pqp-name">'+esc(q.customer_name)+'</div><div class="pqp-sub">'+esc(q.service)+(where?' · '+esc(where):'')+'</div></div></div>';
   }
-  function photosHTML(q){
-    var n = q.photos.length;
-    return '<div class="pqp-photos">'+q.photos.map(function(u){
-        return '<a href="'+esc(u)+'" target="_blank" rel="noopener" style="background-image:url(\''+esc(thumb(u,900))+'\')"></a>';
-      }).join('')+'</div>'+
-      '<div class="pqp-hint">'+(n>1?'Swipe for all '+n+' photos · ':'')+'tap a photo to zoom</div>'+
-      (q.note ? '<div class="pqp-note">'+esc(q.note)+'</div>' : '')+
-      '<div class="pqp-meta">From '+esc(q.created_by_name)+' · '+esc(when(q.created_at))+'</div>';
+
+  // The price is a ruler in $25 steps from $125 to $2,500, which covers nearly every
+  // quote; − and + nudge it. Anything bigger is typed (Jake, 2026-11-27).
+  var MIN = 125, MAX = 2500, STEP = 25, TICK = 12, START = 300;
+  var typing = false, ranged = false;
+  function rulerValue(){
+    var r = document.getElementById('pqp-ruler');
+    return Math.min(MAX, Math.max(MIN, MIN + Math.round(r.scrollLeft / TICK) * STEP));
   }
-  function formHTML(q){
-    var m = mine[q.id];
-    return '<div class="pqp-box">'+
-      '<div class="pqp-box-h">'+(m ? 'Change your price' : 'Your price')+'</div>'+
-      '<div class="pqp-price-row">'+
-        '<input id="pqp-lo" type="number" inputmode="decimal" min="1" placeholder="$ Price" value="'+(m?esc(m.price):'')+'">'+
-        '<span>to</span>'+
-        '<input id="pqp-hi" type="number" inputmode="decimal" min="1" placeholder="$ High" value="'+(m&&m.price_high?esc(m.price_high):'')+'">'+
-      '</div>'+
-      '<div class="pqp-hint" style="text-align:left">High is optional, for a range. The others\' prices show once yours is in.</div>'+
-      '<input id="pqp-note" class="pqp-note-in" type="text" placeholder="Note (optional)" value="'+(m&&m.note?esc(m.note):'')+'">'+
-      '<div class="pqp-err" id="pqp-err"></div>'+
-      '<button type="button" class="pqp-send" id="pqp-send" onclick="PQPhone.send()">Send price</button>'+
-    '</div>';
+  function priceNow(){
+    if(typing){ var v = parseFloat(document.getElementById('pqp-type').value); return v > 0 ? v : null; }
+    return rulerValue();
   }
+  function paintPrice(){
+    var v = priceNow();
+    if(!typing) document.getElementById('pqp-num').textContent = v.toLocaleString('en-CA');
+    document.getElementById('pqp-send').textContent = v ? 'Send '+money(v) : 'Send price';
+  }
+  function rulerTo(v, smooth){
+    document.getElementById('pqp-ruler').scrollTo({ left: (Math.min(MAX, Math.max(MIN, v)) - MIN) / STEP * TICK, behavior: smooth ? 'smooth' : 'auto' });
+  }
+  function nudge(by){ rulerTo(rulerValue() + by * STEP, true); }
+  function setTyping(on, value){
+    typing = on;
+    document.getElementById('pqp-dial').classList.toggle('typing', on);
+    document.getElementById('pqp-mode').textContent = on ? 'Back to the ruler' : 'Over $2,500? Type it';
+    if(on){ var t = document.getElementById('pqp-type'); t.value = value || ''; t.focus(); }
+    paintPrice();
+  }
+  function toggleType(){ setTyping(!typing); }
+  function toggleRange(on){
+    ranged = on === undefined ? !ranged : on;
+    document.getElementById('pqp-hi-wrap').hidden = !ranged;
+    document.getElementById('pqp-range').textContent = ranged ? 'No range' : '+ Add a range';
+    if(!ranged) document.getElementById('pqp-hi').value = '';
+  }
+
   function open(id){
     openId = id;
-    var q = find(id);
-    show(head(q)+photosHTML(q)+formHTML(q));
+    var q = find(id), m = mine[q.id], n = q.photos.length;
+    var where = [q.address, q.city].filter(Boolean).join(', ');
+    var ticks = '';
+    for(var v = MIN; v <= MAX; v += STEP) ticks += '<i'+(v % 250 === 0 ? ' class="h" data-v="'+(v >= 1000 ? (v/1000)+'k' : v)+'"' : '')+'></i>';
+    show(
+      '<div class="pqp-shot">'+
+        '<div class="pqp-photos" id="pqp-photos">'+q.photos.map(function(u){
+          return '<a href="'+esc(u)+'" target="_blank" rel="noopener" style="background-image:url(\''+esc(thumb(u,900))+'\')"></a>';
+        }).join('')+'</div>'+
+        '<button type="button" class="pqp-glass pqp-bk" onclick="PQPhone.close()" aria-label="Back">‹</button>'+
+        '<span class="pqp-glass pqp-ct" id="pqp-ct">1 / '+n+'</span>'+
+        '<div class="pqp-cap"><b>'+esc(q.customer_name)+'</b><span>'+esc(q.service)+(where?' · '+esc(where):'')+'</span></div>'+
+      '</div>'+
+      '<div class="pqp-said"><span class="pqp-who">'+esc(q.created_by_name.charAt(0))+'</span><p>'+(q.note ? esc(q.note) : '<i>No note</i>')+'<small>'+esc(q.created_by_name)+' · '+esc(when(q.created_at))+(q.phone?' · '+esc(q.phone):'')+'</small></p></div>'+
+      '<div class="pqp-dial" id="pqp-dial">'+
+        '<div class="pqp-lbl">'+(m ? 'Change your price' : 'Your price')+'</div>'+
+        '<div class="pqp-amt">'+
+          '<button type="button" class="pqp-step" onclick="PQPhone.nudge(-1)" aria-label="Down $25">−</button>'+
+          '<output class="pqp-out"><s>$</s><span id="pqp-num"></span></output>'+
+          '<input id="pqp-type" class="pqp-type" type="number" inputmode="decimal" min="1" placeholder="$" aria-label="Type a price" oninput="PQPhone.paint()">'+
+          '<button type="button" class="pqp-step" onclick="PQPhone.nudge(1)" aria-label="Up $25">+</button>'+
+        '</div>'+
+        '<div class="pqp-rwrap"><div class="pqp-ruler" id="pqp-ruler"><span class="pqp-pad"></span>'+ticks+'<span class="pqp-pad"></span></div></div>'+
+        '<div class="pqp-links"><button type="button" id="pqp-mode" onclick="PQPhone.toggleType()">Over $2,500? Type it</button><button type="button" id="pqp-range" onclick="PQPhone.toggleRange()">+ Add a range</button></div>'+
+        '<div class="pqp-hi" id="pqp-hi-wrap" hidden><span>up to $</span><input id="pqp-hi" type="number" inputmode="decimal" min="1" aria-label="High end of the range"></div>'+
+        '<input id="pqp-note" class="pqp-note-in" type="text" placeholder="Note (optional)" value="'+(m&&m.note?esc(m.note):'')+'">'+
+        '<div class="pqp-hint">The others\' prices show once yours is in.</div>'+
+      '</div>'+
+      '<div class="pqp-err" id="pqp-err"></div>'+
+      '<button type="button" class="pqp-send" id="pqp-send" onclick="PQPhone.send()">Send price</button>');
+    var ph = document.getElementById('pqp-photos');
+    ph.addEventListener('scroll', function(){ document.getElementById('pqp-ct').textContent = (Math.round(ph.scrollLeft / ph.clientWidth) + 1)+' / '+n; });
+    document.getElementById('pqp-ruler').addEventListener('scroll', paintPrice);
+    typing = false; ranged = false;
+    var startAt = m ? Number(m.price) : START;
+    if(m && m.price_high){ toggleRange(true); document.getElementById('pqp-hi').value = m.price_high; }
+    // A price that is off the ruler (over $2,500, or not a $25 step) opens typed.
+    if(startAt > MAX || startAt < MIN || startAt % STEP){ rulerTo(START, false); setTyping(true, startAt); }
+    else { rulerTo(startAt, false); paintPrice(); }
   }
 
   async function send(){
     var q = find(openId);
     var err = document.getElementById('pqp-err');
-    var lo = parseFloat(document.getElementById('pqp-lo').value);
-    var hiRaw = document.getElementById('pqp-hi').value.trim();
+    var lo = priceNow();
+    var hiRaw = ranged ? document.getElementById('pqp-hi').value.trim() : '';
     var hi = hiRaw ? parseFloat(hiRaw) : null;
     var note = document.getElementById('pqp-note').value.trim() || null;
     if(!(lo > 0)){ err.textContent = 'Put in a price.'; return; }
@@ -138,7 +203,7 @@
     var r = mine[q.id]
       ? await H.db.from('photo_quote_prices').update(fields).eq('id', mine[q.id].id).select().single()
       : await H.db.from('photo_quote_prices').insert(Object.assign({ request_id: q.id }, fields)).select().single();
-    if(r.error){ err.textContent = 'Not sent: '+r.error.message; btn.disabled = false; btn.textContent = 'Send price'; return; }
+    if(r.error){ err.textContent = 'Not sent: '+r.error.message; btn.disabled = false; paintPrice(); return; }
     mine[q.id] = r.data;
     await reveal(q);
   }
@@ -233,47 +298,81 @@
 
   var css = document.createElement('style');
   css.textContent =
-    '.pqp-card{background:#fff;border:1px solid #f4d58a;border-radius:22px;box-shadow:0 10px 26px rgba(20,40,25,.07);overflow:hidden}'+
-    '.pqp-card-h{display:flex;align-items:baseline;justify-content:space-between;padding:15px 18px 10px}'+
-    '.pqp-title{font-family:"Bebas Neue",sans-serif;font-size:30px;line-height:1;letter-spacing:.4px;color:#17223a}'+
-    '.pqp-count{font-size:12px;font-weight:800;color:#d97706}'+
-    '.pqp-row{display:flex;align-items:center;gap:12px;width:100%;padding:11px 18px;border:none;border-top:1px solid #f0f2f0;background:none;text-align:left;font:inherit;color:#17223a;cursor:pointer}'+
-    '.pqp-thumb{width:46px;height:46px;border-radius:11px;flex:none;background:#eef1ee center/cover no-repeat}'+
+    '.pqp-tile{flex:none;width:158px;height:150px;border:none;border-radius:22px;position:relative;overflow:hidden;color:#fff;text-align:left;font:inherit;background:#3d3329 center/cover no-repeat;box-shadow:0 8px 18px rgba(16,24,20,.16);cursor:pointer;scroll-snap-align:start}'+
+    '.pqp-tile::after{content:"";position:absolute;inset:40% 0 0;background:linear-gradient(transparent,rgba(0,0,0,.72))}'+
+    '.pqp-n,.pqp-w{position:absolute;top:10px;z-index:1;font:500 10px "Geist Mono",ui-monospace,monospace;border-radius:99px;padding:3px 8px}'+
+    '.pqp-n{left:10px;background:rgba(0,0,0,.4);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}'+
+    '.pqp-w{right:10px;background:#ff9f0a;color:#231500;font-weight:600}'+
+    '.pqp-t{position:absolute;left:12px;right:12px;bottom:10px;z-index:1;display:flex;flex-direction:column}'+
+    '.pqp-t b{font-size:15px;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pqp-t small{font-size:11px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'+
+    '.pqp-row{display:flex;align-items:center;gap:12px;width:100%;padding:10px 14px;border:none;border-top:1px solid #eef1ee;background:none;text-align:left;font:inherit;color:#101814;cursor:pointer}'+
+    '.pqp-row:first-child{border-top:none}'+
+    '.pqp-thumb{width:52px;height:52px;border-radius:13px;flex:none;background:#e7ebe8 center/cover no-repeat}'+
     '.pqp-row-txt{flex:1;min-width:0;display:flex;flex-direction:column}.pqp-row-txt b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'+
-    '.pqp-row-txt small{font-size:12px;color:#98a0aa;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'+
-    '.pqp-go{font-size:15px;font-weight:800;color:#d97706;white-space:nowrap}'+
-    '.pqp-alerts{display:flex;align-items:center;gap:12px;width:100%;background:#fff;border:1px solid #e7eae8;border-radius:16px;padding:11px 14px;text-align:left;font:inherit;color:#17223a;cursor:pointer}'+
-    '.pqp-alerts small{font-size:12px;color:#98a0aa}.pqp-chev{margin-left:auto;color:#c2cbd2;font-size:20px}'+
-    '.pqp-panel{position:absolute;inset:0;z-index:80;overflow-y:auto;background:linear-gradient(180deg,#f7f9f7,#edf1ee);padding:calc(env(safe-area-inset-top,0px) + 20px) 18px calc(env(safe-area-inset-bottom,0px) + 28px);display:flex;flex-direction:column;gap:12px;font-family:Inter,system-ui,-apple-system,sans-serif;color:#17223a}'+
-    'body>.pqp-panel{position:fixed}'+
-    '.pqp-head{display:flex;align-items:center;gap:12px}'+
-    '.pqp-back{width:44px;height:44px;flex:none;border-radius:50%;background:#fff;border:1px solid #e7eae8;font-size:22px;color:#5b6472;cursor:pointer}'+
-    '.pqp-name{font-family:"Bebas Neue",sans-serif;font-size:32px;line-height:.95;letter-spacing:.5px}'+
-    '.pqp-sub{font-size:13px;color:#5b6472}'+
-    '.pqp-photos{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -18px;padding:0 18px;scrollbar-width:none}'+
-    '.pqp-photos::-webkit-scrollbar{display:none}'+
-    '.pqp-photos a{flex:0 0 100%;height:300px;scroll-snap-align:center;border-radius:18px;background:#1b1f1c center/cover no-repeat}'+
-    '.pqp-hint{font-size:12px;color:#98a0aa;text-align:center}'+
-    '.pqp-note{background:#fff;border:1px solid #e7eae8;border-radius:16px;padding:12px 14px;font-size:15px;line-height:1.45;white-space:pre-wrap}'+
-    '.pqp-meta{font-size:12px;color:#98a0aa}'+
-    '.pqp-box{background:#fff;border:1px solid #e7eae8;border-radius:22px;padding:16px;box-shadow:0 6px 16px rgba(20,40,25,.05);display:flex;flex-direction:column;gap:10px}'+
-    '.pqp-box-h{font-family:"Bebas Neue",sans-serif;font-size:24px;line-height:1}'+
-    '.pqp-price-row{display:flex;align-items:center;gap:8px}.pqp-price-row span{font-size:14px;font-weight:700;color:#98a0aa}'+
-    '.pqp-box input{width:100%;min-width:0;border:1px solid #dfe4e0;border-radius:14px;background:#fff;padding:14px;font:inherit;font-size:20px;font-weight:700;color:#17223a}'+
-    '.pqp-box .pqp-note-in{font-size:15px;font-weight:500}'+
-    '.pqp-err{font-size:13.5px;font-weight:700;color:#b91c1c}.pqp-err:empty{display:none}'+
-    '.pqp-send{border:none;border-radius:15px;padding:16px 0;font:inherit;font-size:17px;font-weight:800;color:#fff;background:linear-gradient(150deg,#16a34a,#12813b);box-shadow:0 10px 22px rgba(22,163,74,.3);cursor:pointer}'+
+    '.pqp-row-txt small{font-size:12px;color:#74807a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'+
+    '.pqp-go{flex:none;background:#101814;color:#fff;border-radius:99px;font-size:12px;font-weight:700;padding:7px 13px}'+
+    '.pqp-mine{flex:none;font-size:13px;font-weight:700;color:#0f7a36}'+
+    '.pqp-alerts{display:flex;align-items:center;gap:12px;width:100%;background:#fff;border:none;border-radius:16px;padding:11px 14px;text-align:left;font:inherit;color:#101814;cursor:pointer}'+
+    '.pqp-alerts small{font-size:12px;color:#74807a}.pqp-chev{margin-left:auto;color:#c2cbd2;font-size:20px}'+
+    '.pqp-panel{position:absolute;inset:0;z-index:80;overflow-y:auto;background:#f2f4f2;padding-bottom:calc(env(safe-area-inset-bottom,0px) + 22px);display:flex;flex-direction:column;gap:12px;font-family:Geist,Inter,system-ui,-apple-system,sans-serif;color:#101814}'+
+    '.pqp-panel>*{margin-left:16px;margin-right:16px}'+
+    '.pqp-shot{margin:0!important;position:relative;height:42vh;min-height:240px;max-height:380px;flex:none;color:#fff;background:#1b1f1c}'+
+    '.pqp-photos{display:flex;height:100%;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}.pqp-photos::-webkit-scrollbar{display:none}'+
+    '.pqp-photos a{flex:0 0 100%;scroll-snap-align:center;background:#1b1f1c center/cover no-repeat}'+
+    '.pqp-shot::after{content:"";position:absolute;inset:55% 0 0;background:linear-gradient(transparent,rgba(0,0,0,.75));pointer-events:none}'+
+    '.pqp-glass{position:absolute;z-index:1;background:rgba(0,0,0,.4);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:none;border-radius:99px;color:#fff}'+
+    '.pqp-bk{top:calc(env(safe-area-inset-top,0px) + 14px);left:14px;width:36px;height:36px;font-size:22px;line-height:1;cursor:pointer}'+
+    '.pqp-ct{top:calc(env(safe-area-inset-top,0px) + 20px);right:14px;font:500 11px "Geist Mono",ui-monospace,monospace;padding:4px 10px}'+
+    '.pqp-cap{position:absolute;z-index:1;left:18px;right:18px;bottom:14px;pointer-events:none}'+
+    '.pqp-cap b{font-size:24px;letter-spacing:-.03em;display:block}.pqp-cap span{font-size:12px;opacity:.88}'+
+    '.pqp-said{display:flex;gap:9px;align-items:flex-start;font-size:14px}'+
+    '.pqp-who{flex:none;width:28px;height:28px;border-radius:50%;background:#dfe6e1;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center}'+
+    '.pqp-said p{margin:0;background:#fff;border-radius:4px 16px 16px 16px;padding:9px 13px;line-height:1.4;white-space:pre-wrap}'+
+    '.pqp-said small{display:block;font-size:11px;color:#74807a;margin-top:3px}'+
+    '.pqp-dial{background:#fff;border-radius:24px;padding:14px 0 12px;box-shadow:0 6px 16px rgba(16,24,20,.06);display:flex;flex-direction:column;gap:8px}'+
+    '.pqp-lbl{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#74807a;text-align:center}'+
+    '.pqp-amt{display:flex;align-items:center;justify-content:center;gap:14px}'+
+    '.pqp-step{width:44px;height:44px;border-radius:50%;border:none;background:#f2f4f2;color:#101814;font:600 22px Geist,sans-serif;cursor:pointer}'+
+    '.pqp-out{min-width:160px;text-align:center;font-size:50px;font-weight:700;letter-spacing:-.05em;line-height:1;font-variant-numeric:tabular-nums}'+
+    '.pqp-out s{text-decoration:none;font-size:26px;color:#74807a;margin-right:2px;font-weight:500}'+
+    '.pqp-type{display:none;width:200px;text-align:center;font:700 44px Geist,sans-serif;letter-spacing:-.04em;border:none;border-bottom:2px solid #30d158;border-radius:0;background:transparent;color:#101814;padding:0}'+
+    '.pqp-dial.typing .pqp-out,.pqp-dial.typing .pqp-step,.pqp-dial.typing .pqp-rwrap{display:none}.pqp-dial.typing .pqp-type{display:block}'+
+    '.pqp-rwrap{position:relative}'+
+    '.pqp-rwrap::before{content:"";position:absolute;left:50%;top:0;width:3px;height:30px;margin-left:-1.5px;border-radius:2px;background:#30d158;z-index:2}'+
+    '.pqp-rwrap::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,#fff,transparent 22%,transparent 78%,#fff)}'+
+    '.pqp-ruler{display:flex;align-items:flex-start;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;height:46px}.pqp-ruler::-webkit-scrollbar{display:none}'+
+    '.pqp-ruler i{flex:none;width:12px;height:12px;scroll-snap-align:center;position:relative}'+
+    '.pqp-ruler i::before{content:"";position:absolute;left:5.5px;top:0;width:1px;height:12px;background:#c5cdc8}'+
+    '.pqp-ruler i.h::before{height:22px;background:#8d9892;width:1.5px}'+
+    '.pqp-ruler i.h::after{content:attr(data-v);position:absolute;top:27px;left:50%;transform:translateX(-50%);font:500 10px "Geist Mono",ui-monospace,monospace;color:#74807a}'+
+    '.pqp-pad{flex:none;width:calc(50% - 6px)}'+
+    '.pqp-links{display:flex;justify-content:space-between;padding:0 16px}'+
+    '.pqp-links button{border:none;background:none;font:600 13px Geist,sans-serif;color:#0f7a36;cursor:pointer;padding:4px 0}'+
+    '.pqp-hi[hidden]{display:none}'+
+    '.pqp-hi:not([hidden]){display:flex;align-items:center;gap:8px;padding:0 16px;font-size:14px;font-weight:600;color:#74807a}'+
+    '.pqp-hi input,.pqp-note-in{flex:1;min-width:0;border:1px solid #e1e6e2;border-radius:13px;background:#fff;padding:11px 13px;font:500 16px Geist,sans-serif;color:#101814}'+
+    '.pqp-note-in{margin:0 16px;flex:none}'+
+    '.pqp-hint{font-size:12px;color:#74807a;text-align:center}'+
+    '.pqp-err{font-size:13.5px;font-weight:700;color:#b91c1c;text-align:center}.pqp-err:empty{display:none}'+
+    '.pqp-send{border:none;border-radius:18px;padding:16px 0;font:800 17px Geist,sans-serif;color:#03230e;background:#30d158;box-shadow:0 10px 22px rgba(48,209,88,.35);cursor:pointer}'+
     '.pqp-send[disabled]{opacity:.6}'+
-    '.pqp-plain{border:1px solid #dfe4e0;border-radius:15px;padding:13px 0;font:inherit;font-size:15px;font-weight:700;color:#17223a;background:#fff;cursor:pointer}'+
-    '.pqp-done{font-size:15px;font-weight:800;color:#15803d;background:#ecfdf3;border-radius:14px;padding:11px 14px}'+
-    '.pqp-p{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:8px 0;border-top:1px solid #f0f2f0}'+
-    '.pqp-p:first-of-type{border-top:none}.pqp-p span{font-weight:700;min-width:52px}.pqp-p b{font-size:20px;color:#15803d}'+
-    '.pqp-p small{flex-basis:100%;font-size:13px;color:#5b6472}.pqp-p.me span{color:#15803d}'+
-    '.pqp-ai{border-color:#d9e0f7;background:#f7f8ff}'+
+    '.pqp-head{display:flex;align-items:center;gap:12px;margin-top:calc(env(safe-area-inset-top,0px) + 18px)}'+
+    '.pqp-back{width:44px;height:44px;flex:none;border-radius:50%;background:#fff;border:none;font-size:22px;color:#5b6472;cursor:pointer}'+
+    '.pqp-name{font-size:26px;font-weight:700;line-height:1;letter-spacing:-.03em}'+
+    '.pqp-sub{font-size:13px;color:#74807a;margin-top:3px}'+
+    '.pqp-box{background:#fff;border-radius:22px;padding:16px;box-shadow:0 6px 16px rgba(16,24,20,.05);display:flex;flex-direction:column;gap:8px}'+
+    '.pqp-box-h{font-size:17px;font-weight:700;letter-spacing:-.02em}'+
+    '.pqp-plain{border:none;border-radius:16px;padding:14px 0;font:700 15px Geist,sans-serif;color:#101814;background:#fff;cursor:pointer}'+
+    '.pqp-done{font-size:15px;font-weight:700;color:#0f7a36;background:#e3f8ea;border-radius:14px;padding:11px 14px}'+
+    '.pqp-p{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:8px 0;border-top:1px solid #eef1ee}'+
+    '.pqp-p:first-of-type{border-top:none}.pqp-p span{font-weight:700;min-width:52px}.pqp-p b{font-size:20px;color:#0f7a36;letter-spacing:-.02em}'+
+    '.pqp-p small{flex-basis:100%;font-size:13px;color:#74807a}.pqp-p.me span{color:#0f7a36}'+
+    '.pqp-ai{background:#f4f6ff}'+
     '.pqp-ai-sum{font-size:15px;line-height:1.45}.pqp-ai-size{font-size:13px;font-weight:700;color:#4152b3}'+
     '.pqp-flags{display:flex;flex-wrap:wrap;gap:6px}.pqp-flags span{font-size:12px;font-weight:700;padding:4px 9px;border-radius:99px;background:#fff7ed;color:#9a3412;border:1px solid #fdba74}'+
     '.pqp-ai-price{font-size:18px;font-weight:800;color:#4152b3}.pqp-ai-price small{font-size:12px;font-weight:600;color:#7c84a8}';
   document.head.appendChild(css);
 
-  window.PQPhone = { init:init, card:card, open:open, close:close, send:send, enablePush:enablePush };
+  window.PQPhone = { init:init, count:count, tiles:tiles, rows:rows, alertsRow:alertsRow, refresh:refresh, open:open, close:close, send:send,
+    nudge:nudge, paint:paintPrice, toggleType:toggleType, toggleRange:toggleRange, enablePush:enablePush };
 })();
