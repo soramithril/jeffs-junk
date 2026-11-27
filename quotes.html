@@ -6,6 +6,9 @@
 <title>Quotes</title>
 <link rel="icon" type="image/png" href="assets/app-icon-192.png">
 <link rel="apple-touch-icon" href="assets/app-icon-180.png">
+<!-- Its own manifest (2026-11-27): iPhones only allow phone alerts (Needs quoting) for a
+     Home Screen app with one, and this app's icon must open quotes.html. -->
+<link rel="manifest" href="quotes-manifest.json">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Quotes">
 <meta name="theme-color" content="#16a34a">
@@ -80,6 +83,7 @@ button[disabled]{cursor:not-allowed}
 .check{width:64px;height:64px;border-radius:50%;background:#16a34a;color:#fff;display:flex;align-items:center;justify-content:center}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0"></script>
+<script src="pq-phone.js?v=775"></script>
 </head>
 <body>
 <div class="app" id="app"></div>
@@ -335,7 +339,7 @@ button[disabled]{cursor:not-allowed}
       html += '<span class="lbl" style="margin-top:14px">Not given to anyone yet</span>'
         + openNow.sort(function(a, b){ return day(a) < day(b) ? -1 : day(a) > day(b) ? 1 : timeKey(time(a)) - timeKey(time(b)); }).map(visitCard).join('');
     }
-    return hero + '<div class="body">' + (S.loadErr ? '<div class="note err">' + esc(S.loadErr) + '</div>' : '') + html + '</div>';
+    return hero + '<div class="body">' + (S.loadErr ? '<div class="note err">' + esc(S.loadErr) + '</div>' : '') + PQPhone.card() + html + '</div>';
   }
 
   function visitHtml(){
@@ -467,6 +471,7 @@ button[disabled]{cursor:not-allowed}
     try { await loadMe(session.user); }
     catch(e){ S.loadErr = e.message; render(); return; }
     render();
+    PQPhone.init({ db: db, user: session.user, mount: document.body, onChange: render });
     await loadRows();
     var want = params.get('q');
     if(want) openQuote(want);
