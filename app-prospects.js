@@ -246,142 +246,106 @@
   function styles(){
     if(document.getElementById('jjp-style')) return;
     var css = ''
+    // Every shape here is the dashboard's own: 8 and 12 px corners, its card (white,
+    // hairline border, soft shadow), its primary and ghost buttons, its pill tabs.
     + '.main:has(> #view-prospects.active){padding:0 !important;}'
-    + '@media(max-width:1024px){.main:has(> #view-prospects.active){padding:72px 0 0 !important;}'
-    +   '#prospects-page{min-height:calc(100vh - 72px);}}'
+    + '@media(max-width:1024px){.main:has(> #view-prospects.active){padding:72px 0 0 !important;}#prospects-page{min-height:calc(100vh - 72px);}}'
     // The page wears the dashboard's own colours, so it follows whichever look
     // (light, Green, Dark) is switched on. Tints are mixed toward the text colour
     // so a coloured word stays readable on any of them.
-    + '#prospects-page,.jjp-sheet{--jjp-bg:var(--bg);--jjp-head:var(--text);--jjp-ink:var(--text-secondary);'
-    +   '--jjp-dim:var(--muted);--jjp-faint:var(--muted);--jjp-line:var(--border);'
-    +   '--jjp-card:var(--surface);--jjp-hover:var(--surface-hover);--jjp-green:#22c55e;'
-    +   '--jjp-green-lt:color-mix(in srgb,#16a34a 70%,var(--text));--jjp-bright:color-mix(in srgb,#16a34a 80%,var(--text));'
-    +   '--jjp-warn:color-mix(in srgb,#d97706 72%,var(--text));--jjp-sky:color-mix(in srgb,#0284c7 72%,var(--text));'
-    +   '--jjp-violet:color-mix(in srgb,#7c3aed 72%,var(--text));}'
-    + '#prospects-page{background:var(--jjp-bg);color:var(--jjp-ink);border-radius:0;padding:0;overflow:hidden;'
-    +   'min-height:100vh;'
-    +   'position:relative;font-family:\'Inter\',system-ui,sans-serif;}'
-    + '#prospects-page *{box-sizing:border-box;}'
-
-    + '.jjp-fr{background:var(--jjp-card);border:1px solid var(--jjp-line);'
-    +   'box-shadow:0 1px 2px rgba(26,33,30,.04);}'
-    + '.jjp-lab{font-size:11.5px;font-weight:600;letter-spacing:1.3px;text-transform:uppercase;color:var(--jjp-faint);}'
-    + '.jjp-chip{display:inline-flex;align-items:center;padding:6px 13px;border-radius:999px;font-size:12.5px;'
-    +   'font-weight:500;background:var(--jjp-card);border:1px solid var(--jjp-line);color:var(--jjp-ink);}'
-    + '.jjp-btn{border:none;border-radius:999px;font-family:inherit;font-weight:600;cursor:pointer;'
-    +   'display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:filter .15s,transform .15s;}'
-    + '.jjp-btn:hover{filter:brightness(1.08);} .jjp-btn:active{transform:scale(.985);}'
-    + '.jjp-btn-go{background:var(--jjp-green);color:#062412;min-height:52px;font-size:16.5px;}'
-    + '.jjp-btn-q{background:var(--jjp-card);border:1px solid var(--jjp-line);color:var(--jjp-ink);'
-    +   'min-height:52px;font-size:15px;}'
-    + '.jjp-sm{min-height:40px;font-size:13.5px;padding:0 16px;}'
-    + '.jjp-in{width:100%;padding:11px 14px;border-radius:12px;border:1px solid var(--jjp-line);'
-    +   'background:var(--jjp-card);color:var(--jjp-ink);font-size:14.5px;font-family:inherit;}'
-    + '.jjp-in::placeholder{color:var(--jjp-faint);}'
-    + '.jjp-in:focus{outline:2px solid rgba(34,197,94,.5);outline-offset:1px;}'
-    + '.jjp-opt{min-height:52px;border-radius:999px;display:flex;align-items:center;justify-content:center;'
-    +   'padding:0 12px;font-size:14.5px;font-weight:500;text-align:center;cursor:pointer;'
-    +   'background:var(--jjp-card);border:1px solid var(--jjp-line);color:var(--jjp-ink);}'
-    + '.jjp-opt.on{background:rgba(34,197,94,.24);border-color:rgba(34,197,94,.44);color:var(--jjp-green-lt);font-weight:700;}'
-    + '.jjp-yn{min-width:56px;min-height:44px;border-radius:999px;display:flex;align-items:center;'
-    +   'justify-content:center;font-size:14.5px;font-weight:500;cursor:pointer;'
-    +   'background:var(--jjp-card);color:var(--jjp-dim);border:1px solid var(--jjp-line);}'
-    + '.jjp-yn.on{background:rgba(34,197,94,.26);color:var(--jjp-green-lt);font-weight:700;}'
-    + '.jjp-row{border-radius:22px;padding:15px 17px;display:flex;gap:12px;align-items:center;'
-    +   'min-height:44px;cursor:pointer;transition:background .15s;}'
-    + '.jjp-row:hover{background:var(--jjp-hover);}'
-    + '.jjp-row.on{background:rgba(34,197,94,.14);border-color:rgba(34,197,94,.34);}'
-    + '.jjp-hot{background:linear-gradient(140deg,rgba(34,197,94,.24),rgba(34,197,94,.07));'
-    +   'border:1px solid rgba(34,197,94,.3);}'
-    // Two panes from tablet up; one column with a full-screen door on a phone.
-    + '.jjp-grid{display:grid;grid-template-columns:1fr;gap:0;height:100%;position:relative;}'
-    + '.jjp-list{padding:0 0 14px;overflow-y:auto;}'
+    + '#prospects-page,.jjp-sheet{--jjp-bg:var(--bg);--jjp-head:var(--text);--jjp-ink:var(--text-secondary);--jjp-dim:var(--muted);--jjp-faint:var(--muted);--jjp-line:var(--border);--jjp-card:var(--surface);--jjp-hover:var(--surface-hover);--jjp-green:var(--accent-hero);--jjp-sel:color-mix(in srgb,var(--accent) 10%,var(--surface));--jjp-green-lt:color-mix(in srgb,#16a34a 70%,var(--text));--jjp-bright:color-mix(in srgb,#16a34a 80%,var(--text));--jjp-warn:color-mix(in srgb,#d97706 72%,var(--text));--jjp-sky:color-mix(in srgb,#0284c7 72%,var(--text));--jjp-violet:color-mix(in srgb,#7c3aed 72%,var(--text));}'
+    + '#prospects-page{background:var(--jjp-bg);color:var(--jjp-ink);padding:0;overflow:hidden;min-height:100vh;position:relative;font-family:\'Inter\',system-ui,sans-serif;}'
+    + '#prospects-page *,.jjp-sheet *{box-sizing:border-box;}'
+    + '.jjp-fr{background:var(--jjp-card);border:1px solid var(--jjp-line);}'
+    + '.jjp-lab{font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--jjp-dim);}'
+    + '.jjp-chip{display:inline-flex;align-items:center;padding:4px 10px;border-radius:var(--radius-sm);font-size:12px;font-weight:600;background:var(--surface2);border:1px solid var(--jjp-line);color:var(--jjp-ink);}'
+    // Buttons: the dashboard's primary (the one bright green) and its ghost.
+    + '.jjp-btn{border:none;border-radius:var(--radius-sm);font-family:inherit;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:background .2s,transform .15s;}'
+    + '.jjp-btn:active{transform:scale(.98);}'
+    + '.jjp-btn-go{background:var(--accent-hero);color:#052e16;min-height:46px;font-size:15.5px;box-shadow:inset 0 1px 0 rgba(255,255,255,.38),0 1px 2px rgba(20,83,45,.22);}'
+    + '.jjp-btn-go:hover{background:#1fb757;}'
+    + '.jjp-btn-q{background:var(--jjp-card);border:1px solid var(--jjp-line);color:var(--jjp-head);min-height:46px;font-size:14.5px;}'
+    + '.jjp-btn-q:hover{background:var(--jjp-hover);}'
+    + '.jjp-sm{min-height:36px;font-size:13px;padding:0 14px;}'
+    + '.jjp-in{width:100%;padding:9px 12px;border-radius:var(--radius-sm);border:1px solid var(--jjp-line);background:var(--jjp-card);color:var(--jjp-head);font-size:14.5px;font-family:inherit;}'
+    + '.jjp-in::placeholder{color:var(--placeholder);}'
+    + '.jjp-in:focus{outline:2px solid rgba(22,163,74,.45);outline-offset:1px;}'
+    + '.jjp-opt{min-height:44px;border-radius:var(--radius-sm);display:flex;align-items:center;justify-content:center;padding:0 12px;font-size:14px;font-weight:600;text-align:center;cursor:pointer;background:var(--jjp-card);border:1px solid var(--jjp-line);color:var(--jjp-ink);}'
+    + '.jjp-yn{min-width:56px;min-height:40px;border-radius:var(--radius-sm);display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600;cursor:pointer;background:var(--jjp-card);color:var(--jjp-ink);border:1px solid var(--jjp-line);}'
+    // One 'this is the one that is picked' look for rows, tabs and options.
+    + '.jjp-opt.on,.jjp-yn.on,.jjp-row.on,.jjp-call.on{background:var(--jjp-sel);border-color:rgba(22,163,74,.45);color:var(--jjp-head);box-shadow:inset 0 0 0 1px rgba(22,163,74,.35);}'
+    + '.jjp-row{border-radius:var(--radius-sm);padding:10px 13px;display:flex;gap:12px;align-items:center;min-height:44px;cursor:pointer;transition:background .15s;}'
+    + '.jjp-row:hover,.jjp-call:hover{background:var(--jjp-hover);}'
+    // The frame: a heading with the tabs beside it, then two cards. On a phone it
+    // is one column and the call card covers the screen when a row is tapped.
+    + '.jjp-shell{display:flex;flex-direction:column;gap:14px;height:100%;padding:20px 24px;position:relative;}'
+    + '.jjp-top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px 20px;flex-wrap:wrap;flex:none;}'
+    + '.jjp-title{font-size:22px;font-weight:800;color:var(--jjp-head);line-height:1.15;}'
+    + '.jjp-sub{font-size:13.5px;color:var(--jjp-dim);margin-top:2px;}'
+    + '.jjp-tabs{display:flex;gap:6px;flex-wrap:wrap;}'
+    + '.jjp-tab{font:inherit;font-size:13.5px;font-weight:600;padding:8px 14px;border-radius:var(--radius-pill);cursor:pointer;background:var(--jjp-card);border:1px solid var(--jjp-line);color:var(--jjp-ink);white-space:nowrap;}'
+    + '.jjp-tab:hover{background:var(--jjp-hover);}'
+    + '.jjp-tab.on{background:var(--jjp-sel);border-color:transparent;color:var(--jjp-head);box-shadow:inset 0 0 0 1px rgba(22,163,74,.35);}'
+    + '.jjp-tab .n{margin-left:7px;padding:1px 7px;border-radius:var(--radius-pill);background:var(--surface2);font-size:11.5px;font-weight:700;color:var(--jjp-dim);font-variant-numeric:tabular-nums;}'
+    + '.jjp-tab.on .n{background:rgba(22,163,74,.16);color:var(--jjp-green-lt);}'
+    + '.jjp-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;flex:1;min-height:0;position:relative;}'
+    + '.jjp-list,.jjp-door{background:var(--jjp-card);border:1px solid var(--jjp-line);border-radius:var(--radius);box-shadow:var(--shadow-sm);}'
+    + '.jjp-list{padding:0 0 12px;overflow-y:auto;position:relative;}'
     + '.jjp-door{display:none;}'
-    + '.jjp-door.open{display:flex;flex-direction:column;position:fixed;inset:0;z-index:420;'
-    +   'background:var(--jjp-bg);color:var(--jjp-ink);overflow:hidden;'
-    +   'font-family:\'Inter\',system-ui,sans-serif;}'
-    + '.jjp-dcols{display:flex;flex-direction:column;gap:13px;}'
+    + '.jjp-door.open{display:flex;flex-direction:column;position:fixed;inset:0;z-index:420;border-radius:0;border:none;overflow:hidden;}'
+    + '.jjp-dcols{display:flex;flex-direction:column;gap:12px;}'
+    + '.jjp-dcols .jjp-fr{background:var(--jjp-bg);}'
     // Phones only: the card covers the list there, so it needs a way back. These
     // rules sit ABOVE the wide-screen block so that block can hide the button.
-    + '.jjp-back{width:44px;height:44px;border-radius:999px;display:flex;align-items:center;'
-    +   'justify-content:center;flex:none;cursor:pointer;color:var(--jjp-ink);}'
-    + '.jjp-dhead-m{padding:16px 16px 0;display:flex;align-items:center;gap:9px;flex:none;}'
-    + '@media(min-width:900px){'
-    +   '#prospects-page{height:100vh;}'
-    +   '.jjp-grid{grid-template-columns:minmax(340px,420px) 1fr;}'
-    +   '.jjp-list{border-right:1px solid var(--jjp-line);}'
-    +   '.jjp-door{display:flex;flex-direction:column;position:relative;inset:auto;z-index:auto;overflow:hidden;}'
-    +   '.jjp-door.open{position:relative;inset:auto;z-index:auto;}'
-    +   '.jjp-back,.jjp-dhead-m{display:none;}'
-    + '}'
-    // 900–1024px is inside the mobile-header band, which pads the page down 72px.
+    + '.jjp-back{width:40px;height:40px;border-radius:var(--radius-sm);display:flex;align-items:center;justify-content:center;flex:none;cursor:pointer;color:var(--jjp-head);}'
+    + '.jjp-dhead-m{padding:14px 16px 0;display:flex;align-items:center;gap:9px;flex:none;}'
+    + '@media(min-width:900px){#prospects-page{height:100vh;}.jjp-grid{grid-template-columns:minmax(340px,400px) minmax(0,1fr);}.jjp-door,.jjp-door.open{display:flex;flex-direction:column;position:relative;inset:auto;z-index:auto;overflow:hidden;border-radius:var(--radius);border:1px solid var(--jjp-line);}.jjp-back,.jjp-dhead-m{display:none;}}'
+    // 900 to 1024px is inside the mobile-header band, which pads the page down 72px.
     // Full viewport height on top of that made the whole page scroll 72px while
-    // the list scrolled inside it — the laptop's double scrollbar.
-    + '@media(min-width:900px) and (max-width:1024px){'
-    +   '#prospects-page{height:calc(100vh - 72px);min-height:calc(100vh - 72px);}'
-    + '}'
-    // Scroll quietly: no stock grey bar on the panes. A slim thumb shows
-    // under the mouse; the .jjp-fade at the pane's foot says "more below" and
-    // fades out at the end of the list (render toggles .off).
+    // the list scrolled inside it: the laptop's double scrollbar.
+    + '@media(min-width:900px) and (max-width:1024px){#prospects-page{height:calc(100vh - 72px);min-height:calc(100vh - 72px);}}'
+    + '@media(max-width:899px){.jjp-shell{padding:14px 12px;}}'
+    // Scroll quietly: a slim thumb shows under the mouse; the .jjp-fade at the
+    // list's foot says 'more below' and fades out at the end (render toggles .off).
     + '.jjp-list,.jjp-dscroll,.jjp-sheet{scrollbar-width:thin;scrollbar-color:transparent transparent;}'
     + '.jjp-list:hover,.jjp-dscroll:hover,.jjp-sheet:hover{scrollbar-color:var(--border-strong) transparent;}'
     + '.jjp-list::-webkit-scrollbar,.jjp-dscroll::-webkit-scrollbar,.jjp-sheet::-webkit-scrollbar{width:9px;height:9px;}'
     + '.jjp-list::-webkit-scrollbar-track,.jjp-dscroll::-webkit-scrollbar-track,.jjp-sheet::-webkit-scrollbar-track{background:transparent;}'
     + '.jjp-list::-webkit-scrollbar-thumb,.jjp-dscroll::-webkit-scrollbar-thumb,.jjp-sheet::-webkit-scrollbar-thumb{background:transparent;border-radius:99px;}'
     + '.jjp-list:hover::-webkit-scrollbar-thumb,.jjp-dscroll:hover::-webkit-scrollbar-thumb,.jjp-sheet:hover::-webkit-scrollbar-thumb{background:var(--border-strong);}'
-    + '.jjp-fade{position:sticky;bottom:0;height:54px;margin-top:-40px;flex:none;pointer-events:none;'
-    +   'background:linear-gradient(to bottom,transparent,var(--jjp-bg) 82%);transition:opacity .25s;}'
+    + '.jjp-fade{position:sticky;bottom:0;height:54px;margin-top:-40px;flex:none;pointer-events:none;background:linear-gradient(to bottom,transparent,var(--jjp-card) 82%);transition:opacity .25s;}'
     + '.jjp-fade.off{opacity:0;}'
-    // Past ~1240px a single column leaves half the pane empty, so the cards
-    // that don't need full width pair up.
-    + '@media(min-width:1240px){'
-    +   '.jjp-dcols{display:grid;grid-template-columns:1fr 1fr;align-items:start;}'
-    +   '.jjp-dbody{max-width:1100px;}'
-    + '}'
-    + '@media(min-width:700px){'
-    +   '.jjp-g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;}'
-    +   '.jjp-sheet-wide{max-width:760px;padding:28px;}'
-    + '}'
-    // Modals sit on body, so they carry their own dark surface.
-    + '.jjp-sheet{background:var(--surface);color:var(--text);border-radius:22px;padding:22px;width:94%;max-width:560px;'
-    +   'max-height:88vh;overflow-y:auto;box-shadow:var(--shadow-lg);'
-    +   'border:1px solid var(--border);font-family:\'Inter\',system-ui,sans-serif;}'
-    + '.jjp-sheet *{box-sizing:border-box;}'
+    // Past ~1240px a single column leaves half the card empty, so the boxes that
+    // don't need full width pair up.
+    + '@media(min-width:1240px){.jjp-dcols{display:grid;grid-template-columns:1fr 1fr;align-items:start;}.jjp-dbody{max-width:1100px;}}'
+    + '@media(min-width:700px){.jjp-g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;}.jjp-sheet-wide{max-width:760px;padding:28px;}}'
+    // Pop-ups sit on body, outside the page, so they carry the card look themselves.
+    + '.jjp-sheet{background:var(--surface);color:var(--text);border-radius:var(--radius-lg);padding:22px;width:94%;max-width:560px;max-height:88vh;overflow-y:auto;box-shadow:var(--shadow-lg);border:1px solid var(--border);font-family:\'Inter\',system-ui,sans-serif;}'
     + '.jjp-g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}'
-    // Tabs across the top, then the two panes under them.
-    + '.jjp-shell{display:flex;flex-direction:column;height:100%;position:relative;}'
-    + '.jjp-shell .jjp-grid{flex:1;min-height:0;height:auto;}'
-    + '.jjp-tabs{display:flex;gap:7px;flex-wrap:wrap;flex:none;padding:14px 16px 12px;border-bottom:1px solid var(--jjp-line);}'
-    + '.jpl-top .jjp-tabs{padding:0 0 12px;border-bottom:none;}'
-    + '.jjp-tab{font:inherit;font-size:13.5px;font-weight:600;padding:9px 16px;border-radius:999px;cursor:pointer;'
-    +   'background:var(--jjp-card);border:1px solid var(--jjp-line);color:var(--jjp-ink);white-space:nowrap;}'
-    + '.jjp-tab:hover{background:var(--jjp-hover);}'
-    + '.jjp-tab.on{background:rgba(34,197,94,.24);border-color:rgba(34,197,94,.44);color:var(--jjp-green-lt);}'
-    + '.jjp-tab .n{opacity:.65;font-weight:500;margin-left:7px;font-variant-numeric:tabular-nums;}'
     // Today and Follow-ups: the week in one line, then short call rows in
     // labelled groups. A row is a name and one line, so ten fit on a screen; the
     // outcome buttons are on the card, not on every row.
-    + '.jjp-score{padding:11px 18px 0;font-size:13px;color:var(--jjp-dim);}'
+    + '.jjp-score{padding:12px 16px 0;font-size:13px;color:var(--jjp-dim);}'
     + '.jjp-score b{color:var(--jjp-head);font-weight:700;font-variant-numeric:tabular-nums;}'
-    + '.jjp-grp{display:flex;justify-content:space-between;padding:10px 18px 5px;font-size:11.5px;font-weight:600;'
-    +   'letter-spacing:1px;text-transform:uppercase;color:var(--jjp-dim);}'
-    + '.jjp-call{border-radius:12px;padding:5px 12px;cursor:pointer;transition:background .15s;}'
-    + '.jjp-call:hover{background:var(--jjp-hover);}'
-    + '.jjp-call.on{background:rgba(34,197,94,.14);border-color:rgba(34,197,94,.45);}'
+    + '.jjp-grp{display:flex;justify-content:space-between;padding:10px 16px 5px;font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--jjp-dim);}'
+    + '.jjp-call{border-radius:var(--radius-sm);padding:5px 12px;cursor:pointer;transition:background .15s;}'
     + '.jjp-call-name{font-size:14.5px;font-weight:600;letter-spacing:-.2px;line-height:18px;color:var(--jjp-head);display:flex;gap:9px;align-items:center;}'
     + '.jjp-call-name > span:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}'
-    + '.jjp-pill{flex:none;font-size:10.5px;font-weight:700;line-height:14px;padding:1px 7px;border-radius:999px;white-space:nowrap;letter-spacing:0;}'
+    + '.jjp-pill{flex:none;font-size:10.5px;font-weight:700;line-height:14px;padding:1px 7px;border-radius:6px;white-space:nowrap;letter-spacing:0;}'
     + '.jjp-call-sub{font-size:12px;line-height:16px;color:var(--jjp-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}'
-    // The foot of the card: the number to ring, then how it went.
-    + '.jjp-foot{padding:11px 16px 16px;flex:none;border-top:1px solid var(--jjp-line);}'
+    // The call card: the name, the line to open with, then the number to ring and
+    // how it went, all before anything that needs scrolling.
+    + '.jjp-name{font-size:24px;font-weight:800;letter-spacing:-.4px;line-height:1.15;color:var(--jjp-head);}'
+    + '.jjp-say{border-radius:var(--radius);padding:14px 16px;background:var(--jjp-sel);border:1px solid rgba(22,163,74,.3);}'
+    + '.jjp-say b{display:block;font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--jjp-green-lt);margin-bottom:6px;}'
+    + '.jjp-say div{font-size:17px;font-weight:600;line-height:1.4;color:var(--jjp-head);}'
+    + '.jjp-acts{border-radius:var(--radius);padding:14px;background:var(--jjp-bg);border:1px solid var(--jjp-line);}'
     + '.jjp-outs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;}'
-    + '.jjp-outs .jjp-cb{justify-content:center;min-height:42px;}'
+    + '.jjp-outs .jjp-cb{justify-content:center;min-height:40px;}'
     + '@media(max-width:600px){.jjp-outs{grid-template-columns:repeat(2,minmax(0,1fr));}}'
-    + '.jjp-cb{font:inherit;font-size:12.5px;font-weight:600;padding:8px 11px;min-height:36px;border-radius:999px;cursor:pointer;'
-    +   'background:var(--jjp-card);border:1px solid var(--jjp-line);color:var(--jjp-ink);white-space:nowrap;'
-    +   'text-decoration:none;display:inline-flex;align-items:center;gap:6px;}'
+    + '.jjp-cb{font:inherit;font-size:13px;font-weight:600;padding:8px 11px;min-height:36px;border-radius:var(--radius-sm);cursor:pointer;background:var(--jjp-card);border:1px solid var(--jjp-line);color:var(--jjp-head);white-space:nowrap;text-decoration:none;display:inline-flex;align-items:center;gap:6px;}'
     + '.jjp-cb:hover{background:var(--jjp-hover);}'
-    + '.jjp-cb.go{background:var(--jjp-green);border-color:var(--jjp-green);color:#062412;}'
+    + '.jjp-cb.go{background:var(--accent-hero);border-color:var(--accent-hero);color:#052e16;}'
     + '.jjp-cb svg{width:15px;height:15px;}'
     + '@media(prefers-reduced-motion:reduce){.jjp-btn{transition:none;}}';
     var el = document.createElement('style');
@@ -416,10 +380,10 @@
             : lv ? ('Last in ' + fdate(lv.visited_on) + (lv.outcome ? ' — ' + lv.outcome : ''))
             : 'Never been in';
     if(showTown===true && p.city) sub = p.city + ' · ' + sub; // esc()'d where sub is printed
-    return '<div class="jjp-row ' + (hot ? 'jjp-hot' : 'jjp-fr') + (S.sel===p.id ? ' on' : '') + '" '
+    return '<div class="jjp-row jjp-fr' + (S.sel===p.id ? ' on' : '') + '" '
       + 'onclick="JJProspects.select(\'' + p.id + '\')">'
       + '<div style="flex:1;min-width:0">'
-        + '<div style="font-size:17px;font-weight:600;letter-spacing:-.4px;color:var(--jjp-head);'
+        + '<div style="font-size:15px;font-weight:600;letter-spacing:-.2px;color:var(--jjp-head);'
           + 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:8px">'
           + (pri ? '<span style="flex:none;width:20px;height:20px;border-radius:7px;font-size:11px;'
               + 'font-weight:800;display:inline-flex;align-items:center;justify-content:center;'
@@ -450,7 +414,7 @@
 
   function backBar(title, sub, extra){
     return '<div style="display:flex;align-items:center;gap:11px;padding:16px 16px 12px">'
-      + '<div class="jjp-fr" style="width:40px;height:40px;border-radius:999px;display:flex;'
+      + '<div class="jjp-fr" style="width:40px;height:40px;border-radius:var(--radius-sm);display:flex;'
         + 'align-items:center;justify-content:center;flex:none;cursor:pointer;color:var(--jjp-ink)" '
         + 'onclick="JJProspects.back()">' + ICON.back + '</div>'
       + '<div style="flex:1;min-width:0">'
@@ -630,7 +594,7 @@
   function businessCount(){
     return S.rows.filter(function(p){ return !p.self_hauls; }).length;
   }
-  // The tab bar. The permit leads screen draws the same one (JJProspects.tabs).
+  // The tab bar, part of headHtml.
   function tabsHtml(active){
     var t = function(key, label, n){
       return '<button class="jjp-tab' + (active === key ? ' on' : '') + '" onclick="JJProspects.tab(\'' + key + '\')">'
@@ -642,6 +606,14 @@
       + t('permits', 'Permits', leads().filter(function(x){ return JJPermitLeads.callInfo(x).open; }).length)
       + t('due', 'Follow-ups', followRows().length)
       + '</div>';
+  }
+
+  // The top of the page: its name, one line on what it is for, and the tabs.
+  // The Permits screen draws the same one (JJProspects.head).
+  function headHtml(active){
+    return '<div class="jjp-top"><div><div class="jjp-title">Prospects</div>'
+      + '<div class="jjp-sub">Who to call today: businesses we want, and fresh building permits.</div></div>'
+      + tabsHtml(active) + '</div>';
   }
 
   function listHtml(){
@@ -683,10 +655,10 @@
 
     var head = '<div style="padding:20px 18px 4px">'
       + '<div style="display:flex;align-items:flex-end;gap:16px">'
-        + '<div style="font-size:64px;font-weight:300;line-height:.82;letter-spacing:-3.4px;color:var(--jjp-head)">'
+        + '<div style="font-size:34px;font-weight:800;line-height:1;letter-spacing:-1px;color:var(--jjp-head)">'
           + r.count + '</div>'
-        + '<div style="padding-bottom:7px">'
-          + '<div style="font-size:18px;font-weight:500;letter-spacing:-.5px;color:var(--jjp-head)">'
+        + '<div style="padding-bottom:1px">'
+          + '<div style="font-size:15px;font-weight:700;color:var(--jjp-head)">'
             + (r.count===1 ? 'door' : 'doors') + ' to work</div>'
           + '<div style="font-size:13.5px;color:var(--jjp-dim);margin-top:3px">'
             + r.order.length + (r.order.length===1?' town':' towns')
@@ -745,7 +717,7 @@
                   + 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(t) + '</div>'
                 + (m !== null ? '<div style="font-size:12px;margin-top:3px;color:var(--jjp-dim)">' + m + ' min out</div>' : '')
               + '</div>'
-              + '<span style="font-size:22px;font-weight:300;letter-spacing:-1px;'
+              + '<span style="font-size:16px;font-weight:700;'
                 + 'font-variant-numeric:tabular-nums;color:var(--jjp-green-lt)">' + r.byTown[t].length + '</span>'
               + '<span style="color:var(--jjp-faint);flex:none">' + ICON.chev + '</span>'
               + '</div>';
@@ -760,7 +732,7 @@
   // A permit lead in the card: the same call card the Permits tab shows.
   function leadDoorHtml(){
     return '<div class="jjp-dhead-m"><div class="jjp-back jjp-fr" onclick="JJProspects.select(null)">' + ICON.back + '</div></div>'
-      + '<div class="jjp-dscroll" style="flex:1;overflow-y:auto;padding:20px 18px 18px">'
+      + '<div class="jjp-dscroll" style="flex:1;overflow-y:auto;padding:20px 22px 22px">'
       + '<div class="jjp-dbody">' + JJPermitLeads.card(S.selLead) + '</div></div>';
   }
 
@@ -786,51 +758,36 @@
         + (v.outcome ? ' — ' + esc(v.outcome) : '') + '</span></div>';
     }).join('');
 
-    var head = '<div style="padding:16px 16px 0;display:flex;align-items:center;gap:9px;flex:none">'
-      + '<div class="jjp-back jjp-fr" onclick="JJProspects.select(null)">' + ICON.back + '</div>'
-      + '<div class="jjp-fr" style="flex:1;height:44px;border-radius:999px;display:flex;align-items:center;'
-        + 'justify-content:center;gap:8px;font-size:14px">'
-        + '<span style="color:var(--jjp-ink);font-weight:500">' + esc(p.city||'No town') + '</span>'
-        + (mins !== null ? '<span style="width:3px;height:3px;border-radius:99px;background:var(--jjp-faint)"></span>'
-            + '<span style="color:var(--jjp-dim)">' + mins + ' min out</span>' : '')
-      + '</div>'
-      + '<div class="jjp-fr" style="width:44px;height:44px;border-radius:999px;display:flex;align-items:center;'
-        + 'justify-content:center;flex:none;cursor:pointer;color:var(--jjp-ink);font-size:15px" '
-        + 'title="Edit" onclick="JJProspects.edit(\'' + p.id + '\')">✎</div>'
-      + '</div>';
+    var head = '<div class="jjp-dhead-m"><div class="jjp-back jjp-fr" onclick="JJProspects.select(null)">' + ICON.back + '</div></div>';
 
-    var nameBlock = '<div><div style="font-size:36px;font-weight:600;line-height:1.04;letter-spacing:-1.3px;'
-      + 'color:var(--jjp-head)">' + esc(p.business_name||'(no name)') + '</div>'
-      + '<div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:14px">'
+    var nameBlock = '<div>'
+      + '<div style="display:flex;align-items:flex-start;gap:12px">'
+        + '<div class="jjp-name" style="flex:1;min-width:0">' + esc(p.business_name||'(no name)') + '</div>'
+        + '<button class="jjp-btn jjp-btn-q jjp-sm" style="flex:none" onclick="JJProspects.edit(\'' + p.id + '\')">Edit</button>'
+      + '</div>'
+      + '<div class="jjp-sub" style="margin-top:4px">' + esc(p.city||'No town yet')
+        + (mins !== null ? ' · ' + mins + ' min out' : '') + '</div>'
+      + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">'
         + (p.biz_type ? '<span class="jjp-chip" style="background:' + cat[2] + '24;border-color:' + cat[2]
-            + '66;color:' + ink(cat[2]) + ';font-weight:700">' + esc(cat[1]) + '</span>' : '')
+            + '66;color:' + ink(cat[2]) + '">' + esc(cat[1]) + '</span>' : '')
         + (p.size_note ? '<span class="jjp-chip">' + esc(p.size_note) + '</span>' : '')
         + (pr && pr.zone ? '<span class="jjp-chip">Zone ' + pr.zone + '</span>' : '')
         + '<span class="jjp-chip" style="color:' + ink(sm[2]) + '">' + esc(sm[1]) + '</span>'
       + '</div></div>';
 
     var sayBlock = line
-      ? '<div style="border-radius:26px;padding:21px 20px 23px;position:relative;overflow:hidden;'
-        + 'background:linear-gradient(152deg,#22c55e 0%,#16a34a 55%,#14804a 100%);'
-        + 'box-shadow:0 22px 54px -26px rgba(34,197,94,.55)">'
-        + '<div style="position:absolute;top:-70px;right:-50px;width:200px;height:200px;border-radius:999px;'
-        + 'background:rgba(255,255,255,.2);filter:blur(34px)"></div>'
-        + '<div style="position:relative">'
-        + '<div style="font-size:11.5px;font-weight:700;letter-spacing:1.3px;text-transform:uppercase;'
-        + 'color:rgba(6,26,15,.6);margin-bottom:10px">Say this</div>'
-        + '<div style="font-size:21px;font-weight:500;line-height:1.34;letter-spacing:-.4px;color:#062412">'
-        + '\u201c' + esc(line) + '\u201d</div></div></div>'
+      ? '<div class="jjp-say"><b>Say this</b><div>“' + esc(line) + '”</div></div>'
       : '';
 
     var whyBlock = p.why_them
-      ? '<div class="jjp-fr" style="border-radius:24px;padding:16px 18px">'
+      ? '<div class="jjp-fr" style="border-radius:var(--radius);padding:16px 18px">'
         + '<div class="jjp-lab" style="margin-bottom:8px">Why them</div>'
         + '<div style="font-size:15px;line-height:1.5;color:var(--jjp-ink)">' + esc(p.why_them) + '</div></div>'
       : '';
 
-    var askBlock = '<div class="jjp-fr" style="border-radius:24px;padding:16px 18px">'
+    var askBlock = '<div class="jjp-fr" style="border-radius:var(--radius);padding:16px 18px">'
       + '<div class="jjp-lab" style="margin-bottom:8px">Ask for</div>'
-      + '<div style="font-size:20px;font-weight:600;letter-spacing:-.5px;line-height:1.2;color:var(--jjp-head)">'
+      + '<div style="font-size:17px;font-weight:700;line-height:1.25;color:var(--jjp-head)">'
         + esc(p.contact_name || 'Whoever is in the office') + '</div>'
       + (cat[4] ? '<div style="font-size:12.5px;color:var(--jjp-faint);margin-top:7px;line-height:1.4">'
           + esc(cat[4]) + '</div>' : '')
@@ -840,17 +797,17 @@
     var priceBlock = (pr && pr.list)
       ? '<div>'
         + '<div style="display:flex;gap:11px">'
-          + '<div class="jjp-fr" style="flex:1;border-radius:22px;padding:15px 17px">'
+          + '<div class="jjp-fr" style="flex:1;border-radius:var(--radius);padding:15px 17px">'
             + '<div class="jjp-lab" style="font-size:10.5px;margin-bottom:7px">List 14 yd</div>'
-            + '<div style="font-size:30px;font-weight:600;letter-spacing:-1.3px;line-height:1;color:var(--jjp-head)">$'
+            + '<div style="font-size:24px;font-weight:800;letter-spacing:-.5px;line-height:1;color:var(--jjp-head)">$'
             + pr.list + '</div></div>'
           + (pr.floor
-              ? '<div class="jjp-fr" style="flex:1;border-radius:22px;padding:15px 17px;'
+              ? '<div class="jjp-fr" style="flex:1;border-radius:var(--radius);padding:15px 17px;'
                 + 'border-color:rgba(34,197,94,.28);background:rgba(34,197,94,.1)">'
                 + '<div class="jjp-lab" style="font-size:10.5px;margin-bottom:7px;color:var(--jjp-green-lt)">You can go to</div>'
-                + '<div style="font-size:30px;font-weight:600;letter-spacing:-1.3px;line-height:1;color:var(--jjp-bright)">$'
+                + '<div style="font-size:24px;font-weight:800;letter-spacing:-.5px;line-height:1;color:var(--jjp-bright)">$'
                 + pr.floor + '</div></div>'
-              : '<div class="jjp-fr" style="flex:1;border-radius:22px;padding:15px 17px">'
+              : '<div class="jjp-fr" style="flex:1;border-radius:var(--radius);padding:15px 17px">'
                 + '<div class="jjp-lab" style="font-size:10.5px;margin-bottom:7px;color:var(--jjp-warn)">Discount</div>'
                 + '<div style="font-size:16px;font-weight:600;line-height:1.25;color:var(--jjp-warn);padding-top:4px">'
                 + 'Hold at list</div></div>')
@@ -859,29 +816,24 @@
         + (pr.tonne ? 'Dump is $' + pr.tonne + ' a tonne plus the ' + (DUMP_TARIFF_RATE*100) + '% dump tariff ($'
                       + dumpTariff(pr.tonne).toFixed(2) + ') on top \u2014 that is our cost, it never moves.'
                     : 'The dump fee is our cost. It never moves.') + '</div></div>'
-      : '<div class="jjp-fr" style="border-radius:22px;padding:15px 17px">'
+      : '<div class="jjp-fr" style="border-radius:var(--radius);padding:15px 17px">'
         + '<div class="jjp-lab" style="margin-bottom:6px;color:var(--jjp-warn)">No price for this town</div>'
         + '<div style="font-size:13.5px;color:var(--jjp-dim);line-height:1.45">'
         + 'Set a town that is on the pricing sheet, or call the office before quoting.</div></div>';
 
-    var histBlock = '<div class="jjp-fr" style="border-radius:24px;padding:16px 18px">'
+    var histBlock = '<div class="jjp-fr" style="border-radius:var(--radius);padding:16px 18px">'
       + '<div class="jjp-lab" style="margin-bottom:' + (hist?'4px':'8px') + '">What\u2019s happened so far</div>'
       + (hist || '<div style="font-size:14px;color:var(--jjp-faint)">Nothing yet \u2014 first time in</div>')
       + '</div>';
 
-    var body = '<div class="jjp-dscroll" style="flex:1;overflow-y:auto;padding:22px 16px 12px">'
-      + '<div class="jjp-dbody" style="display:flex;flex-direction:column;gap:13px">'
-      + nameBlock + sayBlock
-      + '<div class="jjp-dcols">' + whyBlock + askBlock + priceBlock + histBlock + '</div>'
-      + '</div></div>';
-
+    // The number to ring, then one tap for how it went: the row leaves the list
+    // and the next one opens.
     var tel = String(p.phone||'').replace(/[^0-9+]/g,'');
-    // One tap says how the call went; the row leaves the list and the next one opens.
     var out = function(label, key, cls){
       return '<button class="jjp-cb' + (cls ? ' ' + cls : '') + '" onclick="JJProspects.quick(\'p\',\'' + p.id + '\',\'' + key + '\')">'
         + label + '</button>';
     };
-    var foot = '<div class="jjp-foot">'
+    var acts = '<div class="jjp-acts">'
       + '<div style="display:flex;gap:10px">'
       + (tel
           ? '<a class="jjp-btn jjp-btn-go" style="flex:2;text-decoration:none" href="tel:' + attr(tel) + '">'
@@ -894,7 +846,12 @@
         + out('Call back','callback') + out('Not interested','no') + '</div>'
       + '</div>';
 
-    return head + body + foot;
+    return head
+      + '<div class="jjp-dscroll" style="flex:1;overflow-y:auto;padding:20px 22px 22px">'
+      + '<div class="jjp-dbody" style="display:flex;flex-direction:column;gap:14px">'
+      + nameBlock + sayBlock + acts
+      + '<div class="jjp-dcols">' + whyBlock + askBlock + priceBlock + histBlock + '</div>'
+      + '</div></div>';
   }
 
   var _viewKey = '';
@@ -933,7 +890,7 @@
     _viewKey = viewKey;
     var hadFocus = document.activeElement && document.activeElement.id === 'jjp-q';
 
-    el.innerHTML = '<div class="jjp-shell">' + tabsHtml(S.tab)
+    el.innerHTML = '<div class="jjp-shell">' + headHtml(S.tab)
     + '<div class="jjp-grid">'
       + '<div class="jjp-list" style="position:relative">' + listHtml() + '</div>'
       + '<div class="jjp-door' + (S.sel || S.selLead ? ' open' : '') + '">' + doorHtml() + '</div>'
@@ -1090,7 +1047,7 @@
 
       + q('Do they haul their own?')
       + '<div style="display:flex;align-items:center;gap:13px;margin-bottom:22px;padding:14px 16px;'
-        + 'border-radius:20px;background:rgba(250,204,21,.09);border:1px solid rgba(250,204,21,.24)">'
+        + 'border-radius:var(--radius);background:rgba(250,204,21,.09);border:1px solid rgba(250,204,21,.24)">'
         + '<div style="flex:1;font-size:13.5px;color:var(--jjp-warn);line-height:1.4">'
         + 'Dump trailer or roll-off truck. Yes takes them out of the round.</div>'
         + '<div style="display:flex;gap:6px;flex:none">' + yn('haul','1','Yes') + yn('haul','0','No') + '</div>'
@@ -1296,7 +1253,7 @@
 
     // Today / Businesses / Follow-ups draw here; Permits is its own screen in
     // the same page. Coming back from it reloads, because calls were logged there.
-    tabs(active){ return tabsHtml(active); },
+    head(active){ return headHtml(active); },
     tab(key){
       if(key === 'permits'){ S.screen = 'permits'; JJPermitLeads.open(); return; }
       S.tab = key; S.town = '';
