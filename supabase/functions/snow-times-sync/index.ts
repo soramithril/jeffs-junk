@@ -26,9 +26,12 @@
  * Salt runs (Jake, 2026-11-30): the salting nights of Nov 24 and Nov 27 showed
  * nothing, because no tractor moves on them. So when the tractor rule finds no
  * event, the night is checked for a salt run: at least two trucks (not tractors,
- * not the junk fleet) that each stopped at five or more winter sites between 6 pm
- * and noon, the first of them before 6 am. That keeps the two real runs (three
- * trucks, 7 to 20 sites each) and drops the sidewalk crew's daytime rounds. It is
+ * not the junk fleet) that each stopped at five or more winter sites in the snow
+ * day, at any hour, and were out together: they salt ahead of freezing rain,
+ * which can be day or night (Jake, 2026-11-30; the first version only counted
+ * runs that began before 6 am).
+ * That keeps the two real runs (three trucks, 7 to 20 sites each) and drops a
+ * single sidewalk-crew truck doing its round. It is
  * stored as the same kind of record with kind 'salt'; a plow night is kind 'plow'
  * and already lists the salt trucks that were out with the tractors.
  *
@@ -99,9 +102,7 @@ const MIN_VISIT_MIN = 3;       // under this is a drive-past, not a visit
 const WINDOW_PAD_MIN = 60;     // others count if out within this of the tractors
 const MIN_TRACTORS = 2;        // this many tractors working sites makes it an event
 const SALT_MIN_TRUCKS = 2;     // a salt run is this many trucks...
-const SALT_MIN_SITES = 5;      // ...each stopping at this many winter sites...
-const SALT_BEFORE_HOUR = 6;    // ...the first of them before this hour, Eastern
-const SALT_ENDS_HOUR = 12;     // stops after noon are the day's work, not the run
+const SALT_MIN_SITES = 5;      // ...each stopping at this many winter sites, any hour
 
 /** The Ottaway Ave / Davidson St yard, where everything parks. */
 const YARD = [
@@ -459,29 +460,33 @@ async function plowEvent(
 }
 
 /** A salt run: no plow night, but at least two trucks each stopped at five or
- *  more winter sites between 6 pm and noon, the first of them before 6 am. */
+ *  more winter sites in the snow day, at any hour, out together. */
 async function saltRun(
   date: string, win: { from: Date; to: Date }, trips: Trip[], sites: Site[], names: Map<string, string>,
 ): Promise<Found | null> {
-  const noon = easternInstant(date, SALT_ENDS_HOUR);
-  const trucks = [...new Set(overlapping(trips, win.from, noon).map((t) => t.device.id))]
+  const trucks = [...new Set(trips.map((t) => t.device.id))]
     .filter((id) => !TRACTORS.has(id) && !JUNK_FLEET.has(id));
   if (trucks.length < SALT_MIN_TRUCKS) return null;
 
-  const gps = await gpsFor(trucks, win.from, noon);
+  const gps = await gpsFor(trucks, win.from, win.to);
   const all = new Map(trucks.map((id) => [id, visitsFrom(gps.get(id) ?? [], sites)]));
-  const dawn = easternInstant(date, SALT_BEFORE_HOUR).getTime();
-  const salters = trucks.filter((id) => {
-    const v = all.get(id)!;
-    return v.length >= SALT_MIN_SITES && v[0].arrive < dawn;
-  });
+  // Out together: a truck counts only if five of its stops fall inside another
+  // truck's own run of five or more (an hour either side), and that truck's inside its.
+  const busy = trucks.filter((id) => all.get(id)!.length >= SALT_MIN_SITES);
+  const during = (id: string, other: string) => {
+    const o = all.get(other)!, pad = WINDOW_PAD_MIN * 60000;
+    return all.get(id)!.filter((v) => v.arrive >= o[0].arrive - pad && v.depart <= o[o.length - 1].depart + pad).length;
+  };
+  const salters = busy.filter((id) =>
+    busy.some((other) => other !== id && during(id, other) >= SALT_MIN_SITES && during(other, id) >= SALT_MIN_SITES)
+  );
   if (salters.length < SALT_MIN_TRUCKS) return null;
 
   // The run is the stretch the salting trucks were at sites, with an hour either
   // side. Any other truck that stopped at a site in that stretch is recorded too.
   const theirs = salters.flatMap((id) => all.get(id)!);
   const from = new Date(Math.max(win.from.getTime(), Math.min(...theirs.map((v) => v.arrive)) - WINDOW_PAD_MIN * 60000));
-  const to = new Date(Math.min(noon.getTime(), Math.max(...theirs.map((v) => v.depart)) + WINDOW_PAD_MIN * 60000));
+  const to = new Date(Math.min(win.to.getTime(), Math.max(...theirs.map((v) => v.depart)) + WINDOW_PAD_MIN * 60000));
   const inRun = overlapping(trips, from, to);
   const visits = new Map(trucks.map((id) => [
     id,

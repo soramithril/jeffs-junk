@@ -4,7 +4,7 @@
 //
 // A snow event is a day the tractors went out (Jake, 2026-11-18). A salt run is a
 // night the salt trucks did the sites with no tractors out (Jake, 2026-11-30): it
-// sits in the same list, marked "Salt run", and stays out of the plow figures
+// sits in the same list; every event is tagged Plowing or Salting, and salting stays out of the plow figures
 // (the season's count and average, and the Site times table). The
 // snow-times-sync edge function works both out from MyGeotab once a day and
 // writes jwg_snow_events / jwg_snow_machines / jwg_snow_visits; this file only
@@ -59,6 +59,8 @@ function visitsOf(deviceId){ return VISITS.filter(function(v){ return v.device_i
 function event(){ return EVENTS.find(function(e){ return e.event_date === st.ev; }); }
 function seasonEvents(){ return EVENTS.filter(function(e){ return seasonOf(e.event_date) === st.season; }); }
 function isSalt(e){ return e.kind === 'salt'; }
+// Every event says which it was: the tractors plowed, or the trucks only salted.
+function kindTag(e){ return isSalt(e) ? '<em class="kind salt">Salting</em>' : '<em class="kind plow">Plowing</em>'; }
 function plowEvents(){ return seasonEvents().filter(function(e){ return !isSalt(e); }); }
 
 // ── loading ──
@@ -93,7 +95,7 @@ function shell(){
     +   '<div class="snt-seg"><button type="button" data-mode="events">Events</button><button type="button" data-mode="sites">Site times</button></div>'
     +   '<select id="snt-season" class="snt-select" aria-label="Winter">' + years.map(function(y){ return '<option value="' + y + '"' + (y === st.season ? ' selected' : '') + '>Winter ' + seasonName(y) + '</option>'; }).join('') + '</select>'
     +   '<div class="snt-stats" id="snt-stats"></div>'
-    +   '<details class="snt-how"><summary>How to read this</summary><p>A snow event is any day the tractors go out. A salt run is a night the salt trucks did the sites and no tractors went out; it is in the same list, marked Salt run, and is left out of the plow averages and Site times. Both are worked out from the trucks\' GPS each evening; nobody has to mark anything. '
+    +   '<details class="snt-how"><summary>How to read this</summary><p>A snow event is any day the tractors go out. A salt run is when two or more trucks, out together, each did five or more sites and no tractors went out, day or night; it is in the same list, tagged Salting where a snow event is tagged Plowing, and is left out of the plow averages and Site times. Both are worked out from the trucks\' GPS each evening; nobody has to mark anything. '
     +     'A machine counts as being at a site when its GPS is within 80 m of the site\'s pin for 3 minutes or more, so sites that sit side by side can borrow a little of each other\'s time. '
     +     '"No stop recorded" means no machine\'s GPS showed that, which is a prompt to check, not proof the site was missed. '
     +     'Snowfall is the Government of Canada\'s measured figure for that day plus the day before, from the nearest station that has reported.</p></details>'
@@ -117,8 +119,8 @@ function paintStats(){
   var evs = plowEvents(), n = evs.length, salt = seasonEvents().length - n;
   var biggest = evs.filter(function(e){ return e.snow_cm != null; }).sort(function(a, b){ return b.snow_cm - a.snow_cm; })[0];
   var avg = n ? evs.reduce(function(a, e){ return a + hours(e); }, 0) / n : 0;
-  root.querySelector('#snt-stats').innerHTML = '<span><b>' + n + '</b> snow event' + (n === 1 ? '' : 's') + '</span>'
-    + (salt ? '<span><b>' + salt + '</b> salt run' + (salt === 1 ? '' : 's') + '</span>' : '')
+  root.querySelector('#snt-stats').innerHTML = '<span><b>' + n + '</b> plowing</span>'
+    + ('<span><b>' + salt + '</b> salting</span>')
     + (n ? '<span>average <b>' + avg.toFixed(1) + ' h</b> first out to last back</span>' : '')
     + (biggest ? '<span>biggest <b>' + cm(biggest.snow_cm) + ' cm</b> on ' + niceDate(biggest.event_date) + '</span>' : '');
   root.querySelectorAll('[data-mode]').forEach(function(b){ b.setAttribute('aria-pressed', b.dataset.mode === st.mode); });
@@ -129,7 +131,7 @@ function paintEvents(){
   box.innerHTML = evs.length ? evs.map(function(e){
     return '<button type="button" class="snt-ev' + (e.event_date === st.ev ? ' on' : '') + '" data-ev="' + e.event_date + '">'
       + '<span class="cm">' + (e.snow_cm == null ? '–' : cm(e.snow_cm)) + '<small>cm</small></span>'
-      + '<span class="t"><b>' + niceDate(e.event_date) + (isSalt(e) ? '<em class="salt">Salt run</em>' : '') + '</b>'
+      + '<span class="t"><b>' + niceDate(e.event_date) + kindTag(e) + '</b>'
       + '<span>' + (isSalt(e) ? e.machines + (e.machines === 1 ? ' truck' : ' trucks') : e.tractors_out + ' of 5 tractors') + ' · ' + e.sites_visited + ' sites · ' + hours(e).toFixed(1) + ' h</span></span></button>';
   }).join('') : '<div class="snt-empty">No snow events or salt runs yet this winter. The first one shows up here the evening after the crew goes out.</div>';
   box.scrollTop = top;
@@ -146,7 +148,7 @@ function paintEvent(fit){
     root.querySelector('#snt-info').textContent = '';
     return;
   }
-  head.innerHTML = '<b>' + niceDate(e.event_date) + (isSalt(e) ? '<em class="salt">Salt run</em>' : '') + '</b><span class="snt-hint">'
+  head.innerHTML = '<b>' + niceDate(e.event_date) + kindTag(e) + '</b><span class="snt-hint">'
     + (e.snow_cm == null ? 'snowfall not reported yet' : cm(e.snow_cm) + ' cm fell (' + esc(e.snow_station) + ')') + ' · out ' + clock(e.first_out) + ', back ' + clock(e.last_back) + '</span>'
     + '<span class="snt-acts">' + (m ? '<button type="button" class="snt-btn" data-mach="">Show every machine</button>' : '') + '<button type="button" class="snt-btn go" data-play>&#9654; Play the event</button></span>';
   root.querySelector('#snt-whohead').innerHTML = '<b>Who went out</b><span class="snt-hint">' + MACH.length + ' machine' + (MACH.length === 1 ? '' : 's') + ' · click one to follow it</span>';
