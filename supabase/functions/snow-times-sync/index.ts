@@ -23,6 +23,15 @@
  * recorded too ("keep track of all vehicles that go out at the same time as the
  * tractors and the loader, roughly").
  *
+ * Salt runs (Jake, 2026-11-30): the salting nights of Nov 24 and Nov 27 showed
+ * nothing, because no tractor moves on them. So when the tractor rule finds no
+ * event, the night is checked for a salt run: at least two trucks (not tractors,
+ * not the junk fleet) that each stopped at five or more winter sites between 6 pm
+ * and noon, the first of them before 6 am. That keeps the two real runs (three
+ * trucks, 7 to 20 sites each) and drops the sidewalk crew's daytime rounds. It is
+ * stored as the same kind of record with kind 'salt'; a plow night is kind 'plow'
+ * and already lists the salt trucks that were out with the tractors.
+ *
  * A "snow day" D runs from 6 pm the evening before to 6 pm on D, Eastern, so a
  * run that starts before midnight and ends after it is one event, not two.
  *
@@ -89,6 +98,10 @@ const SAME_VISIT_MIN = 15;     // two spells at one site this close together are
 const MIN_VISIT_MIN = 3;       // under this is a drive-past, not a visit
 const WINDOW_PAD_MIN = 60;     // others count if out within this of the tractors
 const MIN_TRACTORS = 2;        // this many tractors working sites makes it an event
+const SALT_MIN_TRUCKS = 2;     // a salt run is this many trucks...
+const SALT_MIN_SITES = 5;      // ...each stopping at this many winter sites...
+const SALT_BEFORE_HOUR = 6;    // ...the first of them before this hour, Eastern
+const SALT_ENDS_HOUR = 12;     // stops after noon are the day's work, not the run
 
 /** The Ottaway Ave / Davidson St yard, where everything parks. */
 const YARD = [
@@ -367,59 +380,39 @@ async function probe(
   };
 }
 
-async function runDay(
-  date: string, dryRun: boolean, names: Map<string, string>,
-): Promise<Record<string, unknown>> {
-  const win = dayWindow(date);
-  const trips = await tripsBetween(win.from, win.to);
+type Row = Record<string, unknown>;
 
-  const tractorTrips = trips.filter((t) => TRACTORS.has(t.device.id));
-  const moved = new Set(tractorTrips.filter(tripWentOut).map((t) => t.device.id));
+/** What a snow day turned out to be. first/last are the event's own clock. */
+interface Found {
+  kind: "plow" | "salt";
+  first: number;
+  last: number;
+  tractors_out: number;
+  machines: Row[];
+  visitRows: Row[];
+  gps_points: number;
+}
 
-  const noEvent = async () => {
-    if (!dryRun) {
-      const del = await supabase.from("jwg_snow_events").delete().eq("event_date", date);
-      if (del.error) throw new Error(`clear ${date}: ${del.error.message}`);
-    }
-    return { date, dryRun, event: false };
-  };
-  if (moved.size < MIN_TRACTORS) return await noEvent();
-
-  // The event is the stretch the tractors were moving, with an hour either side.
-  // Anything else out in that stretch is a candidate.
-  const outTrips = tractorTrips.filter((t) => moved.has(t.device.id));
-  const first = Math.min(...outTrips.map((t) => Date.parse(t.start)));
-  const last = Math.max(...outTrips.map((t) => Date.parse(t.stop)));
-  const from = new Date(Math.max(win.from.getTime(), first - WINDOW_PAD_MIN * 60000));
-  const to = new Date(Math.min(win.to.getTime(), last + WINDOW_PAD_MIN * 60000));
-
-  const inEvent = trips.filter((t) =>
-    Date.parse(t.stop) >= from.getTime() && Date.parse(t.start) <= to.getTime()
-  );
-  const candidates = [...new Set(inEvent.map((t) => t.device.id))]
-    .filter((id) => moved.has(id) || (!TRACTORS.has(id) && !JUNK_FLEET.has(id)));
-
-  const sites = await winterSites();
-  const gps = await gpsFor(candidates, from, to);
-
-  const machines: Record<string, unknown>[] = [];
-  const visitRows: Record<string, unknown>[] = [];
-  for (const id of candidates) {
-    const visits = visitsFrom(gps.get(id) ?? [], sites);
+/** The machine and visit rows for the machines that worked a site. */
+function rowsFor(
+  date: string, visits: Map<string, Visit[]>, stretch: Trip[], names: Map<string, string>,
+): { machines: Row[]; visitRows: Row[] } {
+  const machines: Row[] = [];
+  const visitRows: Row[] = [];
+  for (const [id, mine] of visits) {
     // A machine is part of the event only if it worked a site.
-    if (!visits.length) continue;
-    const isTractor = TRACTORS.has(id);
-    const mine = inEvent.filter((t) => t.device.id === id);
+    if (!mine.length) continue;
+    const trips = stretch.filter((t) => t.device.id === id);
     machines.push({
       event_date: date,
       device_id: id,
       device_name: names.get(id) ?? id,
-      is_tractor: isTractor,
-      first_out: new Date(Math.min(...mine.map((t) => Date.parse(t.start)))).toISOString(),
-      last_back: new Date(Math.max(...mine.map((t) => Date.parse(t.stop)))).toISOString(),
-      km: Math.round(mine.reduce((a, t) => a + t.distance, 0) * 10) / 10,
+      is_tractor: TRACTORS.has(id),
+      first_out: new Date(Math.min(...trips.map((t) => Date.parse(t.start)))).toISOString(),
+      last_back: new Date(Math.max(...trips.map((t) => Date.parse(t.stop)))).toISOString(),
+      km: Math.round(trips.reduce((a, t) => a + t.distance, 0) * 10) / 10,
     });
-    for (const v of visits) {
+    for (const v of mine) {
       visitRows.push({
         event_date: date,
         device_id: id,
@@ -430,30 +423,125 @@ async function runDay(
       });
     }
   }
+  return { machines, visitRows };
+}
 
+const gpsCount = (gps: Map<string, Fix[]>) => [...gps.values()].reduce((a, f) => a + f.length, 0);
+const overlapping = (trips: Trip[], from: Date, to: Date) =>
+  trips.filter((t) => Date.parse(t.stop) >= from.getTime() && Date.parse(t.start) <= to.getTime());
+
+/** A plow night: at least two tractors each worked a winter site. */
+async function plowEvent(
+  date: string, win: { from: Date; to: Date }, trips: Trip[], sites: Site[], names: Map<string, string>,
+): Promise<Found | null> {
+  const tractorTrips = trips.filter((t) => TRACTORS.has(t.device.id));
+  const moved = new Set(tractorTrips.filter(tripWentOut).map((t) => t.device.id));
+  if (moved.size < MIN_TRACTORS) return null;
+
+  // The event is the stretch the tractors were moving, with an hour either side.
+  // Anything else out in that stretch is a candidate.
+  const outTrips = tractorTrips.filter((t) => moved.has(t.device.id));
+  const first = Math.min(...outTrips.map((t) => Date.parse(t.start)));
+  const last = Math.max(...outTrips.map((t) => Date.parse(t.stop)));
+  const from = new Date(Math.max(win.from.getTime(), first - WINDOW_PAD_MIN * 60000));
+  const to = new Date(Math.min(win.to.getTime(), last + WINDOW_PAD_MIN * 60000));
+
+  const inEvent = overlapping(trips, from, to);
+  const candidates = [...new Set(inEvent.map((t) => t.device.id))]
+    .filter((id) => moved.has(id) || (!TRACTORS.has(id) && !JUNK_FLEET.has(id)));
+
+  const gps = await gpsFor(candidates, from, to);
+  const visits = new Map(candidates.map((id) => [id, visitsFrom(gps.get(id) ?? [], sites)]));
+  const { machines, visitRows } = rowsFor(date, visits, inEvent, names);
   const working = machines.filter((m) => m.is_tractor).length;
-  if (working < MIN_TRACTORS) return await noEvent();
+  if (working < MIN_TRACTORS) return null;
+  return { kind: "plow", first, last, tractors_out: working, machines, visitRows, gps_points: gpsCount(gps) };
+}
+
+/** A salt run: no plow night, but at least two trucks each stopped at five or
+ *  more winter sites between 6 pm and noon, the first of them before 6 am. */
+async function saltRun(
+  date: string, win: { from: Date; to: Date }, trips: Trip[], sites: Site[], names: Map<string, string>,
+): Promise<Found | null> {
+  const noon = easternInstant(date, SALT_ENDS_HOUR);
+  const trucks = [...new Set(overlapping(trips, win.from, noon).map((t) => t.device.id))]
+    .filter((id) => !TRACTORS.has(id) && !JUNK_FLEET.has(id));
+  if (trucks.length < SALT_MIN_TRUCKS) return null;
+
+  const gps = await gpsFor(trucks, win.from, noon);
+  const all = new Map(trucks.map((id) => [id, visitsFrom(gps.get(id) ?? [], sites)]));
+  const dawn = easternInstant(date, SALT_BEFORE_HOUR).getTime();
+  const salters = trucks.filter((id) => {
+    const v = all.get(id)!;
+    return v.length >= SALT_MIN_SITES && v[0].arrive < dawn;
+  });
+  if (salters.length < SALT_MIN_TRUCKS) return null;
+
+  // The run is the stretch the salting trucks were at sites, with an hour either
+  // side. Any other truck that stopped at a site in that stretch is recorded too.
+  const theirs = salters.flatMap((id) => all.get(id)!);
+  const from = new Date(Math.max(win.from.getTime(), Math.min(...theirs.map((v) => v.arrive)) - WINDOW_PAD_MIN * 60000));
+  const to = new Date(Math.min(noon.getTime(), Math.max(...theirs.map((v) => v.depart)) + WINDOW_PAD_MIN * 60000));
+  const inRun = overlapping(trips, from, to);
+  const visits = new Map(trucks.map((id) => [
+    id,
+    all.get(id)!.filter((v) => v.arrive >= from.getTime() && v.depart <= to.getTime()),
+  ]));
+  const { machines, visitRows } = rowsFor(date, visits, inRun, names);
+  const out = inRun.filter((t) => salters.includes(t.device.id));
+  return {
+    kind: "salt",
+    first: Math.min(...out.map((t) => Date.parse(t.start))),
+    last: Math.max(...out.map((t) => Date.parse(t.stop))),
+    tractors_out: 0,
+    machines, visitRows,
+    gps_points: gpsCount(gps),
+  };
+}
+
+async function runDay(
+  date: string, dryRun: boolean, names: Map<string, string>,
+): Promise<Record<string, unknown>> {
+  const win = dayWindow(date);
+  const trips = await tripsBetween(win.from, win.to);
+  const sites = await winterSites();
+
+  const found = await plowEvent(date, win, trips, sites, names) ??
+    await saltRun(date, win, trips, sites, names);
+
+  if (!found) {
+    if (!dryRun) {
+      const del = await supabase.from("jwg_snow_events").delete().eq("event_date", date);
+      if (del.error) throw new Error(`clear ${date}: ${del.error.message}`);
+    }
+    return { date, dryRun, event: false };
+  }
+  const { machines, visitRows } = found;
 
   const snow = eventSnow(date, await snowfall(addDays(date, -1), date));
   const eventRow = {
     event_date: date,
-    first_out: new Date(first).toISOString(),
-    last_back: new Date(last).toISOString(),
-    tractors_out: working,
+    kind: found.kind,
+    first_out: new Date(found.first).toISOString(),
+    last_back: new Date(found.last).toISOString(),
+    tractors_out: found.tractors_out,
     ...snow,
     computed_at: new Date().toISOString(),
   };
 
   const summary = {
     date, dryRun, event: true,
-    tractors_out: working,
+    kind: found.kind,
+    first_out: eventRow.first_out,
+    last_back: eventRow.last_back,
+    tractors_out: found.tractors_out,
     machines: machines.map((m) =>
       `${m.device_name}: ${visitRows.filter((v) => v.device_id === m.device_id).length} sites, ${m.km} km`
     ),
     sites_in_book: sites.length,
     sites_visited: new Set(visitRows.map((v) => v.location_id)).size,
     visits: visitRows.length,
-    gps_points: [...gps.values()].reduce((a, f) => a + f.length, 0),
+    gps_points: found.gps_points,
     ...snow,
   };
   if (dryRun) return summary;
@@ -466,10 +554,8 @@ async function runDay(
   if (insE.error) throw new Error(`write jwg_snow_events: ${insE.error.message}`);
   const insM = await supabase.from("jwg_snow_machines").insert(machines);
   if (insM.error) throw new Error(`write jwg_snow_machines: ${insM.error.message}`);
-  if (visitRows.length) {
-    const insV = await supabase.from("jwg_snow_visits").insert(visitRows);
-    if (insV.error) throw new Error(`write jwg_snow_visits: ${insV.error.message}`);
-  }
+  const insV = await supabase.from("jwg_snow_visits").insert(visitRows);
+  if (insV.error) throw new Error(`write jwg_snow_visits: ${insV.error.message}`);
   return summary;
 }
 

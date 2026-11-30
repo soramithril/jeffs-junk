@@ -2,8 +2,11 @@
 // Snow Times — what every machine did on each snow event, and how long each
 // winter site takes. The snow-side twin of Cut Times (app-cuttimes.js).
 //
-// A snow event is a day the tractors went out (Jake, 2026-11-18). The
-// snow-times-sync edge function works that out from MyGeotab once a day and
+// A snow event is a day the tractors went out (Jake, 2026-11-18). A salt run is a
+// night the salt trucks did the sites with no tractors out (Jake, 2026-11-30): it
+// sits in the same list, marked "Salt run", and stays out of the plow figures
+// (the season's count and average, and the Site times table). The
+// snow-times-sync edge function works both out from MyGeotab once a day and
 // writes jwg_snow_events / jwg_snow_machines / jwg_snow_visits; this file only
 // reads them. The sites are the winter book's own list, passed in by the Snow &
 // Ice page (WIN.locations) and never changed here.
@@ -55,6 +58,8 @@ function colourOf(deviceId){ var i = MACH.findIndex(function(m){ return m.device
 function visitsOf(deviceId){ return VISITS.filter(function(v){ return v.device_id === deviceId; }); }
 function event(){ return EVENTS.find(function(e){ return e.event_date === st.ev; }); }
 function seasonEvents(){ return EVENTS.filter(function(e){ return seasonOf(e.event_date) === st.season; }); }
+function isSalt(e){ return e.kind === 'salt'; }
+function plowEvents(){ return seasonEvents().filter(function(e){ return !isSalt(e); }); }
 
 // ── loading ──
 function loadEvents(){
@@ -88,7 +93,7 @@ function shell(){
     +   '<div class="snt-seg"><button type="button" data-mode="events">Events</button><button type="button" data-mode="sites">Site times</button></div>'
     +   '<select id="snt-season" class="snt-select" aria-label="Winter">' + years.map(function(y){ return '<option value="' + y + '"' + (y === st.season ? ' selected' : '') + '>Winter ' + seasonName(y) + '</option>'; }).join('') + '</select>'
     +   '<div class="snt-stats" id="snt-stats"></div>'
-    +   '<details class="snt-how"><summary>How to read this</summary><p>A snow event is any day the tractors go out. It is worked out from the trucks\' GPS each evening; nobody has to mark anything. '
+    +   '<details class="snt-how"><summary>How to read this</summary><p>A snow event is any day the tractors go out. A salt run is a night the salt trucks did the sites and no tractors went out; it is in the same list, marked Salt run, and is left out of the plow averages and Site times. Both are worked out from the trucks\' GPS each evening; nobody has to mark anything. '
     +     'A machine counts as being at a site when its GPS is within 80 m of the site\'s pin for 3 minutes or more, so sites that sit side by side can borrow a little of each other\'s time. '
     +     '"No stop recorded" means no machine\'s GPS showed that, which is a prompt to check, not proof the site was missed. '
     +     'Snowfall is the Government of Canada\'s measured figure for that day plus the day before, from the nearest station that has reported.</p></details>'
@@ -96,23 +101,24 @@ function shell(){
 }
 function eventsFrame(){
   return '<div class="snt-three">'
-    + '<div class="snt-panel"><div class="snt-ph"><b>Snow events</b><span class="snt-hint">newest first</span></div><div class="snt-scroll" id="snt-events"></div></div>'
+    + '<div class="snt-panel"><div class="snt-ph"><b>Snow events and salt runs</b><span class="snt-hint">newest first</span></div><div class="snt-scroll" id="snt-events"></div></div>'
     + '<div class="snt-panel"><div class="snt-ph" id="snt-evhead"></div><div id="snt-map"></div><div class="snt-info" id="snt-info"></div>'
     +   '<div class="snt-legend"><span><i class="dot"></i>Stop, coloured by machine</span><span><i class="ring"></i>No stop recorded</span><span><i class="yard"></i>The yard</span></div></div>'
     + '<div class="snt-panel"><div class="snt-ph" id="snt-whohead"></div><div class="snt-scroll" id="snt-who"></div></div>'
     + '</div>';
 }
 function sitesFrame(){
-  return '<div class="snt-panel"><div class="snt-ph"><b>Time on site</b><span class="snt-hint">every machine added together · click a heading to sort · click a row to find it on the map</span>'
+  return '<div class="snt-panel"><div class="snt-ph"><b>Time on site</b><span class="snt-hint">plowing only, every machine added together · click a heading to sort · click a row to find it on the map</span>'
     + '<div class="snt-chips" id="snt-areas"></div></div><div class="snt-scroll"><table class="snt-table" id="snt-sites"></table></div></div>';
 }
 
 // The season in one line, where four tiles used to take a row of their own.
 function paintStats(){
-  var evs = seasonEvents(), n = evs.length;
+  var evs = plowEvents(), n = evs.length, salt = seasonEvents().length - n;
   var biggest = evs.filter(function(e){ return e.snow_cm != null; }).sort(function(a, b){ return b.snow_cm - a.snow_cm; })[0];
   var avg = n ? evs.reduce(function(a, e){ return a + hours(e); }, 0) / n : 0;
   root.querySelector('#snt-stats').innerHTML = '<span><b>' + n + '</b> snow event' + (n === 1 ? '' : 's') + '</span>'
+    + (salt ? '<span><b>' + salt + '</b> salt run' + (salt === 1 ? '' : 's') + '</span>' : '')
     + (n ? '<span>average <b>' + avg.toFixed(1) + ' h</b> first out to last back</span>' : '')
     + (biggest ? '<span>biggest <b>' + cm(biggest.snow_cm) + ' cm</b> on ' + niceDate(biggest.event_date) + '</span>' : '');
   root.querySelectorAll('[data-mode]').forEach(function(b){ b.setAttribute('aria-pressed', b.dataset.mode === st.mode); });
@@ -123,9 +129,9 @@ function paintEvents(){
   box.innerHTML = evs.length ? evs.map(function(e){
     return '<button type="button" class="snt-ev' + (e.event_date === st.ev ? ' on' : '') + '" data-ev="' + e.event_date + '">'
       + '<span class="cm">' + (e.snow_cm == null ? '–' : cm(e.snow_cm)) + '<small>cm</small></span>'
-      + '<span class="t"><b>' + niceDate(e.event_date) + '</b>'
-      + '<span>' + e.tractors_out + ' of 5 tractors · ' + e.sites_visited + ' sites · ' + hours(e).toFixed(1) + ' h</span></span></button>';
-  }).join('') : '<div class="snt-empty">No snow events yet this winter. The first one shows up here the evening after the tractors go out.</div>';
+      + '<span class="t"><b>' + niceDate(e.event_date) + (isSalt(e) ? '<em class="salt">Salt run</em>' : '') + '</b>'
+      + '<span>' + (isSalt(e) ? e.machines + (e.machines === 1 ? ' truck' : ' trucks') : e.tractors_out + ' of 5 tractors') + ' · ' + e.sites_visited + ' sites · ' + hours(e).toFixed(1) + ' h</span></span></button>';
+  }).join('') : '<div class="snt-empty">No snow events or salt runs yet this winter. The first one shows up here the evening after the crew goes out.</div>';
   box.scrollTop = top;
 }
 
@@ -140,7 +146,7 @@ function paintEvent(fit){
     root.querySelector('#snt-info').textContent = '';
     return;
   }
-  head.innerHTML = '<b>' + niceDate(e.event_date) + '</b><span class="snt-hint">'
+  head.innerHTML = '<b>' + niceDate(e.event_date) + (isSalt(e) ? '<em class="salt">Salt run</em>' : '') + '</b><span class="snt-hint">'
     + (e.snow_cm == null ? 'snowfall not reported yet' : cm(e.snow_cm) + ' cm fell (' + esc(e.snow_station) + ')') + ' · out ' + clock(e.first_out) + ', back ' + clock(e.last_back) + '</span>'
     + '<span class="snt-acts">' + (m ? '<button type="button" class="snt-btn" data-mach="">Show every machine</button>' : '') + '<button type="button" class="snt-btn go" data-play>&#9654; Play the event</button></span>';
   root.querySelector('#snt-whohead').innerHTML = '<b>Who went out</b><span class="snt-hint">' + MACH.length + ' machine' + (MACH.length === 1 ? '' : 's') + ' · click one to follow it</span>';
@@ -260,7 +266,7 @@ var SORTS = {
   visits: function(r){ return r.s.visits; }, miss: function(r){ return r.miss; }
 };
 function paintSites(){
-  var n = seasonEvents().length, by = {};
+  var n = plowEvents().length, by = {};
   STATS.forEach(function(s){ by[s.id] = s; });
   var all = sites();
   root.querySelector('#snt-areas').innerHTML = '<button type="button" class="snt-chip" data-tarea="" aria-pressed="' + !st.area + '">All ' + all.length + '</button>'
