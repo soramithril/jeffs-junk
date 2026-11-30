@@ -1,7 +1,9 @@
 // ══════════════════════════════════════════════════════════════════════════
 //  PERMIT LEADS — building permits the towns publish, as a call list
 // ══════════════════════════════════════════════════════════════════════════
-// A screen inside Prospects (v757, laid out as list + call card in v758). The
+// A screen inside Prospects (v757, laid out as list + call card in v758). Its call
+// card is also what the Prospects page shows when a permit is picked on the Today
+// or Follow-ups list (JJPermitLeads.card), so a permit never jumps screens. The
 // permit-leads-sync edge function fills public.permit_leads every morning from
 // Barrie's permit map (about a week behind), Innisfil's monthly list and
 // Oro-Medonte's same-day feed.
@@ -43,7 +45,9 @@
   var BIG = { demo:1, build:1, reno:1, comm:1 };
   var FRESH_DAYS = 14;
 
-  var S = { rows:[], drive:{}, town:'', kind:'', done:false, sel:null, loaded:false, newCount:null, perCompany:{} };
+  // embed = the card is being shown inside the Prospects page's own layout, so a
+  // change redraws that page instead of this screen.
+  var S = { rows:[], drive:{}, town:'', kind:'', done:false, sel:null, loaded:false, newCount:null, perCompany:{}, embed:false };
 
   function esc(s){
     return String(s==null?'':s).replace(/[&<>"']/g,function(c){
@@ -51,6 +55,9 @@
     });
   }
   function host(){ return document.getElementById('prospects-page'); }
+  // Tag colours were picked for a dark page; as text on a light card they are
+  // mixed toward the text colour so they stay readable.
+  function ink(c){ return 'color-mix(in srgb,' + c + ' 55%,var(--jjp-head))'; }
   function me(){
     return (typeof currentUser!=='undefined' && currentUser)
       ? (currentUser.displayName || String(currentUser.email||'').split('@')[0]) : 'Unknown';
@@ -114,7 +121,7 @@
     due:  ['Call back today',   '#fbbf24'],
     hot:  ['Hot · call today',  '#fb923c'],
     good: ['Worth a call',      '#7dd3fc'],
-    low:  ['Low · door hanger', 'rgba(232,239,234,.38)']
+    low:  ['Low · door hanger', '#94a3b8']
   };
   var POT_ORDER = ['due','hot','good','low'];
 
@@ -190,39 +197,39 @@
     + '.jpl-cap{font-size:12px;color:var(--jjp-dim);margin-top:4px;}'
     + '.jpl-chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;}'
     + '.jpl-b{font:inherit;font-size:12.5px;font-weight:600;padding:7px 12px;border-radius:999px;cursor:pointer;'
-    +   'background:rgba(255,255,255,.06);border:1px solid var(--jjp-line);color:var(--jjp-ink);white-space:nowrap;}'
-    + '.jpl-b:hover{background:rgba(255,255,255,.12);}'
-    + '.jpl-b.go{background:var(--jjp-green);border-color:var(--jjp-green);color:#04130a;}'
+    +   'background:var(--jjp-card);border:1px solid var(--jjp-line);color:var(--jjp-ink);white-space:nowrap;}'
+    + '.jpl-b:hover{background:var(--jjp-hover);}'
+    + '.jpl-b.go{background:var(--jjp-green);border-color:var(--jjp-green);color:#062412;}'
     + '.jpl-b.on{background:rgba(34,197,94,.18);border-color:rgba(34,197,94,.5);color:var(--jjp-green-lt);}'
     + '.jpl-b .n{opacity:.6;font-weight:500;margin-left:5px;}'
     + '.jpl-lab{font-size:11.5px;font-weight:600;letter-spacing:1.2px;text-transform:uppercase;padding:13px 4px 7px;}'
     + '.jpl-row{display:flex;gap:11px;align-items:center;padding:10px 12px;border-radius:14px;margin-bottom:6px;cursor:pointer;'
-    +   'background:rgba(255,255,255,.045);border:1px solid var(--jjp-line);}'
-    + '.jpl-row:hover{background:rgba(255,255,255,.08);}'
+    +   'background:var(--jjp-card);border:1px solid var(--jjp-line);}'
+    + '.jpl-row:hover{background:var(--jjp-hover);}'
     + '.jpl-row.sel{border-color:var(--jjp-green);background:rgba(34,197,94,.10);}'
     + '.jpl-dot{width:9px;height:9px;border-radius:50%;flex:none;}'
-    + '.jpl-t{font-size:14.5px;font-weight:600;letter-spacing:-.25px;color:#F4F8F5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}'
+    + '.jpl-t{font-size:14.5px;font-weight:600;letter-spacing:-.25px;color:var(--jjp-head);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}'
     + '.jpl-s{font-size:12.5px;color:var(--jjp-dim);margin-top:2px;line-height:1.45;}'
     + '.jpl-tag{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;'
-    +   'background:rgba(255,255,255,.08);color:var(--jjp-dim);margin-left:6px;vertical-align:1px;}'
+    +   'background:var(--surface2);color:var(--jjp-dim);margin-left:6px;vertical-align:1px;}'
     + '.jpl-card{border-radius:18px;padding:18px 20px 22px;}'
-    + '.jpl-h{font-size:22px;font-weight:700;letter-spacing:-.6px;color:#F4F8F5;line-height:1.2;}'
+    + '.jpl-h{font-size:22px;font-weight:700;letter-spacing:-.6px;color:var(--jjp-head);line-height:1.2;}'
     + '.jpl-say{background:linear-gradient(140deg,rgba(34,197,94,.20),rgba(34,197,94,.07));border:1px solid rgba(34,197,94,.42);'
-    +   'border-radius:14px;padding:12px 14px;margin:14px 0;font-size:15px;line-height:1.5;color:#F4F8F5;}'
+    +   'border-radius:14px;padding:12px 14px;margin:14px 0;font-size:15px;line-height:1.5;color:var(--jjp-head);}'
     + '.jpl-say b{display:block;font-size:11px;font-weight:600;letter-spacing:1.2px;text-transform:uppercase;color:var(--jjp-green-lt);margin-bottom:4px;}'
     + '.jpl-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px 16px;margin-bottom:14px;}'
     + '.jpl-facts span{display:block;font-size:11.5px;color:var(--jjp-faint);margin-bottom:1px;}'
-    + '.jpl-facts div{font-size:14px;color:#F4F8F5;}'
+    + '.jpl-facts div{font-size:14px;color:var(--jjp-head);}'
     + '.jpl-box{border-radius:14px;padding:12px 14px;margin-bottom:14px;background:rgba(56,189,248,.07);border:1px solid rgba(56,189,248,.28);}'
     + '.jpl-box.cust{background:rgba(34,197,94,.07);border-color:rgba(34,197,94,.3);}'
-    + '.jpl-box h4{margin:0 0 6px;font-size:11px;font-weight:600;letter-spacing:1.2px;text-transform:uppercase;color:#7dd3fc;}'
+    + '.jpl-box h4{margin:0 0 6px;font-size:11px;font-weight:600;letter-spacing:1.2px;text-transform:uppercase;color:var(--jjp-sky);}'
     + '.jpl-box.cust h4{color:var(--jjp-green-lt);}'
     + '.jpl-box .jpl-s{color:var(--jjp-ink);}'
-    + '.jpl-a{color:#7dd3fc;text-decoration:none;font-weight:600;}'
+    + '.jpl-a{color:var(--jjp-sky);text-decoration:none;font-weight:600;}'
     + '.jpl-a.g{color:var(--jjp-green-lt);}'
     + '.jpl-acts{display:flex;gap:7px;flex-wrap:wrap;margin-top:6px;}'
     + '.jpl-note{width:100%;min-height:54px;margin-top:12px;font:inherit;font-size:13.5px;padding:9px 11px;border-radius:12px;'
-    +   'background:rgba(255,255,255,.05);border:1px solid var(--jjp-line);color:var(--jjp-ink);resize:vertical;}'
+    +   'background:var(--jjp-card);border:1px solid var(--jjp-line);color:var(--jjp-ink);resize:vertical;}'
     + '.jpl-back{display:none;}'
     + '.jpl-empty{padding:46px 24px;text-align:center;color:var(--jjp-dim);font-size:14px;line-height:1.5;}'
     + '@media(max-width:900px){'
@@ -268,7 +275,7 @@
     return POT_ORDER.map(function(p){
       var rows = list.filter(function(x){ return x.pot === p; });
       if(!rows.length) return '';
-      return '<div class="jpl-lab" style="color:' + POT[p][1] + '">' + POT[p][0] + ' · ' + rows.length + '</div>'
+      return '<div class="jpl-lab" style="color:' + ink(POT[p][1]) + '">' + POT[p][0] + ' · ' + rows.length + '</div>'
         + rows.map(rowHtml).join('');
     }).join('');
   }
@@ -338,13 +345,14 @@
       + '</div>';
   }
 
-  function cardHtml(x){
+  // embedded = drawn inside the Prospects page's card, which has its own back button.
+  function cardHtml(x, embedded){
     if(!x) return '<div class="jpl-empty">Pick a lead on the left.</div>';
     var m = mins(x.town);
-    return '<button class="jpl-b jpl-back" onclick="JJPermitLeads.select(null)">&#8592; Back to the list</button>'
+    return (embedded ? '' : '<button class="jpl-b jpl-back" onclick="JJPermitLeads.select(null)">&#8592; Back to the list</button>')
       + '<div class="jpl-h">' + esc(titleOf(x)) + '</div>'
       + '<div class="jpl-s" style="font-size:13.5px">' + esc(nice(x.address)) + ', ' + esc(x.town)
-        + ' · <span style="color:' + POT[x.pot][1] + '">' + POT[x.pot][0].split(' · ')[0] + '</span></div>'
+        + ' · <span style="color:' + ink(POT[x.pot][1]) + '">' + POT[x.pot][0].split(' · ')[0] + '</span></div>'
       + '<div class="jpl-say"><b>What to say</b>“' + esc(opener(x)) + '”</div>'
       + '<div class="jpl-facts">'
         + fact('The job', esc(x.work))
@@ -366,7 +374,7 @@
       + label + (n === null ? '' : '<span class="n">' + n + '</span>') + '</button>';
   }
   function tile(n, cap, colour){
-    return '<div class="jpl-tile jjp-fr"><div class="jpl-num" style="color:' + colour + '">' + n + '</div>'
+    return '<div class="jpl-tile jjp-fr"><div class="jpl-num" style="color:' + ink(colour) + '">' + n + '</div>'
       + '<div class="jpl-cap">' + cap + '</div></div>';
   }
 
@@ -403,7 +411,7 @@
         + tile(live.filter(function(x){ return x.pot === 'hot' || x.pot === 'due'; }).length, 'hot · call today', '#fb923c')
         + tile(live.filter(function(x){ return x.client_name; }).length, 'past customers', '#86efac')
         + tile(live.filter(function(x){ return x.company; }).length, 'name a company', '#7dd3fc')
-        + tile(live.filter(function(x){ return daysAgo(x.issued_on) <= 7; }).length, 'issued this week', '#F4F8F5')
+        + tile(live.filter(function(x){ return daysAgo(x.issued_on) <= 7; }).length, 'issued this week', '#64748b')
       + '</div>'
       + '<div class="jpl-chips">'
         + chip('All towns', live.length, !S.town, 'setTown(\'\')')
@@ -426,6 +434,12 @@
         + '<div class="jpl-card jjp-fr">' + cardHtml(sel) + '</div>'
       + '</div></div>';
     el.querySelector('.jpl-list').scrollTop = keep;
+  }
+
+  // After a change: this screen redraws itself, unless the card is sitting in
+  // the Prospects page, which then reloads its lists so the next row opens.
+  function redraw(){
+    if(S.embed) JJProspects.reload(); else render();
   }
 
   function find(id){
@@ -482,7 +496,8 @@
     async open(id){
       var el = host(); if(!el) return;
       styles();
-      el.innerHTML = '<div style="padding:60px;text-align:center;color:rgba(232,239,234,.45);font-size:14px">Loading…</div>';
+      S.embed = false;
+      el.innerHTML = '<div style="padding:60px;text-align:center;color:var(--jjp-dim);font-size:14px">Loading…</div>';
       if(!(await load())) return;
       if(id){ S.town = ''; S.kind = ''; S.sel = id; }
       render();
@@ -495,6 +510,12 @@
     // For the Prospects page, which shows permit leads on its Today list.
     async rows(){ return (await load()) ? S.rows : null; },
     list(){ return S.rows; },
+    // The call card for one lead, for the Prospects page to put in its own card.
+    card(id){
+      styles();
+      S.embed = true;
+      return cardHtml(find(id), true);
+    },
     callInfo(x){
       var m = mins(x.town);
       return {
@@ -510,7 +531,7 @@
     outcome: setOutcome,
 
     async mark(id, key){
-      if(await setOutcome(id, key)) render();
+      if(await setOutcome(id, key)) redraw();
     },
 
     async saveNote(id, text){
@@ -540,7 +561,7 @@
       if(r.error){ toast('Couldn’t add it: ' + r.error.message, 'error'); return; }
       if(await patch(id, { state:'prospect', state_by: me(), state_at: new Date().toISOString(), call_back: null })){
         toast('✓ Added to Prospects under ' + x.town);
-        render();
+        redraw();
       }
     }
 
