@@ -361,17 +361,17 @@
     // Today and Follow-ups: the week in one line, then short call rows in
     // labelled groups. A row is a name and one line, so ten fit on a screen; the
     // outcome buttons are on the card, not on every row.
-    + '.jjp-score{padding:13px 18px 0;font-size:13px;color:var(--jjp-dim);}'
+    + '.jjp-score{padding:11px 18px 0;font-size:13px;color:var(--jjp-dim);}'
     + '.jjp-score b{color:var(--jjp-head);font-weight:700;font-variant-numeric:tabular-nums;}'
-    + '.jjp-grp{display:flex;justify-content:space-between;padding:13px 18px 6px;font-size:11.5px;font-weight:600;'
+    + '.jjp-grp{display:flex;justify-content:space-between;padding:10px 18px 5px;font-size:11.5px;font-weight:600;'
     +   'letter-spacing:1px;text-transform:uppercase;color:var(--jjp-dim);}'
-    + '.jjp-call{border-radius:12px;padding:7px 12px;cursor:pointer;transition:background .15s;}'
+    + '.jjp-call{border-radius:12px;padding:5px 12px;cursor:pointer;transition:background .15s;}'
     + '.jjp-call:hover{background:var(--jjp-hover);}'
     + '.jjp-call.on{background:rgba(34,197,94,.14);border-color:rgba(34,197,94,.45);}'
-    + '.jjp-call-name{font-size:14.5px;font-weight:600;letter-spacing:-.2px;color:var(--jjp-head);display:flex;gap:9px;align-items:baseline;}'
+    + '.jjp-call-name{font-size:14.5px;font-weight:600;letter-spacing:-.2px;line-height:18px;color:var(--jjp-head);display:flex;gap:9px;align-items:center;}'
     + '.jjp-call-name > span:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}'
-    + '.jjp-pill{flex:none;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap;letter-spacing:0;}'
-    + '.jjp-call-sub{font-size:12px;color:var(--jjp-dim);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}'
+    + '.jjp-pill{flex:none;font-size:10.5px;font-weight:700;line-height:14px;padding:1px 7px;border-radius:999px;white-space:nowrap;letter-spacing:0;}'
+    + '.jjp-call-sub{font-size:12px;line-height:16px;color:var(--jjp-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}'
     // The foot of the card: the number to ring, then how it went.
     + '.jjp-foot{padding:11px 16px 16px;flex:none;border-top:1px solid var(--jjp-line);}'
     + '.jjp-outs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;}'
@@ -587,7 +587,7 @@
       + '</div>';
   }
   function callsBlock(rows){
-    return '<div style="display:flex;flex-direction:column;gap:5px;padding:0 14px">' + rows.map(callHtml).join('') + '</div>';
+    return '<div style="display:flex;flex-direction:column;gap:4px;padding:0 14px">' + rows.map(callHtml).join('') + '</div>';
   }
   function groupHtml(label, rows){
     if(!rows.length) return '';
