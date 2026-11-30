@@ -278,7 +278,7 @@
     + '.jjp-row:hover,.jjp-call:hover{background:var(--jjp-hover);}'
     // The frame: a heading with the tabs beside it, then two cards. On a phone it
     // is one column and the call card covers the screen when a row is tapped.
-    + '.jjp-shell{display:flex;flex-direction:column;gap:14px;height:100%;padding:20px 24px;position:relative;}'
+    + '.jjp-shell{display:flex;flex-direction:column;gap:12px;height:100%;padding:16px 24px 18px;position:relative;}'
     + '.jjp-top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px 20px;flex-wrap:wrap;flex:none;}'
     + '.jjp-title{font-size:22px;font-weight:800;color:var(--jjp-head);line-height:1.15;}'
     + '.jjp-sub{font-size:13.5px;color:var(--jjp-dim);margin-top:2px;}'
@@ -290,7 +290,7 @@
     + '.jjp-tab.on .n{background:rgba(22,163,74,.16);color:var(--jjp-green-lt);}'
     + '.jjp-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;flex:1;min-height:0;position:relative;}'
     + '.jjp-list,.jjp-door{background:var(--jjp-card);border:1px solid var(--jjp-line);border-radius:var(--radius);box-shadow:var(--shadow-sm);}'
-    + '.jjp-list{padding:0 0 12px;overflow-y:auto;position:relative;}'
+    + '.jjp-list{padding:0 0 8px;overflow-y:auto;position:relative;}'
     + '.jjp-door{display:none;}'
     + '.jjp-door.open{display:flex;flex-direction:column;position:fixed;inset:0;z-index:420;border-radius:0;border:none;overflow:hidden;}'
     + '.jjp-dcols{display:flex;flex-direction:column;gap:12px;}'
@@ -313,7 +313,7 @@
     + '.jjp-list::-webkit-scrollbar-track,.jjp-dscroll::-webkit-scrollbar-track,.jjp-sheet::-webkit-scrollbar-track{background:transparent;}'
     + '.jjp-list::-webkit-scrollbar-thumb,.jjp-dscroll::-webkit-scrollbar-thumb,.jjp-sheet::-webkit-scrollbar-thumb{background:transparent;border-radius:99px;}'
     + '.jjp-list:hover::-webkit-scrollbar-thumb,.jjp-dscroll:hover::-webkit-scrollbar-thumb,.jjp-sheet:hover::-webkit-scrollbar-thumb{background:var(--border-strong);}'
-    + '.jjp-fade{position:sticky;bottom:0;height:54px;margin-top:-40px;flex:none;pointer-events:none;background:linear-gradient(to bottom,transparent,var(--jjp-card) 82%);transition:opacity .25s;}'
+    + '.jjp-fade{position:sticky;bottom:0;height:46px;margin-top:-46px;flex:none;pointer-events:none;background:linear-gradient(to bottom,transparent,var(--jjp-card) 82%);transition:opacity .25s;}'
     + '.jjp-fade.off{opacity:0;}'
     // Past ~1240px a single column leaves half the card empty, so the boxes that
     // don't need full width pair up.

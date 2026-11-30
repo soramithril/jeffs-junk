@@ -188,7 +188,7 @@
     var css = ''
     // Shapes and colours are the Prospects page's (and so the dashboard's): the
     // --jjp-* variables are set on #prospects-page by app-prospects.js.
-    + '.jpl{display:flex;flex-direction:column;gap:14px;height:100vh;padding:20px 24px;position:relative;}'
+    + '.jpl{display:flex;flex-direction:column;gap:12px;height:100vh;padding:16px 24px 18px;position:relative;}'
     + '@media(max-width:1024px){.jpl{height:calc(100vh - 72px);}}'
     + '.jpl-top{flex:none;}'
     + '.jpl-grid{flex:1;min-height:0;display:grid;grid-template-columns:minmax(300px,5fr) minmax(0,7fr);gap:16px;}'
