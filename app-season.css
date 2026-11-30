@@ -1,0 +1,32 @@
+/* The Lawn / Snow switch (app-season.js). It draws inside the Schedule page's container,
+   which zeroes padding and margin on everything, so every rule carries #view-jwgscheduler. */
+#view-jwgscheduler .jjs{margin:0 0 16px;font-family:'Inter',system-ui,sans-serif}
+/* Snow & Ice paints edge to edge on its own grey, so there the switch brings its own gutter. */
+#view-jwgscheduler .jjs:has(+ #win-page){margin:0;padding:22px 40px 0;background:var(--n2)}
+#view-jwgscheduler .jjs + #win-page .sx-page{padding-top:18px}
+#view-jwgscheduler .jjs-sw{position:relative;display:grid;grid-template-columns:1fr 1fr;background:#e4e9e5;border-radius:22px;padding:6px}
+#view-jwgscheduler .jjs-thumb{position:absolute;top:6px;bottom:6px;left:6px;width:calc(50% - 6px);border-radius:17px;background:#1fb856;box-shadow:0 8px 20px rgba(31,184,86,.4);transition:transform .5s cubic-bezier(.2,.9,.25,1.15),background .4s,box-shadow .4s}
+#view-jwgscheduler .jjs-sw.snow .jjs-thumb{transform:translateX(100%);background:#2f7fd6;box-shadow:0 8px 20px rgba(47,127,214,.4)}
+#view-jwgscheduler .jjs-sw button{position:relative;z-index:1;border:0;background:none;padding:14px 8px;min-height:0;display:flex;flex-direction:column;align-items:center;gap:2px;color:#5d6a61;cursor:pointer;font-family:inherit;transition:color .3s}
+#view-jwgscheduler .jjs-sw button b{font-size:21px;font-weight:800;letter-spacing:-.02em;display:flex;gap:9px;align-items:center}
+#view-jwgscheduler .jjs-sw button span{font-size:12.5px;font-weight:500}
+#view-jwgscheduler .jjs-sw button.on{color:#fff}
+#view-jwgscheduler .jjs-sw button:not(.on):hover{color:#0f1813}
+#view-jwgscheduler .jjs-sw button:focus-visible{outline:3px solid #1fb856;outline-offset:2px;border-radius:17px}
+#view-jwgscheduler .jjs-sw svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#view-jwgscheduler .jjs-scene{position:relative;height:0;border-radius:18px;overflow:hidden;cursor:pointer;transition:height .5s cubic-bezier(.2,.7,.2,1),margin .5s cubic-bezier(.2,.7,.2,1)}
+#view-jwgscheduler .jjs-scene.open{height:190px;margin-top:12px}
+#view-jwgscheduler .jjs-scene canvas{position:absolute;inset:0;width:100%;height:190px;display:block}
+#view-jwgscheduler .jjs-done{position:absolute;left:14px;top:12px;font-size:13px;font-weight:700;background:#fff;color:#0f1813;border-radius:99px;padding:5px 12px;opacity:0;transition:opacity .4s}
+#view-jwgscheduler .jjs-scene.finished .jjs-done{opacity:1}
+/* Snow Times is sized to fill one screen; the switch above it takes 100px of that. */
+#view-jwgscheduler .jjs + #win-page .snt{height:calc(100vh - 296px)}
+@media (max-width:900px){
+  #view-jwgscheduler .jjs:has(+ #win-page){padding:14px 14px 0}
+  #view-jwgscheduler .jjs-sw button b{font-size:16px;gap:6px}
+  #view-jwgscheduler .jjs-sw button span{display:none}
+  #view-jwgscheduler .jjs-sw svg{width:20px;height:20px}
+  #view-jwgscheduler .jjs-scene.open,#view-jwgscheduler .jjs-scene canvas{height:140px}
+}
+@media (prefers-reduced-motion:reduce){#view-jwgscheduler .jjs-thumb{transition:none}}
+@media print{#view-jwgscheduler .jjs{display:none}}
