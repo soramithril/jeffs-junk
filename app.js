@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '780';
+var APP_VERSION = '781';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -14100,7 +14100,7 @@ function paintSvcTabIcons(){
 var NAV_ICO={
   "newJob()":'newJob', "go('dashboard')":'dashboard', "go('jobs')":'allJobs',
   "goJwg('schedule')":'schedule', "go('clients')":'clients', "go('landscaping')":'landscaping',
-  "goJwg('summer')":'summerWinter', "go('documents')":'documents', "go('writtenquotes')":'edit', "go('usage')":'analytics',
+  "goJwg('summer')":'summerWinter', "goJwg('winter')":'summerWinter', "go('documents')":'documents', "go('writtenquotes')":'edit', "go('usage')":'analytics',
   "go('livejobs')":'liveJobs', "go('dispatch')":'dispatch', "go('vehicles')":'vehicles',
   "go('crew')":'clients', "go('damage')":'damage', "go('bininventory')":'junk',
   "go('drdcalc')":'junkQuote', "go('pricing')":'pricing', "go('junkquotes')":'confirmed', "go('photoquotes')":'confirmed',
@@ -14115,7 +14115,7 @@ var NAV_ICO={
 var NAV_COLOR={
   "newJob()":'green', "go('dashboard')":'blue', "go('jobs')":'amber',
   "goJwg('schedule')":'violet', "go('clients')":'teal', "go('landscaping')":'olive',
-  "goJwg('summer')":'yellow',
+  "goJwg('summer')":'yellow', "goJwg('winter')":'cyan',
   "go('documents')":'slate', "go('writtenquotes')":'green', "go('usage')":'violet', "go('livejobs')":'cyan',
   "go('dispatch')":'indigo', "go('vehicles')":'green', "go('crew')":'orange',
   "go('damage')":'red', "go('bininventory')":'bin',
