@@ -259,6 +259,8 @@
     // hairline border, soft shadow), its primary and ghost buttons, its pill tabs.
     + '.main:has(> #view-prospects.active){padding:0 !important;}'
     + '@media(max-width:1024px){.main:has(> #view-prospects.active){padding:72px 0 0 !important;}#prospects-page{min-height:calc(100vh - 72px);}}'
+    // Clear of the phone's bottom tab bar (style.css does this for every other page).
+    + '@media(max-width:900px){.main:has(> #view-prospects.active){padding-bottom:88px !important;}}'
     // The page wears the dashboard's own colours. Tints are mixed toward the text
     // colour so a coloured word stays readable.
     + '#prospects-page,.jjp-sheet{--jjp-bg:var(--bg);--jjp-head:var(--text);--jjp-ink:var(--text-secondary);--jjp-dim:var(--muted);--jjp-faint:var(--muted);--jjp-line:var(--border);--jjp-card:var(--surface);--jjp-hover:var(--surface-hover);--jjp-green:var(--accent-hero);--jjp-sel:color-mix(in srgb,var(--accent) 10%,var(--surface));--jjp-green-lt:color-mix(in srgb,#16a34a 70%,var(--text));--jjp-bright:color-mix(in srgb,#16a34a 80%,var(--text));--jjp-warn:color-mix(in srgb,#d97706 72%,var(--text));--jjp-sky:color-mix(in srgb,#0284c7 72%,var(--text));--jjp-violet:color-mix(in srgb,#7c3aed 72%,var(--text));}'
@@ -297,7 +299,7 @@
     + '.jjp-ring small{font-size:9px;font-weight:600;opacity:.8;margin-top:2px;}'
     + '.jjp-ring.bump div{animation:jjpBump .45s ease;}'
     + '@keyframes jjpBump{40%{transform:scale(1.18);}}'
-    + '.jjp-bt{flex:1 1 250px;min-width:0;}'
+    + '.jjp-bt{flex:1 1 200px;min-width:0;}'
     + '.jjp-title{font-size:22px;font-weight:800;line-height:1.15;}'
     + '.jjp-sub{font-size:13px;line-height:1.35;color:#bbf7d0;margin-top:2px;}'
     + '.jjp-stats{display:flex;gap:20px;}'
@@ -309,7 +311,8 @@
     + '.jjp-tab.on{background:#fff;border-color:#fff;color:#0c2f22;}'
     + '.jjp-tab .n{margin-left:7px;padding:1px 7px;border-radius:var(--radius-pill);background:rgba(255,255,255,.16);font-size:11.5px;font-weight:700;font-variant-numeric:tabular-nums;}'
     + '.jjp-tab.on .n{background:rgba(22,163,74,.16);color:#15803d;}'
-    + '@media(max-width:899px){.jjp-band{padding:12px 14px;gap:10px 14px;}.jjp-stats{flex-basis:100%;justify-content:space-between;}.jjp-tabs{flex-basis:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;}}'
+    + '@media(max-width:1399px){.jjp-tab{font-size:13px;padding:7px 11px;}}'
+    + '@media(max-width:899px){.jjp-band{padding:12px 14px;gap:10px 14px;}.jjp-bt{flex-basis:170px;}.jjp-stats{flex-basis:100%;justify-content:space-between;}.jjp-tabs{flex-basis:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;}}'
     + '.jjp-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;flex:1;min-height:0;position:relative;}'
     + '.jjp-list,.jjp-door{background:var(--jjp-card);border:1px solid var(--jjp-line);border-radius:var(--radius);box-shadow:var(--shadow-sm);}'
     + '.jjp-list{padding:0 0 8px;overflow-y:auto;position:relative;}'
@@ -381,7 +384,7 @@
     + '.jjp-phone{display:flex;align-items:center;gap:14px;background:#0c2f22;color:#fff;border-radius:var(--radius-lg);padding:11px 18px;text-decoration:none;}'
     + '.jjp-dial{width:48px;height:48px;border-radius:50%;background:#22c55e;color:#052e16;display:flex;align-items:center;justify-content:center;flex:none;}.jjp-dial svg{width:23px;height:23px;}'
     + '.jjp-phone b{font-size:30px;font-weight:800;letter-spacing:.6px;line-height:1;font-variant-numeric:tabular-nums;display:block;}.jjp-phone small{display:block;font-size:11.5px;font-weight:600;color:#bbf7d0;margin-top:4px;}'
-    + '@media(max-width:600px){.jjp-phone b{font-size:23px;}.jjp-cap{padding:14px 16px;}.jjp-cap h2{font-size:20px;}}'
+    + '@media(max-width:600px){.jjp-phone b{font-size:23px;}.jjp-cap{padding:14px 16px;}.jjp-cap .jjp-ico{display:none;}.jjp-cap h2{font-size:20px;}}'
     + '.jjp-who{display:flex;gap:14px;align-items:center;flex-wrap:wrap;border-radius:var(--radius);padding:11px 16px;background:var(--cb);border:1px solid var(--c);}.jjp-who.none{background:var(--jjp-bg);border:1px dashed var(--jjp-line);}'
     + '.jjp-av{flex:none;width:44px;height:44px;border-radius:50%;background:var(--c);color:#fff;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:800;}.jjp-who.none .jjp-av{background:var(--surface2);color:var(--jjp-dim);}'
     + '.jjp-wt{flex:1;min-width:170px;}.jjp-wt small{display:block;font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--jjp-dim);}.jjp-wt b{display:block;font-size:20px;font-weight:800;color:var(--jjp-head);line-height:1.15;}.jjp-wt span{font-size:13px;color:var(--jjp-ink);}.jjp-wt a{color:inherit;}'
@@ -813,8 +816,7 @@
   function noPhoneNote(){
     var n = noPhoneList().length;
     if(!n) return '';
-    return '<div class="jjp-nophone"><span><b>' + n + (n === 1 ? ' business has' : ' businesses have') + ' no phone number</b>, so '
-      + (n === 1 ? 'it' : 'they') + ' can’t be called yet.</span>'
+    return '<div class="jjp-nophone"><span><b>' + n + '</b> can’t be called yet: <b>no phone number</b></span>'
       + '<button type="button" class="jjp-tc" onclick="JJProspects.only(\'nophone\')">Show them</button></div>';
   }
 
@@ -1107,7 +1109,7 @@
   // The strip that opens when an outcome is picked. Undo closes it; nothing was saved.
   // What is typed lives in S.pend, so a redraw never wipes it.
   function afterHtml(p){
-    var o = OUTS.find(function(x){ return x[0] === S.pend.key; });
+    var o = OUTS.find(function(x){ return x[0] === S.pend.key; }), wide = window.innerWidth >= 900;
     var day = function(n, label){
       return '<button type="button" class="jjp-tc' + (S.pend.back === n ? ' on' : '') + '" onclick="JJProspects.setBack(' + n + ',this)">' + label + '</button>';
     };
@@ -1123,11 +1125,11 @@
       + '<div class="jjp-f2">'
         // Nobody answered, so there is nobody to name.
         + (S.pend.key === 'noanswer' ? ''
-            : box('who', p.contact_name ? 'Who did you speak to?' : 'Who did you speak to? (saved as who to ask for)'))
+            : box('who', 'Who did you speak to?' + (wide && !p.contact_name ? ' (saved as who to ask for)' : '')))
         + box('note', 'Anything worth remembering?')
       + '</div>'
       + '<div style="display:flex;justify-content:flex-end"><button type="button" class="jjp-btn jjp-btn-go jjp-sm" style="min-height:42px" '
-        + 'onclick="JJProspects.saveOut()">' + ICON.tick + 'Save and open the next one</button></div>'
+        + 'onclick="JJProspects.saveOut()">' + ICON.tick + (wide ? 'Save and open the next one' : 'Save') + '</button></div>'
       + '</div>';
   }
 

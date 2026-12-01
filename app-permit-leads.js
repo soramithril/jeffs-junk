@@ -330,12 +330,13 @@
   }
 
   // The pieces of a lead's card: what to say, the number to ring (number, drawn by the
-  // Prospects page), who they are, how the call went, and the job. Its heading and back
-  // button are the Prospects page's too (JJProspects.leadCard).
+  // Prospects page), how the call went, who they are, and the job. With no number to ring,
+  // who they are comes first, because that is where the number gets looked up. Its heading
+  // and back button are the Prospects page's too (JJProspects.leadCard).
   function cardHtml(x, number){
     var m = mins(x.town);
     return '<div class="jjp-say"><b>What to say</b>“' + esc(opener(x)) + '”</div>'
-      + number + customerBox(x) + companyBox(x) + actions(x)
+      + (number ? number + actions(x) + customerBox(x) + companyBox(x) : customerBox(x) + companyBox(x) + actions(x))
       + '<div class="jpl-facts">'
         + fact('The job', esc(x.work))
         + fact('Bin to offer', BIN)
