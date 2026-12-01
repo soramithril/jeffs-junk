@@ -1571,7 +1571,7 @@
                 patch:function(){ return { stage:'won', next_action_date:null }; } },
     noanswer: { log:'no answer',      say:function(b){ return '✓ No answer. It comes back ' + backWords(b) + '.'; },
                 patch:function(b){ return { next_action_date:plusDays(b) }; } },
-    callback: { log:'call back',      say:function(b){ return '✓ Call back set for ' + backWords(b) + '.'; },
+    callback: { log:'call back',      say:function(b){ return '✓ Call back ' + backWords(b) + '.'; },
                 patch:function(b){ return { stage:'contacted', next_action_date:plusDays(b) }; } },
     no:       { log:'not interested', say:function(){ return '✓ Not interested. Off the call list.'; },
                 patch:function(){ return { stage:'lost', next_action_date:null }; } }
