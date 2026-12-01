@@ -523,13 +523,16 @@
 
     async mark(id, key){
       if(S.marking) return;                       // a second tap while the first is saving
-      var o = OUTCOME[key], ok = false;
+      var o = OUTCOME[key], ok = false, embed = S.embed;
+      var card = host().querySelector(embed ? '.jjp-door' : '.jpl-card');
       S.marking = true;
       try { ok = await setOutcome(id, key, true); } finally { S.marking = false; }
       if(!ok) return;
       if(!o.log) redraw();                        // put back, door hanger, skip: not a call
-      else if(S.embed) JJProspects.finish('l:' + id, key, o.days);
-      else JJProspects.play(host().querySelector('.jpl-card'), key, o.days, render);
+      else if(embed) JJProspects.finish(card, 'l:' + id, key, o.days);
+      else JJProspects.play(card, key, o.days, function(){
+        if(host().querySelector('.jpl')) render();      // unless they have moved to another tab
+      });
     },
 
     async saveNote(id, text){

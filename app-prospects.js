@@ -1664,7 +1664,7 @@
       toStrip();
     },
     undo(){ if(S.saving) return; S.pend = null; render(); },
-    typed(k, v){ S.pend[k] = v; },
+    typed(k, v){ if(S.pend) S.pend[k] = v; },
     // A "call again" day. Marked in place, so the strip doesn't redraw under the finger.
     setBack(n, el){
       S.pend.back = n;
@@ -1675,26 +1675,31 @@
     async saveOut(){
       var pend = S.pend, ok = false;
       if(!pend || S.saving) return;
+      var card = host().querySelector('.jjp-door');
       S.saving = true;
-      host().querySelector('.jjp-after .jjp-btn-go').disabled = true;
+      card.querySelector('.jjp-after .jjp-btn-go').disabled = true;
       try { ok = await logOutcome('p', pend.id, pend.key, { back:pend.back, who:pend.who, note:pend.note, quiet:true }); }
       finally { S.saving = false; }
       if(!ok){ render(); return; }
       S.pend = null;
-      API.finish('p:' + pend.id, pend.key, pend.back);
+      API.finish(card, 'p:' + pend.id, pend.key, pend.back);
     },
     // A call was saved: play its animation over the card, then draw the lists again so its
     // row drops into "Called today" and the one that was under it opens (on a phone, back
     // to the list). The lists are read while the animation plays, so the next card is ready
     // when it ends. A permit lead in this card ends up here too.
-    finish(key, out, back){
+    finish(card, key, out, back){
       var keys = listKeys(), fresh = load();
-      play(host().querySelector('.jjp-door'), out, back, async function(){
+      play(card, out, back, async function(){
         await fresh;
+        API.badge();
+        if(!host().querySelector('.jjp-shell')) return;      // the Permits screen is up now
         if(selKey() === key) openKey(window.innerWidth >= 900 ? keys[keys.indexOf(key) + 1] : '');
         S.justDone = key;
         render();
-        API.badge();
+        // The keyboard carries on from the row that just opened.
+        var on = host().querySelector('.jjp-call.on');
+        if(on){ on.focus({ preventScroll:true }); on.scrollIntoView({ block:'nearest' }); }
       });
     },
     // "Right name": the name read off their website is the right one.
