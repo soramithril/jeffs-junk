@@ -264,7 +264,10 @@ function jjbFollow(key){
   var fn = _jjbGo[key];
   if(!fn) throw new Error('Morning brief: no link for ' + key);
   closeBrief(true);
-  fn();
+  // Closing a pop-up walks the browser's Back entry off on the next frame (armModalBack
+  // in app.js), and that stops a scroll already under way: the tiles that scroll the
+  // dashboard closed the brief and went nowhere. So the screen opens the frame after.
+  requestAnimationFrame(function(){ requestAnimationFrame(fn); });
 }
 
 // Every way out of the brief comes through here: the ✕, the backdrop, Got it, Escape,
