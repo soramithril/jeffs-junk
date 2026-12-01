@@ -5,6 +5,13 @@
 // The database fills in who sent it and decides who may read it; a new message
 // also buzzes phones through the send-push edge function. New messages arrive
 // live while the dashboard is open, and the unread count sits on the nav button.
+//
+// Unread messages also stay on screen (Jake, 2026-11-30: the few-second toast was
+// easy to miss): one card bottom-right over whatever page is open, plus a chip at
+// the top. Several unread are ONE card ("3 new messages") showing the latest.
+// "Open" goes to Messages; "Got it" puts the card away until a newer message
+// comes. Neither marks anything read: a message is read when its conversation is
+// on screen (markOpenRead), so the chip and the nav count stay until then.
 (function(){
   'use strict';
 
@@ -94,7 +101,7 @@
     document.getElementById('msg-body').addEventListener('keydown', function(e){
       if(e.key==='Enter' && (e.ctrlKey||e.metaKey)){ e.preventDefault(); send(); }
     });
-    paintList(); paintThread(); markOpenRead();
+    paintList(); paintThread(); markOpenRead(); paintCard();
   }
 
   function paintList(){
@@ -171,7 +178,7 @@
       {onConflict:'message_id,user_id', ignoreDuplicates:true});
     if(r.error){ toast('Couldn\'t mark messages read: '+r.error.message, 'error'); return; }
     unread.forEach(function(m){ addReader({message_id:m.id, user_id:me}); });
-    paintList(); refreshBadge();
+    paintList(); refreshBadge(); paintCard();
   }
 
   async function send(){
@@ -226,22 +233,66 @@
     el.style.display = n ? 'inline-flex' : 'none';
   }
 
+  // ── The card that stays ──
+  function cardKey(){ return 'jjMsgCardSeen:'+myId(); }
+  function unreadList(){ return _msgs.filter(isUnread); }
+  function ago(iso){
+    var min = Math.floor((Date.now() - new Date(iso).getTime())/60000);
+    return min < 1 ? 'just now' : min < 60 ? min+' min ago' : fmtTime(iso);
+  }
+  function paintCard(){
+    var unread = unreadList(), n = unread.length;
+    var chip = document.getElementById('msg-chip'), card = document.getElementById('msg-card');
+    chip.textContent = '\uD83D\uDCAC '+n+' new message'+(n===1?'':'s');
+    chip.classList.toggle('show', n>0);
+    var last = unread[n-1];
+    var show = n>0 && !pageOpen() && last.id > Number(localStorage.getItem(cardKey())||0);
+    if(show){
+      var body = last.body.length>160 ? last.body.slice(0,159)+'…' : last.body;
+      card.innerHTML =
+        '<div class="msg-card-who"><span class="msg-card-av">'+esc(last.sender_name.charAt(0))+'</span>'+
+          '<div><b>'+(n===1 ? esc(last.sender_name) : n+' new messages')+'</b>'+
+          '<small>'+(n===1 ? '' : 'Latest from '+esc(last.sender_name)+' · ')+ago(last.created_at)+' · '+(last.recipient_id?'to you':'to Everyone')+'</small></div></div>'+
+        '<p>'+(last.job_id ? 'Job '+esc(last.job_id)+': ' : '')+esc(body)+'</p>'+
+        '<div class="msg-card-acts"><button type="button" class="msg-card-open" onclick="MessagesPage.cardOpen()">Open</button>'+
+          '<button type="button" class="msg-card-ok" onclick="MessagesPage.cardGotIt()">Got it</button></div>';
+    }
+    card.classList.toggle('show', show);
+  }
+  // Put the card away until something newer than what it showed arrives.
+  function cardGotIt(){
+    var unread = unreadList();
+    if(unread.length) localStorage.setItem(cardKey(), unread[unread.length-1].id);
+    paintCard();
+  }
+  function cardOpen(){
+    var unread = unreadList();
+    if(unread.length) _open = threadOf(unread[unread.length-1]);
+    cardGotIt();
+    go('messages');
+  }
+
   function onInsert(payload){
     var m = payload.new;
     if(m.sender_id===myId()) return;     // my own, already on screen from send()
-    if(pageOpen() && _people.length){
-      if(!addMessage(m)) return;
+    if(!addMessage(m)) return;
+    if(pageOpen()){
       paintList();
       if(threadOf(m)===_open){ paintThread(); markOpenRead(); return; }
     }
     refreshBadge();
-    toast('💬 '+m.sender_name+(m.recipient_id?'':' to Everyone')+': '+(m.body.length>60?m.body.slice(0,59)+'…':m.body));
+    paintCard();
   }
 
-  function startMessages(){
+  async function startMessages(){
     if(_started) return;
     _started = true;
+    document.body.insertAdjacentHTML('beforeend',
+      '<button type="button" id="msg-chip" class="msg-chip" onclick="MessagesPage.cardOpen()"></button>'+
+      '<div id="msg-card" class="msg-card" role="status" aria-live="polite"></div>');
     refreshBadge();
+    await load();
+    paintCard();
     db.channel('staff-messages')
       .on('postgres_changes', {event:'INSERT', schema:'public', table:'messages'}, onInsert)
       .subscribe();
@@ -249,5 +300,5 @@
 
   window.renderMessages = renderMessages;
   window.startMessages = startMessages;
-  window.MessagesPage = { open:open, back:back, send:send, openJob:openJob };
+  window.MessagesPage = { open:open, back:back, send:send, openJob:openJob, cardOpen:cardOpen, cardGotIt:cardGotIt };
 })();

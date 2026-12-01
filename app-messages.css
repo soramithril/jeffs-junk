@@ -40,3 +40,22 @@
   .msg-back{display:inline-block}
   .msg-bubble{max-width:88%}
 }
+
+/* ── The card that stays (unread messages, over every page) ──
+   Sits above the Help button and the toast corner, under pop-ups. The chip rides in
+   the page's top padding so it never covers a page's own buttons; phones have their
+   own header there, so on a phone the count is on the card only. */
+.msg-chip{position:fixed;top:5px;right:40px;z-index:460;border:none;cursor:pointer;background:var(--warn);color:#fff;font:700 12px/1 'Inter',system-ui,sans-serif;border-radius:99px;padding:5px 11px;transform:scale(0);transition:transform .4s cubic-bezier(.2,.9,.25,1.15)}
+.msg-chip.show{transform:scale(1)}
+.msg-card{position:fixed;right:24px;bottom:88px;z-index:460;width:min(330px,calc(100vw - 32px));background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:14px;box-shadow:0 18px 40px rgba(0,0,0,.22);font-family:'Inter',system-ui,sans-serif;color:var(--text);transform:translateY(calc(100% + 120px));visibility:hidden;transition:transform .6s cubic-bezier(.2,.9,.25,1.15),visibility 0s .6s}
+.msg-card.show{transform:none;visibility:visible;transition:transform .6s cubic-bezier(.2,.9,.25,1.15)}
+.msg-card-who{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.msg-card-av{flex:none;width:36px;height:36px;border-radius:50%;background:var(--accent-light);color:var(--accent);font-weight:800;display:flex;align-items:center;justify-content:center;text-transform:uppercase}
+.msg-card b{font-size:15px;display:block}
+.msg-card small{color:var(--muted);font-size:12px;display:block}
+.msg-card p{margin:0 0 12px;font-size:15px;line-height:1.4;white-space:pre-wrap;word-wrap:break-word}
+.msg-card-acts{display:flex;gap:8px}
+.msg-card-acts button{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:12px;padding:9px 14px;font:600 14px 'Inter',system-ui,sans-serif;cursor:pointer}
+.msg-card-acts .msg-card-open{flex:1;background:var(--accent);border-color:var(--accent);color:#fff}
+@media(max-width:900px){.msg-chip{display:none}.msg-card{right:16px;bottom:84px}}
+@media(prefers-reduced-motion:reduce){.msg-chip,.msg-card,.msg-card.show{transition:none}}

@@ -1250,8 +1250,9 @@ function render(){
   else if(S.tab==="history")app.innerHTML=buildHistory();
   else if(S.tab==="analytics"){app.innerHTML=buildAnalytics();requestAnimationFrame(()=>animateCounters());}
   else if(S.tab==="insights"){app.innerHTML=buildInsights();requestAnimationFrame(()=>animateCounters());}
-  else if(S.tab==="summer"){app.innerHTML=buildSummerPage();initSummerPage();}
-  else if(S.tab==="winter"){app.innerHTML=buildWinterPage();initWinterPage();}
+  // Both seasons open with the big Lawn / Snow switch (app-season.js).
+  else if(S.tab==="summer"){app.innerHTML=JJSeason.bar("summer")+buildSummerPage();JJSeason.start();initSummerPage();}
+  else if(S.tab==="winter"){app.innerHTML=JJSeason.bar("winter")+buildWinterPage();JJSeason.start();initWinterPage();}
   else if(S.tab==="inventory"){
     // Inventory lives in app-jwg-inventory.js. Fail loudly if it is missing
     // rather than showing a silently blank tab.

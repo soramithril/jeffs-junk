@@ -2987,15 +2987,6 @@ function goJwg(tab){
   });
   if(window.JWG && typeof window.JWG.switchTab==='function') window.JWG.switchTab(tab);
 }
-// Lawn & Grounds and Snow & Ice are one menu item (nav tidy, 2026-11-27): it opens the
-// season we are in, November to April being winter. The other season is the tab beside it.
-function goJwgSeason(){
-  var m=new Date().getMonth();
-  goJwg(m>=10||m<=3 ? 'winter' : 'summer');
-  document.querySelectorAll('.nav-item').forEach(function(n){
-    if(n.getAttribute('onclick')==='goJwgSeason()') n.classList.add('active');
-  });
-}
 function render(name, bg){
   if(name==='dashboard'){ renderDash(bg); }
   else if(name==='livejobs') renderLiveJobs();
@@ -14109,7 +14100,7 @@ function paintSvcTabIcons(){
 var NAV_ICO={
   "newJob()":'newJob', "go('dashboard')":'dashboard', "go('jobs')":'allJobs',
   "goJwg('schedule')":'schedule', "go('clients')":'clients', "go('landscaping')":'landscaping',
-  "goJwgSeason()":'summerWinter', "go('documents')":'documents', "go('writtenquotes')":'edit', "go('usage')":'analytics',
+  "goJwg('summer')":'summerWinter', "go('documents')":'documents', "go('writtenquotes')":'edit', "go('usage')":'analytics',
   "go('livejobs')":'liveJobs', "go('dispatch')":'dispatch', "go('vehicles')":'vehicles',
   "go('crew')":'clients', "go('damage')":'damage', "go('bininventory')":'junk',
   "go('drdcalc')":'junkQuote', "go('pricing')":'pricing', "go('junkquotes')":'confirmed', "go('photoquotes')":'confirmed',
@@ -14124,7 +14115,7 @@ var NAV_ICO={
 var NAV_COLOR={
   "newJob()":'green', "go('dashboard')":'blue', "go('jobs')":'amber',
   "goJwg('schedule')":'violet', "go('clients')":'teal', "go('landscaping')":'olive',
-  "goJwgSeason()":'yellow',
+  "goJwg('summer')":'yellow',
   "go('documents')":'slate', "go('writtenquotes')":'green', "go('usage')":'violet', "go('livejobs')":'cyan',
   "go('dispatch')":'indigo', "go('vehicles')":'green', "go('crew')":'orange',
   "go('damage')":'red', "go('bininventory')":'bin',
