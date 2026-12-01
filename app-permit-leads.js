@@ -58,7 +58,7 @@
   function host(){ return document.getElementById('prospects-page'); }
   // Tag colours were picked for a dark page; as text on a light card they are
   // mixed toward the text colour so they stay readable.
-  function ink(c){ return 'color-mix(in srgb,' + c + ' 55%,var(--jjp-head))'; }
+  function ink(c){ return 'color-mix(in srgb,' + c + ' 40%,var(--jjp-head))'; }
   function me(){
     return (typeof currentUser!=='undefined' && currentUser)
       ? (currentUser.displayName || String(currentUser.email||'').split('@')[0]) : 'Unknown';
@@ -196,7 +196,6 @@
     // Shapes and colours are the Prospects page's (and so the dashboard's): the
     // --jjp-* variables are set on #prospects-page by app-prospects.js.
     + '.jpl{display:flex;flex-direction:column;gap:12px;height:100vh;padding:16px 24px 18px;position:relative;}'
-    + '@media(max-width:1024px){.jpl{height:calc(100vh - 72px);}}'
     + '.jpl-top{flex:none;}'
     + '.jpl-grid{flex:1;min-height:0;display:grid;grid-template-columns:minmax(300px,5fr) minmax(0,7fr);gap:16px;}'
     + '.jpl-list,.jpl-card{min-height:0;background:var(--jjp-card);border:1px solid var(--jjp-line);border-radius:var(--radius);box-shadow:var(--shadow-sm);}'
@@ -214,11 +213,11 @@
     + '.jpl-b.on,.jpl-row.sel{background:var(--jjp-sel);border-color:rgba(22,163,74,.45);box-shadow:inset 0 0 0 1px rgba(22,163,74,.35);}'
     + '.jpl-b .n{opacity:.6;font-weight:500;margin-left:5px;}'
     + '.jpl-lab{font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;padding:13px 4px 7px;}'
-    + '.jpl-row{display:flex;gap:11px;align-items:center;padding:8px 12px;border-radius:var(--radius-sm);margin-bottom:5px;cursor:pointer;background:var(--jjp-card);border:1px solid var(--jjp-line);}'
+    + '.jpl-row{font:inherit;text-align:left;width:100%;display:flex;gap:11px;align-items:center;padding:8px 12px;border-radius:var(--radius-sm);margin-bottom:5px;cursor:pointer;background:var(--jjp-card);border:1px solid var(--jjp-line);}'
     + '.jpl-row:hover{background:var(--jjp-hover);}'
     + '.jpl-dot{width:9px;height:9px;border-radius:50%;flex:none;}'
-    + '.jpl-t{font-size:14.5px;font-weight:600;letter-spacing:-.2px;color:var(--jjp-head);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}'
-    + '.jpl-s{font-size:12.5px;color:var(--jjp-dim);margin-top:2px;line-height:1.45;}'
+    + '.jpl-t{display:block;font-size:14.5px;font-weight:600;letter-spacing:-.2px;color:var(--jjp-head);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}'
+    + '.jpl-s{display:block;font-size:12.5px;color:var(--jjp-dim);margin-top:2px;line-height:1.45;}'
     + '.jpl-tag{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:var(--surface2);color:var(--jjp-dim);margin-left:6px;vertical-align:1px;}'
     + '.jpl-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px 16px;}'
     + '.jpl-facts span{display:block;font-size:11.5px;color:var(--jjp-dim);margin-bottom:1px;}'
@@ -233,9 +232,9 @@
     + '.jpl-acts{display:flex;gap:7px;flex-wrap:wrap;margin-top:6px;}'
     + '.jpl-note{width:100%;min-height:54px;font:inherit;font-size:13.5px;padding:9px 11px;border-radius:var(--radius-sm);background:var(--jjp-card);border:1px solid var(--jjp-line);color:var(--jjp-head);resize:vertical;}'
     + '.jpl-empty{padding:46px 24px;text-align:center;color:var(--jjp-dim);font-size:14px;line-height:1.5;}'
-    // On a phone the page scrolls, so the list is not squeezed under its own filters; an open
-    // card fills what the header and the bottom tab bar leave.
-    + '@media(max-width:900px){.jpl{padding:14px 12px;height:auto;}.jpl.card-open{height:calc(100vh - 160px);}.jpl-list{overflow:visible;}.jpl-grid{grid-template-columns:minmax(0,1fr);}.jpl-tiles{grid-template-columns:repeat(2,minmax(0,1fr));}.jpl-card{display:none;}.jpl.card-open .jpl-list,.jpl.card-open .jpl-top{display:none;}.jpl.card-open .jpl-card{display:flex;}}';
+    // On a phone the page scrolls, so the list is not squeezed under its own filters, and an
+    // open card covers the screen (as on the other tabs) with the list keeping its place under it.
+    + '@media(max-width:900px){.jpl{padding:14px 12px;height:auto;}.jpl-list{overflow:visible;}.jpl-grid{grid-template-columns:minmax(0,1fr);}.jpl-tiles{grid-template-columns:repeat(2,minmax(0,1fr));}.jpl-card{display:none;}.jpl.card-open .jpl-card{display:flex;position:fixed;inset:0;z-index:420;border-radius:0;border:none;}}';
     var st = document.createElement('style');
     st.id = 'jpl-style'; st.textContent = css;
     document.head.appendChild(st);
@@ -255,13 +254,13 @@
     var m = mins(x.town);
     var tag = !isOpen(x) ? '<span class="jpl-tag">' + esc(DONE_LABEL[x.state]) + '</span>'
             : (x.state === 'callback' ? '<span class="jpl-tag">call back ' + esc(fdate(x.call_back)) + '</span>' : '');
-    return '<div class="jpl-row' + (S.sel === x.id ? ' sel' : '') + '" onclick="JJPermitLeads.select(' + x.id + ')">'
+    return '<button type="button" class="jpl-row' + (S.sel === x.id ? ' sel' : '') + '" data-k="l:' + x.id + '" onclick="JJPermitLeads.select(' + x.id + ')">'
       + '<span class="jpl-dot" style="background:' + (x.client_name ? '#86efac' : POT[x.pot][1]) + '"></span>'
-      + '<div style="flex:1;min-width:0">'
-        + '<div class="jpl-t">' + (x.client_name ? 'Past customer · ' : '') + esc(titleOf(x)) + tag + '</div>'
-        + '<div class="jpl-s">' + esc(KIND_LABEL[x.kind]) + ' · ' + esc(x.town)
-          + (m !== null ? ' ' + m + ' min' : '') + ' · ' + esc(ago(x.issued_on)) + '</div>'
-      + '</div></div>';
+      + '<span style="flex:1;min-width:0">'
+        + '<span class="jpl-t">' + (x.client_name ? 'Past customer · ' : '') + esc(titleOf(x)) + tag + '</span>'
+        + '<span class="jpl-s">' + esc(KIND_LABEL[x.kind]) + ' · ' + esc(x.town)
+          + (m !== null ? ' ' + m + ' min' : '') + ' · ' + esc(ago(x.issued_on)) + '</span>'
+      + '</span></button>';
   }
 
   function listHtml(list){
@@ -359,7 +358,7 @@
 
   // ── Render ───────────────────────────────────────────────────────────────
   function chip(label, n, on, call){
-    return '<button class="jpl-b' + (on ? ' on' : '') + '" onclick="JJPermitLeads.' + call + '">'
+    return '<button type="button" class="jpl-b' + (on ? ' on' : '') + '" data-k="' + call.replace(/'/g, '') + '" onclick="JJPermitLeads.' + call + '">'
       + label + (n === null ? '' : '<span class="n">' + n + '</span>') + '</button>';
   }
   function tile(n, cap, colour){
@@ -417,13 +416,15 @@
         + chip('Show dealt with', null, S.done, 'toggleDone()')
       + '</div></div>';
 
-    el.innerHTML = '<div class="jpl' + (sel && !wide ? ' card-open' : '') + '">' + top
-      + '<div class="jpl-grid">'
-        + '<div class="jpl-list">' + listHtml(list) + '</div>'
-        + '<div class="jpl-card jjp-fr">' + (sel
-            ? JJProspects.leadCard(sel, 'JJPermitLeads.select(null)', function(number){ return cardHtml(sel, number); })
-            : '<div class="jpl-empty">Pick a lead on the left.</div>') + '</div>'
-      + '</div></div>';
+    JJProspects.keepFocus(el, function(){
+      el.innerHTML = '<div class="jpl' + (sel && !wide ? ' card-open' : '') + '">' + top
+        + '<div class="jpl-grid">'
+          + '<div class="jpl-list">' + listHtml(list) + '</div>'
+          + '<div class="jpl-card jjp-fr">' + (sel
+              ? JJProspects.leadCard(sel, 'JJPermitLeads.select(null)', function(number){ return cardHtml(sel, number); })
+              : '<div class="jpl-empty">Pick a lead on the left.</div>') + '</div>'
+        + '</div></div>';
+    });
     el.querySelector('.jpl-list').scrollTop = keep;
     JJProspects.ringTick(el);
   }
