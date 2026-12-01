@@ -87,9 +87,11 @@ async function _jjbGather(){
     .eq('service', 'Bin Rental').neq('status', 'Cancelled').not('bin_bid', 'is', null).neq('bin_bid', '')
     .lte('bin_dropoff', _jjbPlus(today, -1)).gte('bin_dropoff', _jjbPlus(today, -30));
   // Bins out with no pickup date: nothing ever makes them due, so they get forgotten
-  // (on 2026-11-16, 16 of the 35 bins out had no date).
+  // (on 2026-11-16, 16 of the 35 bins out had no date). Will-calls are left out (Jake,
+  // 2026-12-01): there the customer rings in when the bin is ready.
   var noDateP = db.from('jobs').select('job_id,bin_dropoff,date')
-    .eq('service', 'Bin Rental').eq('bin_instatus', 'dropped').neq('status', 'Cancelled').is('bin_pickup', null);
+    .eq('service', 'Bin Rental').eq('bin_instatus', 'dropped').neq('status', 'Cancelled').is('bin_pickup', null)
+    .not('bin_will_call', 'is', true);
   await _loadUnassignedBinAlertJobs(true);
   var res = await Promise.all([stopsP, strandedP, undroppedP, qfDueQuotes(), noDateP]);
   [res[1], res[2], res[4]].forEach(function(r){ if(r.error) throw new Error('Morning brief: bin query failed: ' + r.error.message); });
