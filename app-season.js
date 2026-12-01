@@ -14,6 +14,11 @@ window.JJSeason = (function(){
 var ROWS = 3, SECS = 4.5, HOLD = 1400;       // rows mown, seconds to do it, ms the finished scene stays
 var shown = null;                            // the season the scene last played for
 var raf = 0, fold = 0;
+// Opening a season draws the page twice in a row (go() draws it, then the tab switch
+// draws it again), and the second draw throws away the switch and scene the first one
+// started. So both are remembered here and carried on to the new copy.
+var began = 0;                               // when the scene now playing started, 0 when none is
+var slid = null;                             // {from, at}: the season the switch last slid away from
 var mark = new Image(); mark.src = 'assets/jwg-mark.png';
 
 var SUN = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/></svg>';
@@ -26,6 +31,8 @@ function half(tab, on, icon, name, hint){
 function bar(tab){
   if(tab !== 'summer' && tab !== 'winter') throw new Error('JJSeason.bar: unknown season ' + tab);
   var from = shown || tab;
+  if(from !== tab) slid = {from: from, at: performance.now()};
+  else if(slid && performance.now() - slid.at < 250) from = slid.from;
   return '<div class="jjs" data-now="' + tab + '"><div class="jjs-sw' + (from === 'winter' ? ' snow' : '') + '"><span class="jjs-thumb"></span>'
     + half('summer', tab === 'summer', SUN, 'Lawn &amp; Grounds', 'Summer sites &amp; cut days')
     + half('winter', tab === 'winter', FLAKE, 'Snow &amp; Ice', 'Winter sites, salt &amp; contracts')
@@ -43,19 +50,25 @@ function start(){
   requestAnimationFrame(function(){ sw.classList.toggle('snow', tab === 'winter'); });
   cancelAnimationFrame(raf); clearTimeout(fold);
   // The scene is for arriving at a season, not for every repaint of the same page.
-  if(shown === tab || matchMedia('(prefers-reduced-motion: reduce)').matches){ shown = tab; return; }
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches){ shown = tab; return; }
+  if(shown === tab){
+    // Same season drawn again. Carry on a scene that was cut off mid-run, otherwise nothing.
+    if(began && performance.now() - began < SECS * 1000) play(el, tab === 'winter', began);
+    return;
+  }
   shown = tab;
-  play(el, tab === 'winter');
+  play(el, tab === 'winter', 0);
 }
 
-function play(el, snow){
+// since = when this scene first started, to carry it on from where it was; 0 = from the top.
+function play(el, snow, since){
   var scene = el.querySelector('.jjs-scene'), cv = scene.querySelector('canvas'), cx = cv.getContext('2d');
   scene.classList.add('open');
   scene.querySelector('.jjs-done').textContent = snow ? '❄ Plowed and salted' : '☀ Freshly cut';
   var r = cv.getBoundingClientRect(), D = Math.min(2, devicePixelRatio || 1), W = r.width, H = r.height;
   cv.width = W * D; cv.height = H * D; cx.setTransform(D, 0, 0, D, 0, 0);
   var seed = 7; function rnd(){ seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
-  var bits = [], flakes = [], t0 = 0, last = 0, rh = H / ROWS;
+  var bits = [], flakes = [], t0 = since, last = 0, rh = H / ROWS;
   for(var f = 0; f < 110; f++) flakes.push({x: Math.random() * W, y: Math.random() * H, z: .4 + Math.random(), ph: Math.random() * 6.28});
 
   function layer(draw){ var c = document.createElement('canvas'); c.width = W * D; c.height = H * D; var g = c.getContext('2d'); g.setTransform(D, 0, 0, D, 0, 0); draw(g); return c; }
@@ -118,12 +131,13 @@ function play(el, snow){
     glow(-2, 0, 20 + pulse * 22, .2 + .6 * pulse); cx.fillStyle = '#ffb340'; rr(-5, -3, 6, 6, 2); cx.fill();
   }
 
-  function close(){ cancelAnimationFrame(raf); clearTimeout(fold); scene.classList.remove('open', 'finished'); }
+  function close(){ began = 0; cancelAnimationFrame(raf); clearTimeout(fold); scene.classList.remove('open', 'finished'); }
   scene.onclick = close;
 
   (function frame(now){
     if(!cv.isConnected) return;                 // the page was redrawn under us
     if(!t0) t0 = now;
+    began = t0;
     var t = (now - t0) / 1000, dt = Math.min(.05, (now - last) / 1000 || 0); last = now;
     var p = Math.min(1, t / SECS), rowf = p * ROWS, row = Math.min(ROWS - 1, Math.floor(rowf)), rp = p >= 1 ? 1 : rowf - row;
     var ltr = row % 2 === 0, lead = ltr ? -50 + rp * (W + 100) : W + 50 - rp * (W + 100), vy = row * rh + rh / 2;
@@ -151,7 +165,7 @@ function play(el, snow){
       var sun = cx.createLinearGradient(0, 0, W, H); sun.addColorStop(0, 'rgba(255,240,180,.22)'); sun.addColorStop(.5, 'rgba(255,240,180,0)'); sun.addColorStop(1, 'rgba(0,30,10,.25)'); cx.fillStyle = sun; cx.fillRect(0, 0, W, H);
     }
     var vg = cx.createRadialGradient(W / 2, H / 2, H * .3, W / 2, H / 2, W * .75); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.3)'); cx.fillStyle = vg; cx.fillRect(0, 0, W, H);
-    if(p >= 1){ scene.classList.add('finished'); fold = setTimeout(close, HOLD); return; }
+    if(p >= 1){ began = 0; scene.classList.add('finished'); fold = setTimeout(close, HOLD); return; }
     raf = requestAnimationFrame(frame);
   })(performance.now());
 }
