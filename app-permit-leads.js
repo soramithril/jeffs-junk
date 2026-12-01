@@ -24,8 +24,9 @@
 // door hanger / in Prospects / skipped) moves it out of the way, and the
 // fetcher never overwrites a mark.
 //
-// Depends on app.js: db, toast, currentUser. Borrows the jjp-* look from
-// app-prospects.js, which owns #prospects-page and has rendered once.
+// Depends on app.js: db, toast, currentUser. Borrows the jjp-* look, the four outcome
+// buttons and their animations from app-prospects.js, which owns #prospects-page and has
+// rendered once.
 (function(){
   'use strict';
 
@@ -47,7 +48,7 @@
 
   // embed = the card is being shown inside the Prospects page's own layout, so a
   // change redraws that page instead of this screen.
-  var S = { rows:[], drive:{}, town:'', kind:'', done:false, sel:null, loaded:false, newCount:null, perCompany:{}, embed:false };
+  var S = { rows:[], drive:{}, town:'', kind:'', done:false, sel:null, loaded:false, newCount:null, perCompany:{}, embed:false, marking:false };
 
   function esc(s){
     return String(s==null?'':s).replace(/[&<>"']/g,function(c){
@@ -194,7 +195,7 @@
     + '.jpl-grid{flex:1;min-height:0;display:grid;grid-template-columns:minmax(300px,5fr) minmax(0,7fr);gap:16px;}'
     + '.jpl-list,.jpl-card{overflow-y:auto;min-height:0;background:var(--jjp-card);border:1px solid var(--jjp-line);border-radius:var(--radius);box-shadow:var(--shadow-sm);}'
     + '.jpl-list{padding:2px 12px 10px;}'
-    + '.jpl-card{padding:20px 22px 22px;}'
+    + '.jpl-card{padding:20px 22px 22px;position:relative;}'
     + '.jpl-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0 12px;}'
     + '.jpl-tile{border-radius:var(--radius);padding:11px 14px;box-shadow:var(--shadow-sm);}'
     + '.jpl-num{font-size:24px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;}'
@@ -316,43 +317,42 @@
       return '<button class="jpl-b' + (cls ? ' ' + cls : '') + '" onclick="JJPermitLeads.' + call + '">' + label + '</button>';
     };
     if(!isOpen(x)){
-      return '<div class="jpl-s">' + esc(DONE_LABEL[x.state]) + (x.state_by ? ' · ' + esc(x.state_by) : '')
+      return '<div><div class="jpl-s">' + esc(DONE_LABEL[x.state]) + (x.state_by ? ' · ' + esc(x.state_by) : '')
         + (x.state_at ? ' · ' + esc(fdate(x.state_at)) : '') + '</div>'
-        + '<div class="jpl-acts">' + b('Put back on the list', 'mark(' + x.id + ',\'new\')') + '</div>';
+        + '<div class="jpl-acts">' + b('Put back on the list', 'mark(' + x.id + ',\'new\')') + '</div></div>';
     }
     var callable = x.client_name || x.company;
-    return '<div class="jpl-lab" style="padding:4px 0 7px;color:var(--jjp-faint)">'
+    return '<div><div class="jpl-lab" style="padding:4px 0 7px;color:var(--jjp-faint)">'
         + (callable ? 'How did the call go?' : 'No name or number on this one') + '</div>'
-      + '<div class="jpl-acts">'
-        + (callable ? b('Booked a bin', 'mark(' + x.id + ',\'booked\')', 'go')
-                    + b('No answer', 'mark(' + x.id + ',\'noanswer\')')
-                    + b('Call back in a week', 'mark(' + x.id + ',\'callback\')')
-                    + b('Not interested', 'mark(' + x.id + ',\'no\')') : '')
+      + (callable ? JJProspects.outs(function(k){ return 'JJPermitLeads.mark(' + x.id + ',\'' + k + '\')'; }) : '')
+      + '<div class="jpl-acts" style="margin-top:8px">'
         + b('Door hanger left', 'mark(' + x.id + ',\'hanger\')')
         + b('Add to Prospects', 'toProspects(' + x.id + ')')
         + b('Skip', 'mark(' + x.id + ',\'skip\')')
-      + '</div>';
+      + '</div></div>';
   }
 
-  // embedded = drawn inside the Prospects page's card, which has its own back button.
-  function cardHtml(x, embedded){
+  // embedded = drawn inside the Prospects page's card, which has its own heading and back
+  // button, and puts what it wants to say under the opening line in underSay (the number
+  // to ring). There the outcome buttons sit above the facts, as they do for a business.
+  function cardHtml(x, embedded, underSay){
     if(!x) return '<div class="jpl-empty">Pick a lead on the left.</div>';
     var m = mins(x.town);
-    return (embedded ? '' : '<button class="jpl-b jpl-back" onclick="JJPermitLeads.select(null)">&#8592; Back to the list</button>')
-      + '<div class="jpl-h">' + esc(titleOf(x)) + '</div>'
-      + '<div class="jpl-s" style="font-size:13.5px">' + esc(nice(x.address)) + ', ' + esc(x.town)
-        + ' · <span style="color:' + ink(POT[x.pot][1]) + '">' + POT[x.pot][0].split(' · ')[0] + '</span></div>'
-      + '<div class="jpl-say"><b>What to say</b>“' + esc(opener(x)) + '”</div>'
-      + '<div class="jpl-facts">'
+    var facts = '<div class="jpl-facts">'
         + fact('The job', esc(x.work))
         + fact('Bin to offer', BIN)
         + (x.value ? fact('Job value', money(x.value)) : '')
         + fact('Permit issued', esc(fdate(x.issued_on)) + ' · ' + esc(ago(x.issued_on)))
         + fact('Where', esc(x.town) + (m !== null ? ' · ' + m + ' min from the yard' : ''))
-      + '</div>'
-      + customerBox(x)
-      + companyBox(x)
-      + actions(x)
+      + '</div>';
+    var people = customerBox(x) + companyBox(x);
+    return (embedded ? ''
+        : '<button class="jpl-b jpl-back" onclick="JJPermitLeads.select(null)">&#8592; Back to the list</button>'
+          + '<div class="jpl-h">' + esc(titleOf(x)) + '</div>'
+          + '<div class="jpl-s" style="font-size:13.5px">' + esc(nice(x.address)) + ', ' + esc(x.town)
+            + ' · <span style="color:' + ink(POT[x.pot][1]) + '">' + POT[x.pot][0].split(' · ')[0] + '</span></div>')
+      + '<div class="jpl-say"><b>What to say</b>“' + esc(opener(x)) + '”</div>'
+      + (embedded ? underSay + people + actions(x) + facts : facts + people + actions(x))
       + '<textarea class="jpl-note" placeholder="Note for whoever picks this up next…" '
         + 'onchange="JJPermitLeads.saveNote(' + x.id + ',this.value)">' + esc(x.note || '') + '</textarea>';
   }
@@ -423,6 +423,7 @@
         + '<div class="jpl-card jjp-fr">' + cardHtml(sel) + '</div>'
       + '</div></div>';
     el.querySelector('.jpl-list').scrollTop = keep;
+    JJProspects.ringTick(el);
   }
 
   // After a change: this screen redraws itself, unless the card is sitting in
@@ -458,7 +459,8 @@
     skip:     { state:'skip' },
     'new':    { state:'new' }
   };
-  async function setOutcome(id, key){
+  // quiet = an animation speaks for it, so no toast.
+  async function setOutcome(id, key, quiet){
     var o = OUTCOME[key];
     if(!o) throw new Error('Unknown permit lead outcome: ' + key);
     var fresh = o.state === 'new';
@@ -470,13 +472,15 @@
     });
     if(!ok) return false;
     if(o.log){
-      var r = await db.from('prospect_visits').insert({
+      var call = {
         permit_lead_id: id, visited_on: today(), kind: 'call',
         spoke_to: key === 'noanswer' ? 'nobody in' : '', outcome: o.log, created_by: me()
-      });
+      };
+      var r = await db.from('prospect_visits').insert(call);
       if(r.error){ toast('Saved, but the call didn’t reach the log: ' + r.error.message, 'error'); return true; }
+      JJProspects.logged(call);
     }
-    if(o.say) toast(o.say);
+    if(o.say && !quiet) toast(o.say);
     return true;
   }
 
@@ -500,10 +504,10 @@
     async rows(){ return (await load()) ? S.rows : null; },
     list(){ return S.rows; },
     // The call card for one lead, for the Prospects page to put in its own card.
-    card(id){
+    card(id, underSay){
       styles();
       S.embed = true;
-      return cardHtml(find(id), true);
+      return cardHtml(find(id), true, underSay);
     },
     callInfo(x){
       var m = mins(x.town);
@@ -513,6 +517,9 @@
         past: !!x.client_name, pot: x.pot, open: isOpen(x), age: ago(x.issued_on),
         // Set aside for a later day: a call back whose date has not come yet.
         waiting: x.state === 'callback' && x.pot !== 'due',
+        // The line under its name in the Prospects card.
+        where: (titleOf(x) === nice(x.address) ? '' : nice(x.address) + ', ') + x.town + (m !== null ? ' · ' + m + ' min out' : '')
+          + ' · ' + POT[x.pot][0].split(' · ')[0],
         sub: KIND_LABEL[x.kind] + ' permit · ' + x.town + (m !== null ? ' · ' + m + ' min out' : '')
           + (x.client_name && x.client_last_job ? ' · had us out in ' + String(x.client_last_job).slice(0,4) : '')
       };
@@ -520,7 +527,14 @@
     outcome: setOutcome,
 
     async mark(id, key){
-      if(await setOutcome(id, key)) redraw();
+      if(S.marking) return;                       // a second tap while the first is saving
+      var o = OUTCOME[key], ok = false;
+      S.marking = true;
+      try { ok = await setOutcome(id, key, true); } finally { S.marking = false; }
+      if(!ok) return;
+      if(!o.log) redraw();                        // put back, door hanger, skip: not a call
+      else if(S.embed) JJProspects.finish('l:' + id, key, o.days);
+      else JJProspects.play(host().querySelector('.jpl-card'), key, o.days, render);
     },
 
     async saveNote(id, text){
