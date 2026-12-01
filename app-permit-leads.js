@@ -227,7 +227,9 @@
     + '.jpl-acts{display:flex;gap:7px;flex-wrap:wrap;margin-top:6px;}'
     + '.jpl-note{width:100%;min-height:54px;font:inherit;font-size:13.5px;padding:9px 11px;border-radius:var(--radius-sm);background:var(--jjp-card);border:1px solid var(--jjp-line);color:var(--jjp-head);resize:vertical;}'
     + '.jpl-empty{padding:46px 24px;text-align:center;color:var(--jjp-dim);font-size:14px;line-height:1.5;}'
-    + '@media(max-width:900px){.jpl{padding:14px 12px;}.jpl-grid{grid-template-columns:minmax(0,1fr);}.jpl-tiles{grid-template-columns:repeat(2,minmax(0,1fr));}.jpl-card{display:none;}.jpl.card-open .jpl-list,.jpl.card-open .jpl-top{display:none;}.jpl.card-open .jpl-card{display:flex;}}';
+    // On a phone the page scrolls, so the list is not squeezed under its own filters; an open
+    // card fills what the header and the bottom tab bar leave.
+    + '@media(max-width:900px){.jpl{padding:14px 12px;height:auto;}.jpl.card-open{height:calc(100vh - 160px);}.jpl-list{overflow:visible;}.jpl-grid{grid-template-columns:minmax(0,1fr);}.jpl-tiles{grid-template-columns:repeat(2,minmax(0,1fr));}.jpl-card{display:none;}.jpl.card-open .jpl-list,.jpl.card-open .jpl-top{display:none;}.jpl.card-open .jpl-card{display:flex;}}';
     var st = document.createElement('style');
     st.id = 'jpl-style'; st.textContent = css;
     document.head.appendChild(st);
