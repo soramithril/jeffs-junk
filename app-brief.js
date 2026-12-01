@@ -12,7 +12,8 @@
 //    bins back from today's pickups, bin numbers, and calls for tomorrow's pickups.
 //  - Barbara: quotes waiting on an answer, and crew who are off but on a job today.
 //  - Everyone else (Kelly, Jake…): stops with no driver, bins stuck on cancelled or
-//    undropped jobs, emails, bin numbers, quotes.
+//    undropped jobs, emails, bin numbers, quotes, and bins out a week or more with no
+//    pickup date (Jake, 2026-11-16: "Kelly always forgets bins are out").
 //
 // "Done" is remembered per person per day in localStorage (jjBrief2:<name>:<date>): the
 // tiles that had something in them today. When every one is done the brief opens once
@@ -27,6 +28,7 @@ var _jjbGo = {};          // tile key -> the screen it opens
 
 var JJB_LEG_COLS = 'job_id,name,city,service,status,date,bin_dropoff,bin_pickup,fb_date,junk_date,dropoff_crew_id,pickup_crew_id,assigned_crew_ids,bin_instatus,bin_bid,bin_size,confirmed,bin_will_call,bin_live_load';
 var JJB_OTHER_SERVICES = ['Junk Removal', 'Furniture Pickup', 'Furniture Delivery'];
+var JJB_NODATE_DAYS = 7;  // a bin with no pickup date comes up once it has been out this long
 
 function _jjbName(){ return (currentUser && currentUser.displayName) ? currentUser.displayName : ''; }
 function _jjbWho(){
@@ -84,9 +86,13 @@ async function _jjbGather(){
   var undroppedP = db.from('jobs').select('job_id,name,city,bin_bid,bin_dropoff,bin_instatus')
     .eq('service', 'Bin Rental').neq('status', 'Cancelled').not('bin_bid', 'is', null).neq('bin_bid', '')
     .lte('bin_dropoff', _jjbPlus(today, -1)).gte('bin_dropoff', _jjbPlus(today, -30));
+  // Bins out with no pickup date: nothing ever makes them due, so they get forgotten
+  // (on 2026-11-16, 16 of the 35 bins out had no date).
+  var noDateP = db.from('jobs').select('job_id,bin_dropoff,date')
+    .eq('service', 'Bin Rental').eq('bin_instatus', 'dropped').neq('status', 'Cancelled').is('bin_pickup', null);
   await _loadUnassignedBinAlertJobs(true);
-  var res = await Promise.all([stopsP, strandedP, undroppedP, qfDueQuotes()]);
-  [res[1], res[2]].forEach(function(r){ if(r.error) throw new Error('Morning brief: bin query failed: ' + r.error.message); });
+  var res = await Promise.all([stopsP, strandedP, undroppedP, qfDueQuotes(), noDateP]);
+  [res[1], res[2], res[4]].forEach(function(r){ if(r.error) throw new Error('Morning brief: bin query failed: ' + r.error.message); });
 
   var stops = res[0];
   var todayStops = stops.filter(function(s){ return s.day === today; });
@@ -110,7 +116,8 @@ async function _jjbGather(){
     undropped: res[2].data.filter(function(r){ return !r.bin_instatus; }),
     emails: needsEmailJobs().slice().sort(function(a, b){ return _needsEmailDate(a) < _needsEmailDate(b) ? -1 : 1; }),
     binNum: _getUnassignedBinJobs(),
-    quotes: res[3]
+    quotes: res[3],
+    noDate: res[4].data.filter(function(j){ return binDaysOut(j.bin_dropoff || j.date) >= JJB_NODATE_DAYS; })
   };
 }
 
@@ -143,6 +150,10 @@ function _jjbLines(d, who){
   if(office || rach){
     line('binnum', '🔢', 'warn', d.binNum.map(function(j){ return j.id; }),
       'bin needs a number', 'bins need a number', function(){ openAssignBinPicker(d.binNum[0].id); });
+  }
+  if(office){
+    line('nodate', '⏳', 'warn', d.noDate.map(function(j){ return j.job_id; }),
+      'bin out, no pickup date', 'bins out, no pickup date', function(){ jumpTo('sec-binsout'); });
   }
   if(office || barb){
     line('quotes', '💬', 'warn', d.quotes.map(function(x){ return x.job_id; }),
