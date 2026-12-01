@@ -363,9 +363,10 @@
     + '.jjp-call.fresh{animation:jjpRowIn .45s ease both;}'
     + '@keyframes jjpRowIn{from{transform:translateX(-24px);opacity:0;}to{transform:none;opacity:.62;}}'
     + '.jjp-call:focus-visible,.jjp-out:focus-visible,.jjp-tc:focus-visible,.jjp-tab:focus-visible,.jjp-back:focus-visible,.jjp-capbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}'
-    + '.jjp-typechips{display:flex;gap:6px;flex-wrap:wrap;}'
+    + '.jjp-days{display:flex;gap:6px;flex-wrap:wrap;}'
+    + '.jjp-typechips{display:flex;gap:5px;flex-wrap:wrap;}.jjp-typechips .jjp-tc{font-size:12px;padding:4px 9px;}'
     + '.jjp-tc{font:inherit;font-size:12.5px;font-weight:600;padding:5px 11px;border-radius:var(--radius-pill);border:1px solid var(--jjp-line);background:var(--jjp-card);color:var(--jjp-ink);cursor:pointer;}.jjp-tc.on{background:var(--jjp-sel);border-color:rgba(22,163,74,.45);color:var(--jjp-head);}'
-    + '.jjp-nophone{margin:12px 14px 0;padding:9px 11px;border-radius:var(--radius-sm);background:color-mix(in srgb,#d97706 12%,var(--jjp-card));color:var(--jjp-warn);font-size:12.5px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;}'
+    + '.jjp-nophone{margin:0 14px 12px;padding:9px 11px;border-radius:var(--radius-sm);background:color-mix(in srgb,#d97706 12%,var(--jjp-card));color:var(--jjp-warn);font-size:12.5px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;}'
     // The call card: a cap in the type's colour, then the line to say, the number to
     // ring, who to ask for and how it went, all before anything that needs scrolling.
     + '.jjp-cap{background:var(--c);color:#fff;padding:14px 22px;display:flex;gap:14px;align-items:center;flex:none;}'
@@ -375,10 +376,8 @@
     + '.jjp-cap p{margin:0;font-size:13px;opacity:.94;}'
     + '.jjp-capbtn{font:inherit;font-size:13px;font-weight:600;padding:7px 13px;border-radius:var(--radius-sm);border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.14);color:#fff;cursor:pointer;flex:none;}.jjp-capbtn:hover{background:rgba(255,255,255,.26);}'
     + '.jjp-dbody{display:flex;flex-direction:column;gap:14px;}'
-    // The permit card's own pieces, when it sits in here: the gap above does their spacing.
-    + '.jjp-dbody > .jpl-say,.jjp-dbody > .jpl-facts,.jjp-dbody > .jpl-box,.jjp-dbody > .jpl-note{margin:0;}'
-    + '.jjp-say,.jjp-dbody > .jpl-say{background:none;border:none;border-left:5px solid var(--c);border-radius:0;padding:2px 0 2px 16px;font-size:19px;font-weight:600;line-height:1.4;color:var(--jjp-head);}'
-    + '.jjp-say b,.jjp-dbody > .jpl-say b{display:block;font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--c);margin-bottom:6px;}'
+    + '.jjp-say{border-left:5px solid var(--c);padding:2px 0 2px 16px;font-size:19px;font-weight:600;line-height:1.4;color:var(--jjp-head);}'
+    + '.jjp-say b{display:block;font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--c);margin-bottom:6px;}'
     + '.jjp-phone{display:flex;align-items:center;gap:14px;background:#0c2f22;color:#fff;border-radius:var(--radius-lg);padding:11px 18px;text-decoration:none;}'
     + '.jjp-dial{width:48px;height:48px;border-radius:50%;background:#22c55e;color:#052e16;display:flex;align-items:center;justify-content:center;flex:none;}.jjp-dial svg{width:23px;height:23px;}'
     + '.jjp-phone b{font-size:30px;font-weight:800;letter-spacing:.6px;line-height:1;font-variant-numeric:tabular-nums;display:block;}.jjp-phone small{display:block;font-size:11.5px;font-weight:600;color:#bbf7d0;margin-top:4px;}'
@@ -765,8 +764,8 @@
   function ringOffset(n){ return (RING_C * (1 - Math.min(1, n / TODAY_SIZE))).toFixed(1); }
   function daySub(called){
     var left = todayRows().length;
-    if(left) return left + (left === 1 ? ' call' : ' calls') + ' left today. Top priority and close by, a mix of types, '
-      + (isWinter() ? 'winter' : 'summer') + '-busy ones first.';
+    if(left) return left + (left === 1 ? ' call' : ' calls') + ' left today. Top priority, close by, mixed types, '
+      + (isWinter() ? 'winter' : 'summer') + '-busy first.';
     return called ? 'Today’s list is done. The Businesses tab has more if you want to keep going.'
       : 'Nothing to call today. The Businesses tab has the full list.';
   }
@@ -871,7 +870,7 @@
     // ── Towns: the starting screen ─────────────────────────────────────────
     var r = round();
 
-    var head = '<div style="padding:20px 18px 4px">'
+    var head = '<div style="padding:14px 18px 0">'
       + '<div style="display:flex;align-items:flex-end;gap:16px">'
         + '<div style="font-size:34px;font-weight:800;line-height:1;letter-spacing:-1px;color:var(--jjp-head)">'
           + r.count + '</div>'
@@ -884,11 +883,11 @@
         + '</div>'
       + '</div></div>';
 
-    var controls = '<div style="padding:16px 18px 10px;display:flex;flex-direction:column;gap:9px">'
-      + '<input id="jjp-q" class="jjp-in" type="text" placeholder="Search a name, town or phone…" value="' + attr(S.q) + '" '
-        + 'oninput="JJProspects.setQ(this.value)">'
+    var controls = '<div style="padding:14px 18px 10px;display:flex;flex-direction:column;gap:9px">'
       + '<div style="display:flex;gap:9px">'
-        + '<select class="jjp-in" onchange="JJProspects.setBand(this.value)" style="flex:1">'
+        + '<input id="jjp-q" class="jjp-in" type="text" placeholder="Name, town or phone…" value="' + attr(S.q) + '" '
+          + 'oninput="JJProspects.setQ(this.value)" style="flex:1.3;min-width:0">'
+        + '<select class="jjp-in" onchange="JJProspects.setBand(this.value)" style="flex:1;min-width:0">'
           + '<option value="">Any distance</option>'
           + ['15','25','35','45','60'].map(function(b){
               return '<option value="' + b + '"' + (S.band===b?' selected':'') + '>Within ' + b + ' min</option>';
@@ -896,7 +895,7 @@
         + '</select>'
       + '</div>' + typeChips() + '</div>';
 
-    var actions = '<div style="padding:0 18px 4px;display:flex;gap:9px">'
+    var actions = '<div style="padding:0 18px 12px;display:flex;gap:9px">'
       + '<button class="jjp-btn jjp-btn-q jjp-sm" style="flex:1" onclick="JJProspects.importCsv()">Import a list</button>'
       + '<button class="jjp-btn jjp-btn-go jjp-sm" style="flex:1" onclick="JJProspects.add()">'
       + ICON.plus + 'Add one</button></div>';
@@ -919,7 +918,7 @@
       else if(S.tsort==='count') order.sort(function(a,b){ return r.byTown[b].length - r.byTown[a].length; });
       // 'near' keeps round()'s nearest-first order.
 
-      body = segRow([['near','Nearest'],['az','A–Z'],['count','Most businesses']], S.tsort, 'setTsort')
+      body = segRow([['near','Nearest'],['az','A–Z'],['count','Most to call']], S.tsort, 'setTsort')
         + '<div style="display:flex;flex-direction:column;gap:8px;padding:0 14px">'
         + order.map(function(t){
             var m = minutesFor(t);
@@ -937,14 +936,15 @@
         + '</div>';
     }
 
-    return head + controls + actions + body + noPhoneNote() + '<div class="jjp-fade"></div>';
+    return head + controls + actions + noPhoneNote() + body + '<div class="jjp-fade"></div>';
   }
 
   // ── The call card (right pane / full screen on a phone) ──────────────────
   // Its coloured top: the type's icon and name, who it is, and one line about them.
-  function capHtml(kind, small, title, sub, btn){
+  // back = the code its back button (phones only) runs.
+  function capHtml(kind, small, title, sub, back, btn){
     return '<div class="jjp-cap" style="' + tint(kind) + '">'
-      + '<button type="button" class="jjp-back" aria-label="Back to the list" onclick="JJProspects.select(null)">' + ICON.back + '</button>'
+      + '<button type="button" class="jjp-back" aria-label="Back to the list" onclick="' + back + '">' + ICON.back + '</button>'
       + '<span class="jjp-ico">' + CICO[kind] + '</span>'
       + '<div style="flex:1;min-width:0"><small>' + esc(small) + '</small><h2>' + esc(title) + '</h2><p>' + esc(sub) + '</p></div>'
       + (btn || '') + '</div>';
@@ -971,12 +971,16 @@
     return (p.stage||'new') === 'new' && lastVisit(p.id) ? 'Not reached yet' : stageMeta(p.stage)[1];
   }
 
-  // A permit lead in the card: the Permits tab's own call card under this page's heading.
+  // A permit lead's card, here and on the Permits tab: this page's heading and number to
+  // ring, and the lead's own pieces from inner(number).
+  function leadCardHtml(x, back, inner){
+    var i = JJPermitLeads.callInfo(x);
+    return capHtml('permit', 'Building permit' + (i.past ? ' · Past customer' : ''), i.title, i.where, back)
+      + bodyHtml('permit', inner(phoneHtml(i.phone, i.past ? 'Past customer' : '')));
+  }
   function leadDoorHtml(){
     var x = leads().find(function(y){ return y.id === S.selLead; });
-    var i = JJPermitLeads.callInfo(x);
-    return capHtml('permit', 'Building permit' + (i.past ? ' · Past customer' : ''), i.title, i.where)
-      + bodyHtml('permit', JJPermitLeads.card(x.id, phoneHtml(i.phone, i.past ? 'Past customer' : '')));
+    return leadCardHtml(x, 'JJProspects.select(null)', function(number){ return JJPermitLeads.card(x.id, number); });
   }
 
   function doorHtml(){
@@ -985,7 +989,9 @@
     if(!p){
       return '<div style="flex:1;display:flex;align-items:center;justify-content:center;padding:40px;text-align:center">'
         + '<div style="color:var(--jjp-faint);font-size:14.5px;max-width:280px;line-height:1.5">'
-        + 'Pick a row on the left to see who to ask for and what to say.</div></div>';
+        + (S.tab === 'today' && calledToday().length
+            ? 'That’s today’s list done. Carry on from the Businesses tab, or pick a call on the left to look back at it.'
+            : 'Pick a row on the left to see who to ask for and what to say.') + '</div></div>';
     }
     var cat = catOf(p.biz_type);
     var mins = minutesFor(p.city);
@@ -1006,7 +1012,7 @@
                pr && pr.zone ? 'Zone ' + pr.zone : '', p.partner_type === 'referral' ? 'sends us referrals' : '']
               .filter(Boolean).join(' · ');
     var cap = capHtml(cat[0], (p.biz_type ? cat[1] : 'Business') + (pri ? ' · Priority ' + pri : ''),
-      p.business_name || '(no name)', sub,
+      p.business_name || '(no name)', sub, 'JJProspects.select(null)',
       '<button type="button" class="jjp-capbtn" onclick="JJProspects.edit(\'' + p.id + '\')">Edit</button>');
 
     var sayBlock = line
@@ -1112,7 +1118,7 @@
     return '<div class="jjp-after" style="--oc:' + o[2] + '">'
       + '<h4><span>' + o[1] + '</span><button type="button" class="jjp-cb" onclick="JJProspects.undo()">Undo</button></h4>'
       + (S.pend.back
-          ? '<div><div class="jjp-lab" style="margin-bottom:6px">Call again</div><div class="jjp-typechips">'
+          ? '<div><div class="jjp-lab" style="margin-bottom:6px">Call again</div><div class="jjp-days">'
             + day(1,'Tomorrow') + day(3,'In 3 days') + day(7,'In a week') + day(30,'In a month') + '</div></div>' : '')
       + '<div class="jjp-f2">'
         // Nobody answered, so there is nobody to name.
@@ -1174,17 +1180,41 @@
     }, key === 'booked' ? 1600 : 1150);
   }
 
+  // Bring the whole strip into view, ready to type in or to press Enter. Not on a phone:
+  // the cursor would throw up the keyboard.
+  function toStrip(){
+    var a = host().querySelector('.jjp-after');
+    a.scrollIntoView({ block:'nearest' });
+    if(window.innerWidth >= 900) a.querySelector('input').focus({ preventScroll:true });
+    return a;
+  }
   // An outcome that was picked but not saved must not be lost by clicking something else:
   // say so, shake the strip, and stay put. False when there is nothing waiting.
   function nudge(){
     if(!S.pend) return false;
-    toast('Save or undo that call first.');
-    var a = host().querySelector('.jjp-after');
+    toast('Save or undo that call first.', 'warn');
+    var a = toStrip();
     a.classList.remove('nudge');
     a.getBoundingClientRect();
     a.classList.add('nudge');
-    a.scrollIntoView({ block:'nearest' });
     return true;
+  }
+
+  // The rows there is still a call to make on, top to bottom: what opens by itself.
+  function listKeys(){
+    if(S.tab === 'towns'){
+      var list = bizList(), keys = [];
+      if(list) return list.map(function(x){ return 'p:' + x.id; });
+      var r = round();
+      r.order.forEach(function(t){ r.byTown[t].forEach(function(x){ keys.push('p:' + x.id); }); });
+      return keys;
+    }
+    return (S.tab === 'due' ? followRows() : todayRows()).map(keyOf);
+  }
+  function openKey(key){
+    S.sel = null; S.selLead = null;
+    if(!key) return;
+    if(key.charAt(0) === 'l') S.selLead = +key.slice(2); else S.sel = key.slice(2);
   }
 
   var _viewKey = '';
@@ -1196,24 +1226,12 @@
     // so the first row of the list is always open in the card. Narrow screens keep
     // the list to themselves until the rep taps something.
     var wide = window.innerWidth >= 900;
-    var shown = [];
-    if(S.tab === 'towns'){
-      var list = bizList(), r;
-      if(list) list.forEach(function(x){ shown.push('p:' + x.id); });
-      else { r = round(); r.order.forEach(function(t){ r.byTown[t].forEach(function(x){ shown.push('p:' + x.id); }); }); }
-    } else {
-      (S.tab === 'due' ? followRows() : todayRows().concat(calledToday())).forEach(function(c){ shown.push(keyOf(c)); });
-    }
+    var keys = listKeys();
+    var shown = S.tab === 'today' ? keys.concat(calledToday().map(keyOf)) : keys;
     // The card with an outcome waiting on it stays open whatever the list does.
     var waiting = S.pend && S.sel === S.pend.id && S.rows.some(function(x){ return x.id === S.sel; });
     if(!waiting) S.pend = null;
-    if(!waiting && shown.indexOf(selKey()) === -1){
-      S.sel = null; S.selLead = null;
-      if(wide && shown.length){
-        var first = shown[0], id = first.slice(2);
-        if(first.charAt(0) === 'l') S.selLead = +id; else S.sel = id;
-      }
-    }
+    if(!waiting && shown.indexOf(selKey()) === -1) openKey(wide ? keys[0] : '');
 
     // Rebuilding innerHTML resets pane scroll and drops the focus out of whatever box or
     // row had it; both get put back so typing and picking a row feel inert.
@@ -1617,6 +1635,7 @@
     ringTick: ringTick,
     outs: outsHtml,
     play: play,
+    leadCard: leadCardHtml,
     // A permit call was logged on the Permits screen: count it without a reload.
     logged(v){
       S.log.unshift(v);
@@ -1633,15 +1652,14 @@
     pickRow(src, id){
       if(src !== 'l'){ API.select(id); return; }
       if(nudge()) return;
-      S.selLead = +id; S.sel = null;
+      openKey('l:' + id);
       render();
     },
     // An outcome button: open the strip. Nothing is saved yet, so Undo just closes it.
     out(id, key){
       S.pend = { id:id, key:key, back: BACK_DAYS[key] || 0, who:'', note:'' };
       render();
-      // Ready to type, or to press Enter. Not on a phone: it would throw up the keyboard.
-      if(window.innerWidth >= 900) (document.getElementById('jjp-who') || document.getElementById('jjp-note')).focus();
+      toStrip();
     },
     undo(){ if(S.saving) return; S.pend = null; render(); },
     typed(k, v){ S.pend[k] = v; },
@@ -1664,14 +1682,14 @@
       API.finish('p:' + pend.id, pend.key, pend.back);
     },
     // A call was saved: play its animation over the card, then draw the lists again so its
-    // row drops into "Called today" and the next one opens. The lists are read while the
-    // animation plays, so the next card is ready when it ends. A permit lead in this card
-    // ends up here too.
+    // row drops into "Called today" and the one that was under it opens (on a phone, back
+    // to the list). The lists are read while the animation plays, so the next card is ready
+    // when it ends. A permit lead in this card ends up here too.
     finish(key, out, back){
-      var fresh = load();
+      var keys = listKeys(), fresh = load();
       play(host().querySelector('.jjp-door'), out, back, async function(){
         await fresh;
-        if(selKey() === key){ S.sel = null; S.selLead = null; }
+        if(selKey() === key) openKey(window.innerWidth >= 900 ? keys[keys.indexOf(key) + 1] : '');
         S.justDone = key;
         render();
         API.badge();
@@ -1711,7 +1729,7 @@
     },
     select(id){
       if(S.pend && S.pend.id !== id && nudge()) return;
-      S.sel = id || null; S.selLead = null;
+      openKey(id ? 'p:' + id : '');
       render();
     },
 

@@ -193,13 +193,14 @@
     + '@media(max-width:1024px){.jpl{height:calc(100vh - 72px);}}'
     + '.jpl-top{flex:none;}'
     + '.jpl-grid{flex:1;min-height:0;display:grid;grid-template-columns:minmax(300px,5fr) minmax(0,7fr);gap:16px;}'
-    + '.jpl-list,.jpl-card{overflow-y:auto;min-height:0;background:var(--jjp-card);border:1px solid var(--jjp-line);border-radius:var(--radius);box-shadow:var(--shadow-sm);}'
-    + '.jpl-list{padding:2px 12px 10px;}'
-    + '.jpl-card{padding:20px 22px 22px;position:relative;}'
-    + '.jpl-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0 12px;}'
-    + '.jpl-tile{border-radius:var(--radius);padding:11px 14px;box-shadow:var(--shadow-sm);}'
-    + '.jpl-num{font-size:24px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;}'
-    + '.jpl-cap{font-size:12px;color:var(--jjp-dim);margin-top:4px;}'
+    + '.jpl-list,.jpl-card{min-height:0;background:var(--jjp-card);border:1px solid var(--jjp-line);border-radius:var(--radius);box-shadow:var(--shadow-sm);}'
+    + '.jpl-list{overflow-y:auto;padding:2px 12px 10px;}'
+    // The card is the Prospects page's: a coloured heading that stays, and a body that scrolls.
+    + '.jpl-card{display:flex;flex-direction:column;overflow:hidden;position:relative;}'
+    + '.jpl-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:10px 0;}'
+    + '.jpl-tile{border-radius:var(--radius);padding:7px 14px;box-shadow:var(--shadow-sm);display:flex;align-items:baseline;gap:8px;}'
+    + '.jpl-num{font-size:19px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;}'
+    + '.jpl-cap{font-size:12px;color:var(--jjp-dim);}'
     + '.jpl-chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;}'
     + '.jpl-b{font:inherit;font-size:13px;font-weight:600;padding:7px 12px;border-radius:var(--radius-sm);cursor:pointer;background:var(--jjp-card);border:1px solid var(--jjp-line);color:var(--jjp-head);white-space:nowrap;}'
     + '.jpl-b:hover{background:var(--jjp-hover);}'
@@ -213,13 +214,10 @@
     + '.jpl-t{font-size:14.5px;font-weight:600;letter-spacing:-.2px;color:var(--jjp-head);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}'
     + '.jpl-s{font-size:12.5px;color:var(--jjp-dim);margin-top:2px;line-height:1.45;}'
     + '.jpl-tag{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:var(--surface2);color:var(--jjp-dim);margin-left:6px;vertical-align:1px;}'
-    + '.jpl-h{font-size:24px;font-weight:800;letter-spacing:-.4px;color:var(--jjp-head);line-height:1.15;}'
-    + '.jpl-say{background:var(--jjp-sel);border:1px solid rgba(22,163,74,.3);border-radius:var(--radius);padding:14px 16px;margin:14px 0;font-size:17px;font-weight:600;line-height:1.4;color:var(--jjp-head);}'
-    + '.jpl-say b{display:block;font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--jjp-green-lt);margin-bottom:6px;}'
-    + '.jpl-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px 16px;margin-bottom:14px;}'
+    + '.jpl-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px 16px;}'
     + '.jpl-facts span{display:block;font-size:11.5px;color:var(--jjp-dim);margin-bottom:1px;}'
     + '.jpl-facts div{font-size:14px;color:var(--jjp-head);}'
-    + '.jpl-box{border-radius:var(--radius);padding:12px 14px;margin-bottom:14px;background:rgba(56,189,248,.07);border:1px solid rgba(56,189,248,.28);}'
+    + '.jpl-box{border-radius:var(--radius);padding:12px 14px;background:rgba(56,189,248,.07);border:1px solid rgba(56,189,248,.28);}'
     + '.jpl-box.cust{background:var(--jjp-sel);border-color:rgba(22,163,74,.3);}'
     + '.jpl-box h4{margin:0 0 6px;font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--jjp-sky);}'
     + '.jpl-box.cust h4{color:var(--jjp-green-lt);}'
@@ -227,10 +225,9 @@
     + '.jpl-a{color:var(--jjp-sky);text-decoration:none;font-weight:600;}'
     + '.jpl-a.g{color:var(--jjp-green-lt);}'
     + '.jpl-acts{display:flex;gap:7px;flex-wrap:wrap;margin-top:6px;}'
-    + '.jpl-note{width:100%;min-height:54px;margin-top:12px;font:inherit;font-size:13.5px;padding:9px 11px;border-radius:var(--radius-sm);background:var(--jjp-card);border:1px solid var(--jjp-line);color:var(--jjp-head);resize:vertical;}'
-    + '.jpl-back{display:none;}'
+    + '.jpl-note{width:100%;min-height:54px;font:inherit;font-size:13.5px;padding:9px 11px;border-radius:var(--radius-sm);background:var(--jjp-card);border:1px solid var(--jjp-line);color:var(--jjp-head);resize:vertical;}'
     + '.jpl-empty{padding:46px 24px;text-align:center;color:var(--jjp-dim);font-size:14px;line-height:1.5;}'
-    + '@media(max-width:900px){.jpl{padding:14px 12px;}.jpl-grid{grid-template-columns:minmax(0,1fr);}.jpl-tiles{grid-template-columns:repeat(2,minmax(0,1fr));}.jpl-card{display:none;}.jpl.card-open .jpl-list,.jpl.card-open .jpl-top{display:none;}.jpl.card-open .jpl-card{display:block;}.jpl-back{display:inline-block;margin-bottom:12px;}}';
+    + '@media(max-width:900px){.jpl{padding:14px 12px;}.jpl-grid{grid-template-columns:minmax(0,1fr);}.jpl-tiles{grid-template-columns:repeat(2,minmax(0,1fr));}.jpl-card{display:none;}.jpl.card-open .jpl-list,.jpl.card-open .jpl-top{display:none;}.jpl.card-open .jpl-card{display:flex;}}';
     var st = document.createElement('style');
     st.id = 'jpl-style'; st.textContent = css;
     document.head.appendChild(st);
@@ -332,27 +329,20 @@
       + '</div></div>';
   }
 
-  // embedded = drawn inside the Prospects page's card, which has its own heading and back
-  // button, and puts what it wants to say under the opening line in underSay (the number
-  // to ring). There the outcome buttons sit above the facts, as they do for a business.
-  function cardHtml(x, embedded, underSay){
-    if(!x) return '<div class="jpl-empty">Pick a lead on the left.</div>';
+  // The pieces of a lead's card: what to say, the number to ring (number, drawn by the
+  // Prospects page), who they are, how the call went, and the job. Its heading and back
+  // button are the Prospects page's too (JJProspects.leadCard).
+  function cardHtml(x, number){
     var m = mins(x.town);
-    var facts = '<div class="jpl-facts">'
+    return '<div class="jjp-say"><b>What to say</b>“' + esc(opener(x)) + '”</div>'
+      + number + customerBox(x) + companyBox(x) + actions(x)
+      + '<div class="jpl-facts">'
         + fact('The job', esc(x.work))
         + fact('Bin to offer', BIN)
         + (x.value ? fact('Job value', money(x.value)) : '')
         + fact('Permit issued', esc(fdate(x.issued_on)) + ' · ' + esc(ago(x.issued_on)))
         + fact('Where', esc(x.town) + (m !== null ? ' · ' + m + ' min from the yard' : ''))
-      + '</div>';
-    var people = customerBox(x) + companyBox(x);
-    return (embedded ? ''
-        : '<button class="jpl-b jpl-back" onclick="JJPermitLeads.select(null)">&#8592; Back to the list</button>'
-          + '<div class="jpl-h">' + esc(titleOf(x)) + '</div>'
-          + '<div class="jpl-s" style="font-size:13.5px">' + esc(nice(x.address)) + ', ' + esc(x.town)
-            + ' · <span style="color:' + ink(POT[x.pot][1]) + '">' + POT[x.pot][0].split(' · ')[0] + '</span></div>')
-      + '<div class="jpl-say"><b>What to say</b>“' + esc(opener(x)) + '”</div>'
-      + (embedded ? underSay + people + actions(x) + facts : facts + people + actions(x))
+      + '</div>'
       + '<textarea class="jpl-note" placeholder="Note for whoever picks this up next…" '
         + 'onchange="JJPermitLeads.saveNote(' + x.id + ',this.value)">' + esc(x.note || '') + '</textarea>';
   }
@@ -394,7 +384,7 @@
 
     var top = '<div class="jpl-top">'
       + JJProspects.head('permits')
-      + '<div style="font-size:12.5px;color:var(--jjp-dim);margin-top:12px">'
+      + '<div style="font-size:12.5px;color:var(--jjp-dim);margin-top:10px">'
         + 'New building permits, best calls first. Oro-Medonte is same-day, Barrie about a week behind, Innisfil once a month.</div>'
       + '<div class="jpl-tiles">'
         + tile(live.filter(function(x){ return x.pot === 'hot' || x.pot === 'due'; }).length, 'hot · call today', '#fb923c')
@@ -420,7 +410,9 @@
     el.innerHTML = '<div class="jpl' + (sel && !wide ? ' card-open' : '') + '">' + top
       + '<div class="jpl-grid">'
         + '<div class="jpl-list">' + listHtml(list) + '</div>'
-        + '<div class="jpl-card jjp-fr">' + cardHtml(sel) + '</div>'
+        + '<div class="jpl-card jjp-fr">' + (sel
+            ? JJProspects.leadCard(sel, 'JJPermitLeads.select(null)', function(number){ return cardHtml(sel, number); })
+            : '<div class="jpl-empty">Pick a lead on the left.</div>') + '</div>'
       + '</div></div>';
     el.querySelector('.jpl-list').scrollTop = keep;
     JJProspects.ringTick(el);
@@ -504,10 +496,10 @@
     async rows(){ return (await load()) ? S.rows : null; },
     list(){ return S.rows; },
     // The call card for one lead, for the Prospects page to put in its own card.
-    card(id, underSay){
+    card(id, number){
       styles();
       S.embed = true;
-      return cardHtml(find(id), true, underSay);
+      return cardHtml(find(id), number);
     },
     callInfo(x){
       var m = mins(x.town);
