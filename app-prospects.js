@@ -69,7 +69,7 @@
       'The owner, or the estates law clerk who actually answers that question'],
     ['landscape','Landscape & Waterfront','#4ade80',
       'How many billable hours did your guys burn on dump runs last week? I’ll leave a 14 on the driveway.',
-      'The owner-operator, early, in his own yard'],
+      'The owner-operator, early in the day'],
     ['other','Other — one-off','#94a3b8','', '']
   ];
 
@@ -363,11 +363,11 @@
     + '.jjp-ico{flex:none;width:30px;height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;background:var(--cb);color:var(--c);}.jjp-ico svg{width:17px;height:17px;}'
     + '.jjp-call.on .jjp-ico{background:var(--c);color:#fff;}'
     + '.jjp-call.done{border-left-color:var(--jjp-line);}.jjp-call.done .jjp-call-name{color:var(--jjp-dim);}.jjp-call.done .jjp-call-name > span:first-child{text-decoration:line-through;}.jjp-call.done .jjp-nm{color:inherit;}.jjp-call.done:not(.on) .jjp-ico{background:var(--surface2);color:var(--jjp-dim);}'
-    + '.jjp-call.fresh{animation:jjpRowIn .45s ease both;}'
+    + '.jjp-call.fresh{animation:jjpRowIn .45s ease both;}.jjp-call.fresh .jjp-pill{animation:jjpPop .4s .25s cubic-bezier(.2,1.6,.4,1) both;}'
     + '@keyframes jjpRowIn{from{transform:translateX(-24px);opacity:0;}to{transform:none;opacity:1;}}'
     + '.jjp-call:focus-visible,.jjp-out:focus-visible,.jjp-tc:focus-visible,.jjp-tab:focus-visible,.jjp-back:focus-visible,.jjp-capbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}'
     + '.jjp-days{display:flex;gap:6px;flex-wrap:wrap;}'
-    + '.jjp-typechips{display:flex;gap:5px;flex-wrap:wrap;}.jjp-typechips .jjp-tc{font-size:12px;padding:4px 9px;}'
+    + '.jjp-typechips{display:flex;gap:5px;flex-wrap:wrap;}.jjp-typechips .jjp-tc{font-size:11.5px;padding:4px 8px;}'
     + '.jjp-tc{font:inherit;font-size:12.5px;font-weight:600;padding:5px 11px;border-radius:var(--radius-pill);border:1px solid var(--jjp-line);background:var(--jjp-card);color:var(--jjp-ink);cursor:pointer;}.jjp-tc.on{background:var(--jjp-sel);border-color:rgba(22,163,74,.45);color:var(--jjp-head);}'
     + '.jjp-nophone{margin:0 14px 12px;padding:9px 11px;border-radius:var(--radius-sm);background:color-mix(in srgb,#d97706 12%,var(--jjp-card));color:var(--jjp-head);font-size:12.5px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;}'
     // The call card: a cap in the type's colour, then the line to say, the number to
@@ -431,7 +431,7 @@
     + '@keyframes jjpExFade{to{transform:scale(.93);opacity:0;filter:grayscale(1);}}'
     + '.jjp-confetti{position:absolute;top:110px;left:50%;width:9px;height:14px;border-radius:2px;pointer-events:none;z-index:7;animation:jjpFall 1.5s ease-out forwards;}'
     + '@keyframes jjpFall{from{transform:translate(0,0) rotate(0);opacity:1;}to{transform:translate(var(--dx),var(--dy)) rotate(var(--rot));opacity:0;}}'
-    + '@media(prefers-reduced-motion:reduce){.jjp-btn{transition:none;}.jjp-playing,.jjp-flash,.jjp-flash *,.jjp-call,.jjp-after,.jjp-ring *{animation:none !important;transition:none !important;}.jjp-draw{stroke-dashoffset:0;}.jjp-wave{opacity:1;}}';
+    + '@media(prefers-reduced-motion:reduce){.jjp-btn{transition:none;}.jjp-playing,.jjp-flash,.jjp-flash *,.jjp-call,.jjp-call .jjp-pill,.jjp-after,.jjp-ring *{animation:none !important;transition:none !important;}.jjp-draw{stroke-dashoffset:0;}.jjp-wave{opacity:1;}}';
     var el = document.createElement('style');
     el.id = 'jjp-style';
     el.textContent = css;
@@ -444,7 +444,7 @@
 
   // A deep colour per business type: it runs down the type's rows and across the top
   // of its call card, so a roofer and a property manager look different at a glance.
-  var DEEP = { roofing:'#15803d', building:'#4d7c0f', restoration:'#6d28d9', property:'#0f766e', shopyard:'#075985',
+  var DEEP = { roofing:'#7f1d1d', building:'#4d7c0f', restoration:'#6d28d9', property:'#0f766e', shopyard:'#075985',
                'public':'#a16207', estate:'#a21caf', landscape:'#166534', other:'#475569', permit:'#c2410c' };
   var SV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">';
   var CICO = {
@@ -620,7 +620,7 @@
     due.forEach(function(r){ dueKeys[keyOf(r)] = true; });
     var hot = leads().filter(function(x){
       var i = JJPermitLeads.callInfo(x);
-      if(i.pot !== 'hot' || !hasPhone(i.phone)) return false;
+      if(!i.hot || !hasPhone(i.phone)) return false;
       return (i.open && !i.waiting) || (!refill && firstToday(S.leadVisits[x.id]));
     }).sort(function(a,b){
       var d = (JJPermitLeads.callInfo(b).past ? 1 : 0) - (JJPermitLeads.callInfo(a).past ? 1 : 0);
@@ -631,11 +631,12 @@
       if((p.stage||'new') === 'new' && !lastVisit(p.id) && !p.next_action_date) return true;
       return !refill && firstToday(S.visits[p.id]);
     }));
-    // Follow-ups already done today still hold their places in the ten.
-    var followed = 0;
+    // Follow-ups already done today still hold their places in the ten. The log says which
+    // calls those were: a repeat call nobody was due is not one of them.
+    var followed = 0, t = today();
     var countFollowed = function(prefix, lists){
       Object.keys(lists).forEach(function(id){
-        if(calledOn(lists[id]) && !firstToday(lists[id]) && !dueKeys[prefix + id]) followed++;
+        if(!dueKeys[prefix + id] && lists[id].some(function(v){ return String(v.visited_on) === t && v.kind === 'follow-up'; })) followed++;
       });
     };
     if(!refill){ countFollowed('p:', S.visits); countFollowed('l:', S.leadVisits); }
@@ -692,7 +693,7 @@
 
   // Everyone contacted today, newest first, each tagged with how it went. The ring counts
   // these, so it and the list can never disagree.
-  var LOG_TINT = { 'booked':'#15803d', 'no answer':'#475569', 'call back':'#b45309', 'not interested':'#b42318' };
+  var LOG_KEY = { 'booked':'booked', 'no answer':'noanswer', 'call back':'callback', 'not interested':'no' };
   function calledToday(){
     var seen = {}, out = [], t = today();
     S.log.forEach(function(v){
@@ -705,7 +706,8 @@
       var r = v.prospect_id ? prospectRow(rec, false) : leadRow(rec);
       r.done = true;
       r.fresh = (S.justDone === key);
-      r.pill = [v.outcome || v.kind || 'logged', LOG_TINT[v.outcome] || '#475569'];
+      var o = OUTS.find(function(x){ return x[0] === LOG_KEY[v.outcome]; }), word = v.outcome || v.kind || 'logged';
+      r.pill = o ? [o[1], o[2]] : [word.charAt(0).toUpperCase() + word.slice(1), '#475569'];   // a visit's own words
       out.push(r);
     });
     return out;
@@ -765,10 +767,10 @@
   // draws the same one (JJProspects.head).
   var RING_C = 2 * Math.PI * 30;
   function ringOffset(n){ return (RING_C * (1 - Math.min(1, n / TODAY_SIZE))).toFixed(1); }
-  function daySub(called){
+  function daySub(active, called){
     var left = todayRows().length;
-    if(left) return left + (left === 1 ? ' call' : ' calls') + ' left today. Top priority, close by, mixed types, '
-      + (isWinter() ? 'winter' : 'summer') + '-busy first.';
+    if(left) return left + ' still on today’s list.' + (active === 'today' && todayGroups().biz.length
+      ? ' Businesses: top priority, close by, mixed types, ' + (isWinter() ? 'winter' : 'summer') + '-busy first.' : '');
     return called ? 'Today’s list is done. The Businesses tab has more if you want to keep going.'
       : 'Nothing to call today. The Businesses tab has the full list.';
   }
@@ -779,7 +781,7 @@
         + '<svg viewBox="0 0 72 72" aria-hidden="true"><circle class="t" cx="36" cy="36" r="30"/>'
         + '<circle class="f" cx="36" cy="36" r="30" stroke-dasharray="' + RING_C.toFixed(1) + '" stroke-dashoffset="' + ringOffset(n) + '"/></svg>'
         + '<div>' + n + '/' + TODAY_SIZE + '<small>today</small></div></div>'
-      + '<div class="jjp-bt"><div class="jjp-title">Prospects</div><div class="jjp-sub">' + daySub(n) + '</div></div>'
+      + '<div class="jjp-bt"><div class="jjp-title">Prospects</div><div class="jjp-sub">' + daySub(active, n) + '</div></div>'
       + '<div class="jjp-stats"><div class="jjp-stat"><b>' + s.calls + '</b><span>Calls this week</span></div>'
         + '<div class="jjp-stat"><b>' + s.reached + '</b><span>Reached</span></div>'
         + '<div class="jjp-stat"><b>' + s.booked + '</b><span>Booked</span></div></div>'
@@ -800,13 +802,17 @@
     S.ringShown = n;
   }
 
-  // Business types as buttons (the filter used to hide in a drop-down).
+  // Business types as buttons (the filter used to hide in a drop-down). "Other" only when
+  // some business is one.
+  var TYPE_SHORT = { roofing:'Roofing', building:'Builders', restoration:'Restoration', property:'Property', shopyard:'Shop & Yard',
+                     'public':'Public', estate:'Estate', landscape:'Landscape', other:'Other' };
   function typeChips(){
     var chip = function(k, label){
       return '<button type="button" class="jjp-tc' + (S.cat === k ? ' on' : '') + '" onclick="JJProspects.setCat(\'' + k + '\')">' + esc(label) + '</button>';
     };
     return '<div class="jjp-typechips">' + chip('', 'All types')
-      + CATS.slice(0, -1).map(function(c){ return chip(c[0], c[1].split(' ')[0]); }).join('') + '</div>';
+      + CATS.filter(function(c){ return c[0] !== 'other' || S.rows.some(function(p){ return p.biz_type === 'other'; }); })
+          .map(function(c){ return chip(c[0], TYPE_SHORT[c[0]]); }).join('') + '</div>';
   }
 
   // Businesses with no phone number can never reach the Today list. Say so, and list them.
@@ -848,7 +854,8 @@
       return '<div style="padding:16px 18px 10px">'
         + '<input id="jjp-q" class="jjp-in" type="text" placeholder="Search a name, town or phone…" '
           + 'value="' + attr(S.q) + '" oninput="JJProspects.setQ(this.value)">'
-        + '<div style="font-size:13px;color:var(--jjp-dim);padding:12px 4px 2px">'
+        + '<div style="padding-top:9px">' + typeChips() + '</div>'
+        + '<div style="font-size:13px;color:var(--jjp-dim);padding:10px 4px 2px">'
           + shown.length + (shown.length===1?' match':' matches')
           + ' · <span style="color:var(--jjp-green-lt);cursor:pointer" onclick="JJProspects.setQ(\'\')">clear</span></div>'
         + '</div>'
@@ -878,7 +885,7 @@
           + r.count + '</div>'
         + '<div style="padding-bottom:1px">'
           + '<div style="font-size:15px;font-weight:700;color:var(--jjp-head)">'
-            + (r.count===1 ? 'business' : 'businesses') + ' to call</div>'
+            + (r.count===1 ? 'business' : 'businesses') + '</div>'
           + '<div style="font-size:13.5px;color:var(--jjp-dim);margin-top:3px">'
             + r.order.length + (r.order.length===1?' town':' towns')
           + '</div>'
@@ -920,7 +927,7 @@
       else if(S.tsort==='count') order.sort(function(a,b){ return r.byTown[b].length - r.byTown[a].length; });
       // 'near' keeps round()'s nearest-first order.
 
-      body = segRow([['near','Nearest'],['az','A–Z'],['count','Most to call']], S.tsort, 'setTsort')
+      body = segRow([['near','Nearest'],['az','A–Z'],['count','Largest']], S.tsort, 'setTsort')
         + '<div style="display:flex;flex-direction:column;gap:8px;padding:0 14px">'
         + order.map(function(t){
             var m = minutesFor(t);
@@ -958,10 +965,11 @@
       + '<span><b>' + esc(phone) + '</b>' + (ask ? '<small>' + esc(ask) + '</small>' : '') + '</span></a>' : '';
   }
   // The four outcome buttons, for a business and a permit lead alike. call(key) gives the
-  // code one of them runs.
-  function outsHtml(call){
+  // code one of them runs; words replaces some of the labels, by key.
+  function outsHtml(call, words){
     return '<div class="jjp-outs">' + OUTS.map(function(o){
-      return '<button type="button" class="jjp-out' + (o[0]==='booked' ? ' go' : '') + '" style="--oc:' + o[2] + '" onclick="' + call(o[0]) + '">' + o[1] + '</button>';
+      return '<button type="button" class="jjp-out' + (o[0]==='booked' ? ' go' : '') + '" style="--oc:' + o[2] + '" onclick="' + call(o[0]) + '">'
+        + ((words && words[o[0]]) || o[1]) + '</button>';
     }).join('') + '</div>';
   }
   function bodyHtml(kind, inner){
@@ -991,9 +999,9 @@
     if(!p){
       return '<div style="flex:1;display:flex;align-items:center;justify-content:center;padding:40px;text-align:center">'
         + '<div style="color:var(--jjp-faint);font-size:14.5px;max-width:280px;line-height:1.5">'
-        + (S.tab === 'today' && calledToday().length
+        + (S.tab === 'today' && calledToday().length && !todayRows().length
             ? 'That’s today’s list done. Carry on from the Businesses tab, or pick a call on the left to look back at it.'
-            : 'Pick a row on the left to see who to ask for and what to say.') + '</div></div>';
+            : rowKeys().length ? 'Pick a row on the left to see who to ask for and what to say.' : '') + '</div></div>';
     }
     var cat = catOf(p.biz_type);
     var mins = minutesFor(p.city);
@@ -1011,7 +1019,7 @@
 
     var pri = prioOf(p);
     var sub = [p.city || 'No town yet', mins !== null ? mins + ' min out' : '', stageLabel(p), p.size_note || '',
-               pr && pr.zone ? 'Zone ' + pr.zone : '', p.partner_type === 'referral' ? 'sends us referrals' : '']
+               pr && pr.zone ? 'Zone ' + pr.zone : '', p.partner_type === 'referral' ? 'referral partner' : '']
               .filter(Boolean).join(' · ');
     var cap = capHtml(cat[0], (p.biz_type ? cat[1] : 'Business') + (pri ? ' · Priority ' + pri : ''),
       p.business_name || '(no name)', sub, 'JJProspects.select(null)',
@@ -1042,12 +1050,12 @@
         + '</span></div>'
         + '<div class="jjp-wa">'
           + (found ? '<button class="jjp-cb" onclick="JJProspects.nameOk(\'' + p.id + '\')">Right name</button>' : '')
-          + '<button class="jjp-cb" onclick="JJProspects.edit(\'' + p.id + '\')">' + (found ? 'Wrong, change it' : 'Change') + '</button>'
+          + '<button class="jjp-cb" onclick="JJProspects.edit(\'' + p.id + '\',\'pr-contact\')">' + (found ? 'Wrong, change it' : 'Change') + '</button>'
         + '</div></div>';
     } else {
       whoBlock = '<div class="jjp-who none"><div class="jjp-av">?</div>'
         + '<div class="jjp-wt"><small>Ask for</small><b>No name yet</b><span>'
-          + (cat[4] ? 'Try: ' + esc(cat[4]) + '. ' : '') + 'Or look one up:</span></div>'
+          + (cat[4] ? 'Try: ' + esc(cat[4]) + '. Or look one up:' : 'Look one up:') + '</span></div>'
         + '<div class="jjp-wa">'
           + '<a class="jjp-cb" href="https://www.google.com/search?q=' + encodeURIComponent((p.business_name||'') + ' ' + (p.city||'') + ' owner')
             + '" target="_blank" rel="noopener">Search Google</a>'
@@ -1118,7 +1126,8 @@
         + 'oninput="JJProspects.typed(\'' + k + '\',this.value)" onkeydown="if(event.key===\'Enter\')JJProspects.saveOut()">';
     };
     return '<div class="jjp-after" style="--oc:' + o[2] + '">'
-      + '<h4><span>' + o[1] + '</span><button type="button" class="jjp-cb" onclick="JJProspects.undo()">Undo</button></h4>'
+      + '<h4><span>' + o[1] + '</span><button type="button" class="jjp-cb" onclick="JJProspects.undo()">' + (S.pend.recorded ? 'Leave it' : 'Undo') + '</button></h4>'
+      + (S.pend.recorded ? '<div style="font-size:13px;color:var(--jjp-head)">The business is updated, but the call is not in the log. Press Save again, or Leave it.</div>' : '')
       + (S.pend.back
           ? '<div><div class="jjp-lab" style="margin-bottom:6px">Call again</div><div class="jjp-days">'
             + day(1,'Tomorrow') + day(3,'In 3 days') + day(7,'In a week') + day(30,'In a month') + '</div></div>' : '')
@@ -1202,16 +1211,33 @@
     return true;
   }
 
-  // The rows there is still a call to make on, top to bottom: what opens by itself.
-  function listKeys(){
-    if(S.tab === 'towns'){
-      var list = bizList(), keys = [];
-      if(list) return list.map(function(x){ return 'p:' + x.id; });
-      var r = round();
-      r.order.forEach(function(t){ r.byTown[t].forEach(function(x){ keys.push('p:' + x.id); }); });
-      return keys;
-    }
-    return (S.tab === 'due' ? followRows() : todayRows()).map(keyOf);
+  // Every row the list shows, top to bottom.
+  function rowKeys(){
+    if(S.tab === 'today') return todayRows().concat(calledToday()).map(keyOf);
+    if(S.tab === 'due') return followRows().map(keyOf);
+    var list = bizList(), keys = [];
+    if(list) return list.map(function(x){ return 'p:' + x.id; });
+    var r = round();
+    r.order.forEach(function(t){ r.byTown[t].forEach(function(x){ keys.push('p:' + x.id); }); });
+    return keys;
+  }
+  // The ones among them with a call to make today: what opens by itself. On the Businesses
+  // tab that leaves out anyone with no number, rung today, settled, or promised for later.
+  function openKeys(){
+    if(S.tab === 'today') return todayRows().map(keyOf);
+    if(S.tab === 'due') return rowKeys();
+    var t = today(), yes = {};
+    S.rows.forEach(function(p){
+      yes['p:' + p.id] = hasPhone(p.phone) && !calledOn(S.visits[p.id]) && p.stage !== 'won' && p.stage !== 'lost'
+        && !(p.next_action_date && p.next_action_date > t);
+    });
+    return rowKeys().filter(function(k){ return yes[k]; });
+  }
+  // The call to open after this one: the next down the list, or the first one left.
+  function nextKey(key){
+    var all = rowKeys(), open = openKeys().filter(function(k){ return k !== key; });
+    var below = all.slice(all.indexOf(key) + 1).filter(function(k){ return open.indexOf(k) !== -1; });
+    return below[0] || open[0] || '';
   }
   function openKey(key){
     S.sel = null; S.selLead = null;
@@ -1228,12 +1254,14 @@
     // so the first row of the list is always open in the card. Narrow screens keep
     // the list to themselves until the rep taps something.
     var wide = window.innerWidth >= 900;
-    var keys = listKeys();
-    var shown = S.tab === 'today' ? keys.concat(calledToday().map(keyOf)) : keys;
+    var keys = rowKeys();
     // The card with an outcome waiting on it stays open whatever the list does.
     var waiting = S.pend && S.sel === S.pend.id && S.rows.some(function(x){ return x.id === S.sel; });
     if(!waiting) S.pend = null;
-    if(!waiting && shown.indexOf(selKey()) === -1) openKey(wide ? keys[0] : '');
+    if(!waiting && keys.indexOf(selKey()) === -1){
+      // A finished day opens nothing; a list with no call left to make opens its first row.
+      openKey(wide ? (openKeys()[0] || (S.tab === 'today' ? '' : keys[0])) : '');
+    }
 
     // Rebuilding innerHTML resets pane scroll and drops the focus out of whatever box or
     // row had it; both get put back so typing and picking a row feel inert.
@@ -1285,7 +1313,8 @@
       + '" placeholder="' + attr(ph||'') + '"></div>';
   }
 
-  function editor(p){
+  // at = the box to put the cursor in.
+  function editor(p, at){
     var isNew = !p.id;
     var townOpts = '<option value="">— town —</option>' + S.drive.slice().sort(function(a,b){
       return String(a.city).localeCompare(String(b.city));
@@ -1318,7 +1347,7 @@
         + field('pr-email','Email',p.email,'email','')
         + '<div style="grid-column:1/-1">' + field('pr-address','Address',p.address,'text','12 Industrial Rd') + '</div>'
         + '<div>' + lbl('Where we’re at') + '<select id="pr-stage" class="jjp-in">' + stageOpts + '</select></div>'
-        + field('pr-next','Come back on',p.next_action_date,'date')
+        + field('pr-next','Call again on',p.next_action_date,'date')
       + '</div>'
       + '<div style="margin-bottom:12px">' + lbl('Why them — one line to read before the call')
         + '<input id="pr-why" class="jjp-in" type="text" value="' + attr(p.why_them||'')
@@ -1345,7 +1374,7 @@
       + '</div></div>';
     var old = document.getElementById('pr-overlay'); if(old) old.remove();
     document.body.insertAdjacentHTML('beforeend', html);
-    var f = document.getElementById('pr-name'); if(f) f.focus();
+    document.getElementById(at || 'pr-name').focus();
   }
 
   function readEditor(){
@@ -1583,29 +1612,32 @@
   // animation speaks instead of a toast }. The phone app sends none, and gets the usual days.
   //
   // The record goes first because writing it twice does no harm: if the log then fails,
-  // Save can simply be pressed again without counting the call twice.
+  // Save can simply be pressed again without counting the call twice. extra.recorded says
+  // the record is already changed, so the strip stops offering an Undo it can't keep.
   async function logOutcome(src, id, out, extra){
     if(src === 'l') return JJPermitLeads.outcome(+id, out);
     var q = QUICK[out];
     if(!q) throw new Error('Unknown call outcome: ' + out);
     extra = extra || {};
     var back = extra.back || BACK_DAYS[out], who = String(extra.who||'').trim();
-    var patch = q.patch(back);
+    var patch = q.patch(back), p = S.rows.find(function(x){ return x.id === id; }) || {};
+    // A call on a follow-up whose day had come is logged as one (the day's plan counts those).
+    extra.kind = extra.kind || (p.next_action_date && p.next_action_date <= today() ? 'follow-up' : 'call');
     if(who){
       // The first name learned becomes who to ask for. A name already on file is never
       // replaced by whoever picked up the phone; typing that same name confirms it.
-      var have = String((S.rows.find(function(x){ return x.id === id; }) || {}).contact_name || '').trim();
+      var have = String(p.contact_name || '').trim();
       if(!have){ patch.contact_name = who; patch.contact_title = null; patch.contact_source = 'confirmed'; }
       else if(have.toLowerCase() === who.toLowerCase()) patch.contact_source = 'confirmed';
     }
     var r = await db.from('prospects').update(patch).eq('id', id);
     if(r.error){ toast('Couldn’t save that: ' + r.error.message, 'error'); return false; }
+    extra.recorded = true;
     var r2 = await db.from('prospect_visits').insert({
-      prospect_id: id, visited_on: today(), kind: 'call',
-      spoke_to: who || (out === 'noanswer' ? 'nobody in' : ''), outcome: q.log,
-      notes: String(extra.note||'').trim(), created_by: me()
+      prospect_id: id, visited_on: today(), kind: extra.kind,
+      spoke_to: who, outcome: q.log, notes: String(extra.note||'').trim(), created_by: me()
     });
-    if(r2.error){ toast('Couldn’t log that call, so press Save again: ' + r2.error.message, 'error'); return false; }
+    if(r2.error){ toast('Couldn’t log that call. Try it again: ' + r2.error.message, 'error'); return false; }
     if(!extra.quiet) toast(q.say(back));
     return true;
   }
@@ -1637,6 +1669,7 @@
     ringTick: ringTick,
     outs: outsHtml,
     play: play,
+    next: nextKey,
     leadCard: leadCardHtml,
     // A permit call was logged on the Permits screen: count it without a reload.
     logged(v){
@@ -1659,11 +1692,16 @@
     },
     // An outcome button: open the strip. Nothing is saved yet, so Undo just closes it.
     out(id, key){
-      S.pend = { id:id, key:key, back: BACK_DAYS[key] || 0, who:'', note:'' };
+      S.pend = { id:id, key:key, back: BACK_DAYS[key] || 0, who:'', note:'', quiet:true, recorded:false };
       render();
       toStrip();
     },
-    undo(){ if(S.saving) return; S.pend = null; render(); },
+    undo(){
+      if(S.saving) return;
+      var half = S.pend.recorded;
+      S.pend = null;
+      if(half) API.open(); else render();
+    },
     typed(k, v){ if(S.pend) S.pend[k] = v; },
     // A "call again" day. Marked in place, so the strip doesn't redraw under the finger.
     setBack(n, el){
@@ -1675,26 +1713,28 @@
     async saveOut(){
       var pend = S.pend, ok = false;
       if(!pend || S.saving) return;
-      var card = host().querySelector('.jjp-door');
+      var card = host().querySelector('.jjp-door'), next = nextKey('p:' + pend.id);
       S.saving = true;
       card.querySelector('.jjp-after .jjp-btn-go').disabled = true;
-      try { ok = await logOutcome('p', pend.id, pend.key, { back:pend.back, who:pend.who, note:pend.note, quiet:true }); }
+      try { ok = await logOutcome('p', pend.id, pend.key, pend); }
       finally { S.saving = false; }
       if(!ok){ render(); return; }
       S.pend = null;
-      API.finish(card, 'p:' + pend.id, pend.key, pend.back);
+      API.finish(card, 'p:' + pend.id, pend.key, pend.back, next);
     },
     // A call was saved: play its animation over the card, then draw the lists again so its
-    // row drops into "Called today" and the one that was under it opens (on a phone, back
+    // row drops into "Called today" and the next call down the list opens (on a phone, back
     // to the list). The lists are read while the animation plays, so the next card is ready
     // when it ends. A permit lead in this card ends up here too.
-    finish(card, key, out, back){
-      var keys = listKeys(), fresh = load();
+    // next = the key to open, worked out before the save: a permit lead changes in place, so
+    // after it there is no "below" left to find.
+    finish(card, key, out, back, next){
+      var fresh = load();
       play(card, out, back, async function(){
         await fresh;
         API.badge();
         if(!host().querySelector('.jjp-shell')) return;      // the Permits screen is up now
-        if(selKey() === key) openKey(window.innerWidth >= 900 ? keys[keys.indexOf(key) + 1] : '');
+        if(selKey() === key) openKey(window.innerWidth >= 900 ? next : '');
         S.justDone = key;
         render();
         // The keyboard carries on from the row that just opened.
@@ -1711,8 +1751,12 @@
     },
     // Something was logged: read the lists again, so the row that was dealt with
     // leaves and the next one opens. The permit card calls this too.
-    async reload(){
-      await API.open();
+    // next = the key to open if the open row has left the list.
+    async reload(next){
+      var key = selKey();
+      if(!(await load())) return;
+      if(selKey() === key && rowKeys().indexOf(key) === -1) openKey(window.innerWidth >= 900 ? next : '');
+      render();
       API.badge();
     },
     // The phone app (jeff.html, Prospects tab) shows the same Today list and logs the
@@ -1753,9 +1797,9 @@
     },
 
     add(){ editor({stage:'new', partner_type:'direct'}); },
-    edit(id){
+    edit(id, at){
       var p = S.rows.find(function(x){ return x.id===id; });
-      if(p) editor(p);
+      if(p) editor(p, at);
     },
     logVisit(id){
       var p = S.rows.find(function(x){ return x.id===id; });
@@ -1768,17 +1812,16 @@
       if(!patch.business_name){ toast('A business name is required.','error'); return; }
       var r;
       if(id){
-        // A name changed by hand is no longer "from their website".
+        // A name changed by hand is no longer the one off their website, nor its title.
         var was = S.rows.find(function(x){ return x.id===id; });
         if(was && (was.contact_name||'') !== patch.contact_name){
-          patch.contact_source = patch.contact_name ? 'confirmed' : null;
+          patch.contact_source = null;
           patch.contact_title = null;
         }
         r = await db.from('prospects').update(patch).eq('id', id);
       } else {
         patch.created_by = me();
         patch.owner = me();
-        patch.contact_source = patch.contact_name ? 'confirmed' : null;
         r = await db.from('prospects').insert(patch);
       }
       if(r.error){ toast('Save failed: '+r.error.message,'error'); return; }

@@ -109,8 +109,13 @@
   //          commercial) whose permit is 14 days old or less.
   //   good — real construction that is older, or any permit naming a company.
   //   low  — decks, pools, sheds, fences: a door hanger at most.
+  //   wait — we said we'd call back and the day has not come.
+  // worth() is the lead on its own merits, whatever has been promised.
   function potential(x){
-    if(x.state === 'callback' && x.call_back && x.call_back <= today()) return 'due';
+    if(x.state === 'callback') return x.call_back && x.call_back <= today() ? 'due' : 'wait';
+    return worth(x);
+  }
+  function worth(x){
     if(x.client_name) return 'hot';
     if(x.company && S.perCompany[x.company] >= 2) return 'hot';
     var big = BIG[x.kind];
@@ -122,9 +127,10 @@
     due:  ['Call back today',   '#fbbf24'],
     hot:  ['Hot · call today',  '#fb923c'],
     good: ['Worth a call',      '#7dd3fc'],
-    low:  ['Low · door hanger', '#94a3b8']
+    low:  ['Low · door hanger', '#94a3b8'],
+    wait: ['Waiting for their day', '#94a3b8']
   };
-  var POT_ORDER = ['due','hot','good','low'];
+  var POT_ORDER = ['due','hot','good','low','wait'];
 
   // ── What to say ──────────────────────────────────────────────────────────
   function opener(x){
@@ -318,12 +324,13 @@
     if(!isOpen(x)){
       return '<div><div class="jpl-s">' + esc(DONE_LABEL[x.state]) + (x.state_by ? ' · ' + esc(x.state_by) : '')
         + (x.state_at ? ' · ' + esc(fdate(x.state_at)) : '') + '</div>'
-        + '<div class="jpl-acts">' + b('Put back on the list', 'mark(' + x.id + ',\'new\')') + '</div></div>';
+        + '<div class="jpl-acts">' + b('Put back on the Permits list', 'mark(' + x.id + ',\'new\')') + '</div></div>';
     }
     var callable = x.client_name || x.company;
     return '<div><div class="jpl-lab" style="padding:4px 0 7px;color:var(--jjp-faint)">'
-        + (callable ? 'How did the call go?' : 'No name or number on this one') + '</div>'
-      + (callable ? JJProspects.outs(function(k){ return 'JJPermitLeads.mark(' + x.id + ',\'' + k + '\')'; }) : '')
+        + (callable ? 'How did the call go? One tap saves it.' : 'No name or number on this one') + '</div>'
+      + (callable ? JJProspects.outs(function(k){ return 'JJPermitLeads.mark(' + x.id + ',\'' + k + '\')'; },
+            { noanswer:'No answer, try tomorrow', callback:'Call back in a week' }) : '')
       + '<div class="jpl-acts" style="margin-top:8px">'
         + b('Door hanger left', 'mark(' + x.id + ',\'hanger\')')
         + b('Add to Prospects', 'toProspects(' + x.id + ')')
@@ -421,10 +428,21 @@
     JJProspects.ringTick(el);
   }
 
+  // The lead to open after this one: the next one down this screen's list there is a call
+  // to make on, or the first one left.
+  function nextId(id){
+    var list = [], at = -1;
+    POT_ORDER.forEach(function(p){ visible().forEach(function(x){ if(x.pot === p) list.push(x); }); });
+    list.forEach(function(x, i){ if(x.id === id) at = i; });
+    var go = function(x){ return x.id !== id && isOpen(x) && x.pot !== 'wait'; };
+    var next = list.slice(at + 1).filter(go)[0] || list.filter(go)[0];
+    return next ? next.id : null;
+  }
+
   // After a change: this screen redraws itself, unless the card is sitting in
   // the Prospects page, which then reloads its lists so the next row opens.
-  function redraw(){
-    if(S.embed) JJProspects.reload(); else render();
+  function redraw(next){
+    if(S.embed) JJProspects.reload(next); else render();
   }
 
   function find(id){
@@ -459,6 +477,8 @@
     var o = OUTCOME[key];
     if(!o) throw new Error('Unknown permit lead outcome: ' + key);
     var fresh = o.state === 'new';
+    // A call on a lead whose day had come is logged as a follow-up (the day's plan counts those).
+    var kind = find(id).pot === 'due' ? 'follow-up' : 'call';
     var ok = await patch(id, {
       state: o.state,
       state_by: fresh ? null : me(),
@@ -467,10 +487,7 @@
     });
     if(!ok) return false;
     if(o.log){
-      var call = {
-        permit_lead_id: id, visited_on: today(), kind: 'call',
-        spoke_to: key === 'noanswer' ? 'nobody in' : '', outcome: o.log, created_by: me()
-      };
+      var call = { permit_lead_id: id, visited_on: today(), kind: kind, spoke_to: '', outcome: o.log, created_by: me() };
       var r = await db.from('prospect_visits').insert(call);
       if(r.error){ toast('Saved, but the call didn’t reach the log: ' + r.error.message, 'error'); return true; }
       JJProspects.logged(call);
@@ -509,9 +526,9 @@
       return {
         title: titleOf(x),
         phone: (x.client_name ? x.client_phone : x.company_phone) || '',
-        past: !!x.client_name, pot: x.pot, open: isOpen(x), age: ago(x.issued_on),
+        past: !!x.client_name, pot: x.pot, hot: worth(x) === 'hot', open: isOpen(x), age: ago(x.issued_on),
         // Set aside for a later day: a call back whose date has not come yet.
-        waiting: x.state === 'callback' && x.pot !== 'due',
+        waiting: x.pot === 'wait',
         // The line under its name in the Prospects card.
         where: (titleOf(x) === nice(x.address) ? '' : nice(x.address) + ', ') + x.town + (m !== null ? ' · ' + m + ' min out' : '')
           + ' · ' + POT[x.pot][0].split(' · ')[0],
@@ -525,12 +542,16 @@
       if(S.marking) return;                       // a second tap while the first is saving
       var o = OUTCOME[key], ok = false, embed = S.embed;
       var card = host().querySelector(embed ? '.jjp-door' : '.jpl-card');
+      var next = key === 'new' ? id : window.innerWidth > 900 ? nextId(id) : null;   // on this screen
+      var nextRow = embed ? JJProspects.next('l:' + id) : '';                        // in the Prospects card
       S.marking = true;
       try { ok = await setOutcome(id, key, true); } finally { S.marking = false; }
       if(!ok) return;
-      if(!o.log) redraw();                        // put back, door hanger, skip: not a call
-      else if(embed) JJProspects.finish(card, 'l:' + id, key, o.days);
+      var moveOn = function(){ if(S.sel === id) S.sel = next; };
+      if(!o.log){ moveOn(); redraw(nextRow); }    // put back, door hanger, skip: not a call
+      else if(embed) JJProspects.finish(card, 'l:' + id, key, o.days, nextRow);
       else JJProspects.play(card, key, o.days, function(){
+        moveOn();
         if(host().querySelector('.jpl')) render();      // unless they have moved to another tab
       });
     },
