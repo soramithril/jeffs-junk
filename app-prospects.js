@@ -91,7 +91,8 @@
   // log = every contact ever logged, for businesses and permit leads. tsort orders the towns, dsort the doors inside one.
   var S = { rows:[], visits:{}, drive:[], prices:[], q:'', cat:'', band:'',
             town:'', tab:'today', screen:'', log:[], tsort:'near', dsort:'pri', sel:null, selLead:null, loaded:false,
-            only:'', pend:null, saving:false, justDone:null, ringShown:null, leadVisits:{} };
+            only:'', pend:null, saving:false, justDone:null, ringShown:null, leadVisits:{},
+            reads:0, day:'', plays:0, playing:false };
 
   function esc(s){
     return String(s==null?'':s).replace(/[&<>"]/g,function(c){
@@ -174,6 +175,7 @@
 
   // ── Data ─────────────────────────────────────────────────────────────────
   async function load(){
+    var n = ++S.reads;
     var r = await Promise.all([
       db.from('prospects').select('*').order('business_name',{ascending:true}),
       db.from('prospect_visits').select('*').order('visited_on',{ascending:false}).order('created_at',{ascending:false}),
@@ -183,6 +185,7 @@
     for(var i=0;i<r.length;i++){
       if(r[i].error){ toast('Couldn’t load prospects: '+r[i].error.message,'error'); return false; }
     }
+    if(n !== S.reads) return S.loaded;         // a newer read is on its way: this one is already old
     S.rows   = r[0].data || [];
     S.drive  = r[2].data || [];
     S.prices = r[3].data || [];
@@ -196,7 +199,14 @@
     // Permit leads ride on the Today list, so they load with the page.
     if(!(await JJPermitLeads.rows())) return false;
     S.loaded = true;
+    S.day = today();
     return true;
+  }
+  // A call was just logged: count it here and now, without waiting for the next read.
+  function noteCall(v){
+    var lists = v.prospect_id ? S.visits : S.leadVisits, id = v.prospect_id || v.permit_lead_id;
+    S.log.unshift(v);
+    (lists[id] = lists[id] || []).unshift(v);
   }
 
   // ── Filtering and the round ──────────────────────────────────────────────
@@ -545,7 +555,7 @@
                           : (p.biz_type ? cat[4] : ''),
       pill: due ? ['Follow-up due', '#fbbf24'] : (pri ? ['Priority ' + pri, PRI[pri][2]] : null),
       sub: [ p.biz_type ? cat[1] : '', p.city || '', m !== null ? m + ' min out' : '',
-             lv ? 'last ' + fdate(lv.visited_on) + (lv.outcome ? ', ' + lv.outcome : '') : 'not called yet' ]
+             lv ? 'last ' + fdate(lv.visited_on) + (lv.outcome ? ', ' + lv.outcome : '') : stageLabel(p).toLowerCase() ]
            .filter(Boolean).join(' · ') };
   }
   function leadRow(x){
@@ -613,8 +623,10 @@
   // keeps refilling (refill = true).
   var TODAY_SIZE = 10, TODAY_LEADS = 5;
   function todayGroups(refill){
-    var due = followRows(), dueKeys = {};
-    due.forEach(function(r){ dueKeys[keyOf(r)] = true; });
+    var all = followRows(), dueKeys = {};
+    all.forEach(function(r){ dueKeys[keyOf(r)] = true; });
+    // One contacted today and still due (a visit with no new date) is done for today.
+    var due = all.filter(function(r){ return !calledOn((r.src === 'l' ? S.leadVisits : S.visits)[r.id]); });
     var hot = leads().filter(function(x){
       var i = JJPermitLeads.callInfo(x);
       if(!i.hot || !hasPhone(i.phone)) return false;
@@ -624,9 +636,9 @@
       return d || String(b.issued_on).localeCompare(String(a.issued_on)) || a.id - b.id;
     });
     var fresh = mixByType(S.rows.filter(function(p){
-      if(p.self_hauls || !hasPhone(p.phone)) return false;
-      if((p.stage||'new') === 'new' && !lastVisit(p.id) && !p.next_action_date) return true;
-      return !refill && firstToday(S.visits[p.id]);
+      if(!hasPhone(p.phone)) return false;
+      if(!refill && firstToday(S.visits[p.id])) return true;
+      return !p.self_hauls && (p.stage||'new') === 'new' && !lastVisit(p.id) && !p.next_action_date;
     }));
     // Follow-ups already done today still hold their places in the ten. The log says which
     // calls those were: a repeat call nobody was due is not one of them.
@@ -637,7 +649,7 @@
       });
     };
     if(!refill){ countFollowed('p:', S.visits); countFollowed('l:', S.leadVisits); }
-    var room = Math.max(0, TODAY_SIZE - due.length - followed);
+    var room = Math.max(0, TODAY_SIZE - all.length - followed);
     var nLeads = Math.min(hot.length, TODAY_LEADS, room);
     var nBiz = Math.min(fresh.length, room - nLeads);
     // Businesses ran out: permits take the places that are left.
@@ -646,7 +658,8 @@
       due: due,
       biz: fresh.slice(0, nBiz).filter(function(p){ return !calledOn(S.visits[p.id]); })
         .map(function(p){ return prospectRow(p, false); }),
-      leads: hot.slice(0, nLeads).filter(function(x){ return !calledOn(S.leadVisits[x.id]); }).map(leadRow)
+      // One put back on the list after a wrong tap is there to call again.
+      leads: hot.slice(0, nLeads).filter(function(x){ return x.state === 'new' || !calledOn(S.leadVisits[x.id]); }).map(leadRow)
     };
   }
   // The same list flat, top to bottom. The phone app reads this too (phoneRows).
@@ -699,7 +712,7 @@
       if(seen[key]) return;
       seen[key] = true;
       var rec = (v.prospect_id ? S.rows : leads()).find(function(x){ return String(x.id) === key.slice(2); });
-      if(!rec) return;
+      if(!rec || (!v.prospect_id && rec.state === 'new')) return;      // gone, or put back on the list
       var r = v.prospect_id ? prospectRow(rec, false) : leadRow(rec);
       r.done = true;
       r.fresh = (S.justDone === key);
@@ -1171,8 +1184,11 @@
       card.appendChild(s);
     }
   }
-  // Play a saved outcome over a card, let the card leave, then run done().
+  // Play a saved outcome over a card, let the card leave, then run done(). With two saves
+  // close together only the newer one's done() runs, so the older can't cut it short.
   function play(card, key, back, done){
+    var n = ++S.plays;
+    S.playing = true;
     card.inert = true;                    // a second Enter on the button underneath would save it twice
     card.classList.add('jjp-playing');
     card.insertAdjacentHTML('beforeend', flashHtml(key, back));
@@ -1185,7 +1201,11 @@
     setTimeout(function(){
       card.classList.remove('hit');
       card.classList.add('ex-' + key);
-      setTimeout(done, 420);
+      setTimeout(function(){
+        if(n !== S.plays) return;
+        S.playing = false;
+        done();
+      }, 420);
     }, key === 'booked' ? 1600 : 1150);
   }
 
@@ -1256,11 +1276,12 @@
     if(typeof caret === 'number') again.setSelectionRange(caret, caret);
   }
 
-  var _viewKey = '';
+  var _viewKey = '', _cardKey = '';
 
   function render(){
     var el = host(); if(!el) return;
     styles();
+    if(S.day !== today()){ API.open(); return; }       // left open overnight: the lists are yesterday's
     // A wide screen showing an empty right pane is half the window doing nothing,
     // so the first row of the list is always open in the card. Narrow screens keep
     // the list to themselves until the rep taps something.
@@ -1282,6 +1303,11 @@
     var viewKey = S.tab + '|' + S.town + '|' + S.only + '|' + (S.q.trim() ? 'search' : '');
     var keepScroll = (oldList && viewKey === _viewKey) ? oldList.scrollTop : 0;
     _viewKey = viewKey;
+    // The same card drawn again (the dashboard refreshes the page when anyone saves a job)
+    // stays where it was scrolled, so a strip being typed in does not drop out of sight.
+    var oldBody = el.querySelector('.jjp-dscroll');
+    var keepBody = (oldBody && _cardKey === selKey()) ? oldBody.scrollTop : 0;
+    _cardKey = selKey();
     keepFocus(el, function(){
       el.innerHTML = '<div class="jjp-shell">' + headHtml(S.tab)
       + '<div class="jjp-grid">'
@@ -1290,6 +1316,8 @@
       + '</div></div>';
     });
 
+    var body = el.querySelector('.jjp-dscroll');
+    if(body) body.scrollTop = keepBody;
     ringTick(el);
     S.justDone = null;
 
@@ -1388,7 +1416,7 @@
       business_name: v('pr-name'),
       biz_type: v('pr-type'),
       city: v('pr-city'),
-      contact_name: v('pr-contact'),
+      contact_name: v('pr-contact') || null,
       size_note: v('pr-size'),
       phone: v('pr-phone'),
       email: v('pr-email'),
@@ -1577,7 +1605,7 @@
         var name = cell(r,'business_name');
         if(!name) return;
         _pending.push({
-          business_name:name, contact_name:cell(r,'contact_name'), phone:cell(r,'phone'),
+          business_name:name, contact_name:cell(r,'contact_name') || null, phone:cell(r,'phone'),
           email:cell(r,'email'), address:cell(r,'address'), city:cell(r,'city'),
           website:cell(r,'website'), biz_type:catKeyFor(cell(r,'biz_type')),
           why_them:cell(r,'why_them'), stage:'new', partner_type:'direct', created_by: me()
@@ -1627,34 +1655,41 @@
     var patch = q.patch(back), p = S.rows.find(function(x){ return x.id === id; }) || {};
     // A call on a follow-up whose day had come is logged as one (the day's plan counts those).
     extra.kind = extra.kind || (p.next_action_date && p.next_action_date <= today() ? 'follow-up' : 'call');
-    if(who){
-      // The first name learned becomes who to ask for. A name already on file is never
-      // replaced by whoever picked up the phone; typing that same name confirms it.
-      var have = String(p.contact_name || '').trim();
-      if(!have){ patch.contact_name = who; patch.contact_title = null; patch.contact_source = 'confirmed'; }
-      else if(have.toLowerCase() === who.toLowerCase()) patch.contact_source = 'confirmed';
-    }
     var r = await db.from('prospects').update(patch).eq('id', id);
     if(r.error){ toast('Couldn’t save that: ' + r.error.message, 'error'); return false; }
     extra.recorded = true;
-    var r2 = await db.from('prospect_visits').insert({
+    // The first name learned becomes who to ask for. A name already on file is never replaced
+    // by whoever picked up the phone; typing that same name confirms it. Checked against the
+    // record itself, since somebody else may have learned a name since this page was drawn.
+    var have = String(p.contact_name || '').trim(), name = null;
+    if(who && !have) name = { contact_name: who, contact_title: null, contact_source: 'confirmed' };
+    else if(who && have.toLowerCase() === who.toLowerCase()) name = { contact_source: 'confirmed' };
+    if(name){
+      var u = db.from('prospects').update(name).eq('id', id);
+      var r3 = await (have ? u.eq('contact_name', p.contact_name) : u.is('contact_name', null));
+      if(r3.error){ toast('Couldn’t save the name. Try it again: ' + r3.error.message, 'error'); return false; }
+    }
+    var visit = {
       prospect_id: id, visited_on: today(), kind: extra.kind,
       spoke_to: who, outcome: q.log, notes: String(extra.note||'').trim(), created_by: me()
-    });
+    };
+    var r2 = await db.from('prospect_visits').insert(visit);
     if(r2.error){ toast('Couldn’t log that call. Try it again: ' + r2.error.message, 'error'); return false; }
+    Object.assign(p, patch, name);
+    noteCall(visit);
     if(!extra.quiet) toast(q.say(back));
     return true;
   }
 
   var API = {
     async open(){
-      S.screen = '';
       var el = host();
       styles();
       if(el && !S.loaded){
         el.innerHTML = '<div style="padding:60px;text-align:center;color:var(--jjp-dim);font-size:14px">Loading…</div>';
       }
-      if(await load()) render();
+      if(!(await load()) || S.playing) return;          // an animation draws the page when it ends
+      if(S.screen === 'permits') JJPermitLeads.draw(); else render();
     },
     setQ(v){ S.q=v; render(); },
     setCat(v){ S.cat=v; render(); },
@@ -1677,16 +1712,17 @@
     next: nextKey,
     leadCard: leadCardHtml,
     // A permit call was logged on the Permits screen: count it without a reload.
-    logged(v){
-      S.log.unshift(v);
-      (S.leadVisits[v.permit_lead_id] = S.leadVisits[v.permit_lead_id] || []).unshift(v);
-    },
+    logged: noteCall,
     tab(key){
       if(nudge()) return;
-      if(key === 'permits'){ S.screen = 'permits'; JJPermitLeads.open(); return; }
+      var was = S.screen;
+      S.screen = key === 'permits' ? key : '';
+      if(S.screen){ JJPermitLeads.open(); return; }
       S.tab = key; S.town = ''; S.only = '';
-      if(S.screen === 'permits') API.open(); else render();
+      render();
+      if(was) API.open();
     },
+    screen(){ return S.screen; },
     // A tap on a row: a business or a permit lead, either one opens in the card
     // beside the list.
     pickRow(src, id){
@@ -1742,10 +1778,10 @@
     // after it there is no "below" left to find.
     finish(card, key, out, back, next){
       var fresh = load();
+      fresh.then(function(){ API.badge(); });
       play(card, out, back, async function(){
         await fresh;
-        API.badge();
-        if(!host().querySelector('.jjp-shell')) return;      // the Permits screen is up now
+        if(S.screen === 'permits') return;             // they have moved to the Permits screen
         if(selKey() === key) openKey(window.innerWidth > 900 ? next : '');
         S.justDone = key;
         render();
@@ -1767,7 +1803,7 @@
     // next = the key to open if the open row has left the list.
     async reload(next){
       var key = selKey();
-      if(!(await load())) return;
+      if(!(await load()) || S.screen === 'permits') return;
       if(selKey() === key && rowKeys().indexOf(key) === -1) openKey(window.innerWidth > 900 ? next : '');
       render();
       API.badge();
@@ -1827,7 +1863,7 @@
       if(id){
         // A name changed by hand is no longer the one off their website, nor its title.
         var was = S.rows.find(function(x){ return x.id===id; });
-        if(was && (was.contact_name||'') !== patch.contact_name){
+        if(was && (was.contact_name||'') !== (patch.contact_name||'')){
           patch.contact_source = null;
           patch.contact_title = null;
         }
@@ -1858,6 +1894,7 @@
         notes: v('pv-notes'),
         created_by: me()
       };
+      var nextRow = nextKey('p:' + id);
       var r = await db.from('prospect_visits').insert(visit);
       if(r.error){ toast('Couldn’t log that: '+r.error.message,'error'); return; }
 
@@ -1879,9 +1916,11 @@
       } else {
         toast('✓ Logged');
       }
-      if(_v.haul === '1') S.sel = null;
       API.close();
-      await API.open();
+      if(!(await load())) return;
+      if(selKey() === 'p:' + id) openKey(window.innerWidth > 900 ? nextRow : '');
+      render();
+      API.badge();
     },
 
     async remove(id){

@@ -48,7 +48,7 @@
 
   // embed = the card is being shown inside the Prospects page's own layout, so a
   // change redraws that page instead of this screen.
-  var S = { rows:[], drive:{}, town:'', kind:'', done:false, sel:null, loaded:false, newCount:null, perCompany:{}, embed:false, marking:false };
+  var S = { rows:[], drive:{}, town:'', kind:'', done:false, sel:null, loaded:false, newCount:null, perCompany:{}, embed:false, marking:null, reads:0, day:'' };
 
   function esc(s){
     return String(s==null?'':s).replace(/[&<>"']/g,function(c){
@@ -153,6 +153,7 @@
 
   // ── Data ─────────────────────────────────────────────────────────────────
   async function load(){
+    var n = ++S.reads;
     var r = await Promise.all([
       db.rpc('permit_leads_list'),
       db.from('city_drive_times').select('city,minutes')
@@ -160,6 +161,7 @@
     for(var i=0;i<r.length;i++){
       if(r[i].error){ toast('Couldn’t load permit leads: ' + r[i].error.message, 'error'); return false; }
     }
+    if(n !== S.reads) return S.loaded;         // a newer read is on its way: this one is already old
     S.rows = r[0].data || [];
     S.drive = {};
     (r[1].data||[]).forEach(function(d){ S.drive[String(d.city).toLowerCase()] = d.minutes; });
@@ -170,6 +172,7 @@
     });
     S.rows.forEach(function(x){ x.pot = potential(x); });
     S.loaded = true;
+    S.day = today();
     count();
     return true;
   }
@@ -369,6 +372,8 @@
   function render(){
     var el = host(); if(!el) return;
     styles();
+    S.embed = false;
+    if(S.day !== today()){ API.open(); return; }       // left open overnight: the marks are yesterday's
     var oldList = el.querySelector('.jpl-list');
     var keep = oldList ? oldList.scrollTop : 0;
 
@@ -502,12 +507,13 @@
     async open(id){
       var el = host(); if(!el) return;
       styles();
-      S.embed = false;
       el.innerHTML = '<div style="padding:60px;text-align:center;color:var(--jjp-dim);font-size:14px">Loading…</div>';
-      if(!(await load())) return;
+      if(!(await load()) || JJProspects.screen() !== 'permits') return;      // or they have moved to another tab
       if(id){ S.town = ''; S.kind = ''; S.sel = id; }
       render();
     },
+    // Draw the screen again from what is loaded.
+    draw(){ render(); },
     setTown(t){ S.town = t; S.kind = ''; render(); },
     setKind(k){ S.kind = k; render(); },
     toggleDone(){ S.done = !S.done; render(); },
@@ -540,20 +546,20 @@
     outcome: setOutcome,
 
     async mark(id, key){
-      if(S.marking) return;                       // a second tap while the first is saving
+      if(S.marking === id) return;                // a second tap while the first is saving
       var o = OUTCOME[key], ok = false, embed = S.embed;
       var card = host().querySelector(embed ? '.jjp-door' : '.jpl-card');
       var next = key === 'new' ? id : window.innerWidth > 900 ? nextId(id) : null;   // on this screen
       var nextRow = embed ? JJProspects.next('l:' + id) : '';                        // in the Prospects card
-      S.marking = true;
-      try { ok = await setOutcome(id, key, true); } finally { S.marking = false; }
+      S.marking = id;
+      try { ok = await setOutcome(id, key, true); } finally { if(S.marking === id) S.marking = null; }
       if(!ok) return;
       var moveOn = function(){ if(S.sel === id) S.sel = next; };
       if(!o.log){ moveOn(); redraw(nextRow); }    // put back, door hanger, skip: not a call
       else if(embed) JJProspects.finish(card, 'l:' + id, key, o.days, nextRow);
       else JJProspects.play(card, key, o.days, function(){
         moveOn();
-        if(host().querySelector('.jpl')) render();      // unless they have moved to another tab
+        if(JJProspects.screen() === 'permits') render();      // unless they have moved to another tab
       });
     },
 
