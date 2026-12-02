@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '788';
+var APP_VERSION = '789';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -7136,6 +7136,12 @@ function renderClientSelectOptions(){} // no-op, replaced by live search
 var _phoneMatchDismissed=false;   // ✕ pressed — stay quiet until the next form open
 var _phoneMatchShownCids='';      // avoid re-rendering (and re-querying) the same match set
 function _phoneDigits(s){return String(s||'').replace(/\D/g,'');}
+// The same line however it was typed: digits compared from the right, so the forms above
+// agree. Shared with the same-name check in saveJob, so both mean the same by "same phone".
+function _samePhone(a,b){
+  var x=_phoneDigits(a), y=_phoneDigits(b);
+  return x.length>=7 && y.length>=7 && (x.slice(-y.length)===y || y.slice(-x.length)===x);
+}
 function _phoneMatchReset(){
   _phoneMatchShownCids='';
   var box=document.getElementById('f-phone-match');
@@ -7154,8 +7160,7 @@ function _phoneMatchScan(inputEl){
     if(c.phone)nums.push(c.phone);
     (c.phones||[]).forEach(function(p){var n=(p&&p.num)||p;if(n)nums.push(n);});
     for(var k=0;k<nums.length;k++){
-      var d=_phoneDigits(nums[k]);
-      if(d.length>=7&&(d.slice(-typed.length)===typed||typed.slice(-d.length)===d)){matches.push({c:c,num:nums[k]});break;}
+      if(_samePhone(nums[k],typed)){matches.push({c:c,num:nums[k]});break;}
     }
   }
   if(!matches.length){_phoneMatchReset();return;}
@@ -7183,17 +7188,19 @@ function _phoneMatchScan(inputEl){
     }).join('')
     +'</div>';
   box.style.display='block';
-  // Real job history from the database — the in-memory jobs array is not the full history.
-  matches.forEach(function(m){
-    db.from('jobs').select('date',{count:'exact'}).eq('client_cid',m.c.cid)
-      .order('date',{ascending:false,nullsFirst:false}).limit(1).then(function(r){
-        var el=document.getElementById('pm-jobs-'+m.c.cid);
-        if(!el||r.error)return;
-        var n=r.count||0;
-        var last=(r.data&&r.data[0]&&r.data[0].date)?' · last '+fd(r.data[0].date):'';
-        el.textContent=n?('· '+n+' past job'+(n===1?'':'s')+last):'· no past jobs';
-      });
-  });
+  matches.forEach(function(m){ _fillPastJobs('pm-jobs-'+m.c.cid, m.c.cid); });
+}
+// "· 12 past jobs · last Nov 21, 2025" into the element with this id once the database
+// answers. Real history: the in-memory jobs array is only today's jobs and the 20 newest.
+function _fillPastJobs(elId, cid){
+  db.from('jobs').select('date',{count:'exact'}).eq('client_cid',cid)
+    .order('date',{ascending:false,nullsFirst:false}).limit(1).then(function(r){
+      var el=document.getElementById(elId);
+      if(!el||r.error)return;
+      var n=r.count||0;
+      var last=(r.data&&r.data[0]&&r.data[0].date)?' · last '+fd(r.data[0].date):'';
+      el.textContent=n?('· '+n+' past job'+(n===1?'':'s')+last):'· no past jobs';
+    });
 }
 function _phoneMatchPick(cid){selectClientResult(cid);}
 function _phoneMatchDismiss(){_phoneMatchDismissed=true;_phoneMatchReset();}
@@ -10460,6 +10467,11 @@ function openM(id){document.getElementById(id).classList.add('open');document.bo
       // A stray Back used to throw away a half-typed booking without asking, the one way
       // out the ✕/Cancel/Escape question didn't cover. Staying re-arms Back for next time.
       if(top.id==='job-modal' && !closeJobModalGuard()){ schedule(); return; }
+      // A question a save is waiting on is answered on the way out, the same answer Escape
+      // gives — only hiding it left Save stuck on "Saving…" until the page was reloaded.
+      if(top.id==='bin-avail-warning-modal' && _binAvailWarningResolver) resolveBinAvailWarning(false);
+      if(top.id==='name-mismatch-modal' && _nameMismatchResolver) _resolveNameMismatch('back');
+      if(top.id==='same-name-modal' && _sameNameAsk) _resolveSameName('back');
       top.classList.remove('open');
       if(!document.querySelector('.modal-overlay.open')) document.body.classList.remove('modal-open');
       else schedule();                           // more still open — arm Back for the next one
@@ -10486,6 +10498,14 @@ document.addEventListener('keydown',function(e){
       }
       if(last.id==='cancel-bin-modal' && _cancelBinResolver){
         _resolveCancelBin('back'); return;
+      }
+      // The two "which customer?" questions a save waits on: Escape = back to the form.
+      // Only hiding them left Save stuck on "Saving…" until the page was reloaded.
+      if(last.id==='name-mismatch-modal' && _nameMismatchResolver){
+        _resolveNameMismatch('back'); return;
+      }
+      if(last.id==='same-name-modal' && _sameNameAsk){
+        _resolveSameName('back'); return;
       }
       // Escape on the brief has to go through closeBrief, or the day never gets
       // stamped and it reopens on every visit to the dashboard until midnight.
@@ -12175,6 +12195,23 @@ async function saveJob(e){
   }
   var fullAddr = street || '';
 
+  // Same name, different person? With nobody picked, the booking is linked further down to
+  // the existing customer of the same name — on its own only when it shares a phone, an
+  // email or the street with them. Otherwise ask, and ask here, before a job number is
+  // taken, so "Back to the form" leaves nothing behind. See askSameNameClient.
+  var _sameNameMatch = null;
+  if(!cid && name){
+    var _named = _sameNameClients(name);
+    var _sharing = _named.filter(function(c){ return _sharesContact(c, phones, emails, street); });
+    if(_sharing.length){
+      _sameNameMatch = _sharing[0];
+    } else if(_named.length){
+      var _who = await askSameNameClient(name, _named, {street:street, city:city, phones:phones, emails:emails});
+      if(_who==='back'){ _setSaveJobLock(false); return; }
+      if(_who!=='new') _sameNameMatch = _who;
+    }
+  }
+
   // If client selected and user entered a new address via the picker, save it to the client
   if(cid&&_selectedClientObj&&street){
     var addrSel=document.getElementById('f-addr-select');
@@ -12389,11 +12426,11 @@ async function saveJob(e){
     // created, and nothing linked it either. The job saved fine and looked fine,
     // but the customer's profile never showed it and emails sent from it were
     // never filed to their record. 39 jobs were in that state when this was found.
-    // Same match the Clients-page card counter already assumes: link it.
-    var _match = clients.find(function(c){
-      if(c.name && c.name.toLowerCase()===job.name.toLowerCase()) return true;
-      return (c.names||[]).some(function(n){ return String(n).toLowerCase()===job.name.toLowerCase(); });
-    });
+    // Same match the Clients-page card counter already assumes: link it — but only the
+    // customer chosen by the same-name check above (before the job number was taken):
+    // the one this booking shares a phone, email or street with, or the one Kelly said
+    // it is. Null means a new customer.
+    var _match = _sameNameMatch;
     var exists = !!_match;
     if(exists){
       cid = _match.cid;
@@ -18005,6 +18042,103 @@ function _resolveNameMismatch(choice){
   var r = _nameMismatchResolver;
   _nameMismatchResolver = null;
   if(r) r(choice);
+}
+
+// ─── SAME NAME, DIFFERENT PERSON? ────────────────────────────────────────────
+// A booking saved with nobody picked from the search is linked to the existing customer
+// of the same name (see saveJob). A name is not a person, though: on 2026-12-02 a brand-
+// new customer was filed under a long-time regular with the same first and last name,
+// and the newcomer's phone and email were added to the regular's card. That day 120
+// names were shared by two or three customers. So a name links on its own only when
+// the booking also shares a phone, an email or the street with that customer; when it
+// shares none, this asks. Resolves to the chosen client, 'new' or 'back'.
+var _sameNameAsk = null;   // {resolve, matches} while the question is up
+function _sameNameClients(name){
+  var n = name.toLowerCase();
+  return clients.filter(function(c){
+    if(c.name && c.name.toLowerCase()===n) return true;
+    return (c.names||[]).some(function(x){ return String(x).toLowerCase()===n; });
+  });
+}
+function _streetKey(s){ return String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim(); }
+function _sharesContact(c, phones, emails, street){
+  var nums = [c.phone].concat((c.phones||[]).map(function(p){ return (p&&p.num)||p; }));
+  if(phones.some(function(p){ return nums.some(function(n){ return _samePhone(n, p.num); }); })) return true;
+  var mails = [c.email].concat(c.emails||[]).map(function(e){ return String(e||'').trim().toLowerCase(); }).filter(Boolean);
+  if(emails.some(function(e){ return mails.indexOf(String(e).trim().toLowerCase())!==-1; })) return true;
+  var key = _streetKey(street);
+  if(!key) return false;
+  var streets = (c.addresses||[]).map(function(a){ return a&&a.street; }).concat([(c.address||'').split(',')[0]]);
+  return streets.some(function(s){ return _streetKey(s)===key; });
+}
+function askSameNameClient(typedName, matches, booking){
+  return new Promise(function(resolve){
+    _sameNameAsk = {resolve:resolve, matches:matches};
+    var id = 'same-name-modal';
+    var m = document.getElementById(id);
+    if(!m){
+      m = document.createElement('div');
+      m.id = id;
+      m.className = 'modal-overlay';
+      m.style.zIndex = '760';
+      document.body.appendChild(m);
+    }
+    var esc = escHtml;
+    var lbl = 'font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);font-weight:700;margin-bottom:3px';
+    function card(head, nameHtml, lines, edge){
+      return '<div style="flex:1 1 200px;min-width:0;background:var(--surface2);border:1px solid var(--border);'+edge+'border-radius:9px;padding:10px 12px">'
+        + '<div style="'+lbl+'">'+head+'</div>'
+        + '<div style="font-size:14px;font-weight:700;margin-bottom:2px">'+nameHtml+'</div>'
+        + lines.filter(Boolean).map(function(t){ return '<div style="font-size:13px;line-height:1.5;overflow-wrap:anywhere">'+esc(t)+'</div>'; }).join('')
+        + '</div>';
+    }
+    function streetOf(c){ return (c.address||'').split(',')[0].trim(); }
+    var onFile = matches.map(function(c){
+      // Same red tag and red edge the search dropdown and the phone strip carry, so a
+      // blacklisted customer calling from a new number still cannot be missed.
+      var bl = c.blacklisted ? ' <span style="font-size:10px;font-weight:800;letter-spacing:.5px;color:#fff;background:var(--bad-ink);padding:2px 7px;border-radius:5px">BLACKLISTED</span>' : '';
+      return card('On file · '+esc(c.cid),
+        esc(c.name||'—')+bl+' <span id="sn-jobs-'+esc(c.cid)+'" style="font-size:12px;font-weight:400;color:var(--muted)"></span>',
+        [[streetOf(c), c.city].filter(Boolean).join(', '), c.phone, c.email],
+        c.blacklisted ? 'border-left:4px solid var(--bad);' : '');
+    }).join('');
+    var mine = card('This booking', esc(typedName),
+      [[booking.street, booking.city].filter(Boolean).join(', '),
+       booking.phones.map(function(p){ return p.num; }).join(' / '),
+       booking.emails.join(' / ')],
+      'border-color:var(--accent);');
+    var picks = matches.map(function(c, i){
+      var where = streetOf(c) ? ' at '+streetOf(c) : (c.phone ? ', '+c.phone : ' ('+c.cid+')');
+      return '<button class="btn btn-ghost" style="justify-content:center" onclick="_resolveSameName('+i+')">Same person — file it under '+esc((c.name||c.cid)+where)+'</button>';
+    }).join('');
+    m.innerHTML = '<div class="modal modal-sm modal-warn" style="--modal-w:min(92vw,520px)">'
+      + '<div class="modal-header">'
+        + '<div class="modal-title"><span style="font-size:20px;margin-right:8px">⚠</span>Is this the same '+esc(typedName)+'?</div>'
+      + '</div>'
+      + '<div style="padding:18px 20px">'
+        + '<div style="font-size:14px;color:var(--text);margin-bottom:14px;line-height:1.55">'
+          + (matches.length===1
+              ? 'There is already a customer called '+esc(typedName)+', but the phone, email and address on this booking don\'t match theirs.'
+              : 'There are '+matches.length+' customers called '+esc(typedName)+', but the phone, email and address on this booking don\'t match any of them.')
+        + '</div>'
+        + '<div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px">'+onFile+mine+'</div>'
+        + '<div style="display:flex;flex-direction:column;gap:8px">'
+          + '<button class="btn btn-primary" style="justify-content:center" onclick="_resolveSameName(\'new\')">New customer — make a new file for '+esc(typedName)+'</button>'
+          + picks
+          + '<button class="btn btn-ghost" style="justify-content:center;color:var(--muted)" onclick="_resolveSameName(\'back\')">Back to the form</button>'
+        + '</div>'
+      + '</div>'
+    + '</div>';
+    m.classList.add('open');
+    matches.forEach(function(c){ _fillPastJobs('sn-jobs-'+c.cid, c.cid); });
+  });
+}
+function _resolveSameName(choice){
+  var m = document.getElementById('same-name-modal');
+  if(m) m.classList.remove('open');
+  var ask = _sameNameAsk;
+  _sameNameAsk = null;
+  if(ask) ask.resolve(typeof choice==='number' ? ask.matches[choice] : choice);
 }
 
 document.addEventListener('DOMContentLoaded', function() {
