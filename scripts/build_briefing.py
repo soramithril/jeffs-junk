@@ -319,6 +319,28 @@ BUSY = ["Big board today. More bins than a bakery's got biscuits, so let's stay 
         "Big board today, busier than a Kansas City barbecue joint on game day.",
         "Busy one today, busier than a beaver in a lumberyard. Let's keep it moving.",
         "Full board today. It's a big old buffet of bins, so pace yourselves."]
+# A short tag after each count, so every line has a saying (Jake 2026-12-04: "every thing has a
+# ted lasso saying like bins out bins in drivers not assigned"). The count is always said first.
+BINS_TAGS = ["In and out, like a cuckoo clock.",
+             "Coming and going, like a good square dance.",
+             "That's a whole lot of hellos and goodbyes.",
+             "Out and home again, like a trusty boomerang.",
+             "Bins out, bins home, everybody wins."]
+NO_BINS_TAGS = ["Quiet as a church mouse in slippers.",
+                "Even the bins get a day off now and then."]
+DRIVER_TAGS = ["Proud of you fellas.",
+               "Finest drivers this side of the Mississippi.",
+               "Hands at ten and two, hearts wide open.",
+               "Y'all are the engine that makes this whole thing go.",
+               "Go get them, partners."]
+NO_DRIVER_TAGS = ["Nobody gets left on the bench.",
+                  "Every job deserves a driver, like every biscuit deserves a little butter.",
+                  "Let's not leave anybody waiting at the bus stop."]
+FIELD_TAGS = ["Scattered around town like Easter eggs.",
+              "Out there making folks happy, one driveway at a time.",
+              "That's a whole lot of bins pulling their weight.",
+              "Our bins see more of the county than a mail truck."]
+
 QUIET = ["Nice and light today, like a Sunday drive. Good day to catch up.",
          "Easy board today. Let's use it to tidy up and catch our breath.",
          "Light one today. Even a racehorse needs a stroll now and then."]
@@ -498,19 +520,21 @@ def write_script(s, today):
 
     movements = s["drops"] + s["picks"]
     if movements:
-        lines.append("%s today: %s out, %s back."
-                     % (plural(movements, "bin", "bins"), s["drops"] or "none", s["picks"] or "none"))
+        lines.append("%s today: %s out, %s back. %s"
+                     % (plural(movements, "bin", "bins"), s["drops"] or "none", s["picks"] or "none",
+                        pick(BINS_TAGS, "bins", day_step)))
     else:
         # Said outright so an empty day never sounds like a broken board.
-        lines.append("No bins on the board today.")
+        lines.append("No bins on the board today. " + pick(NO_BINS_TAGS, "nobins", day_step))
 
     if s.get("drivers"):
-        lines.append(", ".join("%s has %d" % (n, c) for n, c in s["drivers"]) + ".")
+        lines.append(", ".join("%s has %d" % (n, c) for n, c in s["drivers"]) + ". "
+                     + pick(DRIVER_TAGS, "drivers", day_step))
 
     # The only line that should change anyone's morning, so it stays.
     if s.get("unassigned"):
-        lines.append("%s no driver. Kindly correct that before the trucks leave the yard."
-                     % plural(s["unassigned"], "job has", "jobs have"))
+        lines.append("%s no driver. Kindly correct that before the trucks leave the yard. %s"
+                     % (plural(s["unassigned"], "job has", "jobs have"), pick(NO_DRIVER_TAGS, "nodriver", day_step)))
 
     tail = []
     if s["bins_out"]:
@@ -518,7 +542,7 @@ def write_script(s, today):
     if s["junk"]:
         tail.append(plural(s["junk"], "junk removal", "junk removals"))
     if tail:
-        lines.append(", ".join(tail) + ".")
+        lines.append(", ".join(tail) + ". " + pick(FIELD_TAGS, "field", day_step))
 
     w = s.get("weather")
     if w:
