@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '785';
+var APP_VERSION = '787';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -409,6 +409,67 @@ function nameEmailSearchOr(q){
   var s=_orSafe(q);
   if(!s) return '';
   return ',names_search.ilike.%'+s+'%,emails_search.ilike.%'+s+'%';
+}
+
+// ── Close spellings ──
+// The searches above only find the exact letters typed. Kelly typed "Annette" for a
+// contact saved as "Anett" and got twelve other Annettes; "Hassy" found nothing at all
+// (2026-12-02). This finds names one slip away — two for a long word — after doubled
+// letters are folded, so nn/n and tt/t never count. It reads the clients already in
+// memory (every caller opens behind _afterStartup), so it costs no extra trip to the
+// database.
+function _spellKey(s){ return String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').replace(/([a-z])\1+/g,'$1'); }
+// Letters to change, add or drop to turn a into b — but it stops as soon as the answer
+// must be over max (returns max+1), since most names are nowhere near what was typed.
+function _editDistance(a, b, max){
+  var prev = [], cur, i, j, rowMin;
+  for(j = 0; j <= b.length; j++) prev.push(j);
+  for(i = 1; i <= a.length; i++){
+    cur = [i]; rowMin = i;
+    for(j = 1; j <= b.length; j++){
+      var v = Math.min(prev[j] + 1, cur[j-1] + 1, prev[j-1] + (a.charCodeAt(i-1) === b.charCodeAt(j-1) ? 0 : 1));
+      cur.push(v);
+      if(v < rowMin) rowMin = v;
+    }
+    if(rowMin > max) return max + 1;
+    prev = cur;
+  }
+  return prev[b.length];
+}
+// Each client's folded name words, worked out once per client object (11,600 clients —
+// redoing them on every keystroke made the search drag). A refreshed client is a new
+// object, so its words are worked out again and the old entry simply falls away.
+var _spellWords = new WeakMap();
+// Clients whose names are a close spelling of q, best first, leaving out skipCids (the
+// exact matches already on screen). Every typed word has to land near one of the
+// client's words — the whole word, or its start, so a half-typed name still matches.
+function closeSpellingClients(q, skipCids, max){
+  var qWords = _spellKey(q).split(' ').filter(function(w){ return w.length >= 4; });
+  if(!qWords.length) return [];
+  var skip = {}; (skipCids||[]).forEach(function(c){ skip[c] = true; });
+  var hits = [];
+  clients.forEach(function(c){
+    if(skip[c.cid]) return;
+    var words = _spellWords.get(c);
+    if(!words){
+      words = _spellKey([c.name, c.businessName].concat(c.names||[]).join(' ')).split(' ').filter(Boolean);
+      _spellWords.set(c, words);
+    }
+    var total = 0;
+    var all = qWords.every(function(qw){
+      var allowed = qw.length >= 7 ? 2 : 1, best = allowed + 1;
+      words.forEach(function(w){
+        // Lengths further apart than the allowance can't be close — skip the work.
+        if(Math.abs(w.length - qw.length) <= allowed) best = Math.min(best, _editDistance(qw, w, allowed));
+        if(w.length > qw.length) best = Math.min(best, _editDistance(qw, w.slice(0, qw.length), allowed));
+      });
+      total += best;
+      return best <= allowed;
+    });
+    if(all) hits.push({c:c, d:total});
+  });
+  hits.sort(function(a, b){ return a.d - b.d || a.c.name.localeCompare(b.c.name); });
+  return hits.slice(0, max).map(function(h){ return h.c; });
 }
 
 // ── Phone number auto-formatting (705-555-5555) ──────────────────────────
@@ -6582,7 +6643,13 @@ async function clientSearchLive(q){
       .or('name.ilike.%'+_orSafe(q)+'%,business_name.ilike.%'+_orSafe(q)+'%,phone.ilike.%'+_orSafe(q)+'%,city.ilike.%'+_orSafe(q)+'%,email.ilike.%'+_orSafe(q)+'%,address.ilike.%'+_orSafe(q)+'%'+phoneSearchOr(q,'phone')+nameEmailSearchOr(q))
       .order('name').limit(12);
     if(r.error){box.innerHTML='<div style="padding:10px 14px;color:var(--bad);font-size:13px">Search error: '+escHtml(r.error.message)+'</div>';return;}
-    if(!r.data||!r.data.length){
+    var close=closeSpellingClients(q, r.data.map(function(c){return c.cid;}), 6).map(function(c){
+      return {cid:c.cid,name:c.name,phone:c.phone,phones:c.phones,business_name:c.businessName,city:c.city,blacklisted:c.blacklisted};
+    });
+    var closeHtml=close.length
+      ? '<div style="padding:8px 14px 4px;font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--muted);border-top:1px solid var(--border)">Close spellings</div>'+close.map(_clientResultRow).join('')
+      : '';
+    if(!r.data.length){
       // Searching for a customer who turns out to be new is how most new customers
       // arrive, and the dead-end message meant typing the name a second time into
       // the booking (Jake, 2026-08-27). One tap carries it across instead. Nothing
@@ -6590,10 +6657,17 @@ async function clientSearchLive(q){
       // path and an abandoned booking leaves no half-made client behind.
       _newClientFromSearchQ = q;
       box.innerHTML='<div style="padding:10px 14px 4px;color:var(--muted);font-size:13px">No clients found for "'+escHtml(q)+'"</div>'
-        +'<div style="padding:0 10px 10px"><button type="button" onclick="useSearchAsNewJobClient()" style="width:100%;background:var(--accent-light);border:1px solid #c5edd4;color:var(--accent-hover);font-family:inherit;font-size:13px;font-weight:700;padding:9px 12px;border-radius:8px;cursor:pointer;text-align:left">＋ Use “'+escHtml(q)+'” as a new customer</button></div>';
+        +closeHtml
+        +'<div style="padding:'+(closeHtml?'10px':'0')+' 10px 10px"><button type="button" onclick="useSearchAsNewJobClient()" style="width:100%;background:var(--accent-light);border:1px solid #c5edd4;color:var(--accent-hover);font-family:inherit;font-size:13px;font-weight:700;padding:9px 12px;border-radius:8px;cursor:pointer;text-align:left">＋ Use “'+escHtml(q)+'” as a new customer</button></div>';
       return;
     }
-    box.innerHTML=r.data.map(function(c){
+    box.innerHTML=r.data.map(_clientResultRow).join('')+closeHtml;
+    r.data.forEach(function(c){var cl=dbToClient(c);var idx=clients.findIndex(function(x){return x.cid===cl.cid;});if(idx>=0)clients[idx]=cl;else clients.push(cl);});
+  }catch(ex){box.innerHTML='<div style="padding:10px 14px;color:var(--bad);font-size:13px">Error: '+escHtml(ex.message)+'</div>';}
+}
+
+// One row of the booking form's customer picker.
+function _clientResultRow(c){
       var ph=c.phone||(c.phones&&c.phones[0]?(c.phones[0].num||c.phones[0]):'');
       // A blacklisted customer looked exactly like everyone else in this picker, so one could
       // be booked with nobody knowing (Kelly, 2026-08-21). The tag flags it in the list; the
@@ -6605,9 +6679,6 @@ async function clientSearchLive(q){
         +'<strong>'+escHtml(c.name||'')+'</strong>'+blTag+(ph?' <span style="color:var(--muted)">· '+escHtml(ph)+'</span>':'')
         +(c.business_name?' <span style="color:var(--accent);font-size:11px;font-weight:600">· 🏢 '+escHtml(c.business_name)+'</span>':'')
         +(c.city?' <span style="color:var(--muted);font-size:11px">· '+escHtml(c.city)+'</span>':'')+'</div>';
-    }).join('');
-    r.data.forEach(function(c){var cl=dbToClient(c);var idx=clients.findIndex(function(x){return x.cid===cl.cid;});if(idx>=0)clients[idx]=cl;else clients.push(cl);});
-  }catch(ex){box.innerHTML='<div style="padding:10px 14px;color:var(--bad);font-size:13px">Error: '+escHtml(ex.message)+'</div>';}
 }
 
 // ─── GLOBAL SEARCH (dashboard top bar) ───
@@ -6926,18 +6997,26 @@ async function globalSearchLive(q){
           escHtml(bits), '', isBin?_gsBinLine(j):'');
       }).join('');
     }
+    var palClientRow = function(c){
+      var bits=[c.phone||'', [c.address?(c.address.split(',')[0]):'', c.city].filter(Boolean).join(' ')]
+               .filter(Boolean).join(' · ');
+      return _palRow('_openClientFromGlobalSearch(\''+c.cid+'\')','client',
+        '<b>'+escHtml(c.name||'—')+'</b>'
+          +(c.business_name?' <span style="color:var(--accent)">🏢 '+escHtml(c.business_name)+'</span>':''),
+        escHtml(bits), '');
+    };
     if(cs.length){
       html += '<div class="pal-group">Clients</div>';
-      html += cs.map(function(c){
-        var bits=[c.phone||'', [c.address?(c.address.split(',')[0]):'', c.city].filter(Boolean).join(' ')]
-                 .filter(Boolean).join(' · ');
-        return _palRow('_openClientFromGlobalSearch(\''+c.cid+'\')','client',
-          '<b>'+escHtml(c.name||'—')+'</b>'
-            +(c.business_name?' <span style="color:var(--accent)">🏢 '+escHtml(c.business_name)+'</span>':''),
-          escHtml(bits), '');
+      html += cs.map(palClientRow).join('');
+    }
+    var close = closeSpellingClients(q, cs.map(function(c){ return c.cid; }), 4);
+    if(close.length){
+      html += '<div class="pal-group">Close spellings</div>';
+      html += close.map(function(c){
+        return palClientRow({cid:c.cid, name:c.name, business_name:c.businessName, phone:c.phone, address:c.address, city:c.city});
       }).join('');
     }
-    if(!js.length && !cs.length) html += '<div class="pal-msg">No job or client matches “'+escHtml(q)+'”.</div>';
+    if(!js.length && !cs.length && !close.length) html += '<div class="pal-msg">No job or client matches “'+escHtml(q)+'”.</div>';
     box.innerHTML = html + _gsActionsHtml(q);
     _gsSel = -1;
   } catch(ex){
@@ -10638,6 +10717,42 @@ function _photoUploadTick(done, total){
   _puToast.innerHTML = '<div class="pu-row"><span class="pu-spin"></span><span class="pu-msg">Uploading photo '+Math.min(done+1,total)+' of '+total+'…</span></div>'
     + '<div class="pu-bar"><div class="pu-bar-fill" style="width:'+pct+'%"></div></div>';
 }
+// After the check mark in the iPhone photo picker, the phone converts every photo
+// (and pulls any that live in iCloud) BEFORE the page hears a thing — with 19 photos
+// that's a long, silent wait that looks like a frozen phone (Jake, 2026-12-02). The
+// page can't see that wait, so the note goes up when the picker opens and stays until
+// the photos arrive (change) or the picker is closed without any (cancel).
+function _photoPrepShow(){
+  if(!_puToast){ _puToast = document.createElement('div'); _puToast.id = 'photo-upload-toast'; document.body.appendChild(_puToast); }
+  _puToast.innerHTML = '<div class="pu-row"><span class="pu-spin"></span><span class="pu-msg">Getting your photos ready…</span></div>';
+  _puToast.style.display = 'block';
+}
+function _photoPrepHide(){ if(_puToast) _puToast.style.display = 'none'; }
+function _isPhotoPicker(el){ return el && el.tagName === 'INPUT' && el.type === 'file' && el.multiple && el.accept === 'image/*'; }
+document.addEventListener('click', function(e){ if(_isPhotoPicker(e.target)) _photoPrepShow(); }, true);
+document.addEventListener('change', function(e){ if(_isPhotoPicker(e.target)) _photoPrepHide(); }, true);
+document.addEventListener('cancel', function(e){ if(_isPhotoPicker(e.target)) _photoPrepHide(); }, true);
+
+// Uploads run three at a time instead of one after another (19 photos took 34 s in a
+// row). Returns one promise per file, in the order picked, so callers still add the
+// photos in that order. Each settles to {url} or {err} — never rejects — so a photo
+// that fails early isn't an unhandled rejection while the ones before it finish.
+var PHOTO_UPLOADS_AT_ONCE = 3;
+function _uploadPhotosPooled(files){
+  var settle = [];
+  var results = files.map(function(){ return new Promise(function(res){ settle.push(res); }); });
+  var next = 0;
+  function run(){
+    if(next >= files.length) return;
+    var i = next++;
+    _uploadPhotoToCloudinary(files[i])
+      .then(function(url){ settle[i]({url:url}); }, function(err){ settle[i]({err:err}); })
+      .then(run);
+  }
+  for(var k = 0; k < PHOTO_UPLOADS_AT_ONCE; k++) run();
+  return results;
+}
+
 function _photoUploadDone(added, failed){
   if(!_puToast) return;
   _puToast.innerHTML = '<div class="pu-row"><span class="pu-check">✓</span><span class="pu-msg">'+(added>0?(added+' photo'+(added!==1?'s':'')+' added — done'):'No photos added')+(failed>0?' · '+failed+' failed':'')+'</span></div>'
@@ -10656,6 +10771,7 @@ async function _addPhotosFromInput(inp){
   var files = [].slice.call(inp.files);
   inp.value = '';
   _photoUploadStart(files.length);
+  var uploads = _uploadPhotosPooled(files);
   var added = 0, failed = 0;
   for(var i = 0; i < files.length; i++){
     _photoUploadTick(i, files.length);
@@ -10664,7 +10780,9 @@ async function _addPhotosFromInput(inp){
     placeholder.textContent = 'Uploading…';
     if(grid) grid.appendChild(placeholder);
     try {
-      var secureUrl = await _uploadPhotoToCloudinary(files[i]);
+      var up = await uploads[i];
+      if(up.err) throw up.err;
+      var secureUrl = up.url;
       _formPhotos.push(secureUrl);
       placeholder.remove();
       _renderFormPhotos();
@@ -10712,6 +10830,7 @@ async function _addClientPhotosFromInput(inp){
   var files = [].slice.call(inp.files);
   inp.value = '';
   _photoUploadStart(files.length);
+  var uploads = _uploadPhotosPooled(files);
   var added = 0, failed = 0;
   for(var i = 0; i < files.length; i++){
     _photoUploadTick(i, files.length);
@@ -10720,7 +10839,9 @@ async function _addClientPhotosFromInput(inp){
     placeholder.textContent = 'Uploading…';
     if(grid) grid.appendChild(placeholder);
     try {
-      var secureUrl = await _uploadPhotoToCloudinary(files[i]);
+      var up = await uploads[i];
+      if(up.err) throw up.err;
+      var secureUrl = up.url;
       _clientPhotos.push(secureUrl);
       placeholder.remove();
       _renderClientPhotos();
@@ -10865,6 +10986,7 @@ async function _addPhotosToJob(jobId, inp){
   var files = [].slice.call(inp.files);
   inp.value = '';
   _photoUploadStart(files.length);
+  var uploads = _uploadPhotosPooled(files);
   var added = 0, failed = 0;
   for(var i = 0; i < files.length; i++){
     _photoUploadTick(i, files.length);
@@ -10873,7 +10995,9 @@ async function _addPhotosToJob(jobId, inp){
     placeholder.textContent = 'Uploading…';
     if(grid) grid.appendChild(placeholder);
     try {
-      var secureUrl = await _uploadPhotoToCloudinary(files[i]);
+      var up = await uploads[i];
+      if(up.err) throw up.err;
+      var secureUrl = up.url;
       var newPhotos = (job.photos || []).slice();
       newPhotos.push(secureUrl);
       var ok = await _patchJobPhotos(jobId, newPhotos);
@@ -12692,13 +12816,15 @@ async function confirmReopenJob(){
 }
 async function openDetail(id, returnCid){
   if(!_afterStartup(openDetail, arguments)) return;   // reads clients / price lists (v772)
-  var j=null;jobs.forEach(function(jj){if(jj.id===id)j=jj;});
-  if(!j){
-    var r=await db.from('jobs').select('*').eq('job_id',id).single();
-    if(r.error||!r.data)return;
-    j=dbToJob(r.data);
-    jobs.push(j); // add to local array so action buttons (mark dropped, revert pickup, etc.) work
-  }
+  // Always read the job fresh. The copy this tab loaded earlier can be hours old — the
+  // live update only redraws the page, never this pop-up — so photos Jake added from his
+  // phone never showed for Kelly until she pressed F5 (2026-12-02).
+  var r=await db.from('jobs').select('*').eq('job_id',id).single();
+  if(r.error||!r.data){ toast('⚠ Could not load job '+id+': '+(r.error?r.error.message:'not found'),'error'); return; }
+  var j=dbToJob(r.data);
+  // Swap it into the local array so action buttons (mark dropped, revert pickup, etc.) see it
+  var _ji=jobs.findIndex(function(jj){return jj.id===id;});
+  if(_ji>=0) jobs[_ji]=j; else jobs.push(j);
   // Customer leads, job number supports — it was the other way round.
   document.getElementById('det-ttl').textContent = j.name || ('Job '+j.id);
   // When opened from a client's job list, show a clickable "Back to <client>" crumb
