@@ -15,9 +15,10 @@ is free and we only need it once a day.
 The voice is Jake's friend's coach voice, cloned with OmniVoice (k2-fsa) with the friend's
 OK (Jake, 2026-12-04). OmniVoice's model is licensed for non-commercial use; this TV is
 Jake's own screen in his own space, so that's his call. The clip lives only in the
-VOICE_COACH secret, never in this repo: it is coach-new in the private
-soramithril/tv-voice-clips (the friend's newer recording, Dec 4), packed by
-soramithril/tv-voice tools/pack_voice.py.
+VOICE_COACH secret, never in this repo: it is coach-new-calm in the private
+soramithril/tv-voice-clips (the calmest stretch of the friend's newer recording, Dec 4;
+the whole clip sounded "pretty aggressive"), packed by soramithril/tv-voice
+tools/pack_voice.py.
 """
 
 import datetime
@@ -37,7 +38,7 @@ SUPABASE_URL = "https://okoqzbdyfjfgcdgmcamq.supabase.co"
 ANON_KEY = "sb_publishable_zN3Npl7I-6qUjilF_fhLnQ_5aMtilJk"
 
 MODEL, MODEL_REV = "k2-fsa/OmniVoice", "3fc979d1cd72492cd679c5ac2611e0d7ac047ba1"   # pinned, same as soramithril/tv-voice
-SPEED = 0.7             # the coach's clip runs about 4.5 words a second; 0.7 brings him to about 3, Kokoro's pace on the TV (Jake 2026-10-16)
+SPEED = 0.6             # the coach's clip runs about 5 words a second; 0.6 brings him to about 3, Kokoro's pace on the TV (Jake 2026-10-16)
 LOUDNESS = -25.0        # LUFS: as loud as the Kokoro announcements were, so the TV's volume stays right
 
 # Truck -> regular driver, mirroring AUTO_ASSIGNMENTS in app-leaderboard.js and
@@ -504,6 +505,7 @@ def speak(text, out_wav):
     import torch
     from huggingface_hub import snapshot_download
     from omnivoice import OmniVoice
+    from pyloudnorm.iirfilter import IIRfilter
 
     clip = json.loads(os.environ["VOICE_COACH"])
     ref = os.path.join(tempfile.mkdtemp(), "coach.ogg")
@@ -512,9 +514,13 @@ def speak(text, out_wav):
     torch.set_num_threads(os.cpu_count())
     model = OmniVoice.from_pretrained(snapshot_download(MODEL, revision=MODEL_REV), device_map="cpu", dtype=torch.float32)
     audio = model.generate(text=text, ref_audio=ref, ref_text=clip["text"], language="en", speed=SPEED)[0]
-    audio = np.asarray(audio, dtype=np.float32).squeeze()
-    audio *= 10 ** ((LOUDNESS - pyloudnorm.Meter(24000).integrated_loudness(audio.astype(np.float64))) / 20)
-    sf.write(out_wav, audio, 24000)
+    audio = np.asarray(audio, dtype=np.float64).squeeze()
+    # softer: his recording is high-energy throughout, so take the edge off (5 dB less above 3 kHz)
+    # and add a little warmth (2 dB more below 250 Hz). Jake approved this sound 2026-12-04
+    audio = IIRfilter(-5.0, 0.707, 3000.0, 24000, "high_shelf").apply_filter(audio)
+    audio = IIRfilter(2.0, 0.707, 250.0, 24000, "low_shelf").apply_filter(audio)
+    audio *= 10 ** ((LOUDNESS - pyloudnorm.Meter(24000).integrated_loudness(audio)) / 20)
+    sf.write(out_wav, audio.astype(np.float32), 24000)
 
 
 def main():
