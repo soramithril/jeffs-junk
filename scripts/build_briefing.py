@@ -2,17 +2,20 @@
 """
 Builds the office TV's 9 AM spoken briefing.
 
-Runs in GitHub Actions, not in Supabase: Kokoro is a PyTorch model and Supabase
+Runs in GitHub Actions, not in Supabase: the voice model is PyTorch and Supabase
 edge functions are Deno sandboxes with no GPU, so they cannot host it. The runner
 is free and we only need it once a day.
 
   1. sign in to Supabase as the officetv display account (read-only)
   2. count today's work
   3. write it as something worth listening to
-  4. speak it with Kokoro-82M (Apache 2.0, free, no API key)
+  4. speak it in the coach voice (OmniVoice, free, no API key)
   5. leave briefing.mp3 + briefing.json for the workflow to publish
 
-The voice is a licensed open model, NOT a clone of any real person.
+The voice is Jake's friend's coach voice, cloned with OmniVoice (k2-fsa) with the friend's
+OK (Jake, 2026-12-04). OmniVoice's model is licensed for non-commercial use; this TV is
+Jake's own screen in his own space, so that's his call. The clip lives only in the
+VOICE_COACH secret (made by soramithril/tv-voice tools/pack_voice.py), never in this repo.
 """
 
 import datetime
@@ -31,9 +34,9 @@ SUPABASE_URL = "https://okoqzbdyfjfgcdgmcamq.supabase.co"
 # Authorization carries the signed-in user's token and nothing else.
 ANON_KEY = "sb_publishable_zN3Npl7I-6qUjilF_fhLnQ_5aMtilJk"
 
-VOICE = "af_heart"      # ROSE's voice (American female) — Jake 2026-11-12, replaces bm_daniel
-# Kokoro's accent is the voice name's first letter: a = American, b = British
-SPEED = 0.9             # a touch slower than Kokoro's 1.0 — Jake found 1.0 fast on the TV (2026-10-16)
+MODEL, MODEL_REV = "k2-fsa/OmniVoice", "3fc979d1cd72492cd679c5ac2611e0d7ac047ba1"   # pinned, same as soramithril/tv-voice
+SPEED = 0.8             # the coach's clip runs about 4 words a second; Jake found Kokoro's normal pace fast on the TV (2026-10-16)
+LOUDNESS = -25.0        # LUFS: as loud as the Kokoro announcements were, so the TV's volume stays right
 
 # Truck -> regular driver, mirroring AUTO_ASSIGNMENTS in app-leaderboard.js and
 # TRUCK_DRIVERS in office-tv.html. Kept in step with those by hand; there is no
@@ -477,7 +480,9 @@ def write_script(s, today):
 
     w = s.get("weather")
     if w:
-        lines.append("%d degrees%s." % (w["high"], " and " + w["sky"] if w["sky"] else ""))
+        # "minus" spelled out: the coach voice reads "-7" as "seven" (tested 2026-12-04)
+        lines.append("%s%d degrees%s." % ("minus " if w["high"] < 0 else "", abs(w["high"]),
+                                          " and " + w["sky"] if w["sky"] else ""))
 
     r = remark(s, today, day_step)
     if r:
@@ -488,17 +493,26 @@ def write_script(s, today):
 
 
 def speak(text, out_wav):
-    from kokoro import KPipeline
-    import soundfile as sf
+    """The coach, cloned from the VOICE_COACH secret: {"text": what the clip says, "ogg": base64 Ogg/Opus}."""
+    import base64
+    import tempfile
     import numpy as np
+    import pyloudnorm
+    import soundfile as sf
+    import torch
+    from huggingface_hub import snapshot_download
+    from omnivoice import OmniVoice
 
-    voice = os.environ.get("BRIEFING_VOICE", "").strip() or VOICE
-    print("voice: %s" % voice)
-    pipeline = KPipeline(lang_code=voice[0])
-    chunks = [audio for _, _, audio in pipeline(text, voice=voice, speed=SPEED)]
-    if not chunks:
-        sys.exit("Kokoro produced no audio")
-    sf.write(out_wav, np.concatenate(chunks), 24000)
+    clip = json.loads(os.environ["VOICE_COACH"])
+    ref = os.path.join(tempfile.mkdtemp(), "coach.ogg")
+    with open(ref, "wb") as f:
+        f.write(base64.b64decode(clip["ogg"]))
+    torch.set_num_threads(os.cpu_count())
+    model = OmniVoice.from_pretrained(snapshot_download(MODEL, revision=MODEL_REV), device_map="cpu", dtype=torch.float32)
+    audio = model.generate(text=text, ref_audio=ref, ref_text=clip["text"], language="en", speed=SPEED)[0]
+    audio = np.asarray(audio, dtype=np.float32).squeeze()
+    audio *= 10 ** ((LOUDNESS - pyloudnorm.Meter(24000).integrated_loudness(audio.astype(np.float64))) / 20)
+    sf.write(out_wav, audio, 24000)
 
 
 def main():
