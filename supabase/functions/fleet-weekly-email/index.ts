@@ -21,9 +21,9 @@
  * rules, trips, events), inside the 10/min quota. Writes nothing to the database.
  *
  * Secrets: GEOTAB_DATABASE / GEOTAB_USERNAME / GEOTAB_PASSWORD (already set),
- * RESEND_API_KEY, FLEET_EMAIL_FROM ("Jeff's Junk Fleet <fleet@...>") and
- * FLEET_EMAIL_TO (comma-separated). The addresses live in secrets, not in this
- * file, so they are never in the repo.
+ * and RESEND_KEY (the one send-report-email already uses). Who gets the email is
+ * the fleet_email_to row of public.cron_config (comma-separated), so the
+ * addresses are never in the repo.
  */
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
@@ -73,6 +73,7 @@ const SILENT_DAYS = 7;        // a tracker quiet this long is "silent"
 const DROVE_HOURS = 1;        // under this a vehicle did not really go out
 const RULE_ENGINE_LIGHT = "RuleEngineLightOnId";
 const RULE_UNPLUGGED = "RuleUnauthorizedDeviceRemovalId";
+const FROM = "Jeff's Junk Fleet <jeffsjunk@resend.dev>";   // same sender as send-report-email
 const RULE_FAULT_NAME = "Engine Fault Exception";   // a rule made in this database
 
 // --- dates ---
@@ -282,23 +283,23 @@ function htmlFor(w: Week): string {
 }
 
 async function send(to: string[], subject: string, html: string): Promise<string> {
-  const key = Deno.env.get("RESEND_API_KEY");
-  const from = Deno.env.get("FLEET_EMAIL_FROM");
-  if (!key || !from) throw new Error("Missing RESEND_API_KEY or FLEET_EMAIL_FROM secret");
+  const key = Deno.env.get("RESEND_KEY");
+  if (!key) throw new Error("Missing RESEND_KEY secret");
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { "Authorization": `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from, to, subject, html }),
+    body: JSON.stringify({ from: FROM, to, subject, html }),
   });
   if (!res.ok) throw new Error(`Resend HTTP ${res.status}: ${await res.text()}`);
   return (await res.json()).id;
 }
 
-function recipients(body: Record<string, unknown>): string[] {
+async function recipients(body: Record<string, unknown>): Promise<string[]> {
   if (Array.isArray(body.to)) return body.to.map(String);
-  const list = Deno.env.get("FLEET_EMAIL_TO");
-  if (!list) throw new Error("Missing FLEET_EMAIL_TO secret");
-  return list.split(",").map((s) => s.trim()).filter(Boolean);
+  const { data, error } = await supabase
+    .from("cron_config").select("value").eq("key", "fleet_email_to").single();
+  if (error) throw new Error(`cron_config has no fleet_email_to row: ${error.message}`);
+  return data.value.split(",").map((s: string) => s.trim()).filter(Boolean);
 }
 
 /** Only the database calls this function (pg_cron). It sends the shared secret
@@ -328,7 +329,7 @@ Deno.serve(async (req) => {
     const html = htmlFor(week);
     if (body.preview === true) return json({ ok: true, subject, week, html }, 200);
 
-    const to = recipients(body);
+    const to = await recipients(body);
     const id = await send(to, subject, html);
     return json({ ok: true, subject, sent_to: to.length, id }, 200);
   } catch (err) {
