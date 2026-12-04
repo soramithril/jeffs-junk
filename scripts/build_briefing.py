@@ -15,7 +15,9 @@ is free and we only need it once a day.
 The voice is Jake's friend's coach voice, cloned with OmniVoice (k2-fsa) with the friend's
 OK (Jake, 2026-12-04). OmniVoice's model is licensed for non-commercial use; this TV is
 Jake's own screen in his own space, so that's his call. The clip lives only in the
-VOICE_COACH secret (made by soramithril/tv-voice tools/pack_voice.py), never in this repo.
+VOICE_COACH secret, never in this repo: it is coach-new in the private
+soramithril/tv-voice-clips (the friend's newer recording, Dec 4), packed by
+soramithril/tv-voice tools/pack_voice.py.
 """
 
 import datetime
@@ -35,7 +37,7 @@ SUPABASE_URL = "https://okoqzbdyfjfgcdgmcamq.supabase.co"
 ANON_KEY = "sb_publishable_zN3Npl7I-6qUjilF_fhLnQ_5aMtilJk"
 
 MODEL, MODEL_REV = "k2-fsa/OmniVoice", "3fc979d1cd72492cd679c5ac2611e0d7ac047ba1"   # pinned, same as soramithril/tv-voice
-SPEED = 0.8             # the coach's clip runs about 4 words a second; Jake found Kokoro's normal pace fast on the TV (2026-10-16)
+SPEED = 0.7             # the coach's clip runs about 4.5 words a second; 0.7 brings him to about 3, Kokoro's pace on the TV (Jake 2026-10-16)
 LOUDNESS = -25.0        # LUFS: as loud as the Kokoro announcements were, so the TV's volume stays right
 
 # Truck -> regular driver, mirroring AUTO_ASSIGNMENTS in app-leaderboard.js and
