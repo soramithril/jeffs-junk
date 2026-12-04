@@ -2,17 +2,23 @@
 """
 Builds the office TV's 9 AM spoken briefing.
 
-Runs in GitHub Actions, not in Supabase: Kokoro is a PyTorch model and Supabase
+Runs in GitHub Actions, not in Supabase: the voice model is PyTorch and Supabase
 edge functions are Deno sandboxes with no GPU, so they cannot host it. The runner
 is free and we only need it once a day.
 
   1. sign in to Supabase as the officetv display account (read-only)
   2. count today's work
   3. write it as something worth listening to
-  4. speak it with Kokoro-82M (Apache 2.0, free, no API key)
+  4. speak it in the coach voice (OmniVoice, free, no API key)
   5. leave briefing.mp3 + briefing.json for the workflow to publish
 
-The voice is a licensed open model, NOT a clone of any real person.
+The voice is Jake's friend's coach voice, cloned with OmniVoice (k2-fsa) with the friend's
+OK (Jake, 2026-12-04). OmniVoice's model is licensed for non-commercial use; this TV is
+Jake's own screen in his own space, so that's his call. The clip lives only in the
+VOICE_COACH secret, never in this repo: it is coach-new-calm in the private
+soramithril/tv-voice-clips (the calmest stretch of the friend's newer recording, Dec 4;
+the whole clip sounded "pretty aggressive"), packed by soramithril/tv-voice
+tools/pack_voice.py.
 """
 
 import datetime
@@ -31,9 +37,9 @@ SUPABASE_URL = "https://okoqzbdyfjfgcdgmcamq.supabase.co"
 # Authorization carries the signed-in user's token and nothing else.
 ANON_KEY = "sb_publishable_zN3Npl7I-6qUjilF_fhLnQ_5aMtilJk"
 
-VOICE = "af_heart"      # ROSE's voice (American female) — Jake 2026-11-12, replaces bm_daniel
-# Kokoro's accent is the voice name's first letter: a = American, b = British
-SPEED = 0.9             # a touch slower than Kokoro's 1.0 — Jake found 1.0 fast on the TV (2026-10-16)
+MODEL, MODEL_REV = "k2-fsa/OmniVoice", "3fc979d1cd72492cd679c5ac2611e0d7ac047ba1"   # pinned, same as soramithril/tv-voice
+SPEED = 0.6             # the coach's clip runs about 5 words a second; 0.6 brings him to about 3, Kokoro's pace on the TV (Jake 2026-10-16)
+LOUDNESS = -25.0        # LUFS: as loud as the Kokoro announcements were, so the TV's volume stays right
 
 # Truck -> regular driver, mirroring AUTO_ASSIGNMENTS in app-leaderboard.js and
 # TRUCK_DRIVERS in office-tv.html. Kept in step with those by hand; there is no
@@ -219,65 +225,103 @@ def totals(rows, d0, d1):
 # the others, so a line only comes back after every other line in its list has
 # had a turn. Nothing is stored: the date alone picks the line.
 
+# Ted Lasso-style, to go with the coach voice (Jake 2026-12-04: "even more ted lassoy, like 3x
+# more", "more of what he says"): lines in his folksy style, using only his short catchphrases
+# (believe, be a goldfish, smells like potential, be curious not judgmental, barbecue sauce),
+# never longer quotes from the show. The numbers in between still stay plain.
 OPENERS = {
-    0: ["Good morning, it's {date}. Fresh week, let's set the pace.",
-        "Morning, team. It's {date}, a brand new week.",
-        "Happy Monday, everyone. It's {date}.",
-        "Good morning. It's {date}, and the week starts now.",
-        "Morning, all. It's {date}. Let's start the week strong.",
-        "Good morning, team. New week, it's {date}.",
-        "Rise and shine, it's {date}.",
-        "Morning, everyone. It's {date}, let's get the week rolling."],
-    1: ["Good morning, it's {date}.",
-        "Morning, team. It's {date}, day two of the week.",
-        "Good morning, everyone. {date} is here.",
-        "Morning, all. It's {date}, let's keep it going.",
-        "Happy Tuesday. It's {date}.",
-        "Good morning, team. It's {date}, here's the day."],
-    2: ["Good morning, it's {date}. Halfway there.",
-        "Morning, team. It's {date}, the middle of the week.",
-        "Happy Wednesday, everyone. It's {date}.",
-        "Good morning. It's {date}, hump day.",
-        "Morning, all. It's {date}, the week is half done.",
-        "Good morning, team. It's {date}, over the hump we go."],
-    3: ["Good morning, it's {date}. Almost Friday.",
-        "Morning, team. It's {date}, one more after this.",
-        "Happy Thursday, everyone. It's {date}.",
-        "Good morning. It's {date}, the weekend is in sight.",
-        "Morning, all. It's {date}, let's have a good one.",
-        "Good morning, team. It's {date}, the home stretch."],
-    4: ["Happy Friday! It's {date}.",
-        "Good morning, it's {date}. Last push before the weekend.",
-        "Morning, team. It's {date}, the weekend is almost here.",
-        "Good morning, everyone. Friday is finally here, it's {date}.",
-        "Morning, all. It's {date}, let's finish the week strong.",
-        "Happy Friday, team. It's {date}, one more day."],
+    0: ["Well, howdy, y'all! It's {date}. Mondays get a bad rap, but I think they're just misunderstood, like a porcupine that wants a hug.",
+        "Good morning, team! It's {date}, and a brand new week is like a fresh jar of peanut butter. Nobody's put a knife in it yet.",
+        "Hey now! It's {date}. New week, clean slate, and a whole lot of bins with our names on them.",
+        "Rise and shine, folks! It's {date}. I've got a feeling about this week, and it's the good kind, like when the pie comes out of the oven.",
+        "Top of the morning, y'all! It's {date}. Let's treat this week like opening day, hearts full and shoelaces tied.",
+        "Good morning, everybody! It's {date}. My granny always said a Monday is just a Friday that hasn't grown up yet.",
+        "Howdy, team! It's {date}. Coffee's on, the trucks are fueled, and I believe in every single one of you.",
+        "Well, good morning, y'all! It's {date}. Let's start this week like a puppy at a sprinkler, all heart and no hesitation.",
+        "Good morning, y'all! It's {date}, and you know what a brand new week smells like? Potential.",
+        "Hey now! It's {date}. Whatever happened last week, be a goldfish. Fresh start, fresh tank."],
+    1: ["Good morning, y'all! It's {date}. Tuesday is the Ringo of the week. Nobody's favorite, but the band doesn't work without it.",
+        "Howdy, team! It's {date}. Yesterday's in the books, and today's a blank page just begging for some nice handwriting.",
+        "Hey now! It's {date}. Day two, and we're already rolling like a tumbleweed with a tailwind.",
+        "Good morning, folks! It's {date}. Tuesday is like a second date. The nerves are gone, so let's have some fun.",
+        "Well, howdy! It's {date}. If Monday was the warm-up, today's the real deal.",
+        "Rise and shine, y'all! It's {date}. Let's be the kind of team that makes a Tuesday feel like a Friday.",
+        "Howdy, y'all! It's {date}. Here's your Tuesday homework: be curious, not judgmental."],
+    2: ["Good morning, y'all! It's {date}, hump day. We're halfway up the hill, and the view keeps getting prettier.",
+        "Howdy, team! It's {date}. Wednesday is the middle seat of the week, so let's make it a comfy one.",
+        "Hey now! It's {date}. That's halftime, folks. Orange slices for everybody, then right back out there.",
+        "Well, good morning! It's {date}. The week's half done, and y'all are doing it like champions.",
+        "Rise and shine, folks! It's {date}, hump day. Even a camel needs a pep talk now and then, so this one's for you.",
+        "Good morning, everybody! It's {date}. Over the hump we go, like a minivan over a speed bump. Nice and gentle.",
+        "Hey now! It's {date}, hump day. Picture a big old sign on the wall that says believe, because I sure do."],
+    3: ["Good morning, y'all! It's {date}. Thursday is the opening act for Friday, so let's give them a show.",
+        "Howdy, team! It's {date}. One more sleep till Friday, and I'm as giddy as a kid on Christmas Eve.",
+        "Hey now! It's {date}. The weekend's peeking over the fence like a nosy neighbor.",
+        "Well, good morning! It's {date}. We're in the home stretch, and y'all are running like thoroughbreds.",
+        "Rise and shine, folks! It's {date}. Almost Friday, and I can taste it. Tastes like barbecue.",
+        "Good morning, everybody! It's {date}. Let's make today so good that Friday gets a little jealous.",
+        "Good morning, team! It's {date}. Somebody asked me what I believe in, and I said, I believe in believe."],
+    4: ["Happy Friday, y'all! It's {date}, and I can smell the weekend from here. Smells like pancakes and freedom.",
+        "Well, howdy! It's {date}. Last game of the week, so let's leave it all out on the field.",
+        "Hey now! It's {date}. Let's finish this week like the last song at a wedding, everybody out on the dance floor.",
+        "Good morning, team! It's {date}. One more push, and then the weekend, sweeter than a fresh-baked biscuit.",
+        "Rise and shine, y'all! It's {date}. Fridays are like dessert, and y'all earned every bite.",
+        "Good morning, everybody! Friday is finally here, it's {date}. Let's go make the weekend proud of us.",
+        "Happy Friday, y'all! It's {date}. Raise your coffee cups. Barbecue sauce!"],
 }
 CLOSERS = {
-    0: ["Have a great Monday.", "Let's make it a good week.", "Have a good one.",
-        "Let's get after it.", "Good luck out there."],
-    1: ["Have a good one.", "Have a great Tuesday.", "Let's keep it rolling.",
-        "Good luck out there.", "Drive safe."],
-    2: ["Have a good one.", "Have a great Wednesday.", "Downhill from here.",
-        "Drive safe out there.", "Let's keep it moving."],
-    3: ["Have a good one.", "Have a great Thursday.", "One more day after this.",
-        "Drive safe out there.", "Finish strong."],
-    4: ["Have a great weekend.", "Finish strong and enjoy the weekend.",
-        "Drive safe, and have a good weekend.", "Last one of the week, let's make it count.",
-        "Enjoy the weekend, everyone."],
+    0: ["Now go out there and be the kind of folks your grandma brags about.",
+        "Y'all take care of each other out there. That's the whole playbook.",
+        "Let's go have ourselves a week. I believe in y'all.",
+        "Be kind, haul smart, and make this Monday wish it had met us sooner.",
+        "Alright, team, hands in. On three, let's go!",
+        "Now go on out there and believe."],
+    1: ["Y'all go get them. I'll be cheering from the sidelines.",
+        "Drive safe, smile big, and save room for lunch.",
+        "Now go out there and be the best part of somebody's day.",
+        "Let's keep this train rolling. Choo choo!",
+        "Take care of each other out there, partners.",
+        "And if somebody honks at you today, be a goldfish."],
+    2: ["Downhill from here, y'all. Hands on the wheel and hearts wide open.",
+        "Go make this the best Wednesday yet. I'm proud of y'all.",
+        "Drive safe out there. Bins can be replaced, but y'all can't.",
+        "Let's keep it moving like a conga line at a family reunion.",
+        "Be good to each other out there. That's how we win.",
+        "Be curious, not judgmental, and drive safe out there."],
+    3: ["One more after this, y'all. Let's make it count.",
+        "Finish strong, and remember, I believe in every one of you.",
+        "Drive safe out there, and wave at somebody who looks like they need it.",
+        "Go get them, team. Friday's waiting at the finish line with a big old hug.",
+        "Take care of each other out there. Nobody hauls alone.",
+        "Believe, y'all. See you out there."],
+    4: ["Y'all take care of each other out there, and have yourselves a great weekend.",
+        "Finish strong, then go enjoy that weekend like a golden retriever at the beach.",
+        "Drive safe, and have a weekend so good it needs a sequel.",
+        "Last one of the week, y'all. Let's go out like a fireworks finale.",
+        "Enjoy the weekend, everybody. Y'all earned every bit of it.",
+        "Have a great weekend, everybody. Barbecue sauce!"],
 }
-WEEKEND_BACK = "Welcome back from the long weekend. It's {date}."
+WEEKEND_BACK = "Welcome back from the long weekend, y'all! It's {date}. I missed you like a porch misses its rocking chair."
 
-WET = ["Mind the driveways.", "Wet one out there, take it easy on the lawns.",
-       "Roads will be slick, give yourselves extra room."]
-SNOW = ["Snow on the way, take it slow out there.", "Snowy one today, mind the driveways.",
-        "Watch the roads, it's a snowy one."]
-COLD = ["Bundle up, it's a cold one.", "Dress warm out there."]
-HOT = ["Hot one today, drink lots of water.", "Stay hydrated out there."]
-BUSY = ["Big day on the board.", "Busy one, let's stay ahead of it.",
-        "Full board today, let's keep it moving."]
-QUIET = ["Nice and light today.", "Easy board today, a good day to catch up.",
-         "Light one today."]
+WET = ["Wet one out there, so mind those driveways. Lawns have feelings too.",
+       "Rain's coming down like it's got something to prove. Take it slow on the lawns.",
+       "Roads will be slicker than a greased pig at the county fair, so give yourselves extra room."]
+SNOW = ["Snow's coming down, so take it slow out there. No bin is worth a ditch.",
+        "Snowy one today. Treat those roads like your grandma's good china, nice and gentle.",
+        "It's a snow globe out there, y'all. Watch the roads and keep it easy."]
+COLD = ["Colder than a snowman's sneeze out there, so bundle up.",
+        "Colder than January back home in Kansas out there. Bundle up, y'all.",
+        "It's a cold one, y'all. Layers on layers, like a good lasagna."]
+HOT = ["Hotter than a jalapeno in July out there, so drink lots of water.",
+       "Hotter than a Kansas City barbecue pit out there, so drink lots of water.",
+       "It's a scorcher, y'all. Stay hydrated, and grab some shade when you can."]
+BUSY = ["Big board today. More bins than a bakery's got biscuits, so let's stay ahead of it.",
+        "Big board today, busier than a Kansas City barbecue joint on game day.",
+        "Busy one today, busier than a beaver in a lumberyard. Let's keep it moving.",
+        "Full board today. It's a big old buffet of bins, so pace yourselves."]
+QUIET = ["Nice and light today, like a Sunday drive. Good day to catch up.",
+         "Easy board today. Let's use it to tidy up and catch our breath.",
+         "Light one today. Even a racehorse needs a stroll now and then."]
 
 
 def pick(lines, key, step):
@@ -336,13 +380,14 @@ def holiday_name(d):
 
 
 JOKES = [   # short, said right after a name, so a call-out lands kindly
-    "the dump will still be there.",
-    "it's a junk truck, not a race car.",
-    "the bins aren't going to run away.",
+    "this ain't NASCAR, partner. The bins will wait for you, I promise.",
+    "the dump will still be there, buddy. It ain't going anywhere.",
+    "slow and steady, like grandma's pot roast.",
     "we haul junk, not lap records.",
-    "speed limit signs aren't suggestions.",
-    "the couch in the back wants to arrive in one piece.",
-    "easy on the gas, the fuel bill has feelings.",
+    "speed limit signs aren't suggestions. They're more like love letters from the town.",
+    "easy on the gas. The fuel bill has feelings too.",
+    "that couch in the back wants to arrive in one piece, not in a highlight reel.",
+    "ease off the gas, then be a goldfish about it. We already forgot.",
 ]
 
 
@@ -359,7 +404,7 @@ def last_week_lines(rows, today, day_step):
         return []
     best = min(named, key=lambda n: named[n]["rate"])
     worst = max(named, key=lambda n: named[n]["rate"])
-    lines = ["Last week's best driver: %s. Nice work." % best]
+    lines = ["Last week's best driver: %s. Smooth as sweet tea, buddy. Proud of you." % best]
     if worst != best:
         lines.append("Most speeding: %s. %s" % (worst, joke(worst, day_step)))
     return lines
@@ -378,11 +423,11 @@ def this_week_lines(rows, today, day_step):
     worse = max(both, key=lambda n: both[n])
     lines = []
     if both[better] <= -2:
-        lines.append("Most improved this week: %s. Nice work." % better)
+        lines.append("Most improved this week: %s. Now that's what I call growth, partner." % better)
     if both[worse] >= 2:
         lines.append("Speeding is up for %s. %s" % (worse, joke(worse, day_step)))
     else:
-        lines.append("Nobody is speeding more than last week. Good job, team.")
+        lines.append("Nobody is speeding more than last week. Y'all make an old coach proud.")
     return lines
 
 
@@ -398,7 +443,7 @@ def write_driving_report(rows, today):
     body = driving_lines(rows, today, today.toordinal())
     if not body:
         return None
-    return " ".join(["Driving report."] + body + ["Drive safe."])
+    return " ".join(["Time for the driving report, y'all."] + body + ["Drive safe out there."])
 
 
 def remark(s, today, day_step):
@@ -406,9 +451,9 @@ def remark(s, today, day_step):
     nxt = today + datetime.timedelta(days=1)
     monday = today + datetime.timedelta(days=3)
     if today.weekday() == 4 and holiday_name(monday):
-        return "Long weekend coming up. Monday is %s." % holiday_name(monday)
+        return "Long weekend coming up, y'all! Monday is %s, so rest up and come back shining." % holiday_name(monday)
     if nxt.weekday() < 5 and holiday_name(nxt):
-        return "Heads up, tomorrow is %s." % holiday_name(nxt)
+        return "Heads up, partners, tomorrow is %s." % holiday_name(nxt)
 
     w = s.get("weather")
     if w:
@@ -429,7 +474,7 @@ def remark(s, today, day_step):
 
     xmas = datetime.date(today.year, 12, 25)
     if datetime.date(today.year, 11, 1) <= today < xmas and (today.month == 12 or today.weekday() == 4):
-        return "%s till Christmas." % plural((xmas - today).days, "day", "days")
+        return "%s till Christmas. Santa's checking his list, so be extra nice out there." % plural((xmas - today).days, "day", "days")
     return None
 
 
@@ -477,7 +522,9 @@ def write_script(s, today):
 
     w = s.get("weather")
     if w:
-        lines.append("%d degrees%s." % (w["high"], " and " + w["sky"] if w["sky"] else ""))
+        # "minus" spelled out: the coach voice reads "-7" as "seven" (tested 2026-12-04)
+        lines.append("%s%d degrees%s." % ("minus " if w["high"] < 0 else "", abs(w["high"]),
+                                          " and " + w["sky"] if w["sky"] else ""))
 
     r = remark(s, today, day_step)
     if r:
@@ -488,17 +535,31 @@ def write_script(s, today):
 
 
 def speak(text, out_wav):
-    from kokoro import KPipeline
-    import soundfile as sf
+    """The coach, cloned from the VOICE_COACH secret: {"text": what the clip says, "ogg": base64 Ogg/Opus}."""
+    import base64
+    import tempfile
     import numpy as np
+    import pyloudnorm
+    import soundfile as sf
+    import torch
+    from huggingface_hub import snapshot_download
+    from omnivoice import OmniVoice
+    from pyloudnorm.iirfilter import IIRfilter
 
-    voice = os.environ.get("BRIEFING_VOICE", "").strip() or VOICE
-    print("voice: %s" % voice)
-    pipeline = KPipeline(lang_code=voice[0])
-    chunks = [audio for _, _, audio in pipeline(text, voice=voice, speed=SPEED)]
-    if not chunks:
-        sys.exit("Kokoro produced no audio")
-    sf.write(out_wav, np.concatenate(chunks), 24000)
+    clip = json.loads(os.environ["VOICE_COACH"])
+    ref = os.path.join(tempfile.mkdtemp(), "coach.ogg")
+    with open(ref, "wb") as f:
+        f.write(base64.b64decode(clip["ogg"]))
+    torch.set_num_threads(os.cpu_count())
+    model = OmniVoice.from_pretrained(snapshot_download(MODEL, revision=MODEL_REV), device_map="cpu", dtype=torch.float32)
+    audio = model.generate(text=text, ref_audio=ref, ref_text=clip["text"], language="en", speed=SPEED)[0]
+    audio = np.asarray(audio, dtype=np.float64).squeeze()
+    # softer: his recording is high-energy throughout, so take the edge off (5 dB less above 3 kHz)
+    # and add a little warmth (2 dB more below 250 Hz). Jake approved this sound 2026-12-04
+    audio = IIRfilter(-5.0, 0.707, 3000.0, 24000, "high_shelf").apply_filter(audio)
+    audio = IIRfilter(2.0, 0.707, 250.0, 24000, "low_shelf").apply_filter(audio)
+    audio *= 10 ** ((LOUDNESS - pyloudnorm.Meter(24000).integrated_loudness(audio)) / 20)
+    sf.write(out_wav, audio.astype(np.float32), 24000)
 
 
 def main():
