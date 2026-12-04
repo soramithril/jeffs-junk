@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '787';
+var APP_VERSION = '788';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -14214,69 +14214,39 @@ function paintSvcTabIcons(){
   });
   if(typeof atabsSync==='function'){ try{atabsSync('svc');}catch(e){} }
 }
-// Sidebar nav rail: swap each item's feather glyph for the matching JWGIcons
-// emboss tile. Keyed by the item's onclick so no markup edits
-// are needed; the feather SVG stays as a fallback if a key is missing or JS
-// fails. Runs once on load. Some items reuse an existing glyph (crew/team/user
-// -> clients, bin fleet -> junk container, furniture quote -> junkQuote,
-// inventory -> allJobs list, staff check-in -> confirmed, email templates -> email).
-var NAV_ICO={
-  "newJob()":'newJob', "go('dashboard')":'dashboard', "go('jobs')":'allJobs',
-  "goJwg('schedule')":'schedule', "go('clients')":'clients', "go('landscaping')":'landscaping',
-  "goJwg('summer')":'summerWinter', "goJwg('winter')":'summerWinter', "go('documents')":'documents', "go('writtenquotes')":'edit', "go('usage')":'analytics',
+// Sidebar menu pictures: one iPhone-style app tile per page, each page its own
+// (drawn in ChatGPT, Dec 2026, Jake's pick). Keyed by the item's onclick, so the
+// menu markup is untouched; the More tools toggle gets the toolbox. Only the
+// menu uses tiles: the rest of the app keeps the small JJ3D artwork, because a
+// tile drawn at 17px reads as a blob. Analytics ships as chart.webp: ad
+// blockers drop any request with "analytics" in the path.
+var NAV_TILE={
+  "newJob()":'newJob', "go('dashboard')":'dashboard', "go('clients')":'clients', "go('jobs')":'allJobs',
+  "go('bininventory')":'binFleet', "goJwg('schedule')":'schedule', "go('landscaping')":'extraJobs',
+  "goJwg('summer')":'lawn', "goJwg('winter')":'snow', "go('messages')":'messages',
+  "go('pricing')":'binPricing', "go('drdcalc')":'furnQuote', "go('photoquotes')":'quotes', "go('prospects')":'prospects',
   "go('livejobs')":'liveJobs', "go('dispatch')":'dispatch', "go('vehicles')":'vehicles',
-  "go('crew')":'clients', "go('damage')":'damage', "go('bininventory')":'junk',
-  "go('drdcalc')":'junkQuote', "go('pricing')":'pricing', "go('junkquotes')":'confirmed', "go('photoquotes')":'confirmed',
-  "go('bookings')":'schedule', "go('analytics')":'analytics', "go('ourprices')":'pricing',
-  "openFurniturePrices()":'furniture', "go('team')":'clients', "openUserManager()":'clients',
-  "go('staffcheckin')":'confirmed', "go('emailtemplates')":'email', "goJwg('inventory')":'allJobs',
-  "goJwg('clothing')":'clothing', "go('suggestions')":'advisor', "go('messages')":'email', "openPushSettings()":'bell'
+  "go('documents')":'documents', "go('writtenquotes')":'writtenQuotes', "go('suggestions')":'suggestions',
+  "go('bookings')":'bookings', "go('emailtemplates')":'emailTemplates',
+  "go('ourprices')":'ourPrices', "openFurniturePrices()":'furniturePrices',
+  "go('analytics')":'chart', "go('usage')":'usage',
+  "go('team')":'team', "go('staffcheckin')":'staffCheckIn', "openUserManager()":'users',
+  "goJwg('inventory')":'inventory', "goJwg('clothing')":'clothing'
 };
-// Distinct tile colour per nav item so the flyout — and, since v416, the main
-// rail too — reads as a colourful app grid. Rail items are listed first; the
-// rail rests icon-only (collapsible), so colour carries the meaning there.
-var NAV_COLOR={
-  "newJob()":'green', "go('dashboard')":'blue', "go('jobs')":'amber',
-  "goJwg('schedule')":'violet', "go('clients')":'teal', "go('landscaping')":'olive',
-  "goJwg('summer')":'yellow', "goJwg('winter')":'cyan',
-  "go('documents')":'slate', "go('writtenquotes')":'green', "go('usage')":'violet', "go('livejobs')":'cyan',
-  "go('dispatch')":'indigo', "go('vehicles')":'green', "go('crew')":'orange',
-  "go('damage')":'red', "go('bininventory')":'bin',
-  "go('drdcalc')":'violet', "go('pricing')":'yellow', "go('junkquotes')":'orange', "go('photoquotes')":'orange', "go('bookings')":'pink',
-  "go('analytics')":'blue',
-  "go('ourprices')":'green', "openFurniturePrices()":'pink',
-  "go('team')":'indigo', "openUserManager()":'blue', "go('staffcheckin')":'teal',
-  "go('emailtemplates')":'amber', "goJwg('inventory')":'olive', "goJwg('clothing')":'red',
-  "go('suggestions')":'yellow', "go('messages')":'cyan', "openPushSettings()":'orange'
-};
+function navTile(name, size){
+  return '<img class="nav-tile" src="assets/menu-tiles/'+name+'.webp" width="'+size+'" height="'+size+'" alt="">';
+}
+// Runs once on load: rail tiles at 34px, the More tools panel's at 32px.
 function paintNavIcons(){
-  if(!window.JWGIcons) return;
-  var three=!!window.JJ3D;   // illustrated set; rail draws at 34, flyout at 28
   document.querySelectorAll('.sidebar .nav-item').forEach(function(btn){
-    var oc=(btn.getAttribute('onclick')||'').replace(/\s+/g,'');
-    var key=NAV_ICO[oc];
-    if(!key || !JWGIcons.PATHS[key]) return;
+    var oc=btn.getAttribute('onclick').replace(/\s+/g,'');
+    var name=NAV_TILE[oc];
+    if(!name) throw new Error('paintNavIcons: no menu tile for '+oc);
     var ico=btn.querySelector('.icon');
-    if(!ico) return;
-    var color=NAV_COLOR[oc]||JWGIcons.ICON_COLOR[key]||'green';
-    if(btn.closest('#nav-more')){
-      // More-Tools flyout: icon at 28, drawn bare since v613
-      ico.innerHTML=three?JJ3D.rail(key,28):JWGIcons.embossTile(key,{size:28,radius:8,color:color});
-    } else {
-      // main green rail: icon at 34, drawn bare on the green since v613 — the
-      // rail rests icon-only, so the artwork carries the meaning by itself
-      ico.innerHTML=three?JJ3D.rail(key,34):JWGIcons.embossTile(key,{size:34,radius:9,color:color});
-    }
+    ico.innerHTML=navTile(name, btn.closest('#nav-more')?32:34);
     ico.style.background='transparent';
   });
-  // "More tools" toggle row gets a tile too (v418) — same grid glyph, indigo
-  // so it reads as its own thing next to the blue Dashboard tile
-  var moreLbl=document.getElementById('nav-more-label');
-  if(moreLbl && !moreLbl.querySelector('.jwg-emboss') && !moreLbl.querySelector('img.jj3d')){
-    var msvg=moreLbl.querySelector('svg');
-    if(msvg) msvg.outerHTML=three?JJ3D.rail('dashboard',34)
-      :JWGIcons.embossTile('dashboard',{size:34,radius:9,color:'indigo'});
-  }
+  document.querySelector('#nav-more-label svg').outerHTML=navTile('more',34);
 }
 function paintServiceIcons(){ paintSvcPickerIcons(); paintSvcTabIcons(); paintNavIcons(); }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',paintServiceIcons); else paintServiceIcons();

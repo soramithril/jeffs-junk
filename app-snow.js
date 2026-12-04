@@ -426,25 +426,3 @@ window.SnowDesk = (function(){
 
   return {render: render, refresh: refresh, openTypes: openTypes};
 })();
-
-// ── The two menu buttons' icons ───────────────────────────────────────────
-// Lawn & Grounds and Snow & Ice share the Summer & Winter coin until each has
-// its own artwork: the same icon, tinted green and blue. paintNavIcons() (app.js)
-// repaints the menu, so the tint is put back after every repaint.
-(function(){
-  var TINT = {"goJwg('summer')": 75, "goJwg('winter')": 175};
-  function tint(){
-    document.querySelectorAll('.sidebar .nav-item').forEach(function(btn){
-      var deg = TINT[(btn.getAttribute('onclick') || '').replace(/\s+/g, '')];
-      if(deg == null) return;
-      var ico = btn.querySelector('.icon');
-      ico.innerHTML = JJ3D.rail('summerWinter', 34);
-      ico.style.background = 'transparent';
-      var img = ico.querySelector('img');
-      img.style.filter += ' hue-rotate(' + deg + 'deg)';
-    });
-  }
-  var paint = window.paintNavIcons;
-  window.paintNavIcons = function(){ paint.apply(this, arguments); tint(); };
-  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', tint); else tint();
-})();
