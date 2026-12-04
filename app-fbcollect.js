@@ -31,13 +31,17 @@ async function renderFbCollect(dateS){
       + '<span class="fbc-icon">🚚</span>'
       + '<span><strong>Furniture Bank Toronto</strong> collecting from the storage unit'
       + (dateS === today ? ' today' : ' on ' + _fbcDay(dateS)) + '</span>'
+      + '<span class="fbc-edit">✎ Change dates</span>'
       + '</div>';
     return;
   }
   var next = _fbcDates.find(function(d){ return d.collect_date >= today; });
   el.innerHTML = '<button type="button" class="fbc-chip" onclick="openFbCollections()" title="Furniture Bank Toronto collection dates">'
     + '🚚 ' + (next ? 'Next FB Toronto collection: <strong>' + _fbcDay(next.collect_date) + '</strong>'
-                    : 'No FB Toronto collection booked — add a date')
+                    : 'No FB Toronto collection booked')
+    // The chip read as a plain label, so nobody knew the dates could be changed from it
+    // (Jake, 2026-12-04). It now says what a click does.
+    + '<span class="fbc-edit">' + (next ? '✎ Add or change dates' : '＋ Add a date') + '</span>'
     + '</button>';
 }
 

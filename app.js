@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '791';
+var APP_VERSION = '792';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -3538,8 +3538,8 @@ function renderNeedsYou(){
       var cdTxt=daysUntil<=0?(isBinJob?'out today':'today'):daysUntil===1?(isBinJob?'out tomorrow':'tomorrow'):(new Date(dropD2+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'})+' · '+daysUntil+'d');
       cdChip='<span style="display:inline-flex;align-items:center;gap:5px;flex:none;font-size:12px;font-weight:800;color:'+cdc.fg+';background:'+cdc.bg+';border-radius:8px;padding:6px 11px;white-space:nowrap">'+lineIcon('schedule',12,cdc.fg)+cdTxt+'</span>';
     }
-    var action='<button class="djj-btn green" onclick="event.stopPropagation();openEmailModal(\''+j.id+'\')" style="font-size:13px;padding:9px 18px;border-radius:9px">Send email</button>'
-      +'<button title="This one doesn\'t need a confirmation email — a swap-out, or a customer taking more than one bin today" onclick="event.stopPropagation();markNoEmail(\''+j.id+'\')" style="flex:none;background:var(--surface);border:1.5px solid var(--border);color:var(--muted);font-family:inherit;font-size:13px;font-weight:700;padding:8px 13px;border-radius:9px;cursor:pointer;white-space:nowrap">No email needed</button>';
+    var action='<button class="djj-btn green" onclick="event.stopPropagation();openEmailModal(\''+j.id+'\')" style="font-size:13px;padding:9px 18px;border-radius:9px">'+(isSwapDrop(j)?'Send swap-out email':'Send email')+'</button>'
+      +'<button title="This one doesn\'t need a confirmation email — for example a customer taking more than one bin today" onclick="event.stopPropagation();markNoEmail(\''+j.id+'\')" style="flex:none;background:var(--surface);border:1.5px solid var(--border);color:var(--muted);font-family:inherit;font-size:13px;font-weight:700;padding:8px 13px;border-radius:9px;cursor:pointer;white-space:nowrap">No email needed</button>';
     return '<div class="ny-row" data-nyk="'+j.id+':email" style="display:flex;align-items:center;gap:14px;background:#f9fbfd;border:1px solid var(--border);border-left:3px solid #2563eb;border-radius:12px;padding:13px 16px;margin-bottom:7px">'
       +'<span style="flex:none;width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:17px;background:#eaf2ff">'+icon+'</span>'
       +'<div style="flex:1;min-width:0"><div class="ny-title" style="font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+titleHtml+'</div><div class="ny-meta" style="font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+szClean+'</div></div>'
@@ -11642,6 +11642,11 @@ function _avoidSundayPickup(dateStr){
 // buttons both need a number of days. Taking the digits off the front read "1 month" as 1,
 // which put every monthly rental on the flat 3-day rate and its deposit (Jake, 2026-08-31).
 // "3 days" and "7 days" only ever worked by luck. One reader now, so there is one answer.
+// What a bin costs for each day it stays past its booked pickup date. One flat rate for
+// every size and every town (Jake, 2026-12-04). The pricing page card and the bin
+// extension email both read it from here.
+var BIN_EXTRA_DAY_RATE = 25;
+
 function binDurationDays(txt){
   var t=String(txt||'').trim().toLowerCase();
   if(!t) return 0;
@@ -13550,6 +13555,7 @@ function swapOutBin(id){
     document.body.appendChild(modal);
   }
   var addrLabel=(j.address?j.address.split(',')[0]:'')+(j.city?' · '+j.city:'');
+  var swapDays=binDurationDays(j.binDuration);
 
   // Bin chooser — only when 2+ bins out at this address
   var chooserHtml;
@@ -13584,7 +13590,19 @@ function swapOutBin(id){
       +chooserHtml
       +'<div style="margin-bottom:12px">'
         +'<label style="display:block;font-size:12px;font-weight:700;color:var(--muted);margin-bottom:6px">Swap date — is it being swapped today?</label>'
-        +'<input type="date" id="swap-out-date" value="'+today+'" style="width:100%;padding:9px 11px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);font-size:14px">'
+        +'<input type="date" id="swap-out-date" value="'+today+'" onchange="_swapDateChanged()" style="width:100%;padding:9px 11px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);font-size:14px">'
+      +'</div>'
+      // The new bin's pickup date. A swap used to leave it empty, so the pickup was on no
+      // schedule and the swap-out email had no date to give the customer (Jake, 2026-12-04).
+      // Worked out from the rental length when the booking has one; half of them don't,
+      // and then it is typed here.
+      +'<div style="margin-bottom:12px">'
+        +'<label style="display:block;font-size:12px;font-weight:700;color:var(--muted);margin-bottom:6px">Pick-up date for the new bin</label>'
+        +'<input type="date" id="swap-new-pickup" data-days="'+swapDays+'" value="'+(swapDays?_binPickupAfter(today,swapDays):'')+'" oninput="this.dataset.touched=1" style="width:100%;padding:9px 11px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);font-size:14px">'
+        +'<div style="font-size:12px;color:var(--muted);margin-top:5px">'
+          +(swapDays?'Worked out from the '+_esc(j.binDuration)+' rental. Change it if the customer wants it longer or shorter.'
+                    :'This booking has no rental length, so choose the date. Leave it empty if the customer will call.')
+        +'</div>'
       +'</div>'
       // Which bin is going OUT, chosen here rather than left blank and assigned in a
       // second trip through another screen — and it lets the note name both bins.
@@ -13610,6 +13628,14 @@ function swapOutBin(id){
   modal.classList.add('open');
 }
 
+// Moving the swap date moves the worked-out pickup date with it, unless it was typed by hand.
+function _swapDateChanged(){
+  var pk=document.getElementById('swap-new-pickup');
+  var days=parseInt(pk.dataset.days,10);
+  if(!days || pk.dataset.touched) return;
+  pk.value=_binPickupAfter(document.getElementById('swap-out-date').value||todayStr(), days);
+}
+
 async function _doSwapOutBin(){
   var pickEl=document.querySelector('#swap-out-modal input[name="swap-bin-pick"]:checked')
           || document.querySelector('#swap-out-modal input[name="swap-bin-pick"][type="hidden"]');
@@ -13618,6 +13644,8 @@ async function _doSwapOutBin(){
   var oldJob=jobs.find(function(x){return x.id===pickEl.value;});
   if(!oldJob){toast('Job not found','error');return;}
   var swapDate=dateEl.value||todayStr();
+  var newPickup=document.getElementById('swap-new-pickup').value;
+  if(newPickup && newPickup<swapDate){ toast('⚠ The new bin can\'t be picked up before the swap date.','error'); return; }
   closeM('swap-out-modal');
 
   // A swap is two writes that only make sense together. The old rental used to be closed off
@@ -13671,11 +13699,14 @@ async function _doSwapOutBin(){
   var newJob={
     id:newId, service:'Bin Rental', status:'',
     name:oldJob.name, phone:oldJob.phone, address:oldJob.address, city:oldJob.city,
+    // The booking's own email comes across, so the swap-out email goes to the same
+    // person the drop-off one did instead of falling back to the client record.
+    emails:(oldJob.emails||[]).slice(),
     date:swapDate, time:oldJob.time, price:oldJob.price, paid:'Unpaid',
     notes:swapLine+(carried?'\n'+carried:''),
     referral:oldJob.referral, confirmed:false, emailSent:false,
     binSize:oldJob.binSize, binDuration:oldJob.binDuration,
-    binDropoff:swapDate, binPickup:'', binInstatus:'',
+    binDropoff:swapDate, binPickup:newPickup, binInstatus:'',
     binSide:oldJob.binSide, binBid:newBid, clientId:oldJob.clientId,
     deposit:'', depositPaid:false, payMethod:oldJob.payMethod,
     recurring:oldJob.recurring, recurInterval:oldJob.recurInterval,
@@ -13701,7 +13732,10 @@ async function _doSwapOutBin(){
     : ('Swap booked for '+fd(swapDate)+': bin '+goingNo+' picked up. New job '+newId+' — pick its bin when you know it.'));
   closeM('detail-modal');
   await loadJobsPage(jobsPage);
-  openDetail(newId);
+  // Straight to the swap-out email (Kelly, 2026-12-04), unless this customer never wants
+  // confirmations, in which case the new job opens as it always did.
+  if(_jjNoConfirmClient(newJob.clientId)) openDetail(newId);
+  else openEmailModal(newId);
 }
 
 function markConfirmed(id){
@@ -15447,17 +15481,23 @@ var defaultPresets = {
     subject: 'Your Bin Rental – Drop-off Confirmation',
     body: 'Hi {name},\n\nThis is a confirmation that your {binSize} bin will be dropped off on {dropoffDate}.\n\nRental duration: {duration}\nScheduled pick-up: {pickupDate}\n\nPlease ensure there is adequate space in your driveway{side}.\n\nIf you have any questions, please don\'t hesitate to call us!\n\nThank you for choosing Jeff\'s Junk!\n\nBest regards,\nJeff\'s Junk'
   },
+  /* Kelly's ask, 2026-12-04. Shorter than the drop-off one on purpose: this customer
+     already has a bin in the driveway and has read the rules once. */
+  bin_swapout: {
+    subject: 'Your Bin Rental – Swap-out Confirmation',
+    body: 'Hi {name},\n\nThis is a confirmation that we will be swapping out your bin on {dropoffDate}.\n\nWe will pick up the full bin and leave an empty {binSize} bin in the same spot.\n\nAddress: {address}\nScheduled pick-up of the new bin: {pickupDate}\n\nPlease make sure the full bin is not loaded higher than the top and that nothing is blocking it. Swap-outs can happen any time from 8AM to 8PM, so please have it ready by 8AM.\n\nThe same rules apply to the new bin: no hazardous waste, medical waste, tires, propane tanks, paints, liquids or solvents.\n\nIf you have any questions, please call the office at 705-333-7767.\n\nThank you for choosing Jeff\'s Junk!\n\nBest regards,\nJeff\'s Junk'
+  },
   bin_pickup: {
     subject: 'Your Bin Rental – Pick-up Scheduled',
     body: 'Hi {name},\n\nThis is a reminder that we will be picking up your bin on {pickupDate}.\n\nPlease ensure the bin is accessible and nothing is blocking it.\n\nThank you for using Jeff\'s Junk!\n\nBest regards,\nJeff\'s Junk'
   },
   junk_removal: {
     subject: 'Your Junk Removal – Appointment Confirmation',
-    body: 'Hi {name},\n\nThis is a confirmation of your junk removal appointment on {date}.\n\nAddress: {address}\n\nPlease have the items accessible for our crew.\n\nThank you for choosing Jeff\'s Junk!\n\nBest regards,\nJeff\'s Junk'
+    body: 'Hi {name},\n\nThis is a confirmation of your junk removal appointment on {date}.\n\nTime: {time}\nAddress: {address}\n\nPlease have the items accessible for our crew.\n\nThank you for choosing Jeff\'s Junk!\n\nBest regards,\nJeff\'s Junk'
   },
   furniture_bank: {
     subject: 'Furniture Bank Appointment Confirmation',
-    body: 'Hi {name},\n\nThis is a confirmation of your furniture bank appointment on {date}.\n\nAddress: {address}\n\nPlease ensure the furniture is ready and accessible.\n\nThank you for choosing Jeff\'s Junk!\n\nBest regards,\nJeff\'s Junk'
+    body: 'Hi {name},\n\nThis is a confirmation of your furniture bank appointment on {date}.\n\nTime: {time}\nAddress: {address}\n\nPlease ensure the furniture is ready and accessible.\n\nThank you for choosing Jeff\'s Junk!\n\nBest regards,\nJeff\'s Junk'
   },
   junk_quote: {
     subject: 'Your Junk Removal Quote',
@@ -15486,7 +15526,7 @@ var defaultPresets = {
   },
   bin_extension: {
     subject: 'Your Bin Rental – Extension Confirmation',
-    body: 'Hi {name},\n\nThis confirms that your {binSize} bin rental has been extended.\n\nNew pick-up date: {pickupDate}\n\nExtra days are billed at $25 per day past your original pick-up date.\n\nIf you need the bin longer, just give us a call or reply to this email.\n\nThank you for choosing Jeff\'s Junk!\n\nBest regards,\nJeff\'s Junk'
+    body: 'Hi {name},\n\nThis confirms that your {binSize} bin rental has been extended.\n\nNew pick-up date: {pickupDate}\n\nExtra days are billed at {extraDay} per day past your original pick-up date.\n\nIf you need the bin longer, just give us a call or reply to this email.\n\nThank you for choosing Jeff\'s Junk!\n\nBest regards,\nJeff\'s Junk'
   }
 };
 
@@ -15511,7 +15551,11 @@ function fillEmailTemplate(template, j) {
   var dropoffDate = j.binDropoff || j.date || '';
   var pickupDate = j.binPickup || '';
   var duration = j.binDuration || '';
+  // Half the bin bookings carry no rental length, and "Rental duration: TBD" went out on
+  // their drop-off emails. With nothing to say, the whole line comes out.
+  if (!duration) template = template.replace(/^.*\{duration\}.*\r?\n?/gm, '');
   return template
+    .replace(/{extraDay}/g, '$$' + BIN_EXTRA_DAY_RATE)
     .replace(/{name}/g, fullName)
     // "Hi Sarah", not "Hi Sarah Thompson" — a text reads like one, a letter doesn't.
     .replace(/{firstName}/g, fullName.split(' ')[0])
@@ -15537,10 +15581,21 @@ function fillEmailTemplate(template, j) {
     .replace(/\bbin bin\b/gi, 'bin');
 }
 
+/* A bin drop that is the new half of a swap-out. The Swap Out button writes a line
+   starting "SWAP:" on the job, and the office types "SWAP OUT 20-01" by hand when it
+   books one the long way, so the note is the one thing both routes leave behind. Only
+   before the bin lands: once it is dropped the next email is the ordinary pick-up one. */
+function isSwapDrop(j) {
+  return j.service === 'Bin Rental' && j.status !== 'Cancelled'
+    && j.binInstatus !== 'dropped' && j.binInstatus !== 'pickedup'
+    && /^\s*SWAP\b/im.test(j.notes || '');
+}
+
 function guessPresetKey(j) {
   if (j.service === 'Bin Rental') {
     if (j.status === 'Cancelled') return 'bin_cancelled';
     if (j.binInstatus === 'dropped') return 'bin_pickup';
+    if (isSwapDrop(j)) return 'bin_swapout';
     return 'bin_dropoff';
   }
   if (j.service === 'Junk Removal') return 'junk_removal';
@@ -15607,7 +15662,7 @@ async function openEmailModal(id, presetKey) {
    fill from fields the job doesn't carry (a Junk Quote sent "your bin bin"
    this way — job 39772), so switching needs an explicit go-ahead first. */
 var SERVICE_TPL = {
-  'Bin Rental':         {bin_dropoff:1, bin_pickup:1, bin_extension:1, bin_cancelled:1},
+  'Bin Rental':         {bin_dropoff:1, bin_swapout:1, bin_pickup:1, bin_extension:1, bin_cancelled:1},
   'Junk Removal':       {junk_removal:1},
   'Junk Quote':         {junk_quote:1},
   'Furniture Delivery': {furniture_bank:1},
@@ -15867,9 +15922,9 @@ function sendEmail() {
 // ═══════════════════════════════════════
 // EMAIL TEMPLATES — full page (was a modal until v465)
 // ═══════════════════════════════════════
-var ETPL_KEYS = ['bin_dropoff','bin_pickup','bin_extension','junk_removal','furniture_bank','junk_quote','bin_cancelled','review_request','review_text'];
-var ETPL_LABELS = {bin_dropoff:'Bin Drop-off',bin_pickup:'Bin Pick-up',bin_extension:'Bin Extension',junk_removal:'Junk Removal',furniture_bank:'Furniture Bank',junk_quote:'Junk Quote',bin_cancelled:'Bin Cancelled',review_request:'Review Request',review_text:'Review Text'};
-var ETPL_ICONS = {bin_dropoff:'🚛',bin_pickup:'🚚',bin_extension:'🗓️',junk_removal:'🧹',furniture_bank:'🛋️',junk_quote:'📋',bin_cancelled:'🚫',review_request:'⭐',review_text:'💬'};
+var ETPL_KEYS = ['bin_dropoff','bin_swapout','bin_pickup','bin_extension','junk_removal','furniture_bank','junk_quote','bin_cancelled','review_request','review_text'];
+var ETPL_LABELS = {bin_dropoff:'Bin Drop-off',bin_swapout:'Bin Swap-out',bin_pickup:'Bin Pick-up',bin_extension:'Bin Extension',junk_removal:'Junk Removal',furniture_bank:'Furniture Bank',junk_quote:'Junk Quote',bin_cancelled:'Bin Cancelled',review_request:'Review Request',review_text:'Review Text'};
+var ETPL_ICONS = {bin_dropoff:'🚛',bin_swapout:'🔄',bin_pickup:'🚚',bin_extension:'🗓️',junk_removal:'🧹',furniture_bank:'🛋️',junk_quote:'📋',bin_cancelled:'🚫',review_request:'⭐',review_text:'💬'};
 // Texts have no subject line. The box stays in the page (etplStash reads it) but hidden.
 var ETPL_NO_SUBJECT = {review_text:1};
 /* Exactly the tokens fillEmailTemplate() substitutes — no more, no less. The old
@@ -19755,7 +19810,14 @@ function renderPricingAreas(){
     return a.localeCompare(b, undefined, {numeric:true});
   });
 
-  var html = '<div class="pv-table-wrap"><table class="pv-table"><thead><tr>'
+  // Its own card above the sheet rather than a line in the small print under it: the
+  // extra-day rate is the same everywhere, so it has no column to live in (Jake, 2026-12-04).
+  var html = '<div class="pv-extra">'
+    + '<div class="pv-extra-txt"><div class="pv-extra-h">Extra days</div>'
+    + '<div class="pv-extra-sub">For every day a bin stays past its booked pick-up date. Same for every bin size and every location.</div></div>'
+    + '<div class="pv-extra-amt"><b>$'+BIN_EXTRA_DAY_RATE+'</b><span>a day</span></div>'
+    + '</div>';
+  html += '<div class="pv-table-wrap"><table class="pv-table"><thead><tr>'
     + '<th class="pv-loc">Location</th>'
     + PV_TABLE_SIZES.map(function(sz){
         var hd = PV_TABLE_HEADS[sz];
