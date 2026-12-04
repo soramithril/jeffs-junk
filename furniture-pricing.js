@@ -129,32 +129,47 @@ function applyFurniturePrices(rows){
   rebuildDrdOrder();
 }
 
-// ── Furniture Pickup zone minimum ────────────────────────────────────────────
-// Driving out to a pickup has a floor by price-sheet zone: the customer pays the items
-// or the zone minimum, whichever is higher, and zone 1 has none (Jake, 2026-09-03).
+// ── Furniture Pickup town minimum ────────────────────────────────────────────
+// Driving out to a pickup has a floor: the customer pays the items or the town's
+// minimum, whichever is higher, and zone 1 has none (Jake, 2026-09-03).
+// Outside zone 1 the minimum is by drive time, measured against Collingwood at $250 and
+// rounded to the nearest $50 (Jake, 2026-12-04). It was one flat figure per zone before,
+// which charged Midland at 40 minutes the same as Collingwood at 55. The drive times
+// are the ones on the price sheet, taken at the middle of their range.
 // Read-only: nothing here is saved with the job.
-var FURN_ZONE_MIN = {1:0, 2:150, 3:250, 4:300, 5:350};
-// Town -> {zone, min}, or null when the town isn't on the price sheet.
+var FURN_MIN_ANCHOR = {town:'Collingwood', min:250};
+var FURN_MIN_STEP = 50;
+// "40-45 mins" -> 42.5, "35 mins" -> 35.
+function _driveMinutes(txt){
+  var n=String(txt||'').match(/\d+/g);
+  if(!n) return 0;
+  return n.length>1 ? (parseInt(n[0],10)+parseInt(n[1],10))/2 : parseInt(n[0],10);
+}
+// Town -> {town, zone, min}, or null when the town isn't on the price sheet.
 function furnitureZoneMin(town){
   var area=_priceAreaForCity(town);
   if(!area) return null;
   var m=/zone\s*(\d)/i.exec(getAreaPrices(area).zone||'');
   if(!m) throw new Error('Price sheet area "'+area+'" has no zone');
   var z=parseInt(m[1],10);
-  if(!(z in FURN_ZONE_MIN)) throw new Error('No furniture minimum set for zone '+z);
-  return {zone:z, min:FURN_ZONE_MIN[z]};
+  if(z===1) return {town:area, zone:1, min:0};
+  var mins=_driveMinutes(getAreaPrices(area).driveTime);
+  if(!mins) throw new Error('Price sheet area "'+area+'" has no drive time, so no furniture minimum');
+  var anchor=_driveMinutes(getAreaPrices(FURN_MIN_ANCHOR.town).driveTime);
+  if(!anchor) throw new Error(FURN_MIN_ANCHOR.town+' has no drive time on the price sheet');
+  return {town:area, zone:z, min:Math.round(mins/anchor*FURN_MIN_ANCHOR.min/FURN_MIN_STEP)*FURN_MIN_STEP};
 }
-// What the customer pays for a furniture pickup: the items, lifted to the zone minimum.
+// What the customer pays for a furniture pickup: the items, lifted to the town's minimum.
 // Returns {pay, note}; the note says why the number is what it is, and every screen
 // that shows the number shows the note beside it.
 function furnitureCustomerPays(itemsTotal, town){
   town=String(town||'').trim();
-  if(!town) return {pay:itemsTotal, note:'No town yet, so no zone minimum'};
+  if(!town) return {pay:itemsTotal, note:'No town yet, so no minimum'};
   var z=furnitureZoneMin(town);
-  if(!z) return {pay:itemsTotal, note:town+' is not on the price sheet, so no zone minimum'};
+  if(!z) return {pay:itemsTotal, note:town+' is not on the price sheet, so no minimum'};
   if(!z.min) return {pay:itemsTotal, note:'Zone '+z.zone+', no minimum'};
-  if(itemsTotal<z.min) return {pay:z.min, note:'Zone '+z.zone+' minimum of $'+z.min+' applies (items come to $'+itemsTotal.toFixed(2)+')'};
-  return {pay:itemsTotal, note:'Items are over the zone '+z.zone+' minimum of $'+z.min+', so no trip charge'};
+  if(itemsTotal<z.min) return {pay:z.min, note:z.town+' minimum of $'+z.min+' applies (items come to $'+itemsTotal.toFixed(2)+')'};
+  return {pay:itemsTotal, note:'Items are over the '+z.town+' minimum of $'+z.min+', so no trip charge'};
 }
 
 // HST on what the customer pays (after the zone minimum), to the cent. The one place

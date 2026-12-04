@@ -19823,12 +19823,23 @@ function renderPricingAreas(){
         var hd = PV_TABLE_HEADS[sz];
         return '<th class="pv-g-'+(PV_SIZE_GROUP[sz]||'week')+'"><div class="pv-th-sz">'+hd[0]+'</div><div class="pv-th-type">'+hd[1]+'</div></th>';
       }).join('')
+    // The furniture pickup minimum is per town since 2026-12-04, so the office needs
+    // somewhere to look a town up. It rides on the same sheet as the bin prices.
+    + '<th class="pv-g-furn"><div class="pv-th-sz">Furniture</div><div class="pv-th-type">Pickup minimum</div></th>'
     + '</tr></thead><tbody>';
+
+  // A town with no zone or no drive time on the sheet has nothing to work a minimum from.
+  function furnCell(r){
+    var known = /zone\s*1\b/i.test(r.zone||'') || (r.zone && r.drive);
+    if(!known) return '<td class="pv-furn pv-furn-none">—</td>';
+    var fm = furnitureZoneMin(r.town);
+    return '<td class="pv-furn'+(fm.min?'':' pv-furn-none')+'">'+(fm.min?'$'+fm.min:'None')+'</td>';
+  }
 
   function sectionRows(list, label){
     if(!list.length) return '';
     var zc = _pvZoneClass(label);
-    var h = '<tr class="pv-sec '+zc+'"><td colspan="'+(PV_TABLE_SIZES.length+1)+'"><span>'
+    var h = '<tr class="pv-sec '+zc+'"><td colspan="'+(PV_TABLE_SIZES.length+2)+'"><span>'
       + _pvZoneEmoji(label)+' '+_pvEsc(_pvZoneLabel(label))+'</span></td></tr>';
     list.forEach(function(r){
       var aq = _pvArg(r.area), tq = _pvArg(r.town);
@@ -19838,7 +19849,7 @@ function renderPricingAreas(){
         + (r.drive?'<div class="pv-loc-towns">~'+_pvEsc(r.drive)+' drive</div>':'')
         + '</td>';
       PV_TABLE_SIZES.forEach(function(sz){ h += _pvCell(r, sz, aq, tq); });
-      h += '</tr>';
+      h += furnCell(r) + '</tr>';
     });
     return h;
   }
@@ -19867,6 +19878,8 @@ function renderPricingAreas(){
     note += '. Where a dump fee is set, 14 & 20 yd prices include the first tonne plus the '+(DUMP_TARIFF_RATE*100)+'% dump tariff.';
   }
   note += ' Dirt & concrete bins are flat rate. *Monthly rentals are for contractors only.';
+  note += ' Furniture pickup minimum: the customer pays the items or this figure, whichever is higher (before HST). It goes by drive time, measured against '
+       + FURN_MIN_ANCHOR.town+' at $'+FURN_MIN_ANCHOR.min+', to the nearest $'+FURN_MIN_STEP+'.';
   html += '<div class="pv-table-note">'+note+'</div>';
   host.innerHTML = html;
 }

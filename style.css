@@ -1829,6 +1829,9 @@ body.startup-loading .gs-hint::after{content:'Loading clients…';font-size:13px
 .pv-g-dirt{--gc:#92400e;--gc-soft:#f7efe6}
 .pv-g-conc{--gc:#475569;--gc-soft:#edf1f5}
 .pv-g-month{--gc:#4f46e5;--gc-soft:#ecebfc}
+.pv-g-furn{--gc:#b45309;--gc-soft:#fef3c7}
+.pv-table td.pv-furn{text-align:center;padding:10px 12px;font-weight:800;white-space:nowrap;color:#b45309}
+.pv-table td.pv-furn-none{font-weight:600;color:var(--muted)}
 
 /* Left: spreadsheet-style price sheet — locations down, bin types across.
    On wide screens (v415, like the Margin Console) the sheet flows down the
