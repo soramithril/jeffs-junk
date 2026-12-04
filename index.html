@@ -24,7 +24,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Jeff's Junk">
 <meta name="theme-color" content="#16a34a">
-<link rel="stylesheet" href="style.css?v=789">
+<link rel="stylesheet" href="style.css?v=791">
 <link rel="stylesheet" href="mobile.css?v=638">
 <link rel="stylesheet" href="login-art.css?v=724">
 <link rel="stylesheet" href="app-jwg-scheduler.css?v=765">
@@ -1599,6 +1599,17 @@
     <div class="drdc-main">
       <!-- Says so when the last caller's items are still loaded (see drdcStaleNotice) -->
       <div id="drdc-stale" style="display:none;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px;padding:10px 14px;border-radius:9px;background:rgba(217,119,6,.10);border:1px solid rgba(217,119,6,.4);font-size:13px;color:var(--text)"></div>
+      <!-- The customer's photos and the AI's first count from them (see drdcAiCount) -->
+      <div class="drdc-photos">
+        <div class="drdc-photos__head">
+          <div class="drdc-photos__title">Customer's photos</div>
+          <label class="btn btn-ghost btn-sm">📷 Add photos<input type="file" accept="image/*" multiple onchange="drdcAddPhotos(this)" hidden></label>
+          <button type="button" class="btn btn-ghost btn-sm" id="drdc-ai-btn" onclick="drdcAiCount()" style="display:none">🤖 Count the items</button>
+        </div>
+        <div id="drdc-photos-hint" class="drdc-photos__hint">Add the photos the customer sent and the AI can make a first count for you to check.</div>
+        <div class="photo-thumb-grid" id="drdc-photos-grid"></div>
+        <div id="drdc-ai"></div>
+      </div>
       <div class="drdc-searchbar">
         <input id="drdc-search" class="search-icon" type="text" placeholder="Search items — e.g. sofa, mattress, dresser…" oninput="drdcFilter()" style="width:100%;box-sizing:border-box;background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:10px 14px;border-radius:8px;font-size:14px;font-family:'DM Sans',sans-serif">
       </div>
@@ -3135,7 +3146,7 @@
 <script src="furniture-pricing.js?v=732"></script>
 <script src="app-documents.js?v=697"></script>
 <script src="app-written-quotes.js?v=680"></script>
-<script src="app-drdcalc.js?v=761"></script>
+<script src="app-drdcalc.js?v=791"></script>
 <script src="app-dispatch.js?v=734"></script>
 <script src="app-dispatch-map.js?v=734"></script>
 <script src="app-leaderboard.js?v=697"></script>
@@ -3162,7 +3173,7 @@
 <script src="jwg-stamp.js?v=466"></script>
 <script src="app-fun.js?v=706"></script>
 <script src="app-icons-3d.js?v=788"></script>
-<script src="app.js?v=790"></script>
+<script src="app.js?v=791"></script>
 <script src="app-halloween.js?v=708"></script>
 <script src="app-christmas.js?v=716"></script>
 <script src="app-mobile.js?v=629"></script>

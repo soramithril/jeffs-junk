@@ -126,6 +126,166 @@ function renderDrdCalc(){
   drdcFilter();
   drdcTownList();
   drdcStaleNotice();
+  drdcRenderPhotos();
+  drdcRenderAi();
+}
+
+// ── The customer's photos, and the AI's first count from them (v791) ──
+// The photos sit above the list while the quote is worked out and ride onto the job with
+// Start a Job. "Count the items" sends them to the furniture-photo-count edge function,
+// which names what it sees from our own price list. The AI can be wrong, so its count is
+// only ever shown as a question: nothing reaches the quote until the person quoting has
+// looked at it, fixed it and pressed the button (Jake, 2026-12-04).
+var drdcPhotos=[];     // Cloudinary URLs for the quote in progress
+// null, {state:'busy'}, {state:'error'} or
+// {state:'ask', items:[{idx,qty}], other:[{name,qty}], lookedAt, total}
+var _drdcAi=null;
+var _drdcAiRun=0;      // bumped by every count and every clear, so a late answer is dropped
+
+function drdcRenderPhotos(){
+  document.getElementById('drdc-photos-grid').innerHTML=drdcPhotos.map(function(url,i){
+    return '<div class="photo-thumb" onclick="drdcViewPhoto('+i+')">'
+      +'<img src="'+_cloudinaryDeliveryUrl(url,{width:200})+'" alt="" loading="lazy">'
+      +'<button type="button" class="photo-thumb-remove" onclick="event.stopPropagation();drdcRemovePhoto('+i+')" title="Remove">×</button>'
+      +'</div>';
+  }).join('');
+  document.getElementById('drdc-photos-hint').style.display=drdcPhotos.length?'none':'';
+  document.getElementById('drdc-ai-btn').style.display=drdcPhotos.length?'':'none';
+}
+async function drdcAddPhotos(inp){
+  if(!inp.files||!inp.files.length) return;
+  var files=[].slice.call(inp.files);
+  inp.value='';
+  _photoUploadStart(files.length);
+  var uploads=_uploadPhotosPooled(files), added=0, failed=0;
+  for(var i=0;i<files.length;i++){
+    _photoUploadTick(i,files.length);
+    var up=await uploads[i];
+    if(up.err){ console.error('furniture quote photo upload failed:',up.err); failed++; continue; }
+    drdcPhotos.push(up.url);
+    added++;
+    drdcRenderPhotos();
+  }
+  _photoUploadDone(added,failed);
+}
+function drdcRemovePhoto(i){ drdcPhotos.splice(i,1); drdcRenderPhotos(); }
+function drdcViewPhoto(i){
+  window._lightboxPhotos=drdcPhotos;
+  window._lightboxIdx=i;
+  _renderLightbox();
+  document.getElementById('photo-lightbox-modal').classList.add('open');
+}
+
+async function drdcAiCount(){
+  var run=++_drdcAiRun;
+  var photos=drdcPhotos.slice();
+  _drdcAi={state:'busy'};
+  drdcRenderAi();
+  var next;
+  try{
+    var sess=await db.auth.getSession();
+    var r=await fetch(SUPABASE_URL+'/functions/v1/furniture-photo-count',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','Authorization':'Bearer '+sess.data.session.access_token},
+      body:JSON.stringify({photos:photos})
+    });
+    var j=await r.json();
+    if(!r.ok||j.error) throw new Error((j.error||('HTTP '+r.status))+(j.detail?' — '+j.detail:''));
+    // The AI answers with names from the price list; the quote works in list positions.
+    var byName={};
+    DRD_ITEMS.forEach(function(it,i){ if(!it.hidden) byName[it.name.toLowerCase()]=i; });
+    var qtyByIdx={}, other=j.other.slice();
+    j.items.forEach(function(l){
+      var idx=byName[l.name.toLowerCase()];
+      if(idx===undefined) other.push(l);   // on the server's list but not on this page's
+      else qtyByIdx[idx]=(qtyByIdx[idx]||0)+l.qty;
+    });
+    next={state:'ask',
+      items:Object.keys(qtyByIdx).map(function(k){ return {idx:+k,qty:qtyByIdx[k]}; }),
+      other:other.map(function(l){ return {name:l.name,qty:l.qty}; }),
+      lookedAt:j.looked_at, total:photos.length};
+  }catch(e){
+    console.error('furniture photo count failed:',e);
+    next={state:'error'};
+  }
+  if(run!==_drdcAiRun) return;   // cleared, or counted again, while this one was out
+  _drdcAi=next;
+  drdcRenderAi();
+}
+function drdcRenderAi(){
+  var box=document.getElementById('drdc-ai'), a=_drdcAi;
+  if(!a){ box.innerHTML=''; return; }
+  if(a.state==='busy'){
+    box.innerHTML='<div class="drdc-ai"><div class="pu-row"><span class="pu-spin"></span><span>Looking at the photos…</span></div></div>';
+    return;
+  }
+  var ignore='<button type="button" class="btn btn-ghost btn-sm" onclick="drdcAiDismiss()">';
+  if(a.state==='error'){
+    box.innerHTML='<div class="drdc-ai"><div class="drdc-ai__h">Couldn\'t read the photos this time.</div>'
+      +'<div class="drdc-ai__sub">Nothing was added. Try again, or count them by hand.</div>'
+      +'<div class="drdc-ai__btns">'+ignore+'OK</button></div></div>';
+    return;
+  }
+  if(!a.items.length&&!a.other.length){
+    box.innerHTML='<div class="drdc-ai"><div class="drdc-ai__h">The AI couldn\'t pick out any furniture in these photos.</div>'
+      +'<div class="drdc-ai__sub">Nothing was added. Count them by hand.</div>'
+      +'<div class="drdc-ai__btns">'+ignore+'OK</button></div></div>';
+    return;
+  }
+  function row(kind,k,name,qty,note){
+    return '<div class="drdc-ai__row'+(qty?'':' off')+'">'
+      +'<div class="drdc-ai__name">'+escHtml(name)+(note?'<small>'+note+'</small>':'')+'</div>'
+      +'<button type="button" class="drdc-step drdc-step-dec" onclick="drdcAiStep(\''+kind+'\','+k+',-1)" aria-label="One fewer"'+(qty?'':' disabled')+'>&minus;</button>'
+      +'<span class="drdc-count'+(qty?' on':'')+'">'+qty+'</span>'
+      +'<button type="button" class="drdc-step drdc-step-inc" onclick="drdcAiStep(\''+kind+'\','+k+',1)" aria-label="One more">+</button>'
+      +'</div>';
+  }
+  var n=0;
+  a.items.concat(a.other).forEach(function(l){ n+=l.qty; });
+  box.innerHTML='<div class="drdc-ai">'
+    +'<div class="drdc-ai__h">🤖 The AI counted this from the photos. Is it right?</div>'
+    +'<div class="drdc-ai__sub">Nothing is on the quote yet. Check it against the photos, fix any number (0 leaves a line off), then add it.'
+    +(a.lookedAt<a.total?' It only looked at the first '+a.lookedAt+' of the '+a.total+' photos.':'')+'</div>'
+    +a.items.map(function(l,k){ return row('items',k,DRD_ITEMS[l.idx].name,l.qty,''); }).join('')
+    +a.other.map(function(l,k){ return row('other',k,l.name,l.qty,'Not on the price list — goes under Custom items and needs a price'); }).join('')
+    +'<div class="drdc-ai__btns">'
+    +'<button type="button" class="btn btn-primary btn-sm" onclick="drdcAiAccept()"'+(n?'':' disabled')+'>✓ Yes, add '+n+' item'+(n===1?'':'s')+' to the quote</button>'
+    +ignore+'Not right — ignore it</button>'
+    +'</div></div>';
+}
+function drdcAiStep(kind,k,delta){
+  var l=_drdcAi[kind][k];
+  l.qty=Math.max(0,l.qty+delta);
+  drdcRenderAi();
+}
+function drdcAiDismiss(){ _drdcAi=null; drdcRenderAi(); }
+// The person quoting has said the count is right: now, and only now, it goes on the quote.
+function drdcAiAccept(){
+  var a=_drdcAi;
+  a.items.forEach(function(l){ if(l.qty>0) drdcStep(l.idx,l.qty); });
+  var custom=a.other.filter(function(l){ return l.qty>0; });
+  custom.forEach(function(l){
+    drdcAddOtherRow();
+    var rows=document.getElementById('drdc-other-rows').children, row=rows[rows.length-1];
+    row.querySelector('.drdc-other-name').value=l.name;
+    row.querySelector('.drdc-other-qty').value=l.qty;
+  });
+  drdcRecalc();
+  _drdcAi=null;
+  drdcRenderAi();
+  toast(custom.length
+    ? 'Added. '+custom.length+' item'+(custom.length===1?' isn\'t':'s aren\'t')+' on the price list — give '+(custom.length===1?'it':'them')+' a price under Custom items.'
+    : 'Added to the quote.');
+}
+// A job's own photos, brought to this page to work a furniture price out from them.
+// It only borrows the photos: the job itself is not touched.
+function drdcQuoteFromJob(jobId){
+  var j=jobs.find(function(x){ return x.id===jobId; });
+  if((drdcPicked().length||drdcPhotos.length) && !confirm('This replaces the furniture quote already started. Carry on?')) return;
+  drdcClear(true);
+  drdcPhotos=(j.photos||[]).filter(function(u){ return !_cloudinaryIsPdf(u); });
+  closeM('detail-modal');
+  go('drdcalc');
 }
 
 // If there's still a load on the truck from an earlier sitting, say so on arrival
@@ -392,9 +552,14 @@ function drdcAddOtherRow(){
 // skipConfirm is used after a quote has been handed off to a booking — there's
 // nothing to lose at that point, so asking is just a speed bump.
 function drdcClear(skipConfirm){
-  if(!skipConfirm && !confirm('Clear all items?'))return;
+  if(!skipConfirm && !confirm(drdcPhotos.length?'Clear all items and photos?':'Clear all items?'))return;
   drdcQty={};
   _drdcStartedAt=null;
+  drdcPhotos=[];
+  _drdcAi=null;
+  _drdcAiRun++;
+  drdcRenderPhotos();
+  drdcRenderAi();
   DRD_ITEMS.forEach(function(_,i){
     var count=document.getElementById('drdc-qty-'+i);
     if(!count) return;
@@ -483,6 +648,7 @@ function drdcStartJob(){
   });
   var custom=drdcCustomRows();
   var town=drdcTown();
+  var photos=drdcPhotos.slice();
   newJob();
   drdcWhenFormReady(function(){
     // #f-svc is a hidden input and nothing listens to it, so the old
@@ -510,6 +676,9 @@ function drdcStartJob(){
     });
     if(!custom.length) drdModalAddOtherRow();
     drdModalRecalc();
+    // The photos the quote was worked out from belong on the job too.
+    _formPhotos=photos;
+    _renderFormPhotos();
     // The quote has been handed to the booking form, so the calculator is done
     // with it. Left loaded, the next caller's quote silently included this one's
     // sofa and mattress. Cleared only after the carry-across has succeeded.

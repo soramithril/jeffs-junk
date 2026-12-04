@@ -3010,6 +3010,21 @@ body.pal-open{overflow:hidden;}
 .drdc-truck-stage{position:absolute;left:0;width:100%;height:158.48%;top:-23.45%;}
 /* Search rides at the top of the item column — staff scroll the list constantly. */
 .drdc-searchbar{position:sticky;top:0;z-index:15;background:var(--bg);padding:4px 0 10px;}
+/* Customer's photos + the AI's count, above the furniture list (v791) */
+.drdc-photos{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:10px;}
+.drdc-photos__head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;}
+.drdc-photos__title{font-size:13px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-right:auto;}
+.drdc-photos__hint{font-size:13px;color:var(--muted);}
+.drdc-photos .photo-thumb-grid{grid-template-columns:repeat(auto-fill,minmax(110px,1fr));}
+.drdc-photos .photo-thumb-grid:not(:empty){margin-bottom:0;}
+.drdc-ai{margin-top:10px;padding:12px 14px;border:1px solid rgba(217,119,6,.4);border-radius:9px;background:rgba(217,119,6,.07);font-size:13px;color:var(--text);}
+.drdc-ai__h{font-size:14px;font-weight:700;}
+.drdc-ai__sub{color:var(--muted);margin:2px 0 8px;line-height:1.45;}
+.drdc-ai__row{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--border);}
+.drdc-ai__row.off .drdc-ai__name{color:var(--muted);text-decoration:line-through;}
+.drdc-ai__name{flex:1;min-width:0;font-weight:600;overflow-wrap:anywhere;}
+.drdc-ai__name small{display:inline-block;width:100%;font-weight:500;color:#b45309;text-decoration:none;}
+.drdc-ai__btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;}
 .drdc-readouts{background:#fffbf0;border-radius:18px;box-shadow:0 6px 0 rgba(23,64,42,.13);
   padding:9px 12px;display:flex;flex-direction:row;gap:14px;flex:1;justify-content:space-around;}
 .drdc-quote{background:var(--surface);border:1px solid var(--border);border-radius:10px;

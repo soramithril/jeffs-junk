@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '790';
+var APP_VERSION = '791';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -10976,6 +10976,9 @@ function _renderJobPhotosDetail(j){
   var addBtn = '<input type="file" id="photo-input-'+j.id+'" accept="image/*" multiple style="display:none" onchange="_addPhotosToJob(\''+j.id+'\',this)">'
     + '<button type="button" class="btn btn-blue-solid btn-sm" style="margin-left:auto" onclick="document.getElementById(\'photo-input-'+j.id+'\').click()">📷 Add Photos</button>';
   var printBtn = photos.length ? '<button type="button" class="btn btn-ghost btn-sm" style="margin-left:8px" onclick="printJobPhotos(\''+j.id+'\')">'+lineIcon('print',14)+' Print Photos</button>' : '';
+  // Takes these photos to the Furniture Quote page (drdcQuoteFromJob in app-drdcalc.js).
+  if(photos.length && (j.service==='Furniture Pickup' || j.service==='Junk Quote'))
+    printBtn += '<button type="button" class="btn btn-ghost btn-sm" style="margin-left:8px" onclick="drdcQuoteFromJob(\''+j.id+'\')">🛋 Furniture quote from these</button>';
   // Landscaping detail can carry lots of photos — render them smaller so the info isn't pushed off-screen.
   var gridCls = (j.service==='Extra Jobs') ? 'photo-thumb-grid photo-thumb-grid-sm' : 'photo-thumb-grid';
   return '<div class="detail-section" id="detail-photos-'+j.id+'">'
