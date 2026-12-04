@@ -3849,3 +3849,146 @@ input[type=number],time,.timestamp{font-variant-numeric:tabular-nums;}
 .fbc-row{display:grid;grid-template-columns:170px auto auto 1fr;gap:8px;align-items:center;margin-bottom:8px}
 .fbc-add{grid-template-columns:170px auto 1fr;margin-top:14px;padding-top:14px;border-top:1px solid var(--border)}
 .fbc-remove{color:var(--bad)}
+
+/* ─── Same name, different person? (#same-name-modal, built by _sameNameHtml in app.js) ───
+   "Calm sheet", Jake's pick 2026-12-03. The caller sits in one soft blue panel; the customers on
+   file are a white hairline list headed by street; every answer is the same size and names whose
+   card it books under. Every rule is scoped to the overlay. */
+#same-name-modal .modal.sn-box{
+  --sn-px:32px;                      /* side padding; the blacklisted marker sits inside it */
+  position:relative;
+  box-sizing:border-box;
+  padding:16px var(--sn-px) 0;       /* the footer brings its own bottom padding */
+  /* the 900px rule squares every .modal's corners and lets it reach 100vh; this box still
+     floats there, so it keeps its corners and stays on a phone's visible screen. */
+  border-radius:var(--radius-lg);
+  max-height:92dvh;
+  color:var(--text);
+  text-align:left;
+  container-type:scroll-state;       /* lets the pinned footer show a shadow while there's more below */
+}
+#same-name-modal .sn-box *,
+#same-name-modal .sn-box *::before,
+#same-name-modal .sn-box *::after{box-sizing:border-box}
+#same-name-modal .sn-ic{display:block;flex:none}
+#same-name-modal .sn-back{
+  position:absolute;
+  top:18px;
+  left:calc(var(--sn-px) - 10px);
+  gap:2px;
+  min-height:32px;
+  padding:6px 10px 6px 4px;
+  border:0;
+  border-radius:var(--radius-sm);
+  background:transparent;
+  color:var(--muted);
+  font-size:13px;
+  font-weight:500;
+  line-height:20px;
+  box-shadow:none;
+}
+#same-name-modal .sn-back:hover{background:var(--n3);color:var(--text)}
+#same-name-modal .sn-head{display:flex;flex-direction:column;align-items:center;text-align:center}
+#same-name-modal .sn-icon{
+  display:flex;align-items:center;justify-content:center;
+  width:36px;height:36px;margin-bottom:8px;
+  border-radius:var(--radius-pill);
+  background:var(--warn-soft);color:var(--warn-ink);
+}
+#same-name-modal .sn-title{
+  max-width:100%;
+  font-size:20px;font-weight:600;line-height:26px;letter-spacing:-.01em;
+  color:var(--text);text-wrap:balance;overflow-wrap:anywhere;
+}
+#same-name-modal .sn-why{
+  max-width:100%;margin-top:4px;
+  font-size:14px;line-height:20px;color:var(--muted);
+  text-wrap:balance;overflow-wrap:anywhere;
+}
+#same-name-modal .sn-role{
+  display:flex;align-items:flex-start;gap:8px;
+  font-size:16px;font-weight:600;line-height:22px;color:var(--text);
+}
+#same-name-modal .sn-role .sn-ic{margin-top:2px;color:var(--muted)}
+#same-name-modal .sn-role > span{min-width:0;overflow-wrap:anywhere}
+#same-name-modal .sn-me{
+  margin-top:16px;padding:12px 16px;
+  border-radius:var(--radius);background:var(--info-soft);
+}
+#same-name-modal .sn-me .sn-role,
+#same-name-modal .sn-me .sn-role .sn-ic{color:var(--info-ink)}
+#same-name-modal .sn-me-name{display:inline-block;color:var(--text)}
+#same-name-modal .sn-me-line{margin-top:4px}
+#same-name-modal .sn-place{font-size:14px;font-weight:600;color:var(--text)}
+#same-name-modal .sn-street{
+  display:flex;flex-wrap:wrap;align-items:flex-start;gap:4px 8px;
+  font-size:14px;font-weight:600;line-height:20px;color:var(--text);
+}
+#same-name-modal .sn-street > span{min-width:0;overflow-wrap:anywhere}
+#same-name-modal .sn-none{font-weight:500;color:var(--muted)}
+#same-name-modal .sn-file{margin-top:20px}
+#same-name-modal .sn-list{margin-top:8px;border-top:1px solid var(--n5);border-bottom:1px solid var(--n5)}
+#same-name-modal .sn-row{position:relative;padding:12px 0}
+#same-name-modal .sn-row + .sn-row{border-top:1px solid var(--n5)}
+#same-name-modal .sn-row.is-bl::before{   /* red marker in the margin, text stays aligned */
+  content:"";position:absolute;top:12px;bottom:12px;
+  left:calc(-0.5 * var(--sn-px) - 1.5px);width:3px;
+  border-radius:var(--radius-pill);background:var(--bad);
+}
+#same-name-modal .sn-tag{
+  display:flex;align-items:center;gap:4px;padding:0 8px 0 6px;
+  border-radius:var(--radius-pill);background:var(--bad-soft);color:var(--bad-ink);
+  font-size:13px;font-weight:600;line-height:20px;white-space:nowrap;
+}
+#same-name-modal .sn-tag .sn-ic{color:var(--bad)}
+/* "a · b · c" detail lines: the dot sits in the gap before a value, so a dot that would start
+   a wrapped line falls outside the box and is clipped. */
+#same-name-modal .sn-meta{
+  display:flex;flex-wrap:wrap;align-items:baseline;column-gap:12px;overflow:hidden;
+  font-size:13px;line-height:20px;color:var(--text-secondary);font-variant-numeric:tabular-nums;
+}
+#same-name-modal .sn-meta > span{position:relative;min-width:0;overflow-wrap:anywhere}
+#same-name-modal .sn-meta > span::before{
+  content:"\00B7" / "";
+  position:absolute;top:0;left:-12px;width:12px;text-align:center;color:var(--muted);
+}
+#same-name-modal .sn-diff,
+#same-name-modal .sn-quiet{color:var(--muted)}
+/* _fillPastJobs writes "· 12 past jobs · last …" into .sn-jobs with its own dot first. */
+#same-name-modal .sn-meta > .sn-jobs{margin-left:-8px}
+#same-name-modal .sn-meta > .sn-jobs::before{content:none}
+#same-name-modal .sn-answer{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;
+  width:100%;min-height:52px;padding:6px 16px;
+  border:1px solid transparent;border-radius:var(--radius-sm);text-align:center;
+}
+#same-name-modal .sn-answer-main{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:600;line-height:20px}
+#same-name-modal .sn-answer-sub{max-width:100%;font-size:13px;font-weight:400;line-height:18px;overflow-wrap:anywhere}
+#same-name-modal .sn-same{
+  margin-top:8px;border-color:var(--border-strong);
+  background:var(--surface);color:var(--text);box-shadow:0 1px 2px rgba(26,33,30,.06);
+}
+#same-name-modal .sn-same .sn-answer-sub{color:var(--text-secondary)}
+#same-name-modal .sn-same:hover{background:var(--n2);border-color:var(--n8)}
+#same-name-modal .sn-row.is-bl .sn-same{border-color:var(--bad)}
+#same-name-modal .sn-row.is-bl .sn-same .sn-ic{color:var(--bad)}
+#same-name-modal .sn-note{
+  margin-top:8px;font-size:13px;line-height:20px;color:var(--muted);
+  text-align:center;text-wrap:balance;overflow-wrap:anywhere;
+}
+/* New customer stays pinned to the bottom when the box scrolls (a phone). */
+#same-name-modal .sn-foot{
+  position:sticky;bottom:0;z-index:1;
+  margin:0 calc(-1 * var(--sn-px));padding:12px var(--sn-px) 16px;
+  background:var(--surface);
+}
+#same-name-modal .sn-new:hover{background:color-mix(in srgb, var(--accent-hero) 70%, var(--accent))}
+#same-name-modal .sn-box .btn:focus-visible{outline:2px solid var(--info);outline-offset:2px}
+@media (max-width:520px){
+  #same-name-modal .modal.sn-box{--sn-px:20px}
+  #same-name-modal .sn-back-more{display:none}
+  #same-name-modal .sn-foot{box-shadow:0 -1px 0 var(--n5)}
+}
+@container scroll-state(scrollable: bottom){
+  #same-name-modal .sn-foot{box-shadow:0 -1px 0 var(--n5), 0 -12px 16px -12px rgba(26,33,30,.30)}
+}

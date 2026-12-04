@@ -18071,6 +18071,116 @@ function _sharesContact(c, phones, emails, street){
   var streets = (c.addresses||[]).map(function(a){ return a&&a.street; }).concat([(c.address||'').split(',')[0]]);
   return streets.some(function(s){ return _streetKey(s)===key; });
 }
+// The box's look ("Calm sheet", Jake's pick 2026-12-03, styles under #same-name-modal in
+// style.css). Who's who: the caller sits in one soft blue "You're booking" panel; each customer
+// on file is a plain row headed by its street and town; every answer names whose card it
+// books under ("Book it under the <name> at <street>"), so nothing reads as "same address".
+function _sameNameHtml(typedName, matches, booking){
+  var esc = escHtml;
+
+  function icon(size, paths){
+    return '<svg class="sn-ic" width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none"'
+      + ' stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"'
+      + ' aria-hidden="true" focusable="false">' + paths + '</svg>';
+  }
+  var ICON_CHECK = icon(18, '<circle cx="9" cy="7.5" r="3.5"/><path d="M3 20.5a6 6 0 0 1 12 0"/>'
+    + '<path d="M15.5 4a3.5 3.5 0 0 1 0 7"/><path d="M17.5 14.9a6 6 0 0 1 4 5.6"/>');
+  var ICON_PHONE = icon(18, '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6'
+    + ' 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11'
+    + 'L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>');
+  var ICON_CARD = icon(18, '<rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="9" cy="11" r="2"/>'
+    + '<path d="M6.17 15a3 3 0 0 1 5.66 0"/><path d="M16 10h2"/><path d="M16 14h2"/>');
+  var ICON_BAN = icon(14, '<circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/>');
+  var ICON_BACK = icon(16, '<path d="m15 18-6-6 6-6"/>');
+
+  // A detail line "a · b · c" of already-escaped pieces; the dots come from the CSS.
+  function line(pieces, cls){
+    var spans = pieces.filter(Boolean).map(function(p){ return '<span>' + p + '</span>'; });
+    return spans.length ? '<div class="sn-meta' + (cls ? ' ' + cls : '') + '">' + spans.join('') + '</div>' : '';
+  }
+  function orList(words){
+    return words.length === 1 ? words[0] : words.slice(0, -1).join(', ') + ' or ' + words[words.length - 1];
+  }
+  // How an answer names a customer: by street, else town, else phone, email or customer number.
+  function whereIs(street, c){
+    return street ? 'at ' + street : c.city ? 'in ' + c.city : c.phone ? 'with phone ' + c.phone
+      : c.email ? 'with email ' + c.email : 'with customer number ' + c.cid;
+  }
+
+  var many = matches.length > 1;
+  var phones = (booking.phones || []).map(function(p){ return p && p.num; }).filter(Boolean);
+  var emails = (booking.emails || []).filter(Boolean);
+  var bookingPlace = [booking.street, booking.city].filter(Boolean).join(', ');
+  var bookingWho = booking.street ? 'at ' + booking.street : booking.city ? 'in ' + booking.city : 'you’re booking';
+
+  var bookingLine = line([
+      bookingPlace && '<span class="sn-place">' + esc(bookingPlace) + '</span>',
+      esc(phones.join(' / ')),
+      esc(emails.join(' / '))
+    ], 'sn-me-line')
+    || '<div class="sn-meta sn-me-line"><span class="sn-none">No address, phone or email yet</span></div>';
+
+  var rows = matches.map(function(c, i){
+    var street = (c.address || '').split(',')[0].trim();
+    var place = [street, c.city].filter(Boolean).join(', ');
+    // The box only opens when none of the booking's phones, emails or street match, so each of
+    // this customer's details that the booking also has is different. Say so when that covers all.
+    var fields = [c.phone && 'phone', c.email && 'email'].filter(Boolean);
+    var compared = fields.filter(function(f){ return f === 'phone' ? phones.length : emails.length; });
+    var contact = [esc(c.phone), esc(c.email)].filter(Boolean);
+    if (fields.length && compared.length === fields.length) {
+      contact[0] = '<span class="sn-diff">Different ' + fields.join(' and ') + ':</span> ' + contact[0];
+    }
+    return '<div class="sn-row' + (c.blacklisted ? ' is-bl' : '') + '">'
+      + '<div class="sn-street">'
+        + (place ? '<span>' + esc(place) + '</span>' : '<span class="sn-none">No address on file</span>')
+        + (c.blacklisted ? '<span class="sn-tag">' + ICON_BAN + 'Blacklisted</span>' : '')
+      + '</div>'
+      + line(contact)
+      + '<div class="sn-meta sn-quiet"><span>Customer ' + esc(c.cid) + '</span>'
+        + '<span class="sn-jobs" id="sn-jobs-' + esc(c.cid) + '"></span></div>'
+      + '<button type="button" class="btn sn-answer sn-same" onclick="_resolveSameName(' + i + ')">'
+        + '<span class="sn-answer-main">' + (c.blacklisted ? ICON_BAN : '') + 'Same person</span>'
+        + '<span class="sn-answer-sub">Book it under the ' + (c.blacklisted ? 'blacklisted ' : '')
+          + esc(c.name || typedName) + ' ' + esc(whereIs(street, c)) + '</span>'
+      + '</button>'
+    + '</div>';
+  }).join('');
+
+  // The sentence names only what this booking has, so it is always true.
+  var checked = [phones.length && 'phone', emails.length && 'email', booking.street && 'street'].filter(Boolean);
+  var why = checked.length
+    ? 'The name matches, but not the ' + orList(checked) + '.'
+    : 'The name matches, but there’s nothing else to compare yet.';
+
+  return '<div class="modal modal-sm sn-box" style="--modal-w:min(92vw,600px)">'
+    + '<button type="button" class="btn sn-back" onclick="_resolveSameName(\'back\')" aria-label="Back to the form">'
+      + ICON_BACK + '<span>Back<span class="sn-back-more"> to the form</span></span></button>'
+    + '<div class="sn-head">'
+      + '<div class="sn-icon">' + ICON_CHECK + '</div>'
+      + '<div class="sn-title" role="heading" aria-level="2">Is the ' + esc(typedName) + ' you’re booking '
+        + (many ? 'one of these customers?' : 'already a customer?') + '</div>'
+      + '<div class="sn-why">' + why + '</div>'
+    + '</div>'
+    + '<div class="sn-me">'
+      + '<div class="sn-role" role="heading" aria-level="3">' + ICON_PHONE
+        + '<span>You’re booking <span class="sn-me-name">' + esc(typedName) + '</span></span></div>'
+      + bookingLine
+    + '</div>'
+    + '<div class="sn-file">'
+      + '<div class="sn-role" role="heading" aria-level="3">' + ICON_CARD + '<span>' + matches.length
+        + (many ? ' customers already have this name' : ' customer already has this name') + '</span></div>'
+      + '<div class="sn-list">' + rows + '</div>'
+    + '</div>'
+    + (booking.street ? '<p class="sn-note">Whichever you pick, the job stays at ' + esc(booking.street) + '.</p>' : '')
+    + '<div class="sn-foot">'
+      + '<button type="button" class="btn btn-primary sn-answer sn-new" onclick="_resolveSameName(\'new\')">'
+        + '<span class="sn-answer-main">New customer</span>'
+        + '<span class="sn-answer-sub">Make a separate card for the ' + esc(typedName) + ' ' + esc(bookingWho) + '</span>'
+      + '</button>'
+    + '</div>'
+  + '</div>';
+}
 function askSameNameClient(typedName, matches, booking){
   return new Promise(function(resolve){
     _sameNameAsk = {resolve:resolve, matches:matches};
@@ -18083,52 +18193,7 @@ function askSameNameClient(typedName, matches, booking){
       m.style.zIndex = '760';
       document.body.appendChild(m);
     }
-    var esc = escHtml;
-    var lbl = 'font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);font-weight:700;margin-bottom:3px';
-    function card(head, nameHtml, lines, edge){
-      return '<div style="flex:1 1 200px;min-width:0;background:var(--surface2);border:1px solid var(--border);'+edge+'border-radius:9px;padding:10px 12px">'
-        + '<div style="'+lbl+'">'+head+'</div>'
-        + '<div style="font-size:14px;font-weight:700;margin-bottom:2px">'+nameHtml+'</div>'
-        + lines.filter(Boolean).map(function(t){ return '<div style="font-size:13px;line-height:1.5;overflow-wrap:anywhere">'+esc(t)+'</div>'; }).join('')
-        + '</div>';
-    }
-    function streetOf(c){ return (c.address||'').split(',')[0].trim(); }
-    var onFile = matches.map(function(c){
-      // Same red tag and red edge the search dropdown and the phone strip carry, so a
-      // blacklisted customer calling from a new number still cannot be missed.
-      var bl = c.blacklisted ? ' <span style="font-size:10px;font-weight:800;letter-spacing:.5px;color:#fff;background:var(--bad-ink);padding:2px 7px;border-radius:5px">BLACKLISTED</span>' : '';
-      return card('On file · '+esc(c.cid),
-        esc(c.name||'—')+bl+' <span id="sn-jobs-'+esc(c.cid)+'" style="font-size:12px;font-weight:400;color:var(--muted)"></span>',
-        [[streetOf(c), c.city].filter(Boolean).join(', '), c.phone, c.email],
-        c.blacklisted ? 'border-left:4px solid var(--bad);' : '');
-    }).join('');
-    var mine = card('This booking', esc(typedName),
-      [[booking.street, booking.city].filter(Boolean).join(', '),
-       booking.phones.map(function(p){ return p.num; }).join(' / '),
-       booking.emails.join(' / ')],
-      'border-color:var(--accent);');
-    var picks = matches.map(function(c, i){
-      var where = streetOf(c) ? ' at '+streetOf(c) : (c.phone ? ', '+c.phone : ' ('+c.cid+')');
-      return '<button class="btn btn-ghost" style="justify-content:center" onclick="_resolveSameName('+i+')">Same person — file it under '+esc((c.name||c.cid)+where)+'</button>';
-    }).join('');
-    m.innerHTML = '<div class="modal modal-sm modal-warn" style="--modal-w:min(92vw,520px)">'
-      + '<div class="modal-header">'
-        + '<div class="modal-title"><span style="font-size:20px;margin-right:8px">⚠</span>Is this the same '+esc(typedName)+'?</div>'
-      + '</div>'
-      + '<div style="padding:18px 20px">'
-        + '<div style="font-size:14px;color:var(--text);margin-bottom:14px;line-height:1.55">'
-          + (matches.length===1
-              ? 'There is already a customer called '+esc(typedName)+', but the phone, email and address on this booking don\'t match theirs.'
-              : 'There are '+matches.length+' customers called '+esc(typedName)+', but the phone, email and address on this booking don\'t match any of them.')
-        + '</div>'
-        + '<div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px">'+onFile+mine+'</div>'
-        + '<div style="display:flex;flex-direction:column;gap:8px">'
-          + '<button class="btn btn-primary" style="justify-content:center" onclick="_resolveSameName(\'new\')">New customer — make a new file for '+esc(typedName)+'</button>'
-          + picks
-          + '<button class="btn btn-ghost" style="justify-content:center;color:var(--muted)" onclick="_resolveSameName(\'back\')">Back to the form</button>'
-        + '</div>'
-      + '</div>'
-    + '</div>';
+    m.innerHTML = _sameNameHtml(typedName, matches, booking);
     m.classList.add('open');
     matches.forEach(function(c){ _fillPastJobs('sn-jobs-'+c.cid, c.cid); });
   });
