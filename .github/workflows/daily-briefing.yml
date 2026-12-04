@@ -8,9 +8,9 @@ name: daily-briefing
 #
 # The voice is the coach, cloned with OmniVoice from the VOICE_COACH secret (Jake,
 # 2026-12-04; it replaced Kokoro's af_heart). It renders far slower than Kokoro did:
-# the whole run takes about 9 minutes instead of 3 (test run 2026-12-04: 20 seconds of
-# speech took 6 minutes), so the 6:45 briefing lands around 6:54 instead of 6:48. The TV
-# copes with a late file anyway: it plays it at the first minute-tick after it's
+# the whole run takes 6 to 9 minutes instead of 3 (two test runs 2026-12-04, about 20
+# seconds of speech each), so the 6:45 briefing lands around 6:51-6:54 instead of 6:48.
+# The TV copes with a late file anyway: it plays it at the first minute-tick after it's
 # published, if someone has already arrived.
 #
 # The MP3 is published as a Release asset, NOT committed: a daily commit would
