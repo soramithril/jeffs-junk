@@ -3021,16 +3021,15 @@
     // autoplay — Chrome does, without a user gesture, and nobody touches a wall
     // display — the briefing still lands and we're told why it was silent.
     var BRIEF_URL = 'https://github.com/soramithril/jeffs-junk/releases/download/briefing/';
-    // It plays when someone ARRIVES (Jake, 2026-11-13), from the tv_arrivals table:
-    // Barb walking in, seen by the office camera, counts from 7 AM; Kelly signing in
-    // to the app counts from 8 AM. The first arrival that counts opens the window.
-    // Two announcements share this machinery (Jake, 2026-11-13). The morning briefing
-    // opens on an arrival; the driving report opens once Kelly has left the dashboard
-    // idle for 15 minutes after 1 PM (app-tv-idle.js -> tv_kelly_idle()). Each source
-    // counts from its own hour.
+    // Each announcement opens at its own hour every day: the morning briefing at 7 AM,
+    // the driving report at 1 PM (Jake 2026-12-04: "make sure the voice is working every
+    // morning"). From 2026-11-13 they waited for an arrival in tv_arrivals instead
+    // (Kelly signing in, or going idle after 1 PM), but none registered after Nov 13
+    // (she stays signed in, and the office camera was never wired up), so the TV
+    // went silent.
     var ANNOUNCE = {
-      briefing: { asset:'briefing.mp3', from:{ camera:7, 'sign-in':8 } },
-      driving:  { asset:'driving.mp3',  from:{ idle:13 } }
+      briefing: { asset:'briefing.mp3', hour:7 },
+      driving:  { asset:'driving.mp3',  hour:13 }
     };
     var BRIEF_SHOW_MS = 45000;
 
@@ -3040,7 +3039,7 @@
     // standing at the wall saying "silence". Every notable event goes to the
     // proxy's tv-log action (function log only, no auth, no Geotab, nothing
     // stored). Fire-and-forget: telemetry must never be able to break the board.
-    var TV_BUILD = '2026-11-13-closer';
+    var TV_BUILD = '2026-12-04-clock';
     function tvLog(event, detail){
       try{
         fetch(SUPABASE_URL + '/functions/v1/geotab-proxy', {
@@ -3053,7 +3052,7 @@
 
     // The Yodeck player has NO localStorage (2026-10-14: window.localStorage is
     // null there), so "already played" can't be saved on the device. Instead a
-    // briefing only plays inside a 30-minute window — from the first arrival, or
+    // briefing only plays inside a 30-minute window — from its hour, or
     // from when it was published if that came later — and the page remembers in memory which file
     // it played. Its own update reloads carry that forward in the URL hash (#b=);
     // a Yodeck restart inside the window is the one case that plays it twice.
@@ -3061,38 +3060,15 @@
     var _hashArgs = new URLSearchParams((location.hash||'').replace(/^#/,''));
     var _played = { briefing:_hashArgs.get('b') || '', driving:_hashArgs.get('d') || '' };
 
-    // When today's briefing may start: the first arrival, each held back to its
-    // source's opening hour (a Kelly sign-in at 7:40 opens at 8:00). Null = nobody yet.
-    async function arrivalOpens(){
-      var r = await db.from('tv_arrivals').select('who,source,at').eq('day', todayStr());
-      if(r.error) throw new Error('arrivals: ' + r.error.message);
-      var best = {};
-      (r.data || []).forEach(function(a){
-        Object.keys(ANNOUNCE).forEach(function(kind){
-          var hour = ANNOUNCE[kind].from[a.source];
-          if(hour === undefined) return;
-          var from = new Date(); from.setHours(hour, 0, 0, 0);
-          var t = Math.max(Date.parse(a.at), from.getTime());
-          if(!best[kind] || t < best[kind].t) best[kind] = { t:t, who:a.who };
-        });
-      });
-      return best;
+    // When today's announcement may start: its hour.
+    function opensToday(kind){
+      var t = new Date(); t.setHours(ANNOUNCE[kind].hour, 0, 0, 0);
+      return { t:t.getTime(), who:ANNOUNCE[kind].hour + ':00' };
     }
 
-    async function playBriefing(kind, arrival){
+    function playBriefing(kind, due, rel){
       var asset = ANNOUNCE[kind].asset;
       try{
-        // Release METADATA must come from api.github.com — the only GitHub host
-        // that answers cross-origin fetches. The plain release-download URL does
-        // NOT (verified from this page's origin: fetch dies with a CORS
-        // TypeError). That's what the first wall test's silence was: the TV
-        // retrying a blocked briefing.json fetch every minute, nothing to show.
-        // Unauthenticated API allows 60 req/hr/IP; at worst one per minute this
-        // stays at the line, and a rate-limited response just skips the tick.
-        var rel = await fetch('https://api.github.com/repos/soramithril/jeffs-junk/releases/tags/briefing',
-                              { cache:'no-store' })
-          .then(function(r){ return r.ok ? r.json() : null; });
-        if(!rel){ tvLog('brief-api-fail'); return; }
         var mp3 = (rel.assets || []).filter(function(a){ return a.name === asset; })[0];
         // The asset's upload time IS the freshness check — published today
         // (local) means today's briefing. Refuse anything else: better silent
@@ -3101,8 +3077,9 @@
         if(!mp3){ tvLog('brief-no-asset', kind); return; }
         if(ymd(new Date(mp3.updated_at)) !== todayStr()){ tvLog('brief-stale', mp3.updated_at); return; }
         if(mp3.updated_at === _played[kind]) return;
-        var opens = Math.max(new Date(mp3.updated_at).getTime(), arrival.t);
-        if(Date.now() >= opens + BRIEF_WINDOW_MS){ tvLog('brief-window-passed', mp3.updated_at); return; }
+        var opens = Math.max(new Date(mp3.updated_at).getTime(), due.t);
+        // Missed: remembered like a played file, so this is logged once, not every minute.
+        if(Date.now() >= opens + BRIEF_WINDOW_MS){ _played[kind] = mp3.updated_at; tvLog('brief-window-passed', kind + ' ' + mp3.updated_at); return; }
 
         // Mark played ONLY now that a today-dated briefing is in hand. Marking
         // before the fetch (as first shipped) burned the day at 9:00 while the
@@ -3120,7 +3097,7 @@
         });
         audio.addEventListener('playing', function(){ tvLog('brief-playing'); });
         audio.addEventListener('ended', function(){ tvLog('brief-ended'); });
-        tvLog('brief-attempt', kind + ' ' + arrival.who);
+        tvLog('brief-attempt', kind + ' ' + due.who);
         audio.play().then(function(){
           tvLog('brief-play-accepted');
         }).catch(function(err){
@@ -3140,16 +3117,27 @@
       }catch(e){ tvLog('brief-error', String(e)); console.warn('briefing failed', e); }
     }
 
-    // Ticks every minute. Once someone has arrived it keeps trying until a
-    // today-dated briefing is found, then plays it once inside its window (see
-    // _played). Nobody arrived = no announcement that day.
-    function checkBriefing(){
-      if(inQuietHours()) return;
-      arrivalOpens().then(function(due){
-        Object.keys(due).forEach(function(kind){
-          if(Date.now() >= due[kind].t) playBriefing(kind, due[kind]);
-        });
-      }).catch(function(e){ tvLog('brief-arrival-error', String(e)); });
+    // Ticks every minute, weekdays only like the runs that make the files. From each
+    // announcement's hour it keeps trying until a today-dated file is found, then plays
+    // it once inside its window (see _played).
+    async function checkBriefing(){
+      if(inQuietHours() || new Date().getDay() === 6) return;
+      var due = Object.keys(ANNOUNCE).filter(function(kind){ return Date.now() >= opensToday(kind).t; });
+      if(!due.length) return;
+      try{
+        // Release METADATA must come from api.github.com — the only GitHub host
+        // that answers cross-origin fetches. The plain release-download URL does
+        // NOT (verified from this page's origin: fetch dies with a CORS
+        // TypeError). That's what the first wall test's silence was: the TV
+        // retrying a blocked briefing.json fetch every minute, nothing to show.
+        // Unauthenticated API allows 60 req/hr/IP: one lookup per tick covers both
+        // announcements, and a rate-limited response just skips the tick.
+        var rel = await fetch('https://api.github.com/repos/soramithril/jeffs-junk/releases/tags/briefing',
+                              { cache:'no-store' })
+          .then(function(r){ return r.ok ? r.json() : null; });
+        if(!rel){ tvLog('brief-api-fail'); return; }
+        due.forEach(function(kind){ playBriefing(kind, opensToday(kind), rel); });
+      }catch(e){ tvLog('brief-error', String(e)); console.warn('briefing check failed', e); }
     }
 
     // ── net status ───────────────────────────────────────────────────────────
