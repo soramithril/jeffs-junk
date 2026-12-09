@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '792';
+var APP_VERSION = '793';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -1022,8 +1022,6 @@ var sizeOrder = {'4 yard':0,'7 yard':1,'14 yard':2,'20 yard':3};
 // wiped the job's other photos (fixed 2026-10-27). Edit (openEdit) does its own fresh select('*').
 // Partial jobs in memory must only be saved via patchJob(), never saveSingleJob.
 var JOB_LIST_COLS = 'job_id,service,status,name,names,phone,phones,emails,address,city,date,time,price,quoted_amount,est_duration_min,paid,notes,items,referral,confirmed,email_sent,no_email,bin_size,bin_duration,bin_dropoff,bin_dropoff_time,bin_pickup,bin_pickup_time,bin_instatus,bin_side,bin_bid,bin_live_load,bin_will_call,deposit,deposit_paid,etransfer_refund_sent,created_at,updated_at,created_by,edited_by,created_by_email,edited_by_email,pay_method,recurring,recur_interval,material_type,tools_needed,email_confirmed,swap_count,business_name,fb_date,fb_time,junk_date,junk_time,completed_by_vehicle,client_cid,assigned_crew_ids,dropoff_crew_id,pickup_crew_id,job_name,crew_size,tasks,po_number,completed,completed_at,truck_size,review_ask,review_asked_at,photos,internal_notes';
-// Minimal columns for building client stats (used by clients page aggregation only)
-var JOB_STATS_COLS = 'client_cid,name,service,date';
 // Client columns. addresses MUST stay in this list: dbToClient falls back to deriving it from the
 // address text when it's absent, and any save writes that derivation back over the real list.
 var CLIENT_LIST_COLS ='cid,name,business_name,names,phone,phones,email,emails,address,addresses,city,referral,notes,internal_notes,photos,created_at,blacklisted,contractor,contact_person,playbook,billing_note,no_confirmation_needed,billable';
@@ -7777,7 +7775,7 @@ function renderClients(){
 }
 
 // Cache so repeat visits to the clients page are instant
-var _clientStatsCache = null;   // { statsMap, nameToCid, allClientRows }
+var _clientStatsCache = null;   // { statsMap, allClientRows }
 var _clientStatsCacheTime = 0;
 var CLIENT_CACHE_TTL = 5 * 60 * 1000; // 5 minutes
 
@@ -7788,18 +7786,13 @@ async function loadClientsPage() {
   var BATCH = 1000;
   var now = Date.now();
 
-  var allClientRows, statsMap, nameToCid;
+  var allClientRows, statsMap;
 
   // ── Use cache if fresh and no active search filter ─────────────────────────
   if(!q && _clientStatsCache && (now - _clientStatsCacheTime) < CLIENT_CACHE_TTL){
     allClientRows = _clientStatsCache.allClientRows;
     statsMap      = _clientStatsCache.statsMap;
-    nameToCid     = _clientStatsCache.nameToCid;
   } else {
-
-    // ── 1. Get total job count for batching ──────────────────────────────────
-    var rjCount = await db.from('jobs').select('job_id', {count:'exact', head:true}).neq('status','Cancelled');
-    var totalJobs = rjCount.count || 0;
 
     // ── 2a. Fetch clients — single query if searching, batched if loading all ─
     if(q) {
@@ -7821,45 +7814,18 @@ async function loadClientsPage() {
       clientResults.forEach(function(r){ if(r.data) allClientRows = allClientRows.concat(r.data); });
     }
 
-    // ── 2b. Fetch all jobs in parallel batches (stats only — minimal cols) ────
-    var jobBatches = [];
-    for(var j=0; j<Math.max(Math.ceil(totalJobs/BATCH),1); j++) jobBatches.push(j);
-    var jobResults = await Promise.all(jobBatches.map(function(i){
-      return db.from('jobs').select(JOB_STATS_COLS)
-        .neq('status','Cancelled').range(i*BATCH, Math.min((i+1)*BATCH-1, totalJobs-1));
-    }));
-    var allJobRows = [];
-    jobResults.forEach(function(r){ if(r.data) allJobRows = allJobRows.concat(r.data); });
-
-    // ── 3. Build name→cid lookup ───────────────────────────────────────────────
-    nameToCid = {};
-    allClientRows.forEach(function(row){
-      if(row.name) nameToCid[row.name.trim().toLowerCase()] = row.cid;
-    });
-
-    // ── 4. Build stats map ─────────────────────────────────────────────────────
-    statsMap = {};
-    // "Top client" means booking lately, not booking a lot in 2019. Anything dated
-    // inside the window counts, including work already on the books for next month —
-    // a customer with a bin booked for Tuesday is as current as one who had it last
-    // Tuesday, and one rule beats special-casing future dates.
-    var recentCutoff = new Date(Date.now()-180*86400000).toISOString().slice(0,10);
-    allJobRows.forEach(function(row){
-      var cid = row.client_cid || (row.name ? nameToCid[row.name.trim().toLowerCase()] : null);
-      if(!cid) return;
-      if(!statsMap[cid]) statsMap[cid]={total:0,lastDate:null,bins:0,junk:0,furn:0,lastBin:null,recent:0};
-      var s = statsMap[cid];
-      s.total++;
-      if(row.date && row.date >= recentCutoff) s.recent++;
-      if(!s.lastDate||row.date>s.lastDate) s.lastDate=row.date;
-      if(row.service==='Bin Rental'){ s.bins++; if(!s.lastBin||row.date>s.lastBin) s.lastBin=row.date; }
-      else if(row.service==='Junk Removal') s.junk++;
-      else if(row.service==='Furniture Pickup'||row.service==='Furniture Delivery') s.furn++;
-    });
+    // ── 2b. Job counts per client, counted in the database (client_job_stats) ──
+    // One request. Before v793 this downloaded every job, 22 requests of 1,000 rows, and
+    // counted them here on every visit and every search. "recent" is the last 180 days:
+    // "Top client" means booking lately, not booking a lot in 2019, and work already on
+    // the books for next month counts the same as last week's.
+    var rStats = await db.rpc('client_job_stats');
+    if(rStats.error) throw new Error('Could not load client job counts: ' + rStats.error.message);
+    statsMap = rStats.data;
 
     // Cache for subsequent visits
     if(!q){
-      _clientStatsCache = { allClientRows:allClientRows, statsMap:statsMap, nameToCid:nameToCid };
+      _clientStatsCache = { allClientRows:allClientRows, statsMap:statsMap };
       _clientStatsCacheTime = now;
     }
   }

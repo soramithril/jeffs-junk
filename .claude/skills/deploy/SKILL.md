@@ -17,6 +17,9 @@ then verify the LIVE site immediately. That live check is the safety net.
    and confirm timing.
 
 2. **Pick the number.** N = current `version.txt` + 1. One deploy, one N.
+   `python scripts/bump.py` does steps 2 to 4 in one go (it reads N from
+   GitHub, so a parallel session's deploy can't trip it up). The steps below
+   are what it does.
 
 3. **If `app.js` changed, bump THREE things to N in lockstep:**
    - `<script src="app.js?v=N">` in `index.html` (near the bottom)

@@ -17,6 +17,9 @@
 </script>
 <link rel="icon" type="image/png" href="https://jeffsjunk.ca/wp-content/uploads/jeffs-junk-logo.png">
 <link rel="apple-touch-icon" href="https://jeffsjunk.ca/wp-content/uploads/jeffs-junk-logo.png">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://okoqzbdyfjfgcdgmcamq.supabase.co" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Poppins:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&family=Baloo+2:wght@800&family=Hanken+Grotesk:wght@700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
 <link rel="manifest" href="manifest.json?v=397">
 <link rel="apple-touch-icon" href="assets/app-icon-180.png">
@@ -40,12 +43,18 @@
 <link rel="stylesheet" href="app-messages.css?v=781">
 <link rel="stylesheet" href="app-photo-quotes.css?v=775">
 <link rel="stylesheet" href="app-fun.css?v=706">
-<link rel="stylesheet" href="app-halloween.css?v=708">
-<link rel="stylesheet" href="app-christmas.css?v=718">
+<script>
+  /* Seasonal touches are only fetched in season (v793): Halloween in October, Christmas
+     from November 1 to Boxing Day. The same dates each file checks for itself. The
+     scripts are written in further down, where their tags used to be. */
+  (function(){
+    var d = new Date(), m = d.getMonth();
+    window.JJ_SEASON = m === 9 ? 'halloween' : (m === 10 || (m === 11 && d.getDate() <= 26)) ? 'christmas' : '';
+    if (JJ_SEASON === 'halloween') document.write('<link rel="stylesheet" href="app-halloween.css?v=708">');
+    if (JJ_SEASON === 'christmas') document.write('<link rel="stylesheet" href="app-christmas.css?v=718">');
+  })();
+</script>
 <link rel="stylesheet" href="app-busy-day.css?v=716">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 </head>
 <body>
 
@@ -2992,6 +3001,11 @@
 
 
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<!-- These three sat in the head until v793 and held up the sign-in screen while they
+     downloaded. Nothing above this line uses them; app.js below is the first that does. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/d3-delaunay@6.0.6/dist/d3-delaunay.min.js"></script>
 <div class="modal-overlay" id="bin-avail-warning-modal">
@@ -3174,9 +3188,13 @@
 <script src="jwg-stamp.js?v=466"></script>
 <script src="app-fun.js?v=706"></script>
 <script src="app-icons-3d.js?v=788"></script>
-<script src="app.js?v=792"></script>
-<script src="app-halloween.js?v=708"></script>
-<script src="app-christmas.js?v=716"></script>
+<script src="app.js?v=793"></script>
+<script>
+  /* In season only, see JJ_SEASON in the head. document.write keeps them running right
+     here, after app.js and jwg-stamp.js, which both files rely on. */
+  if (JJ_SEASON === 'halloween') document.write('<script src="app-halloween.js?v=708"><\/script>');
+  if (JJ_SEASON === 'christmas') document.write('<script src="app-christmas.js?v=716"><\/script>');
+</script>
 <script src="app-mobile.js?v=629"></script>
 <script src="app-jwg-inventory.js?v=682"></script>
   <script src="app-jwg-scheduler.js?v=781"></script>

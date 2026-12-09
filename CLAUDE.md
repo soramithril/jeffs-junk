@@ -106,7 +106,12 @@ Edit files in place — no temp clones, no copying around. Then:
    showed benign AbortErrors from the intro video; the video is gone, so those should stop.)
    `JJStartup` in the console gives the sign-in timings: `home` = dashboard drawn, `rest` =
    clients and price lists in, both in ms after sign-in.
-2. If you changed `app.js`, bump THREE things to the same number, in lockstep:
+2. **Run `python scripts/bump.py`** (added 2026-12-09). It does steps 2 and 2b for you: reads the
+   live version from GitHub, adds one, and writes it to `version.txt`, `APP_VERSION`, and the `?v=`
+   of every changed file on every page that loads it. Safe to run again after more edits or
+   after `main` has moved. What it is doing, and what the tripwire still checks:
+
+   If you changed `app.js`, bump THREE things to the same number, in lockstep:
    - `<script src="app.js?v=N">` in `index.html` (near the bottom)
    - `var APP_VERSION = 'N';` near the top of `app.js`
    - the contents of `version.txt` at repo root
