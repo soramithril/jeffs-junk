@@ -70,7 +70,9 @@ def main():
         ref = re.compile(re.escape(path) + r'\?v=[0-9]+')
         return [p for p in pages if ref.search(texts[p])]
 
-    site = sorted(f for f in changed if f in pages or loaded(f))
+    # index.html counts on its own: people must reload to get it. The other pages
+    # (TV, kiosk, phone) are not the dashboard, so a change to one bumps nothing.
+    site = sorted(f for f in changed if f == 'index.html' or loaded(f))
     if not site:
         print('Nothing a page loads has changed since origin/main (v%s). No bump needed.' % live)
         return

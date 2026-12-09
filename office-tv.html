@@ -3021,14 +3021,15 @@
     // autoplay — Chrome does, without a user gesture, and nobody touches a wall
     // display — the briefing still lands and we're told why it was silent.
     var BRIEF_URL = 'https://github.com/soramithril/jeffs-junk/releases/download/briefing/';
-    // Each announcement opens at its own hour every day: the morning briefing at 7 AM,
+    // Each announcement opens at its own hour every day: the morning briefing at 9 AM
+    // (Jake 2026-12-09; it was 7 AM from 2026-12-04),
     // the driving report at 1 PM (Jake 2026-12-04: "make sure the voice is working every
     // morning"). From 2026-11-13 they waited for an arrival in tv_arrivals instead
     // (Kelly signing in, or going idle after 1 PM), but none registered after Nov 13
     // (she stays signed in, and the office camera was never wired up), so the TV
     // went silent.
     var ANNOUNCE = {
-      briefing: { asset:'briefing.mp3', hour:7 },
+      briefing: { asset:'briefing.mp3', hour:9 },
       driving:  { asset:'driving.mp3',  hour:13 }
     };
     var BRIEF_SHOW_MS = 45000;
@@ -3039,7 +3040,7 @@
     // standing at the wall saying "silence". Every notable event goes to the
     // proxy's tv-log action (function log only, no auth, no Geotab, nothing
     // stored). Fire-and-forget: telemetry must never be able to break the board.
-    var TV_BUILD = '2026-12-04-clock';
+    var TV_BUILD = '2026-12-09-nine';
     function tvLog(event, detail){
       try{
         fetch(SUPABASE_URL + '/functions/v1/geotab-proxy', {

@@ -9,8 +9,8 @@ name: daily-briefing
 # The voice is the coach, cloned with OmniVoice from the VOICE_COACH secret (Jake,
 # 2026-12-04; it replaced Kokoro's af_heart). It renders far slower than Kokoro did:
 # the whole run takes about 6 to 16 minutes instead of 3 (test runs 2026-12-04: 20 to 41
-# seconds of speech), so the 6:45 briefing, about 40 seconds with a Ted Lasso saying on
-# every line, lands around 7:00 instead of 6:48.
+# seconds of speech), so the 8:40 briefing, about 40 seconds with a Ted Lasso saying on
+# every line, lands around 8:50, ahead of the TV's 9:00 slot.
 # The TV copes with a late file anyway: it plays it at the first minute-tick after it's
 # published, if someone has already arrived.
 #
@@ -19,7 +19,7 @@ name: daily-briefing
 
 on:
   # Started by Supabase, not by a GitHub schedule. pg_cron job daily-briefing-trigger
-  # sends repository_dispatch "briefing" at 6:45 AM Toronto time, Mon-Fri (Jake 2026-11-13: ready before anyone arrives; the TV plays it on arrival) (8:45 AM EDT —
+  # sends repository_dispatch "briefing" at 8:40 AM Toronto time, Mon-Fri (Jake 2026-12-09: the TV speaks it at 9; it was 6:45 for a 7 AM slot before that) (8:40 AM —
   # deliberately BEFORE the board's 9 AM slot; the render takes a few minutes and
   # the board plays the file on its first minute-tick after 9 that finds a
   # today-dated briefing). GitHub's own scheduler queued this job by hours — it
