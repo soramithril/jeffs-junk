@@ -14,9 +14,8 @@ html.jj-hw #dash-strip-date[data-hw]::after{
 /* ── BOO-KED: pumpkin ink for the booking stamp (app-halloween.js) ── */
 .jwg-stamp.pumpkin{--ink:#c2410c}
 
-/* ── the ghost in an empty list: "All caught up" on the dashboard, an empty Live Jobs ── */
-html.jj-hw #dash-needs-you > .chart-card:not(:has(.ny-row)) > span:first-child{display:none}
-html.jj-hw #dash-needs-you > .chart-card:not(:has(.ny-row))::before,
+/* ── the ghost in an empty Live Jobs list. The dashboard's "All caught up" has its own
+   little guy since v800, so no ghost there. ── */
 html.jj-hw .lj-empty::before{
   content:"";flex:none;display:block;width:44px;height:50px;animation:hwGhost 3.4s ease-in-out infinite;
   background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 54 62'%3E%3Cpath d='M27 2C13 2 4 13 4 27v31l7-6 6 6 6-6 4 6 4-6 6 6 6-6 7 6V27C50 13 41 2 27 2z' fill='%23f3ece0' stroke='%239aa3a0' stroke-width='1.5'/%3E%3Ccircle cx='20' cy='26' r='3.5' fill='%231b1320'/%3E%3Ccircle cx='34' cy='26' r='3.5' fill='%231b1320'/%3E%3Cellipse cx='27' cy='36' rx='4' ry='5' fill='%231b1320'/%3E%3C/svg%3E") center/contain no-repeat}

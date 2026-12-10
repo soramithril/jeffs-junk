@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '799';
+var APP_VERSION = '800';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -330,6 +330,17 @@ function emptyStateHTML(icon, title, text){
     +'<div class="empty-state-title">'+title+'</div>'
     +'<div class="empty-state-text">'+text+'</div>'
     +'</div>';
+}
+
+// One of Jeff's Junk's little guys (the website mascots, assets/mascots). Only for
+// good-news moments — an empty list, a finished day — never as a row or button icon:
+// below ~80px their faces turn to mush, and on every row they'd be noise (v800).
+var MASCOT_SIZE = {junk:[237,240], bin:[399,240], truck:[392,240], couch:[285,240]};
+function mascotHTML(name, height){
+  var sz = MASCOT_SIZE[name];
+  if(!sz) throw new Error('mascotHTML: no little guy called ' + name);
+  return '<img class="jj-mascot" src="assets/mascots/'+name+'.webp" alt="" draggable="false"'
+    +' width="'+Math.round(sz[0]*height/sz[1])+'" height="'+height+'">';
 }
 
 // ── Skeleton loading helpers (Dribbble v18) ──
@@ -3501,7 +3512,7 @@ function renderNeedsYou(){
   var _flipSnap = window.JJMotion && JJMotion.snapRows ? JJMotion.snapRows(el) : null;
   if(!items.length && !quotes.length){
     el.innerHTML='<div class="chart-card" style="display:flex;align-items:center;gap:16px;padding:18px 20px;border-left:4px solid var(--accent-hero);background:linear-gradient(135deg,rgba(34,197,94,.14),var(--surface) 70%)">'
-      +'<span style="width:6px;height:38px;border-radius:99px;background:var(--accent-hero);flex:none"></span>'
+      +mascotHTML('junk',84)
       +'<div><div style="font-size:16px;font-weight:800;color:var(--accent-hover)">All caught up</div>'
       +'<div style="font-size:13px;color:var(--muted)">Every confirmation email is sent, and every recent quote has had a call.</div></div>'
     +'</div>';
@@ -4301,7 +4312,7 @@ async function refreshDashJobs(){
   });
 
   document.getElementById('dash-today-jobs').innerHTML = html
-    || '<div style="color:var(--muted);font-size:13px;padding:12px;text-align:center">No jobs on this date</div>';
+    || emptyStateHTML(mascotHTML('truck',110),'No jobs on this date','Nothing booked for this day. Pick another day with the arrows.');
   renderFbCollect(dateS);   // Furniture Bank Toronto collection line / next-date chip (app-fbcollect.js)
 }
 var dragJobId=null; // week-strip chip being dragged
@@ -4992,7 +5003,7 @@ async function renderDash(bg){
     calls: unconfirmedToday, emails: emailsToday
   });
   document.getElementById('dash-today-jobs').innerHTML = todayHtml
-    ||emptyStateHTML('📅','No Jobs Today','Nothing scheduled. Hit "+ New Job" to add one.');
+    ||emptyStateHTML(mascotHTML('truck',110),'No Jobs Today','Nothing scheduled. Hit "+ New Job" to add one.');
   renderFbCollect(todayS);   // Furniture Bank Toronto collection line / next-date chip (app-fbcollect.js)
 
   renderWillCallCard();
@@ -5212,7 +5223,7 @@ async function renderWillCallCard(){
   wcJobs.forEach(function(j){ if(!jobs.find(function(x){return x.id===j.id;})) jobs.push(j); });
   if(countEl) countEl.textContent = "Contractors call us when the bin's ready · no set pickup date";
   if(!wcJobs.length){
-    listEl.innerHTML='<div style="grid-column:1/-1;padding:18px 20px;font-size:13px;color:var(--muted);font-style:italic">No jobs waiting on a customer call.</div>';
+    listEl.innerHTML='<div style="grid-column:1/-1">'+emptyStateHTML(mascotHTML('couch',96),'No one waiting on a call','No will-call bins are out right now.')+'</div>';
     return;
   }
   var rows=wcJobs.map(function(j){
@@ -5281,7 +5292,7 @@ async function renderDashBinsOut(){
   var sub=document.getElementById('dash-bins-out-sub');
   if(sub) sub.innerHTML = nOut+' out · grouped by size'+(nAttn?' · <span style="color:var(--bad);font-weight:700;display:inline-flex;align-items:center;gap:4px">'+lineIcon('damage',12,'var(--bad)')+nAttn+' need attention</span>':'');
   if(!nOut){
-    el.innerHTML=emptyStateHTML('<span style="color:var(--accent)">'+_svgIcon('home',40)+'</span>','All Bins Home','Every bin is back in the yard. Ready for the next job.');
+    el.innerHTML=emptyStateHTML(mascotHTML('bin',110),'All Bins Home','Every bin is back in the yard. Ready for the next job.');
     return;
   }
   // Overdue / long-out bins are the only actionable thing in here, so they come

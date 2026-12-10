@@ -1738,6 +1738,10 @@ body.startup-loading .gs-hint::after{content:'Loading clients…';font-size:13px
 .empty-state-icon{width:64px;height:64px;margin:0 auto 16px;background:var(--accent-light);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:28px;}
 .empty-state-title{font-family:'Bebas Neue',sans-serif;font-size:22px;letter-spacing:1px;color:var(--text);margin-bottom:4px;}
 .empty-state-text{font-size:13px;color:var(--muted);max-width:280px;margin:0 auto;line-height:1.5;}
+/* A little guy (mascotHTML) stands on his own: no green circle behind him (v800). */
+.jj-mascot{flex:none;display:block;max-width:100%;height:auto;user-select:none;filter:drop-shadow(0 6px 8px rgba(0,0,0,.12))}
+.empty-state-icon:has(.jj-mascot){width:auto;height:auto;background:none;border-radius:0;margin-bottom:10px}
+.empty-state-icon .jj-mascot{margin:0 auto}
 
 /* ── JOB FORM SECTIONS ── */
 .job-form-section-label{
