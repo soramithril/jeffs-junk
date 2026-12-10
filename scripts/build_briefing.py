@@ -363,6 +363,28 @@ QUIET = ["Nice and light today, like a Sunday drive. Good day to catch up.",
          "Light one today. Even a racehorse needs a stroll now and then."]
 
 
+# Captain Josh (Jake 2026-12-10: "occasionally say something funny about Josh. Nothing mean.
+# Call him the captain or El Capitan"). Always "Captain Josh", "the Captain" or "El Capitan",
+# always on his side: funny, never at his expense. One message a day has a Josh line, taking
+# turns: morning, then the driving report, then the night message (see josh_line).
+JOSH = ["And a big salute to Captain Josh, who could back a trailer into a teacup.",
+        "Somewhere out there, El Capitan is already three steps ahead of all of us.",
+        "Captain Josh has steered more trucks than a ship's seen waves. Aye aye, Captain.",
+        "Word is, when El Capitan walks in, the coffee pot stands up a little straighter.",
+        "If you get stuck today, ask the Captain. Josh has never met a problem he couldn't haul away.",
+        "Shout out to Captain Josh. The ship's in good hands, y'all.",
+        "El Capitan can find any address in the county blindfolded. Please don't ask him to prove it.",
+        "Captain Josh says keep your chin up and your tailgate shut. Wise words, Captain."]
+
+
+def josh_line(kind, today):
+    """A Captain Josh line on one message a day, the three kinds taking turns; otherwise None."""
+    turn = {"briefing": 0, "driving": 1, "night": 2}[kind]
+    if (today.toordinal() + turn) % 3:
+        return None
+    return pick(JOSH, "josh", today.toordinal())
+
+
 def pick(lines, key, step):
     order = list(lines)
     random.Random(key).shuffle(order)
@@ -482,7 +504,8 @@ def write_driving_report(rows, today):
     body = driving_lines(rows, today, today.toordinal())
     if not body:
         return None
-    return " ".join(["Time for the driving report, y'all."] + body + ["Drive safe out there."])
+    j = josh_line("driving", today)
+    return " ".join(["Time for the driving report, y'all."] + body + ([j] if j else []) + ["Drive safe out there."])
 
 
 def remark(s, today, day_step):
@@ -571,6 +594,9 @@ def write_script(s, today):
     if r:
         lines.append(r)
 
+    j = josh_line("briefing", today)
+    if j:
+        lines.append(j)
     lines.append(pick(CLOSERS[wd], "close%d" % wd, week_step))
     return " ".join(lines)
 
@@ -583,42 +609,152 @@ def next_workday(d):
     return d
 
 
+# ---- The night message's sayings (Jake 2026-12-10: "very Ted Lasso inspired wording for like
+# everything"). Same rules as the morning lists above: his folksy style and short catchphrases
+# only, never longer quotes from the show; every count said plainly first, then its saying;
+# picked by the date, so nothing repeats till its list has gone round.
+NIGHT_OPENERS = {
+    0: ["That's the final whistle on Monday, y'all.",
+        "Well, y'all, Monday's in the books, and it went down smoother than sweet tea.",
+        "Evening, team. We took Monday out for a spin and brought it home without a scratch.",
+        "Howdy, night owls. One day down, and I'm prouder than a peacock at a paint store."],
+    1: ["That's a wrap on Tuesday, y'all.",
+        "Evening, team. Tuesday came, Tuesday saw, and y'all conquered it.",
+        "Well, howdy. Tuesday's done, and it's resting easy like a hound on a porch.",
+        "That's the buzzer on Tuesday, folks. Good game, everybody."],
+    2: ["That's hump day in the rear-view mirror, y'all.",
+        "Evening, team. We're over the hill, and it's all downhill from here, the good kind.",
+        "Well, howdy. Wednesday's put to bed, so let's tuck it in nice and tight.",
+        "That's the final whistle on hump day, folks. Halftime show was a hit."],
+    3: ["That's a wrap for Thursday, y'all.",
+        "Evening, team. Thursday's done, and Friday's warming up in the bullpen.",
+        "Well, howdy. One more sleep till Friday, and I'm wiggling like a puppy.",
+        "That's the buzzer on Thursday, folks. Y'all played it like champions."],
+    4: ["That's the final whistle on the week, y'all!",
+        "Well, howdy, weekend! Friday's in the books, and y'all earned every minute of what comes next.",
+        "Evening, team. Week's done, the bins are tucked in, and the weekend's knocking.",
+        "That's a wrap on the whole week, folks. Barbecue sauce!"],
+}
+DROP_TAGS = ["Planted all over town like tulip bulbs.",
+             "Each one a brand new friend for somebody's driveway.",
+             "Delivered with a smile and a wave, the way grandma taught us.",
+             "Set down gentler than a mama robin on her nest.",
+             "Out there waiting like a good dog by the door."]
+PICK_TAGS = ["Home safe, like a runner sliding into home plate.",
+             "Brought back full of stories, like kids home from summer camp.",
+             "Every one of them a job well done.",
+             "Headed home like geese in the fall.",
+             "Back in the barn, happy as clams."]
+NO_DROPS = ["No drop-offs today. Even the bins get a breather."]
+NO_PICKS = ["No pickups today. They're all out making friends."]
+JUNK_TAGS = ["Somebody's garage can breathe again tonight.",
+             "That's more space for somebody's dreams.",
+             "One person's junk, and our pleasure.",
+             "Cleaner than a whistle on Sunday morning."]
+NO_BINS_TONIGHT = ["No bins on the board today. Quiet as a library on a Saturday.",
+                   "No bins on the board today. Even a racehorse gets a day in the pasture."]
+TONIGHT_TAGS = ["Tucked in all over the county like kids at a sleepover.",
+                "Standing guard out there like little green soldiers.",
+                "Sleeping under the stars, every last one of them.",
+                "Our bins see more of the county than the moon does."]
+TOMORROW_TAGS = ["Smells like potential.",
+                 "I can't wait to see what y'all do with it.",
+                 "Rest up, because that board's got our names on it.",
+                 "Bright and early, like the rooster says."]
+EMPTY_TOMORROW = ["The phones can still ring, and I believe they will.",
+                  "A blank page, just waiting for some nice handwriting."]
+NIGHT_SNOW = ["So leave a few minutes early, and treat those roads like grandma's good china.",
+              "Snow globe in the morning, y'all. Slow and steady wins it.",
+              "Bring your mittens and your patience."]
+NIGHT_WET = ["Wet one in the morning, so mind those driveways. Lawns have feelings too.",
+             "Rain on the way, so give yourselves extra room out there.",
+             "Bring a jacket, and maybe a duck, if you've got one."]
+NIGHT_COLD = ["Colder than a snowman's sneeze, so bundle up.",
+              "Layers on layers, like a good lasagna.",
+              "Warm the trucks up good, and yourselves too."]
+NIGHT_CHILLY = ["A frosty one, so scrape those windshields.",
+                "Chilly, so grab a toque and a hot coffee.",
+                "Crisp as a fresh apple, so dress warm."]
+NIGHT_MILD = ["Not bad at all, so enjoy it.",
+              "Pleasant as a porch swing.",
+              "Good hauling weather, y'all."]
+NIGHT_CLOSERS = {
+    0: ["Go on home and rest up. I believe in y'all. Good night, everybody.",
+        "Be a goldfish about anything that went sideways today. Good night, team.",
+        "Thanks for all the hustle, y'all. Sleep tight."],
+    1: ["Get some rest, partners. Good night, everybody.",
+        "Y'all were the best part of somebody's day today. Good night.",
+        "Sleep tight, and don't let the bin bugs bite. Good night, team."],
+    2: ["Halfway there, y'all. Go rest those boots. Good night, everybody.",
+        "Be curious, not judgmental, and get some sleep. Good night, team.",
+        "Proud of every one of y'all. Good night."],
+    3: ["One more sleep, then Friday. Good night, everybody.",
+        "Rest up, because tomorrow we finish strong. Good night, team.",
+        "Believe, y'all. See you in the morning. Good night."],
+    4: ["Have yourselves a great weekend, everybody. Good night.",
+        "Go enjoy that weekend like a golden retriever at the beach. Good night, team.",
+        "Rest up and have a weekend so good it needs a sequel. Good night, y'all.",
+        "Thanks for a heck of a week. Barbecue sauce, and good night!"],
+}
+
+
+def night_weather_tag(w, step):
+    if w["sky"] == "snowy":
+        return pick(NIGHT_SNOW, "nsnow", step)
+    if w["sky"] in ("drizzly", "rainy", "wet", "showery", "stormy"):
+        return pick(NIGHT_WET, "nwet", step)
+    if w["low"] <= -10:
+        return pick(NIGHT_COLD, "ncold", step)
+    if w["low"] <= 0:
+        return pick(NIGHT_CHILLY, "nchilly", step)
+    return pick(NIGHT_MILD, "nmild", step)
+
+
 def write_night(today, done, nxt, next_day, w):
     """
     The 6:40 PM night message (Jake 2026-12-10), the last thing H.A.U.L. says before the TV
     goes dark at 6:45: what today's board held, the bins left out overnight, the next
-    working day's board, and the morning weather. Plain numbers, like the morning briefing.
+    working day's board, and the morning weather. Every count is said plainly, then a saying.
     """
-    lines = ["That's a wrap for %s, y'all." % today.strftime("%A")]
-    moved = done["drops"] + done["picks"]
-    day = ("Today's board: %s, %s out and %s back" % (plural(moved, "bin", "bins"), done["drops"] or "none", done["picks"] or "none")
-           if moved else "No bins on the board today")
+    wd = min(today.weekday(), 4)
+    week_step, step = today.toordinal() // 7, today.toordinal()
+    lines = [pick(NIGHT_OPENERS[wd], "nopen%d" % wd, week_step)]
+
+    if done["drops"] + done["picks"]:
+        lines.append("We dropped off %s today. %s" % (plural(done["drops"], "bin", "bins"), pick(DROP_TAGS, "ndrop", step))
+                     if done["drops"] else NO_DROPS[0])
+        lines.append("And we picked up %s. %s" % (plural(done["picks"], "bin", "bins"), pick(PICK_TAGS, "npick", step))
+                     if done["picks"] else NO_PICKS[0])
+    else:
+        lines.append(pick(NO_BINS_TONIGHT, "nnobins", step))
     if done["junk"]:
-        day += ", plus %s" % plural(done["junk"], "junk removal", "junk removals")
-    lines.append(day + ".")
+        lines.append("Plus %s. %s" % (plural(done["junk"], "junk removal", "junk removals"), pick(JUNK_TAGS, "njunk", step)))
     if done["bins_out"]:
-        lines.append("%s out in the field tonight." % plural(done["bins_out"], "bin is", "bins are"))
+        lines.append("%s out in the field tonight. %s" % (plural(done["bins_out"], "bin is", "bins are"), pick(TONIGHT_TAGS, "ntonight", step)))
 
     when = "Tomorrow" if next_day == today + datetime.timedelta(days=1) else next_day.strftime("%A")
     if holiday_name(next_day):
         lines.append("%s is %s." % (when, holiday_name(next_day)))
-    ahead = nxt["drops"] + nxt["picks"]
-    if ahead:
-        board = "%s: %s, %s out and %s back" % (when, plural(ahead, "bin", "bins"), nxt["drops"] or "none", nxt["picks"] or "none")
+    if nxt["drops"] + nxt["picks"]:
+        board = "%s, %s going out and %s coming home" % (when, plural(nxt["drops"], "bin", "bins") if nxt["drops"] else "none",
+                                                         plural(nxt["picks"], "bin", "bins") if nxt["picks"] else "none")
         if nxt["junk"]:
             board += ", and %s" % plural(nxt["junk"], "junk removal", "junk removals")
-        lines.append(board + ".")
+        lines.append(board + ". " + pick(TOMORROW_TAGS, "ntomorrow", step))
     elif nxt["junk"]:
-        lines.append("%s: no bins yet, and %s." % (when, plural(nxt["junk"], "junk removal", "junk removals")))
+        lines.append("%s, no bins yet, and %s. %s" % (when, plural(nxt["junk"], "junk removal", "junk removals"), pick(TOMORROW_TAGS, "ntomorrow", step)))
     else:
-        lines.append("Nothing on the board for %s yet." % ("tomorrow" if when == "Tomorrow" else when))
+        lines.append("Nothing on the board for %s yet. %s" % ("tomorrow" if when == "Tomorrow" else when, pick(EMPTY_TOMORROW, "nempty", step)))
     if nxt["unassigned"]:
-        lines.append("%s a driver." % plural(nxt["unassigned"], "job still needs", "jobs still need"))
+        lines.append("%s a driver. %s" % (plural(nxt["unassigned"], "job still needs", "jobs still need"), pick(NO_DRIVER_TAGS, "nodriver", step)))
     if w:
         # "minus" spelled out: the coach voice reads "-7" as "seven" (tested 2026-12-04)
-        lines.append("%s morning it'll be %s%d degrees%s." % (when, "minus " if w["low"] < 0 else "", abs(w["low"]),
-                                                              " and " + w["sky"] if w["sky"] else ""))
-    lines.append("Have a great weekend, everyone. Good night." if today.weekday() == 4 else "Good night, everyone.")
+        lines.append("%s morning, %s%d degrees%s. %s" % (when, "minus " if w["low"] < 0 else "", abs(w["low"]),
+                                                       " and " + w["sky"] if w["sky"] else "", night_weather_tag(w, step)))
+    j = josh_line("night", today)
+    if j:
+        lines.append(j)
+    lines.append(pick(NIGHT_CLOSERS[wd], "nclose%d" % wd, week_step))
     return " ".join(lines)
 
 
