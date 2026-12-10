@@ -772,6 +772,76 @@ function dispatchBtnHtml(onclick, label, hint, kind, T, dim, attrs){
   var hintCol = kind === 'go' ? 'rgba(255,255,255,.85)' : kind === 'hot' ? '#d97706' : (T ? T.sub : 'var(--muted)');
   return '<button '+(attrs||'')+' onclick="'+onclick+'" style="'+base+look+'">'+label+'<small style="font-weight:500;font-size:10.5px;color:'+hintCol+'">'+hint+'</small></button>';
 }
+// ─── Swap ideas (Jake, 2026-12-10) ───
+// "Say I want to move something to a different person. Give me options of what to
+// switch with it." When a stop moves to a driver, each of that driver's other stops
+// is tried on every other working driver. A swap is offered only when it makes the
+// longest of the days it touches shorter than just moving the stop, misses no
+// promised time that just moving makes, and never hands a loaded 4 or 7 yard to
+// anyone but Kevin. Swap-out pairs and stacked stops are left out: they travel together.
+// Best first: fewest misses, then the shortest longest day, then the most driving saved.
+function dispatchSwapIdeas(job, fromId, toId){
+  if(!toId) return [];
+  function cur(x){ return (x._isPickup ? x.pickupCrewId : x.dropoffCrewId) || ''; }
+  var partner = dispatchFindSwaps(_dispatchJobsCache);
+  var stacks = dispatchFindStacks(_dispatchJobsCache, partner);
+  function lane(id, give, take){
+    var out = _dispatchJobsCache.filter(function(x){ return x !== job && x !== take && cur(x) === id; });
+    if(id === toId) out.push(job);
+    if(give) out.push(give);
+    return out;
+  }
+  var bigId = dispatchBigTruckDriverId();
+  var others = dispatchGetWorkingIds().filter(function(id){ return id !== toId; });
+  if(fromId && others.indexOf(fromId) < 0) others.push(fromId);
+  function score(ids, give, recv, take){
+    var r = {misses: 0, longest: 0, total: 0, lens: {}};
+    ids.forEach(function(id){
+      var l = dispatchLoadOf(id, lane(id, id === recv ? give : null, take));
+      r.misses += l.misses; r.total += l.mins; r.longest = Math.max(r.longest, l.mins); r.lens[id] = l.mins;
+    });
+    return r;
+  }
+  var ideas = [];
+  _dispatchJobsCache.forEach(function(s){
+    if(s === job || cur(s) !== toId || partner[s.id] || stacks[s.id]) return;
+    others.forEach(function(recv){
+      if(dispatchNeedsBigTruck(s) && recv !== bigId) return;
+      var ids = [toId, recv];
+      if(fromId && ids.indexOf(fromId) < 0) ids.push(fromId);
+      var just = score(ids, null, null, null), sw = score(ids, s, recv, s);
+      if(sw.misses > just.misses || sw.longest >= just.longest) return;
+      ideas.push({stop: s, recv: recv, ids: ids, after: sw, just: just});
+    });
+  });
+  ideas.sort(function(a, b){
+    return dispatchKeyLess([a.after.misses, a.after.longest, a.after.total - a.just.total], [b.after.misses, b.after.longest, b.after.total - b.just.total]) ? -1 : 1;
+  });
+  return ideas.slice(0, 3);
+}
+function dispatchSwapIdeasHtml(ideas, toName){
+  if(!ideas.length) return '';
+  var opt = 'display:flex;align-items:center;gap:10px;margin-top:7px;padding:8px 11px;border-radius:10px;cursor:pointer;font-size:12.5px;';
+  function onPick(label){ return ' onchange="this.closest(\'#dispatch-confirm\').querySelector(\'button[data-x=&quot;1&quot;]\').textContent=\''+label+'\'"'; }
+  var h = '<div style="margin-top:14px;font-size:13px;font-weight:800">Switch something back?'
+    + ' <span style="font-size:11.5px;font-weight:500;color:var(--muted)">Best first. Kevin-only bins and promised times are checked.</span></div>';
+  ideas.forEach(function(d, i){
+    var r = dispatchCrewById(d.recv), s = d.stop;
+    var lens = d.ids.map(function(id){ var c = dispatchCrewById(id); return (c ? escHtml(c.name) : '?')+' '+dispatchFmtTotal(d.after.lens[id]); }).join(' &middot; ');
+    var diff = d.after.total - d.just.total;
+    var drive = diff < -2 ? dispatchFmtTotal(-diff)+' less driving' : diff > 2 ? dispatchFmtTotal(diff)+' more driving' : 'same driving';
+    h += '<label style="'+opt+'border:'+(i === 0 ? '2px solid var(--accent)' : '1px solid var(--border)')+'">'
+      + '<input type="radio" name="dispatch-swap" value="'+i+'"'+(i === 0 ? ' checked' : '')+onPick('Move and swap')+'>'
+      + dispatchSizeTag(s)
+      + '<span style="flex:1;min-width:0">'+escHtml(toName)+'&rsquo;s <b>'+escHtml(s.city || s.name || '#'+s.id)+' '+(s._isPickup ? 'pickup' : 'drop')+'</b> goes to '+(r ? escHtml(r.name) : '?')
+      + '<br><span style="font-size:11.5px;color:var(--muted)">'+lens+' &middot; '+drive+'</span></span>'
+      + (i === 0 ? '<span style="font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:6px;background:rgba(34,197,94,.14);color:var(--accent);white-space:nowrap">Best swap</span>' : '')
+      + '</label>';
+  });
+  h += '<label style="'+opt+'border:1px solid var(--border)"><input type="radio" name="dispatch-swap" value=""'+onPick('Just move it')+'>'
+    + '<span style="flex:1">Just move it, no swap<br><span style="font-size:11.5px;color:var(--muted)">'+escHtml(toName)+' ends up with a '+dispatchFmtTotal(ideas[0].just.lens[ideas[0].ids[0]])+' day</span></span></label>';
+  return h;
+}
 async function dispatchAssignJob(jobId, crewId, leg){
   // A preview is a mock-up: block every write path until it's applied or discarded.
   if(_dispatchPreview){ toast('Apply or discard the preview first.'); return; }
@@ -785,10 +855,26 @@ async function dispatchAssignJob(jobId, crewId, leg){
     var title = !to ? 'Take this '+legTxt+' off '+escHtml(from ? from.name : '')+'?'
               : !from ? 'Give this '+legTxt+' to '+escHtml(to.name)+'?'
               : 'Move this '+legTxt+' to '+escHtml(to.name)+'?';
-    var ok = await dispatchConfirm({title:title, sub:dispatchStopSub(job), body:dispatchMoveSummaryHtml(job, fromId, crewId),
-      ok: !to ? 'Take it off' : (from ? 'Move to ' : 'Give to ')+escHtml(to.name),
+    var ideas = dispatchSwapIdeas(job, fromId, crewId);
+    var ok = await dispatchConfirm({title:title, sub:dispatchStopSub(job),
+      body:dispatchMoveSummaryHtml(job, fromId, crewId) + (to ? dispatchSwapIdeasHtml(ideas, to.name) : ''),
+      ok: ideas.length ? 'Move and swap' : !to ? 'Take it off' : (from ? 'Move to ' : 'Give to ')+escHtml(to.name),
       cancel: from ? 'Keep it on '+escHtml(from.name) : 'Leave it'});
     if(!ok){ _dispatchMenu = null; renderDispatch(); return; }
+    // The box keeps its contents after it closes, so the choice can be read here.
+    var picked = document.querySelector('#dispatch-confirm input[name="dispatch-swap"]:checked');
+    var swap = picked && picked.value !== '' ? ideas[+picked.value] : null;
+    if(swap){
+      _dispatchMenu = null;
+      var s = swap.stop, sLeg = s._isPickup ? 'pickup' : 'dropoff';
+      await dispatchApplyPlan([{jobId: job.id, leg: leg === 'pickup' ? 'pickup' : 'dropoff', crewId: crewId},
+                               {jobId: s.id, leg: sLeg, crewId: swap.recv}]);
+      if(leg === 'pickup') job.pickupCrewId = crewId; else job.dropoffCrewId = crewId;
+      if(sLeg === 'pickup') s.pickupCrewId = swap.recv; else s.dropoffCrewId = swap.recv;
+      toast('Moved, and '+(s.city || 'the other stop')+' went to '+escHtml(dispatchCrewById(swap.recv).name)+'. Undo puts both back.');
+      renderDispatch();
+      return;
+    }
   }
   _dispatchMenu = null; // close any open Assign/Move menu on assignment
   var col = leg === 'pickup' ? 'pickup_crew_id' : 'dropoff_crew_id';
@@ -823,12 +909,14 @@ function dispatchProposedCrewId(j){
   return j._isPickup ? (j.pickupCrewId||'') : (j.dropoffCrewId||'');
 }
 // Appointment-aware balancing. Timed units place first (earliest appointment
-// first), the rest longest-first. Each unit tries every driver in `working` and
-// lands where it causes no new missed appointments, then by the goal:
-//   'even'  — the shortest run once it is on (runs come out about the same length)
-//   'least' — the fewest minutes added to the day, so stops chain onto whoever is
-//             already nearby; a run past an 8-hour day only takes more when every
-//             run is past it
+// first), the rest longest-first (opt.order changes that order). Each unit tries
+// every driver in `working` and lands where it causes no new missed appointments,
+// then, past opt.cap minutes, only where no run would go over it, then by the goal:
+//   'even' — the shortest run once it is on (runs come out about the same length)
+//   'lean' — the fewest minutes added to the day, so stops chain onto whoever is
+//            already nearby
+//   'area' — the driver whose side of the yard the stop is on (dispatchPlanAreas)
+//   'keep' — the driver already on the stop
 // Colliding timed drops spread across drivers, and waiting for an appointment
 // or for 10 AM counts against a lane like the real clock does.
 var DISPATCH_DAY_MINS = 480;   // the 8-hour day every load bar measures against
@@ -837,7 +925,8 @@ function dispatchKeyLess(a, b){
   for(var i = 0; i < a.length; i++){ if(a[i] !== b[i]) return a[i] < b[i]; }
   return false;
 }
-function dispatchPlanBalance(mode, goal, working){
+function dispatchPlanBalance(mode, goal, working, opt){
+  opt = opt || {};
   if(!working.length) return {error:'Pick at least one driver first.'};
   function legAssigned(j){ return j._isPickup ? (j.pickupCrewId||'') : (j.dropoffCrewId||''); }
   var partner = dispatchFindSwaps(_dispatchJobsCache);
@@ -881,6 +970,8 @@ function dispatchPlanBalance(mode, goal, working){
     }
     return b.total - a.total;
   });
+  if(opt.order != null) unitsToAssign = dispatchReorderUnits(unitsToAssign, opt.order);
+  var area = goal === 'area' ? dispatchPlanAreas(unitsToAssign, working, mode === 'all' ? null : lanes) : null;
   var assignments = [], flagged = [];
   var bigId = dispatchBigTruckDriverId();
   var bigWorking = !!bigId && working.indexOf(bigId) >= 0;
@@ -914,14 +1005,101 @@ function dispatchPlanBalance(mode, goal, working){
     working.forEach(function(id){
       var sim = dispatchSimulateLane(lanes[id].concat(u.jobs));
       var len = runLength(sim);
-      var key = goal === 'least'
-        ? [sim.misses - base[id].misses, len > DISPATCH_DAY_MINS ? 1 : 0, len - runLength(base[id])]
-        : [sim.misses - base[id].misses, len];
+      var miss = sim.misses - base[id].misses;
+      var over = opt.cap != null && len > opt.cap ? 1 : 0;
+      var home = goal === 'area' ? area.of[u.jobs[0].id] : goal === 'keep' ? legAssigned(u.jobs[0]) : '';
+      var key = goal === 'lean' ? [miss, over, len - runLength(base[id])]
+              : goal === 'area' || goal === 'keep' ? [miss, over, home && home !== id ? 1 : 0, len]
+              : [miss, len];
       if(best === null || dispatchKeyLess(key, bestKey)){ best = id; bestKey = key; }
     });
     give(u, best);
   });
-  return {assignments: assignments, working: working, flagged: flagged};
+  return {assignments: assignments, working: working, flagged: flagged, areaNames: area ? area.names : null};
+}
+// Same promised-time units first; the rest in another order, so the even key
+// settles on another split. 'short' = shortest first, 'angle' = round the yard,
+// a number = a fixed shuffle (the same every time, so a plan never changes under you).
+function dispatchReorderUnits(units, order){
+  var timed = units.filter(function(u){ return u.appt != null; });
+  var rest = units.filter(function(u){ return u.appt == null; });
+  if(order === 'short') rest.sort(function(a,b){ return a.total - b.total; });
+  else if(order === 'angle') rest.sort(function(a,b){ var x = dispatchUnitAngle(a), y = dispatchUnitAngle(b); return (x == null ? 999 : x) - (y == null ? 999 : y); });
+  else {
+    var seed = order * 7919;
+    for(var i = rest.length - 1; i > 0; i--){
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      var k = seed % (i + 1), t = rest[i]; rest[i] = rest[k]; rest[k] = t;
+    }
+  }
+  return timed.concat(rest);
+}
+// Direction of a stop from the yard in degrees: 0 east, 90 north. null without a coordinate.
+function dispatchUnitAngle(u){
+  for(var i = 0; i < u.jobs.length; i++){
+    var c = dispatchJobCoord(u.jobs[i]);
+    if(c) return (Math.atan2(c.lat - YARD_LATLNG.lat, (c.lng - YARD_LATLNG.lng) * Math.cos(YARD_LATLNG.lat * Math.PI / 180)) * 180 / Math.PI + 360) % 360;
+  }
+  return null;
+}
+function dispatchCompass(a){ return ['east','north-east','north','north-west','west','south-west','south','south-east'][Math.round(a / 45) % 8]; }
+function dispatchMeanAngle(list){
+  if(!list.length) return null;
+  var x = 0, y = 0;
+  list.forEach(function(a){ x += Math.cos(a * Math.PI / 180); y += Math.sin(a * Math.PI / 180); });
+  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+}
+function dispatchAngleGap(a, b){ var d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; }
+// The 'area' plan: cuts the stops round the yard into one slice per driver, each
+// about the same minutes, starting at the widest empty gap so no cluster is split.
+// A driver who already holds stops (fill mode), and Kevin with the big-truck stops,
+// gets the slice nearest those. Returns {of: {jobId: driverId}, names: {driverId: 'north'}}.
+function dispatchPlanAreas(units, working, seeded){
+  var pts = units.map(function(u){ return {u: u, a: dispatchUnitAngle(u)}; })
+                 .filter(function(x){ return x.a != null; })
+                 .sort(function(p, q){ return p.a - q.a; });
+  var out = {of: {}, names: {}};
+  if(!pts.length) return out;
+  var gi = 0, gw = -1;
+  pts.forEach(function(p, i){
+    var nx = pts[(i + 1) % pts.length];
+    var gap = pts.length === 1 ? 360 : (nx.a - p.a + 360) % 360;
+    if(gap > gw){ gw = gap; gi = (i + 1) % pts.length; }
+  });
+  pts = pts.slice(gi).concat(pts.slice(0, gi));
+  var K = working.length, total = 0;
+  pts.forEach(function(p){ total += p.u.total; });
+  var per = total / K, cum = 0, sectors = [];
+  for(var k = 0; k < K; k++) sectors.push([]);
+  pts.forEach(function(p){
+    sectors[Math.min(K - 1, Math.floor((cum + p.u.total / 2) / per))].push(p);
+    cum += p.u.total;
+  });
+  var sMean = sectors.map(function(sec){ return dispatchMeanAngle(sec.map(function(p){ return p.a; })); });
+  var bigId = dispatchBigTruckDriverId();
+  var home = {};
+  working.forEach(function(id){
+    var angs = [];
+    if(seeded) seeded[id].forEach(function(j){ var a = dispatchUnitAngle({jobs: [j]}); if(a != null) angs.push(a); });
+    if(id === bigId) pts.forEach(function(p){ if(p.u.needsBig) angs.push(p.a); });
+    home[id] = dispatchMeanAngle(angs);
+  });
+  var pairs = [];
+  working.forEach(function(id){
+    sectors.forEach(function(sec, k){ if(home[id] != null && sMean[k] != null) pairs.push({id: id, k: k, d: dispatchAngleGap(home[id], sMean[k])}); });
+  });
+  pairs.sort(function(p, q){ return p.d - q.d; });
+  var byDriver = {}, taken = {};
+  pairs.forEach(function(p){ if(byDriver[p.id] == null && !taken[p.k]){ byDriver[p.id] = p.k; taken[p.k] = true; } });
+  var free = sectors.map(function(_, k){ return k; }).filter(function(k){ return !taken[k]; });
+  working.forEach(function(id){ if(byDriver[id] == null) byDriver[id] = free.shift(); });
+  working.forEach(function(id){
+    var k = byDriver[id];
+    if(k == null || !sectors[k].length) return;
+    out.names[id] = dispatchCompass(sMean[k]);
+    sectors[k].forEach(function(p){ p.u.jobs.forEach(function(j){ out.of[j.id] = id; }); });
+  });
+  return out;
 }
 // Writes a plan to the database. Per-job aggregated update covers swap pairs that touch both legs.
 async function dispatchApplyPlan(assignments){
@@ -1012,66 +1190,152 @@ async function dispatchUndoLastChange(){
   renderDispatch();
   toast('Put '+legs+' leg'+(legs===1?'':'s')+' back.');
 }
-// ─── Plans to choose from (Jake, 2026-12-10) ───
-// "There should be multiple auto assigns, so we can see different types of the
-// day." Auto-assign and Replan each build every kind of plan at once and put them
-// side by side on the board, the first one drawn in. Nothing is saved until a
-// person picks one and presses Use; that asks first, like every write here.
-//   Even day        — runs about the same length
-//   Least driving   — the fewest truck hours, so some drivers finish early
-//   One truck fewer — Replan only: the day on one driver fewer, offered only when
-//                     it misses nothing the full crew makes and no run passes 8 hours
-function dispatchPlanStats(plan){
+// ─── Even-day plans to choose from (Jake, 2026-12-10) ───
+// "Make like at least 3 even day options, and then we can pick." Make plans builds
+// 3 to 5 even days at once and puts them side by side, Plan A (the most even) drawn
+// in. No plan misses a promised time Plan A makes or strands more Kevin-only bins.
+// First choice are plans whose longest run, and gap between longest and shortest
+// run, are each within DISPATCH_EVEN_SLACK of Plan A's, each even in its own way
+// (the recipes below). When too few are, the next most even different plans fill
+// the count; every card shows its own gap. A plan that comes out the same as one
+// already on screen is never shown twice, so a quiet day can have fewer different
+// plans than were asked for; the banner says so.
+var DISPATCH_EVEN_SLACK = 30;
+var DISPATCH_PLAN_RECIPES = [
+  {goal:'even', tag:'Most even',          sub:'runs closest in length'},
+  {goal:'lean', tag:'Least driving',      sub:'fewest truck hours, still even'},
+  {goal:'area', tag:'By area',            sub:'each driver keeps to one side'},
+  {goal:'keep', tag:'Fewest changes',     sub:'keeps today’s drivers where it can', wholeDay:true},
+  {goal:'even', order:'short', tag:'Another even split', sub:'as even, other stops swapped'},
+  {goal:'even', order:'angle', tag:'Another even split', sub:'as even, other stops swapped'},
+  {goal:'even', order:1, tag:'Another even split', sub:'as even, other stops swapped'},
+  {goal:'even', order:2, tag:'Another even split', sub:'as even, other stops swapped'},
+  {goal:'even', order:3, tag:'Another even split', sub:'as even, other stops swapped'},
+  {goal:'even', order:4, tag:'Another even split', sub:'as even, other stops swapped'},
+  {goal:'even', order:5, tag:'Another even split', sub:'as even, other stops swapped'},
+  {goal:'even', order:6, tag:'Another even split', sub:'as even, other stops swapped'},
+  {goal:'even', order:7, tag:'Another even split', sub:'as even, other stops swapped'},
+  {goal:'even', order:8, tag:'Another even split', sub:'as even, other stops swapped'}
+];
+// Who each leg goes to under a plan: its real driver when the plan leaves it alone.
+function dispatchPlanProposed(plan){
   var proposed = {};
   plan.assignments.forEach(function(a){ proposed[String(a.jobId)] = a.crewId || ''; });
+  var out = {};
+  _dispatchJobsCache.forEach(function(j){
+    var cur = (j._isPickup ? j.pickupCrewId : j.dropoffCrewId) || '';
+    out[String(j.id)] = proposed.hasOwnProperty(String(j.id)) ? proposed[String(j.id)] : cur;
+  });
+  return out;
+}
+function dispatchPlanStats(plan){
+  var prop = dispatchPlanProposed(plan);
   var by = {}, moved = 0;
   _dispatchJobsCache.forEach(function(j){
     var cur = (j._isPickup ? j.pickupCrewId : j.dropoffCrewId) || '';
-    var n = proposed.hasOwnProperty(String(j.id)) ? proposed[String(j.id)] : cur;
+    var n = prop[String(j.id)];
     if(n !== cur) moved++;
     if(n) (by[n] = by[n] || []).push(j);
   });
-  var s = {trucks: 0, longest: 0, total: 0, misses: 0, earlyPicks: 0, moved: moved};
-  Object.keys(by).forEach(function(id){
+  var s = {trucks: 0, longest: 0, shortest: null, total: 0, doneBy: 0, misses: 0, earlyPicks: 0, moved: moved, lanes: []};
+  (plan.working || Object.keys(by)).forEach(function(id){
+    if(!by[id]) return;
     var sim = dispatchSimulateLane(by[id]), len = sim.endMins - sim.startMins;
     s.trucks++; s.total += len; s.longest = Math.max(s.longest, len);
+    s.shortest = s.shortest == null ? len : Math.min(s.shortest, len);
+    s.doneBy = Math.max(s.doneBy, sim.endMins);
     s.misses += sim.misses; s.earlyPicks += sim.earlyPicks;
+    s.lanes.push({id: id, len: len, stops: by[id].length});
   });
   return s;
 }
-function dispatchPlanOptions(mode){
+// Builds every recipe, makes the most even result Plan A (the plain even recipe is
+// not always it: a different order can come out more even), then adds the others in
+// recipe order, each only if it is still even next to Plan A and not a copy.
+function dispatchPlanOptions(mode, count){
   var working = dispatchGetWorkingIds();
-  var even = dispatchPlanBalance(mode, 'even', working);
-  if(even.error) return {error: even.error};
-  var opts = [
-    {key:'even', name:'Even day', sub:'runs about the same length', plan: even},
-    {key:'least', name:'Least driving', sub:'fewest truck hours, some finish early', plan: dispatchPlanBalance(mode, 'least', working)}
-  ];
-  opts.forEach(function(o){ o.stats = dispatchPlanStats(o.plan); });
-  // The greedy chaining does not always beat Even day; the card says so rather than claim it.
-  if(opts[1].stats.total >= opts[0].stats.total) opts[1].sub = 'no less truck time than Even day today';
-  var note = '';
-  if(mode === 'all' && working.length > 1){
-    var best = null;
-    working.forEach(function(out){
-      var plan = dispatchPlanBalance('all', 'even', working.filter(function(id){ return id !== out; }));
-      var st = dispatchPlanStats(plan);
-      if(st.misses > opts[0].stats.misses || plan.flagged.length > even.flagged.length || st.longest > DISPATCH_DAY_MINS) return;
-      if(!best || st.longest < best.stats.longest) best = {out: out, plan: plan, stats: st};
-    });
-    var left = working.length - 1;
-    if(best) opts.push({key:'fewer', name:'One truck fewer', sub: escHtml(dispatchCrewById(best.out).name)+' stays in the yard', plan: best.plan, stats: best.stats});
-    else note = 'No plan on '+left+' truck'+(left===1?'':'s')+': the day does not fit in 8-hour runs without missing a promised time.';
+  var cands = [];
+  for(var i = 0; i < DISPATCH_PLAN_RECIPES.length; i++){
+    var r = DISPATCH_PLAN_RECIPES[i];
+    if(r.wholeDay && mode !== 'all') continue;
+    var plan = dispatchPlanBalance(mode, r.goal, working, {order: r.order});
+    if(plan.error) return {error: plan.error};
+    cands.push({r: r, plan: plan, stats: dispatchPlanStats(plan)});
   }
+  function evenKey(c){ return [c.stats.misses, c.plan.flagged.length, c.stats.longest, c.stats.longest - c.stats.shortest, c.stats.total]; }
+  var best = cands[0];
+  cands.forEach(function(c){ if(dispatchKeyLess(evenKey(c), evenKey(best))) best = c; });
+  // The recipes with a goal of their own are built again with the cap from Plan A, so
+  // they stay even while they chase driving, areas or keeping drivers.
+  var cap = best.stats.longest + DISPATCH_EVEN_SLACK;
+  var maxGap = (best.stats.longest - best.stats.shortest) + DISPATCH_EVEN_SLACK;
+  cands.forEach(function(c){
+    if(c === best || c.r.goal === 'even') return;
+    c.plan = dispatchPlanBalance(mode, c.r.goal, working, {cap: cap, order: c.r.order});
+    c.stats = dispatchPlanStats(c.plan);
+  });
+  // A rebuilt plan can come out more even still; Plan A is always the most even on screen.
+  cands.forEach(function(c){ if(dispatchKeyLess(evenKey(c), evenKey(best))) best = c; });
+  cap = best.stats.longest + DISPATCH_EVEN_SLACK;
+  maxGap = (best.stats.longest - best.stats.shortest) + DISPATCH_EVEN_SLACK;
+  function fair(c){ return c.stats.misses <= best.stats.misses && c.plan.flagged.length <= best.plan.flagged.length; }
+  function close(c){ return c.stats.longest <= cap && c.stats.longest - c.stats.shortest <= maxGap; }
+  var rest = cands.filter(function(c){ return c !== best && fair(c); });
+  // Close ones with a strength of their own first, so even 3 plans show some variety.
+  var order = [best].concat(rest.filter(function(c){ return close(c) && c.r.goal !== 'even'; }),
+    rest.filter(function(c){ return close(c) && c.r.goal === 'even'; }),
+    rest.filter(function(c){ return !close(c); }).sort(function(a, b){ return dispatchKeyLess(evenKey(a), evenKey(b)) ? -1 : 1; }));
+  var opts = [], seen = {}, firstProp = null;
+  order.forEach(function(c){
+    if(opts.length >= count) return;
+    var st = c.stats;
+    var prop = dispatchPlanProposed(c.plan);
+    var print = Object.keys(prop).sort().map(function(k){ return k+'='+prop[k]; }).join('|');
+    if(seen[print]) return;
+    seen[print] = true;
+    if(!firstProp) firstProp = prop;
+    st.differ = Object.keys(prop).filter(function(k){ return prop[k] !== firstProp[k]; }).length;
+    var tag = c === best ? DISPATCH_PLAN_RECIPES[0].tag : c.r.goal === 'even' ? 'Another even split' : c.r.tag;
+    var sub = c === best ? DISPATCH_PLAN_RECIPES[0].sub
+            : c.r.goal === 'even' ? (close(c) ? 'as even, other stops swapped' : 'a little less even, other stops')
+            : c.r.sub + (close(c) ? '' : ', a little less even');
+    opts.push({key: String.fromCharCode(65 + opts.length), tag: tag, sub: sub, plan: c.plan, stats: st});
+  });
+  var note = opts.length < count
+    ? 'Only '+opts.length+' different even day'+(opts.length===1?'':'s')+' fit today'+(mode === 'fill' ? ' with what is already set by hand. Try Whole day for more.' : '.')
+    : '';
   return {options: opts, note: note};
 }
-// Builds the plans and shows the first. mode 'fill' = only stops with no driver, 'all' = the whole day.
-function dispatchPreviewBalance(mode){
-  if(_dispatchPreview){ toast('Use or discard the plans on screen first.'); return; }
-  var r = dispatchPlanOptions(mode);
-  if(r.error){ toast(r.error); return; }
-  _dispatchPreview = {date:_dispatchDate, mode:mode, options:r.options, note:r.note, chosen:null, byJob:{}};
-  dispatchChoosePlan('even');
+function dispatchPlanCount(){
+  var n = parseInt(localStorage.getItem('dispatch_plan_count'), 10);
+  return n >= 3 && n <= 5 ? n : 3;
+}
+// Make plans: the stops with no driver yet when there are any, otherwise the whole day.
+function dispatchMakePlans(){
+  if(_dispatchPreview){ toast('Use or throw away the plans on screen first.'); return; }
+  var anyOpen = _dispatchJobsCache.some(function(j){ return !(j._isPickup ? j.pickupCrewId : j.dropoffCrewId); });
+  dispatchBuildPlans(anyOpen ? 'fill' : 'all', dispatchPlanCount());
+}
+function dispatchBuildPlans(mode, count){
+  var r = dispatchPlanOptions(mode, count);
+  if(r.error){ toast(r.error); return false; }
+  _dispatchPreview = {date:_dispatchDate, mode:mode, count:count, options:r.options, note:r.note, chosen:null, byJob:{}};
+  dispatchChoosePlan('A');
+  return true;
+}
+function dispatchPlansSetCount(n){
+  localStorage.setItem('dispatch_plan_count', String(n));
+  var p = _dispatchPreview;
+  if(p && p.count !== n) dispatchRebuildPlans(p.mode, n);
+}
+function dispatchPlansSetMode(mode){
+  var p = _dispatchPreview;
+  if(p && p.mode !== mode) dispatchRebuildPlans(mode, p.count);
+}
+function dispatchRebuildPlans(mode, count){
+  var old = _dispatchPreview;
+  _dispatchPreview = null;
+  if(!dispatchBuildPlans(mode, count)){ _dispatchPreview = old; renderDispatch(); }
 }
 function dispatchChosenPlan(){
   var p = _dispatchPreview;
@@ -1091,13 +1355,13 @@ async function dispatchApplyPreview(){
   var p = _dispatchPreview;
   if(!p) return;
   var o = dispatchChosenPlan(), list = dispatchPlanListHtml(o.plan.assignments);
-  var ok = await dispatchConfirm({title:'Use the &ldquo;'+o.name+'&rdquo; plan?',
+  var ok = await dispatchConfirm({title:'Use Plan '+o.key+' ('+o.tag+')?',
     sub: list.moved+' stop'+(list.moved===1?'':'s')+' change hands. Undo puts them back.',
-    body: list.html, ok:'Use this plan', cancel:'Not yet'});
+    body: list.html, ok:'Use Plan '+o.key, cancel:'Not yet'});
   if(!ok) return;
   _dispatchPreview = null;
   await dispatchApplyPlan(o.plan.assignments);
-  toast('Using '+o.name+': '+list.moved+' stop'+(list.moved===1?'':'s')+' changed hands.'+dispatchBigTruckNote(o.plan.flagged));
+  toast('Using Plan '+o.key+': '+list.moved+' stop'+(list.moved===1?'':'s')+' changed hands.'+dispatchBigTruckNote(o.plan.flagged));
   renderDispatch();
 }
 function dispatchDiscardPreview(){
@@ -1111,35 +1375,59 @@ function dispatchBigTruckNote(flagged){
   return ' '+flagged.length+' pickup'+(flagged.length>1?'s':'')+' left for you — only '+
          DISPATCH_BIG_TRUCK_DRIVER+' can haul a 4 or 7 yard away, and he is not working today.';
 }
+function dispatchChipHtml(onclick, label, on){
+  return '<button onclick="'+onclick+'" aria-pressed="'+on+'" style="font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;padding:5px 11px;border-radius:8px;'
+    + (on ? 'background:rgba(34,197,94,.12);border:2px solid var(--accent);color:var(--accent)' : 'background:var(--surface2);border:1px solid var(--border);color:var(--text)')+'">'+label+'</button>';
+}
 // One card per plan; clicking one draws it on the board.
 function dispatchPlanCardsHtml(){
   var p = _dispatchPreview;
-  return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;margin-top:10px">' + p.options.map(function(o){
+  return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin-top:10px">' + p.options.map(function(o){
     var s = o.stats, on = o.key === p.chosen;
+    var areas = o.plan.areaNames || {};
+    var rows = s.lanes.map(function(l){
+      var c = dispatchCrewById(l.id), col = c ? (c.color || crewAvatarColor(c.id)) : '#868e96';
+      return '<div style="display:flex;align-items:center;gap:6px;font-size:11.5px">'
+        + '<span style="width:52px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+(c ? escHtml(c.name) : '?')+'</span>'
+        + '<span style="flex:1;height:7px;border-radius:4px;background:var(--border);overflow:hidden"><span style="display:block;height:100%;width:'+Math.min(100, Math.round(l.len / DISPATCH_DAY_MINS * 100))+'%;background:'+col+'"></span></span>'
+        + '<span style="font-family:ui-monospace,monospace;font-size:11px;min-width:34px;text-align:right">'+dispatchFmtTotal(l.len)+'</span>'
+        + (areas[l.id] ? '<span style="font-size:10.5px;color:var(--muted);min-width:34px">'+areas[l.id]+'</span>' : '')+'</div>';
+    }).join('');
     return '<button onclick="dispatchChoosePlan(\''+o.key+'\')" aria-pressed="'+on+'" style="text-align:left;cursor:pointer;font-family:inherit;color:var(--text);background:'+(on?'rgba(34,197,94,.10)':'var(--surface2)')+';border:'+(on?'2px solid var(--accent)':'1px solid var(--border)')+';border-radius:12px;padding:'+(on?'9px 11px':'10px 12px')+'">'
-      + '<div style="font-size:13.5px;font-weight:800">'+o.name+(on?' <span style="font-size:10.5px;color:var(--accent)">&#10003; showing</span>':'')+'</div>'
-      + '<div style="font-size:11px;color:var(--muted);margin-bottom:6px">'+o.sub+'</div>'
-      + '<div style="font-size:11.5px;line-height:1.55">'+s.trucks+' truck'+(s.trucks===1?'':'s')+' &middot; longest run '+dispatchFmtTotal(s.longest)
+      + '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span style="font-size:14px;font-weight:800">Plan '+o.key+'</span>'
+      + '<span style="font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:6px;background:rgba(34,197,94,.14);color:var(--accent)">'+o.tag+'</span>'
+      + (on ? '<span style="font-size:10.5px;color:var(--accent);margin-left:auto">&#10003; showing</span>' : '')+'</div>'
+      + '<div style="font-size:11px;color:var(--muted);margin:2px 0 7px">'+o.sub+'</div>'
+      + '<div style="display:flex;flex-direction:column;gap:4px">'+rows+'</div>'
+      + '<div style="font-size:11.5px;line-height:1.55;border-top:1px solid var(--border);margin-top:8px;padding-top:6px">'
+      + 'Runs within '+dispatchFmtTotal(s.longest - (s.shortest || 0))+' &middot; done by '+dispatchFmtClock(s.doneBy)
       + '<br>'+dispatchFmtTotal(s.total)+' of truck time in all'
       + '<br><span style="color:'+(s.misses?'var(--bad)':'var(--muted)')+';font-weight:'+(s.misses?800:500)+'">'+(s.misses?'&#9888; misses '+s.misses+' promised time'+(s.misses===1?'':'s'):'Every promised time made')+'</span>'
       + (s.earlyPicks?'<br><span style="color:#d97706;font-weight:700">'+s.earlyPicks+' early pickup'+(s.earlyPicks===1?'':'s')+' (far town)</span>':'')
-      + '<br><span style="color:var(--muted)">'+s.moved+' stop'+(s.moved===1?'':'s')+' change hands</span></div></button>';
+      + '<br><span style="color:var(--muted)">'+(o.key === 'A' ? s.moved+' stop'+(s.moved===1?'':'s')+' change hands' : s.differ+' stop'+(s.differ===1?'':'s')+' differ from Plan A')+'</span></div></button>';
   }).join('') + '</div>' + (p.note ? '<div style="font-size:11.5px;color:var(--muted);margin-top:6px">'+p.note+'</div>' : '');
 }
-// Shown while plans are up: pick one, then use it or throw them away. `compact`
-// (the map's side column) leaves out the stop-by-stop list; the map shows that.
+// Shown while plans are up: how many, which stops, the plans, then use one or throw
+// them away. `compact` (the map's side column) leaves out the stop-by-stop list.
 function dispatchPreviewBannerHtml(compact){
   var p = _dispatchPreview;
   if(!p) return '';
+  var lbl = 'font-size:11px;color:var(--muted);font-weight:700;margin-right:2px';
   var h = '<div style="background:var(--surface);color:var(--text);border:1px solid var(--border);border-left:4px solid #f59e0b;border-radius:14px;padding:13px 16px;'+(compact?'':'margin-bottom:14px;')+'box-shadow:0 8px 24px rgba(26,26,46,.10)">';
   h += '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">';
-  h += '<div style="line-height:1.25;flex:1;min-width:180px"><div style="font-size:14px;font-weight:800;letter-spacing:-.2px">Pick a plan &mdash; nothing saved yet</div>';
-  h += '<div style="font-size:11.5px;color:var(--muted)">'+(p.mode === 'all' ? 'Every driver chosen again from scratch.' : 'Only stops with no driver yet. Everything set by hand stays.')
-    + (compact ? ' Press Play the day on the map to watch it.' : ' Every stop that would change hands is listed below.')+'</div></div>';
+  h += '<div style="line-height:1.25;flex:1;min-width:180px"><div style="font-size:14px;font-weight:800;letter-spacing:-.2px">'+p.options.length+' even-day plan'+(p.options.length===1?'':'s')+' &mdash; nothing saved yet</div>';
+  h += '<div style="font-size:11.5px;color:var(--muted)">Click a plan to see it'+(compact ? ' on the map, then Play the day.' : '. Every stop that would change hands is listed below.')+'</div></div>';
   h += '<div style="display:inline-flex;gap:8px">';
-  h += '<button onclick="dispatchDiscardPreview()" style="background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:8px 15px;border-radius:10px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit">Discard</button>';
-  h += '<button onclick="dispatchApplyPreview()" style="background:var(--accent);border:0;color:#fff;padding:8px 16px;border-radius:10px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit">Use this plan</button>';
+  h += '<button onclick="dispatchDiscardPreview()" style="background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:8px 15px;border-radius:10px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit">Throw away</button>';
+  h += '<button onclick="dispatchApplyPreview()" style="background:var(--accent);border:0;color:#fff;padding:8px 16px;border-radius:10px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit">Use Plan '+p.chosen+'</button>';
   h += '</div></div>';
+  h += '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:10px">';
+  h += '<span style="'+lbl+'">How many?</span>';
+  [3,4,5].forEach(function(n){ h += dispatchChipHtml('dispatchPlansSetCount('+n+')', String(n), p.count === n); });
+  h += '<span style="'+lbl+';margin-left:10px">Which stops?</span>';
+  h += dispatchChipHtml("dispatchPlansSetMode('fill')", 'Only ones with no driver', p.mode === 'fill');
+  h += dispatchChipHtml("dispatchPlansSetMode('all')", 'Whole day', p.mode === 'all');
+  h += '</div>';
   h += dispatchPlanCardsHtml();
   if(!compact) h += dispatchPlanListHtml(dispatchChosenPlan().plan.assignments).html;
   h += '</div>';
@@ -1356,8 +1644,7 @@ async function renderDispatch(){
   html += '</div>';
   // Balance routes (primary action, icon, pushed to right via margin-left:auto)
   html += '<div style="display:inline-flex;gap:8px;margin-left:auto">';
-  html += dispatchBtnHtml("dispatchPreviewBalance('fill')", 'Auto-assign the rest', 'plans to pick from', 'go', null, false, 'data-tour="dispatch-fill" title="Makes plans for every stop that has no driver yet and shows them side by side. Everything you set by hand stays. Nothing saves until you pick one and press Use."');
-  html += dispatchBtnHtml("dispatchPreviewBalance('all')", 'Replan the whole day', 'plans from scratch to compare', 'hot', null, false, 'title="Makes plans that choose every driver again from scratch and shows them side by side. Nothing saves until you pick one and press Use."');
+  html += dispatchBtnHtml("dispatchMakePlans()", 'Make plans', 'at least 3 even days to pick from', 'go', null, false, 'data-tour="dispatch-fill" title="Makes 3 to 5 even-day plans and shows them side by side. Choose how many, and whether to plan only the stops with no driver or the whole day. Nothing saves until you pick one and press Use."');
   html += dispatchBtnHtml("dispatchUndoLastChange()", 'Undo', 'last change, by anyone', '', null, false, 'title="Puts the drivers for this day back to how they were before the most recent change, whoever made it. Works from the job history, so it can be undone again."');
   html += '</div>';
   html += '</div></div>';
