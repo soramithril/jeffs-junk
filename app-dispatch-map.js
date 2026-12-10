@@ -20,11 +20,13 @@ var DEFAULT_HAT = ['cap', '#374151'];
 var DAY_MINS = 480;   // the 8-hour day the load bar measures against, same as the List view
 
 var S = {ctx: null, sims: {}, root: null, picked: null, pending: null, hidden: null, pop: null, newRow: null,
-         map: null, layer: null, lines: [], fitted: null, mapLoading: false};
+         map: null, layer: null, lines: [], fitted: null, mapLoading: false,
+         clock: null, playing: false, playDate: null};
 
 // ─── small helpers ───
 function find(id){ return S.ctx.jobs.find(function(j){ return String(j.id) === String(id); }); }
-function curOf(j){ return (j._isPickup ? j.pickupCrewId : j.dropoffCrewId) || ''; }
+// While plans are up this is the chosen plan's driver, so the map draws (and plays) that plan.
+function curOf(j){ return dispatchProposedCrewId(j); }
 function colOf(c){ return c.color || crewAvatarColor(c.id); }
 function nameOf(id){ var c = dispatchCrewById(id); return c ? c.name : ''; }
 function hatOf(c){ return HATS[String(c.name || '').trim().toLowerCase()] || DEFAULT_HAT; }
@@ -62,8 +64,18 @@ var CSS = ''
 + '.dm-seg button.on{background:var(--accent);color:#fff}'
 + '.dm-btn{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:10px;padding:7px 13px;font-weight:600;font-size:12.5px;cursor:pointer;font-family:inherit;white-space:nowrap}'
 + '.dm-btn:hover{background:var(--surface2)}'
++ '.dm-btn.go{background:var(--accent);border-color:transparent;color:#fff}.dm-btn.go:hover{filter:brightness(1.08);background:var(--accent)}'
++ '.dm-play{position:absolute;right:12px;top:12px;z-index:4;display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:12px;background:rgba(14,20,17,.9);border:1px solid rgba(255,255,255,.14);color:#fff}'
++ '.dm-play[hidden]{display:none}'
++ '@container (max-width:860px){.dm-hint{display:none}}'   // a narrow map has no room for the hint beside the Play bar
++ '.dm-play button{border:0;background:#16a34a;color:#fff;border-radius:8px;padding:6px 11px;font:700 12.5px Inter,system-ui,sans-serif;cursor:pointer;white-space:nowrap}'
++ '.dm-play button[data-playstop]{background:transparent;border:1px solid rgba(255,255,255,.25);padding:5px 9px}'
++ '.dm-play input{width:190px;accent-color:#22c55e;cursor:pointer}'
++ '.dm-clock{font:700 15px Inter,system-ui,sans-serif;min-width:64px;text-align:right;font-variant-numeric:tabular-nums}'
++ '.dm-truck{transform:translate(-50%,-50%);z-index:60000;pointer-events:none;padding:4px 9px;border-radius:999px;background:var(--c);color:#fff;font:700 12px/1 Inter,system-ui,sans-serif;border:2px solid #fff;box-shadow:0 4px 12px rgba(0,0,0,.55);white-space:nowrap}'
++ '.dm-pin.done{opacity:.25}'
 + '.dm-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:14px}'
-+ '.dm-mapc{position:relative;isolation:isolate;border-radius:18px;overflow:hidden;background:#141a17;border:1px solid var(--border);min-height:0}'
++ '.dm-mapc{container-type:inline-size;position:relative;isolation:isolate;border-radius:18px;overflow:hidden;background:#141a17;border:1px solid var(--border);min-height:0}'
 + '.dm-map{position:absolute;inset:0}'
 + '.dm-maperr{position:absolute;inset:0;display:grid;place-items:center;color:#c3cbc6;font-size:14px;padding:20px;text-align:center}'
 + '.dm-hint{position:absolute;left:12px;top:12px;z-index:3;max-width:340px;padding:9px 12px;border-radius:12px;background:rgba(14,20,17,.86);border:1px solid rgba(255,255,255,.12);font-size:12.5px;line-height:1.45;color:#d3d9d5;pointer-events:none}'
@@ -142,7 +154,7 @@ var CSS = ''
 + '.dm-fx{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:6}'
 + '.dm-stamp{position:absolute;left:calc(50% - 190px);top:50%;z-index:9;font-family:"Bebas Neue",Impact,sans-serif;font-size:54px;letter-spacing:4px;color:#86efac;border:4px solid #86efac;border-radius:14px;padding:4px 22px 0;background:rgba(14,20,17,.78);transform:translate(-50%,-50%) rotate(-6deg);pointer-events:none;animation:dmStamp 2.8s ease forwards;white-space:nowrap}'
 + '@keyframes dmStamp{0%{opacity:0;transform:translate(-50%,-50%) rotate(-6deg) scale(2)}12%{opacity:1;transform:translate(-50%,-50%) rotate(-6deg) scale(1)}80%{opacity:1}100%{opacity:0}}'
-+ '@media (max-width:900px){.dm{min-height:0}.dm-body{display:flex;flex-direction:column}.dm-mapc{height:58vh;flex:none}.dm-col{overflow:visible}.dm-hint{display:none}.dm-seg{margin-left:0}.dm-stamp{left:50%;font-size:32px}}'
++ '@media (max-width:900px){.dm-play input{width:110px}.dm{min-height:0}.dm-body{display:flex;flex-direction:column}.dm-mapc{height:58vh;flex:none}.dm-col{overflow:visible}.dm-hint{display:none}.dm-seg{margin-left:0}.dm-stamp{left:50%;font-size:32px}}'
 + '@media (prefers-reduced-motion:reduce){.dm-pin.pop,.dm-pin.un,.dm-srow.new,.dm-stamp{animation-duration:.01s;animation-iteration-count:1}}';
 
 // ─── the page ───
@@ -151,7 +163,7 @@ function buildRoot(){
   var r = document.createElement('div');
   r.className = 'dm';
   r.innerHTML = '<div class="dm-head"></div>'
-    + '<div class="dm-body"><section class="dm-mapc"><div class="dm-map"></div><div class="dm-hint"></div><div class="dm-key"></div></section>'
+    + '<div class="dm-body"><section class="dm-mapc"><div class="dm-map"></div><div class="dm-hint"></div><div class="dm-key"></div><div class="dm-play" hidden></div></section>'
     + '<section class="dm-col"></section></div><canvas class="dm-fx" aria-hidden="true"></canvas>';
   r.addEventListener('click', onClick);
   r.querySelector('.dm-col').addEventListener('scroll', kick);
@@ -175,13 +187,16 @@ function drawHead(){
   if(n) h += un ? '<span class="dm-chip warn"><b>' + un + '</b> need' + (un === 1 ? 's' : '') + ' a driver</span>' : '<span class="dm-chip good">Every stop has a driver</span>';
   h += '<span class="dm-chip"><b>' + n + '</b> stop' + (n === 1 ? '' : 's') + '</span>'
     + (n ? '<span class="dm-chip"><b>' + drops + '</b> drop' + (drops === 1 ? '' : 's') + ' &middot; <b>' + (n - drops) + '</b> pickup' + (n - drops === 1 ? '' : 's') + '</span>' : '')
-    + '<div class="dm-seg"><button class="on">Map</button><button onclick="dispatchSetViewMode(\'canvas\')">Canvas</button><button onclick="dispatchSetViewMode(\'list\')">List</button></div>'
+    + '<div class="dm-seg"><button class="on">Map</button><button onclick="dispatchSetViewMode(\'list\')">List</button></div>'
+    + '<button class="dm-btn go" onclick="dispatchPreviewBalance(\'fill\')" title="Makes plans for every stop that has no driver yet and shows them side by side. Nothing saves until you pick one and press Use.">Auto-assign the rest</button>'
+    + '<button class="dm-btn" onclick="dispatchPreviewBalance(\'all\')" title="Makes plans that choose every driver again from scratch, to compare. Nothing saves until you pick one and press Use.">Replan the day</button>'
     + '<button class="dm-btn" onclick="dispatchUndoLastChange()" title="Puts the drivers for this day back to how they were before the most recent change, whoever made it.">Undo</button>';
   S.root.querySelector('.dm-head').innerHTML = h;
 }
 
 function waitRow(j){
-  var t = j._isDelivery && j.binDropoffTime ? 'at ' + dispatchFmtClock(dispatchParseClock(j.binDropoffTime)) : (dispatchNeedsBigTruck(j) ? DISPATCH_BIG_TRUCK_DRIVER + ' only' : '');
+  var ap = dispatchApptOf(j);
+  var t = ap != null ? (j._isPickup ? 'by ' : 'at ') + dispatchFmtClock(ap) : (dispatchNeedsBigTruck(j) ? DISPATCH_BIG_TRUCK_DRIVER + ' only' : '');
   if(!dispatchJobCoord(j)) t = (t ? t + ' &middot; ' : '') + 'not on map yet';
   return '<div class="dm-wrow" data-job="' + j.id + '" role="button" tabindex="0" title="Give this to the driver you picked">' + legHtml(j) + tagHtml(j)
     + '<span class="st">' + stopTxt(j) + '</span><span class="t">' + t + '</span></div>';
@@ -207,7 +222,8 @@ function crewCard(id){
       var j = s.job;
       return '<div class="dm-srow' + (String(j.id) === String(S.newRow) ? ' new' : '') + '" data-job="' + j.id + '" title="Take this off ' + escHtml(c.name) + '">'
         + '<span class="t">' + dispatchFmtClock(s.arrive) + '</span>' + legHtml(j) + tagHtml(j) + '<span class="st">' + stopTxt(j) + '</span>'
-        + (bigWarn(j, id) ? '<span class="w" title="A loaded ' + binSizeLabel(j.binSize) + ' needs ' + DISPATCH_BIG_TRUCK_DRIVER + '\'s truck">' + DISPATCH_BIG_TRUCK_DRIVER.charAt(0) + '!</span>' : '<span></span>') + '</div>';
+        + (bigWarn(j, id) ? '<span class="w" title="A loaded ' + binSizeLabel(j.binSize) + ' needs ' + DISPATCH_BIG_TRUCK_DRIVER + '\'s truck">' + DISPATCH_BIG_TRUCK_DRIVER.charAt(0) + '!</span>'
+          : s.earlyPickup ? '<span class="w" title="Picked up before 10 AM, allowed because the town is ' + DISPATCH_FAR_TOWN_MINS + '+ minutes out">early</span>' : '<span></span>') + '</div>';
     }).join('') + '</div>';
   }
   h += '<div class="dm-acts">' + (sim ? '<button data-play="' + id + '">&#9654; Play ' + escHtml(c.name) + '\'s run</button>' : '<button data-unwork="' + id + '">Not working this day</button>') + '</div>';
@@ -215,6 +231,7 @@ function crewCard(id){
 }
 function drawCol(){
   var c = S.ctx, un = c.unassigned, h = '';
+  if(c.planning) h += dispatchPreviewBannerHtml(true);
   if(!c.jobs.length) h += '<div class="dm-card dm-wait done"><h3>No bin stops on this day</h3></div>';
   else if(un.length) h += '<div class="dm-card dm-wait"><h3>Needs a driver <span class="n">' + un.length + '</span></h3>' + un.map(waitRow).join('') + '</div>';
   else h += '<div class="dm-card dm-wait done"><h3>Every stop has a driver</h3></div>';
@@ -323,6 +340,7 @@ function drawMapData(){
     + jobs.map(pinHtml).join('');
   S.layer.div.innerHTML = h;
   drawRuns();
+  drawTrucks();
   placeAll();
   if(S.fitted !== S.ctx.date){
     S.fitted = S.ctx.date;
@@ -365,6 +383,8 @@ function toBoard(p, rr){
 // ─── clicks ───
 function onClick(e){
   var el;
+  if((el = e.target.closest('[data-playday]'))){ e.stopPropagation(); togglePlay(); return; }
+  if((el = e.target.closest('[data-playstop]'))){ e.stopPropagation(); stopPlay(); return; }
   if((el = e.target.closest('[data-play]'))){ e.stopPropagation(); playRun(el.dataset.play); return; }
   if((el = e.target.closest('[data-unwork]'))){ e.stopPropagation(); dispatchToggleWorking(el.dataset.unwork); return; }
   if((el = e.target.closest('[data-work]'))){ dispatchToggleWorking(el.dataset.work); return; }
@@ -434,9 +454,106 @@ function playRun(id){
   drive(id, pts, stops, function(){ toast(nameOf(id) + ' back at the yard' + (sim.anchored ? ' about ' + dispatchFmtClock(sim.endMins) : '')); });
 }
 
+// ─── Play the day (Jake, 2026-12-10) ───
+// Every truck on one clock: press Play and the day runs from the first truck out to
+// the last one home, half an hour a second; drag the slider to any moment. Where a
+// truck is comes from the same walk as the cards (dispatchSimulateLane): it sits at
+// a stop from arrival to leaving and goes in a straight line between stops, along
+// the lines the map draws. Stops already done fade. Nothing is saved.
+var PLAY_MINS_PER_SEC = 30;
+function playLanes(){ return S.ctx.laneIds.filter(function(id){ return S.sims[id] && S.sims[id].steps.length; }); }
+function playRange(){
+  var ids = playLanes();
+  if(!ids.length) return null;
+  var lo = Math.min.apply(null, ids.map(function(id){ return S.sims[id].startMins; }));
+  var hi = Math.max.apply(null, ids.map(function(id){ return S.sims[id].endMins; }));
+  return {lo: Math.floor(lo / 15) * 15, hi: Math.ceil(hi / 15) * 15};
+}
+function drawPlay(){
+  var el = S.root.querySelector('.dm-play'), r = playRange();
+  if(!r){ S.playing = false; S.clock = null; el.hidden = true; el.innerHTML = ''; return; }
+  el.hidden = false;
+  if(S.clock != null) S.clock = Math.min(Math.max(S.clock, r.lo), r.hi);
+  el.innerHTML = '<button type="button" data-playday></button>'
+    + '<input type="range" min="' + r.lo + '" max="' + r.hi + '" step="1" aria-label="Time of day">'
+    + '<b class="dm-clock"></b>'
+    + '<button type="button" data-playstop title="Put the map back to the plan" aria-label="Stop playing">&#10005;</button>';
+  el.querySelector('input').oninput = function(){
+    S.playing = false; S.clock = +this.value;
+    tick(); drawTrucks();
+  };
+  tick();
+}
+function togglePlay(){
+  var r = playRange(); if(!r) return;
+  if(S.playing){ S.playing = false; tick(); return; }
+  if(S.clock == null || S.clock >= r.hi) S.clock = r.lo;
+  S.playing = true; tick();
+  var last = performance.now();
+  (function frame(){
+    if(!S.playing) return;
+    var now = performance.now(), end = playRange().hi;
+    S.clock = Math.min(end, S.clock + (now - last) / 1000 * PLAY_MINS_PER_SEC); last = now;
+    if(S.clock >= end) S.playing = false;
+    tick(); drawTrucks();
+    if(S.playing) requestAnimationFrame(frame);
+  })();
+}
+function stopPlay(){ S.playing = false; S.clock = null; tick(); drawTrucks(); }
+// Brings the bar in line with the clock: button label, slider, time, and the stop button.
+function tick(){
+  var el = S.root.querySelector('.dm-play'), inp = el.querySelector('input');
+  if(!inp) return;
+  el.querySelector('[data-playday]').innerHTML = S.playing ? '&#10073;&#10073; Pause' : '&#9654; Play the day';
+  inp.value = Math.round(S.clock == null ? +inp.min : S.clock);
+  el.querySelector('.dm-clock').textContent = S.clock == null ? '' : dispatchFmtClock(S.clock);
+  el.querySelector('[data-playstop]').hidden = S.clock == null || S.playing;
+}
+function lerp(a, b, f){ return {lat: a.lat + (b.lat - a.lat) * f, lng: a.lng + (b.lng - a.lng) * f}; }
+// Where a driver's truck is at minute t of the day.
+function truckAt(id, t){
+  var sim = S.sims[id], prev = YARD_LATLNG, left = sim.startMins;
+  for(var i = 0; i < sim.steps.length; i++){
+    var s = sim.steps[i], p = dispatchJobCoord(s.job);
+    if(!p) continue;
+    if(t < s.start) return prev;
+    if(t < s.arrive) return lerp(prev, p, (t - s.start) / (s.arrive - s.start));
+    if(t < s.end) return p;
+    prev = p; left = s.end;
+  }
+  if(t >= sim.endMins) return YARD_LATLNG;
+  return t <= left ? prev : lerp(prev, YARD_LATLNG, (t - left) / (sim.endMins - left));
+}
+// The trucks and the faded stops for the clock; with the clock off, neither.
+function drawTrucks(){
+  if(!S.layer) return;
+  var div = S.layer.div, on = S.clock != null, ids = on ? playLanes() : [];
+  div.querySelectorAll('.dm-truck').forEach(function(el){ if(ids.indexOf(el.dataset.truck) < 0) el.remove(); });
+  div.querySelectorAll('.dm-pin.done').forEach(function(el){ el.classList.remove('done'); });
+  var pr = S.layer.getProjection();
+  ids.forEach(function(id){
+    var c = dispatchCrewById(id), el = div.querySelector('.dm-truck[data-truck="' + id + '"]');
+    if(!el){
+      el = document.createElement('div');
+      el.className = 'dm-truck'; el.dataset.truck = id;
+      el.style.setProperty('--c', colOf(c)); el.textContent = c.name;
+      div.appendChild(el);
+    }
+    var p = truckAt(id, S.clock);
+    el.dataset.lat = p.lat; el.dataset.lng = p.lng;
+    if(pr){ var q = pr.fromLatLngToDivPixel(new google.maps.LatLng(p.lat, p.lng)); el.style.left = q.x + 'px'; el.style.top = q.y + 'px'; }
+    S.sims[id].steps.forEach(function(s){
+      if(S.clock < s.end) return;
+      var pin = div.querySelector('.dm-pin[data-job="' + s.job.id + '"]');
+      if(pin) pin.classList.add('done');
+    });
+  });
+}
+
 // ─── render: called by renderDispatch when the view is Map ───
 function render(host, ctx){
   S.ctx = ctx;
+  if(S.playDate !== ctx.date){ S.playDate = ctx.date; S.clock = null; S.playing = false; }
   if(S.picked && ctx.laneIds.indexOf(S.picked) < 0) S.picked = null;
   S.sims = {};
   ctx.laneIds.forEach(function(id){ var l = ctx.byLane[id] || []; S.sims[id] = l.length ? dispatchSimulateLane(l) : null; });
@@ -444,7 +561,7 @@ function render(host, ctx){
   if(S.root.parentNode !== host){ host.innerHTML = ''; host.appendChild(S.root); }
   var hit = takePending();
   if(!hit) S.newRow = null;
-  drawHead(); drawCol(); drawHint();
+  drawHead(); drawCol(); drawHint(); drawPlay();
   fitHeight();
   ensureMap().then(function(){ if(hit) celebrate(hit); });
   ensure3d();
