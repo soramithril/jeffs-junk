@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '804';
+var APP_VERSION = '805';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -3546,7 +3546,7 @@ function renderNeedsYou(){
       var cdc=daysUntil<=1?{bg:'#fff4ec',fg:'#c2410c'}:{bg:'#f1f3f2',fg:'var(--muted)'};
       var isBinJob=j.service==='Bin Rental';
       var cdTxt=daysUntil<=0?(isBinJob?'out today':'today'):daysUntil===1?(isBinJob?'out tomorrow':'tomorrow'):(new Date(dropD2+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'})+' · '+daysUntil+'d');
-      cdChip='<span style="display:inline-flex;align-items:center;gap:5px;flex:none;font-size:12px;font-weight:800;color:'+cdc.fg+';background:'+cdc.bg+';border-radius:8px;padding:6px 11px;white-space:nowrap">'+lineIcon('schedule',12,cdc.fg)+cdTxt+'</span>';
+      cdChip='<span style="display:inline-flex;align-items:center;gap:5px;flex:none;font-size:12px;font-weight:800;color:'+cdc.fg+';background:'+cdc.bg+';border-radius:8px;padding:6px 11px;white-space:nowrap">'+cdTxt+'</span>';
     }
     var action='<button class="djj-btn green" onclick="event.stopPropagation();openEmailModal(\''+j.id+'\')" style="font-size:13px;padding:9px 18px;border-radius:9px">'+(isSwapDrop(j)?'Send swap-out email':'Send email')+'</button>'
       +'<button title="This one doesn\'t need a confirmation email — for example a customer taking more than one bin today" onclick="event.stopPropagation();markNoEmail(\''+j.id+'\')" style="flex:none;background:var(--surface);border:1.5px solid var(--border);color:var(--muted);font-family:inherit;font-size:13px;font-weight:700;padding:8px 13px;border-radius:9px;cursor:pointer;white-space:nowrap">No email needed</button>';
@@ -4210,7 +4210,7 @@ async function refreshDashJobs(){
   if(card) card.className = 'chart-card urgency-neutral';
 
   // Render job rows — column-aligned grid layout
-  function makeCat(title,color,list,isPickup,icon,anchorId,mOrder){
+  function makeCat(title,list,isPickup,icon,anchorId,mOrder){
     if(!list.length) return '';
     var showConfirm = isPickup || title.indexOf('Furniture')>=0;
     list = list.slice().sort(function(a,b){
@@ -4224,11 +4224,9 @@ async function refreshDashJobs(){
       if(ta && !tb) return -1; if(!ta && tb) return 1;
       if(ta && tb) return ta.localeCompare(tb); return 0;
     });
-    // --tjc carries the section's service colour so the desktop rule under the
-    // header can draw in it. Everything else about the header is unchanged; its
-    // layout moved to .tj-cat-hd in style.css so the desktop block can retune the
-    // padding without an inline style beating it.
-    return '<div class="tj-cat" id="'+anchorId+'" data-mo="'+mOrder+'" style="--tjc:'+color+'">'
+    // No group colour (v805): the little guy on the heading says which group it
+    // is, so the heading rule and row edges stay grey like the rest of the page.
+    return '<div class="tj-cat" id="'+anchorId+'" data-mo="'+mOrder+'">'
       +'<div class="tj-cat-hd">'+(icon||'')+'<span>'+title+'</span><span style="font-family:Inter,sans-serif;font-size:11px;font-weight:700;background:rgba(0,0,0,.06);border-radius:10px;padding:1px 8px">'+list.length+'</span></div>'
       +list.map(function(j){
         var cfm=j.confirmed, isBin=j.service==='Bin Rental';
@@ -4267,19 +4265,19 @@ async function refreshDashJobs(){
         }
         var btns='';
         // Nothing to assign on a live load — the bin stays on the truck.
-        if(isBin && !isPickup && !j.binBid && !j.binLiveLoad) btns+='<button class="djj-btn assign" onclick="openAssignBinPicker(\''+j.id+'\');event.stopPropagation()">'+lineIcon('binDrop',14)+' Assign</button>';
+        if(isBin && !isPickup && !j.binBid && !j.binLiveLoad) btns+='<button class="djj-btn assign" onclick="openAssignBinPicker(\''+j.id+'\');event.stopPropagation()">Assign</button>';
         if(isBin && isPickLeg){ btns+=(j.binInstatus==='pickedup')
           ? '<button class="djj-btn done" title="Click to undo" onclick="markDropped(\''+j.id+'\');event.stopPropagation()">✓ Picked up</button>'
           : '<button class="djj-btn pickup" onclick="markPickedUp(\''+j.id+'\',event);event.stopPropagation()">→ Pick up</button>'; }
         if(!cfm && ((isBin&&isPickLeg)||j.service==='Furniture Pickup'||j.service==='Furniture Delivery'))
-          btns+='<button class="djj-btn confirm" onclick="confirmJob(\''+j.id+'\',event);event.stopPropagation()">'+lineIcon('call',14)+' Confirm</button>';
+          btns+='<button class="djj-btn confirm" onclick="confirmJob(\''+j.id+'\',event);event.stopPropagation()">Confirm</button>';
         if(j.service!=='Extra Jobs') btns+=(j.emailSent||j.emailConfirmed)
           ? '<button class="djj-btn done" title="Email sent — view/resend" onclick="event.stopPropagation();openEmailModal(\''+j.id+'\')">✓ Sent</button>'
-          : '<button class="djj-btn email" title="Send email" onclick="event.stopPropagation();openEmailModal(\''+j.id+'\')">'+lineIcon('email',14)+' Email</button>';
+          : '<button class="djj-btn email" title="Send email" onclick="event.stopPropagation();openEmailModal(\''+j.id+'\')">Email</button>';
         // Print straight from the row — the morning's paperwork without opening each job.
-        btns+='<button class="djj-btn" title="Print the work order for this job" onclick="printJobForm(\''+j.id+'\',event)">'+lineIcon('print',14)+'</button>';
+        btns+='<button class="djj-btn print" title="Print the work order for this job" onclick="printJobForm(\''+j.id+'\',event)">'+lineIcon('print',14)+'</button>';
         var crewLeg = isBin ? (isPickup?'pickup':'dropoff') : null;
-        return '<div class="tjr2'+(timeStr?' fixed':'')+'" style="--tjr-c:'+color+'" onclick="openDetail(\''+j.id+'\')">'
+        return '<div class="tjr2'+(timeStr?' fixed':'')+'" onclick="openDetail(\''+j.id+'\')">'
           +'<div style="display:flex;flex:none;align-items:center">'+jobCrewAvatarsHTML(j,crewLeg)+'</div>'+timeCell
           +'<div class="djj-main"><div style="display:flex;align-items:center;gap:8px;min-width:0"><span class="djj-name">'+escHtml(j.name)+'</span>'+(j.binLiveLoad?liveLoadBadge():'')+cityChip+bizChip+durChip+landChip+'</div>'+(addr?'<div class="djj-sub">'+escHtml(addr)+'</div>':'')+'</div>'
           +'<div class="tjr2-binslot">'+binBadge+'</div>'
@@ -4294,12 +4292,12 @@ async function refreshDashJobs(){
   // below the taller side. tjFlow() emits nothing when both sides are empty, so
   // an empty day still falls through to the empty state below.
   var html = tjFlow(
-    makeCat('Bin Drop-offs','#0891b2',dayDropoffs,false,tjCatGuy('bin'),'dcat-dropoffs',1)
-    + makeCat('Junk Removals','#eab308',junkRemovals,false,tjCatGuy('junk'),'dcat-junk',3)
-    + makeCat('Junk Quotes','#0d6efd',junkQuotes,false,tjCatGuy('computer'),'dcat-quotes',4),
-    makeCat('Bin Pickups','#ec4899',dayPickups,true,tjCatGuy('truck'),'dcat-pickups',2)
-    + makeCat('Furniture Pickups','#8b5cf6',furnPickups,false,tjCatGuy('couch'),'dcat-furniture',5)
-    + makeCat('Extra Jobs','#65a30d',landscaping,false,tjCatGuy('dirt'),'dcat-extra',6));
+    makeCat('Bin Drop-offs',dayDropoffs,false,tjCatGuy('bin'),'dcat-dropoffs',1)
+    + makeCat('Junk Removals',junkRemovals,false,tjCatGuy('junk'),'dcat-junk',3)
+    + makeCat('Junk Quotes',junkQuotes,false,tjCatGuy('computer'),'dcat-quotes',4),
+    makeCat('Bin Pickups',dayPickups,true,tjCatGuy('truck'),'dcat-pickups',2)
+    + makeCat('Furniture Pickups',furnPickups,false,tjCatGuy('couch'),'dcat-furniture',5)
+    + makeCat('Extra Jobs',landscaping,false,tjCatGuy('dirt'),'dcat-extra',6));
 
   // A newer click already went out while this one was fetching — its answer is the
   // one that belongs on screen, so drop this instead of overwriting the right day.
@@ -4913,7 +4911,7 @@ async function renderDash(bg){
   if(todayCard) todayCard.className = 'chart-card urgency-neutral';
 
   // ── TODAY'S JOBS — full detail, actionable rows ───────────
-  function makeTodayCat(title,color,list,isPickup,icon,anchorId,mOrder){
+  function makeTodayCat(title,list,isPickup,icon,anchorId,mOrder){
     if(!list.length) return '';
     var showConfirm = isPickup || title.indexOf('Furniture')>=0;
     list = list.slice().sort(function(a,b){
@@ -4927,11 +4925,9 @@ async function renderDash(bg){
       if(ta && !tb) return -1; if(!ta && tb) return 1;
       if(ta && tb) return ta.localeCompare(tb); return 0;
     });
-    // --tjc carries the section's service colour so the desktop rule under the
-    // header can draw in it. Everything else about the header is unchanged; its
-    // layout moved to .tj-cat-hd in style.css so the desktop block can retune the
-    // padding without an inline style beating it.
-    return '<div class="tj-cat" id="'+anchorId+'" data-mo="'+mOrder+'" style="--tjc:'+color+'">'
+    // No group colour (v805): the little guy on the heading says which group it
+    // is, so the heading rule and row edges stay grey like the rest of the page.
+    return '<div class="tj-cat" id="'+anchorId+'" data-mo="'+mOrder+'">'
       +'<div class="tj-cat-hd">'+(icon||'')+'<span>'+title+'</span><span style="font-family:Inter,sans-serif;font-size:11px;font-weight:700;background:rgba(0,0,0,.06);border-radius:10px;padding:1px 8px">'+list.length+'</span></div>'
       +list.map(function(j){
         var cfm=j.confirmed, isBin=j.service==='Bin Rental';
@@ -4970,19 +4966,19 @@ async function renderDash(bg){
         }
         var btns='';
         // Nothing to assign on a live load — the bin stays on the truck.
-        if(isBin && !isPickup && !j.binBid && !j.binLiveLoad) btns+='<button class="djj-btn assign" onclick="openAssignBinPicker(\''+j.id+'\');event.stopPropagation()">'+lineIcon('binDrop',14)+' Assign</button>';
+        if(isBin && !isPickup && !j.binBid && !j.binLiveLoad) btns+='<button class="djj-btn assign" onclick="openAssignBinPicker(\''+j.id+'\');event.stopPropagation()">Assign</button>';
         if(isBin && isPickLeg){ btns+=(j.binInstatus==='pickedup')
           ? '<button class="djj-btn done" title="Click to undo" onclick="markDropped(\''+j.id+'\');event.stopPropagation()">✓ Picked up</button>'
           : '<button class="djj-btn pickup" onclick="markPickedUp(\''+j.id+'\',event);event.stopPropagation()">→ Pick up</button>'; }
         if(!cfm && ((isBin&&isPickLeg)||j.service==='Furniture Pickup'||j.service==='Furniture Delivery'))
-          btns+='<button class="djj-btn confirm" onclick="confirmJob(\''+j.id+'\',event);event.stopPropagation()">'+lineIcon('call',14)+' Confirm</button>';
+          btns+='<button class="djj-btn confirm" onclick="confirmJob(\''+j.id+'\',event);event.stopPropagation()">Confirm</button>';
         if(j.service!=='Extra Jobs') btns+=(j.emailSent||j.emailConfirmed)
           ? '<button class="djj-btn done" title="Email sent — view/resend" onclick="event.stopPropagation();openEmailModal(\''+j.id+'\')">✓ Sent</button>'
-          : '<button class="djj-btn email" title="Send email" onclick="event.stopPropagation();openEmailModal(\''+j.id+'\')">'+lineIcon('email',14)+' Email</button>';
+          : '<button class="djj-btn email" title="Send email" onclick="event.stopPropagation();openEmailModal(\''+j.id+'\')">Email</button>';
         // Print straight from the row — the morning's paperwork without opening each job.
-        btns+='<button class="djj-btn" title="Print the work order for this job" onclick="printJobForm(\''+j.id+'\',event)">'+lineIcon('print',14)+'</button>';
+        btns+='<button class="djj-btn print" title="Print the work order for this job" onclick="printJobForm(\''+j.id+'\',event)">'+lineIcon('print',14)+'</button>';
         var crewLeg = isBin ? (isPickup?'pickup':'dropoff') : null;
-        return '<div class="tjr2'+(timeStr?' fixed':'')+'" style="--tjr-c:'+color+'" onclick="openDetail(\''+j.id+'\')">'
+        return '<div class="tjr2'+(timeStr?' fixed':'')+'" onclick="openDetail(\''+j.id+'\')">'
           +'<div style="display:flex;flex:none;align-items:center">'+jobCrewAvatarsHTML(j,crewLeg)+'</div>'+timeCell
           +'<div class="djj-main"><div style="display:flex;align-items:center;gap:8px;min-width:0"><span class="djj-name">'+escHtml(j.name)+'</span>'+(j.binLiveLoad?liveLoadBadge():'')+cityChip+bizChip+durChip+landChip+'</div>'+(addr?'<div class="djj-sub">'+escHtml(addr)+'</div>':'')+'</div>'
           +'<div class="tjr2-binslot">'+binBadge+'</div>'
@@ -4993,12 +4989,12 @@ async function renderDash(bg){
   // The same two columns as refreshDashJobs, in the same order. Both paths must
   // match or the layout would jump when the date picker moves off today.
   var todayHtml = tjFlow(
-    makeTodayCat('Bin Drop-offs','#0891b2',todayBinDropoffs,false,tjCatGuy('bin'),'dcat-dropoffs',1)
-    + makeTodayCat('Junk Removals','#eab308',todayJunkRemovals,false,tjCatGuy('junk'),'dcat-junk',3)
-    + makeTodayCat('Junk Quotes','#0d6efd',todayJunkQuotes,false,tjCatGuy('computer'),'dcat-quotes',4),
-    makeTodayCat('Bin Pickups','#ec4899',todayBinPickups,true,tjCatGuy('truck'),'dcat-pickups',2)
-    + makeTodayCat('Furniture Pickups','#8b5cf6',todayFurnPickups,false,tjCatGuy('couch'),'dcat-furniture',5)
-    + makeTodayCat('Extra Jobs','#65a30d',todayLandscaping,false,tjCatGuy('dirt'),'dcat-extra',6));
+    makeTodayCat('Bin Drop-offs',todayBinDropoffs,false,tjCatGuy('bin'),'dcat-dropoffs',1)
+    + makeTodayCat('Junk Removals',todayJunkRemovals,false,tjCatGuy('junk'),'dcat-junk',3)
+    + makeTodayCat('Junk Quotes',todayJunkQuotes,false,tjCatGuy('computer'),'dcat-quotes',4),
+    makeTodayCat('Bin Pickups',todayBinPickups,true,tjCatGuy('truck'),'dcat-pickups',2)
+    + makeTodayCat('Furniture Pickups',todayFurnPickups,false,tjCatGuy('couch'),'dcat-furniture',5)
+    + makeTodayCat('Extra Jobs',todayLandscaping,false,tjCatGuy('dirt'),'dcat-extra',6));
 
   if(typeof mSetDaySummary==='function') mSetDaySummary({
     dropoffs: todayBinDropoffs.length, pickups: todayBinPickups.length,
@@ -5295,7 +5291,7 @@ async function renderDashBinsOut(){
   var nAttn=droppedJobs.filter(function(j){return j._attn;}).length;
   el.setAttribute('data-attn', nAttn);
   var sub=document.getElementById('dash-bins-out-sub');
-  if(sub) sub.innerHTML = nOut+' out · grouped by size'+(nAttn?' · <span style="color:var(--bad);font-weight:700;display:inline-flex;align-items:center;gap:4px">'+lineIcon('damage',12,'var(--bad)')+nAttn+' need attention</span>':'');
+  if(sub) sub.innerHTML = nOut+' out · grouped by size'+(nAttn?' · <span style="color:var(--bad);font-weight:700;display:inline-flex;align-items:center;gap:4px">'+nAttn+' need attention</span>':'');
   if(!nOut){
     el.innerHTML=emptyStateHTML(mascotHTML('bin',110),'All Bins Home','Every bin is back in the yard. Ready for the next job.');
     return;
@@ -5333,7 +5329,7 @@ async function renderDashBinsOut(){
     // status nobody updated, so it says so — and it says whether a bin is even attached,
     // because that was the giveaway: of 51 bins out, his was the only one without one.
     var subLine = attn
-      ? (late?lineIcon('damage',12,'currentColor')+' ':'')+(j._overdue
+      ? (j._overdue
           ? (j._overdueDays>=14
               ? 'overdue '+j._overdueDays+' days — was this actually picked up?'
                 + (j.binBid?'':' · no bin assigned')
@@ -5345,8 +5341,8 @@ async function renderDashBinsOut(){
       : [addr,(j.binWillCall?'will call':(j.binPickup?'pickup '+fd(j.binPickup):''))].filter(Boolean).join(' · ');
     var daysPill='<span class="djj-days'+(j._days>=14?' over':'')+'">out '+j._days+' day'+(j._days===1?'':'s')+'</span>';
     var phoneBtn=j.phone?'<a href="tel:'+_esc(j.phone)+'" class="djj-btn call" onclick="event.stopPropagation()" style="text-decoration:none;display:inline-flex;align-items:center;gap:5px">'+lineIcon('call',13)+_esc(j.phone)+'</a>':'';
-    var dateBtn='<button class="djj-btn" onclick="openBinPickup(\''+j.id+'\',event)" title="Change pickup date">'+lineIcon('calendar',13)+' '+(binPickupLabel(j)||'Set pickup')+'</button>';
-    var callBtn=attn?'<button class="djj-btn" onclick="event.stopPropagation();'+(j.phone?('window.location.href=\''+'tel:'+_esc(j.phone)+'\''):('openDetail(\''+j.id+'\')'))+'">'+lineIcon('call',14)+' Call customer</button>':'';
+    var dateBtn='<button class="djj-btn" onclick="openBinPickup(\''+j.id+'\',event)" title="Change pickup date">'+(binPickupLabel(j)||'Set pickup')+'</button>';
+    var callBtn=attn?'<button class="djj-btn" onclick="event.stopPropagation();'+(j.phone?('window.location.href=\''+'tel:'+_esc(j.phone)+'\''):('openDetail(\''+j.id+'\')'))+'">Call customer</button>':'';
     return '<div class="djj-row'+(late?' attn':'')+'" onclick="openDetail(\''+j.id+'\')">'
       +'<span style="flex:none;font-family:\'Bebas Neue\',sans-serif;font-size:15px;letter-spacing:.5px;color:'+bidColor+';width:46px">'+bidTxt+'</span>'
       +'<div class="djj-main"><div style="display:flex;align-items:center;gap:8px;min-width:0"><span class="djj-name">'+_esc(j.name)+'</span>'+cityChip+bizChip+'</div><div class="djj-sub'+(late?' attn':'')+'">'+subLine+'</div></div>'
@@ -5359,7 +5355,7 @@ async function renderDashBinsOut(){
   var html='';
   if(attn.length){
     html+='<div class="djj-section-h" style="color:var(--bad);display:flex;align-items:center;gap:7px">'
-      +lineIcon('damage',13,'var(--bad)')+'NEEDS ATTENTION'
+      +'NEEDS ATTENTION'
       +'<span style="font-family:Inter,sans-serif;font-size:11px;font-weight:700;color:var(--bad)">· '+attn.length+'</span></div>'
       +attn.map(binRow).join('');
   }
@@ -5794,7 +5790,7 @@ function cycleBinDrop(id,e){
 function emailHtml(id, sent){
   if(sent)
     return '<button class="btn btn-sm" data-action="emailunsent" data-jid="'+id+'" style="font-size:13px;padding:8px 14px;background:rgba(13,110,253,.15);border:1px solid rgba(13,110,253,.4);color:#0d6efd;white-space:nowrap">'+lineIcon('email',13)+' Sent</button>';
-  return '<button class="btn btn-ghost btn-sm" data-action="emailsent" data-jid="'+id+'" style="font-size:13px;padding:8px 14px;border-color:rgba(13,110,253,.3);color:#0d6efd;white-space:nowrap">'+lineIcon('email',14)+' Email</button>';
+  return '<button class="btn btn-ghost btn-sm" data-action="emailsent" data-jid="'+id+'" style="font-size:13px;padding:8px 14px;border-color:rgba(13,110,253,.3);color:#0d6efd;white-space:nowrap">Email</button>';
 }
 /* The address written on THIS booking — never the client's. See openEmailModal. */
 function jobEmail(j){return (j.emails&&j.emails[0])?j.emails[0]:'';}

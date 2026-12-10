@@ -2610,6 +2610,8 @@ body.startup-loading .gs-hint::after{content:'Loading clients…';font-size:13px
 .tj-cat{margin-bottom:4px}
 .tj-cat-hd{display:flex;align-items:center;gap:8px;font-family:'Bebas Neue',sans-serif;font-size:20px;letter-spacing:1.5px;padding:8px 14px 4px}
 .tj-cat-hd .jj-mascot{margin:-6px 2px -4px -4px}
+/* The print button is the one job-row button with no word, so it keeps its icon, in grey (v805) */
+.djj-btn.print img{filter:grayscale(1) opacity(.7)}
 /* The day road under the green Today's jobs bar (renderDayRoad, v803) */
 .dday-road{padding:12px 20px 4px}
 .dday-top{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--muted)}
