@@ -689,7 +689,7 @@ function dispatchLoadOf(crewId, list){
 function dispatchLoadTxt(l){ return l.stops+' stop'+(l.stops===1?'':'s')+(l.stops ? ' &middot; '+dispatchFmtTotal(l.mins) : ''); }
 // Both drivers' days before and after one stop changes hands. toId '' = back to the pool.
 function dispatchMoveSummaryHtml(job, fromId, toId){
-  function others(id){ return _dispatchJobsCache.filter(function(x){ return x !== job && ((x._isPickup ? x.pickupCrewId : x.dropoffCrewId) || '') === id; }); }
+  function others(id){ return _dispatchJobsCache.filter(function(x){ return x !== job && dispatchProposedCrewId(x) === id; }); }
   var warns = [];
   function side(label, id, gains){
     var c = dispatchCrewById(id);
@@ -704,7 +704,7 @@ function dispatchMoveSummaryHtml(job, fromId, toId){
       h += '<div style="font-size:12px;color:var(--muted);margin-top:2px">'+dispatchLoadTxt(before)+' &rarr; <b style="color:var(--text)">'+dispatchLoadTxt(after)+'</b>'+(gains && after.stops ? ' &middot; done ~'+dispatchFmtClock(after.endMins) : '')+'</div>';
       if(gains && after.misses > before.misses) warns.push(escHtml(c.name)+' would miss a promised time with this on the run.');
     } else {
-      var pool = _dispatchJobsCache.filter(function(x){ return x !== job && !((x._isPickup ? x.pickupCrewId : x.dropoffCrewId)); }).length;
+      var pool = _dispatchJobsCache.filter(function(x){ return x !== job && !dispatchProposedCrewId(x); }).length;
       h += '<div style="font-size:12px;color:var(--muted);margin-top:2px">'+(gains ? pool : pool+1)+' waiting &rarr; <b style="color:var(--text)">'+(gains ? pool+1 : pool)+' waiting</b></div>';
     }
     return h+'</div>';
@@ -782,7 +782,7 @@ function dispatchBtnHtml(onclick, label, hint, kind, T, dim, attrs){
 // Best first: fewest misses, then the shortest longest day, then the most driving saved.
 function dispatchSwapIdeas(job, fromId, toId){
   if(!toId) return [];
-  function cur(x){ return (x._isPickup ? x.pickupCrewId : x.dropoffCrewId) || ''; }
+  var cur = dispatchProposedCrewId;   // the plan on screen, when there is one
   var partner = dispatchFindSwaps(_dispatchJobsCache);
   var stacks = dispatchFindStacks(_dispatchJobsCache, partner);
   function lane(id, give, take){
@@ -842,21 +842,25 @@ function dispatchSwapIdeasHtml(ideas, toName){
     + '<span style="flex:1">Just move it, no swap<br><span style="font-size:11.5px;color:var(--muted)">'+escHtml(toName)+' ends up with a '+dispatchFmtTotal(ideas[0].just.lens[ideas[0].ids[0]])+' day</span></span></label>';
   return h;
 }
+// While plans are on screen a move changes the plan being looked at (Jake
+// 2026-12-10: moves used to be refused then, which read as "won't work"). Nothing
+// is saved until Use Plan; the plan's card is marked as edited.
 async function dispatchAssignJob(jobId, crewId, leg){
-  // A preview is a mock-up: block every write path until it's applied or discarded.
-  if(_dispatchPreview){ toast('Apply or discard the preview first.'); return; }
   crewId = crewId || '';
+  var plan = _dispatchPreview ? dispatchChosenPlan() : null;
   var job = _dispatchJobsCache.find(function(j){return j.id===jobId;});
-  var fromId = job ? ((leg === 'pickup' ? job.pickupCrewId : job.dropoffCrewId) || '') : '';
+  var fromId = job ? (plan ? dispatchProposedCrewId(job) : ((leg === 'pickup' ? job.pickupCrewId : job.dropoffCrewId) || '')) : '';
   if(job && fromId === crewId){ _dispatchMenu = null; renderDispatch(); return; }
   if(job){
     var to = dispatchCrewById(crewId), from = dispatchCrewById(fromId);
     var legTxt = leg === 'pickup' ? 'pickup' : 'drop';
-    var title = !to ? 'Take this '+legTxt+' off '+escHtml(from ? from.name : '')+'?'
-              : !from ? 'Give this '+legTxt+' to '+escHtml(to.name)+'?'
-              : 'Move this '+legTxt+' to '+escHtml(to.name)+'?';
+    var inPlan = plan ? ' in Plan '+plan.key : '';
+    var title = !to ? 'Take this '+legTxt+' off '+escHtml(from ? from.name : '')+inPlan+'?'
+              : !from ? 'Give this '+legTxt+' to '+escHtml(to.name)+inPlan+'?'
+              : 'Move this '+legTxt+' to '+escHtml(to.name)+inPlan+'?';
     var ideas = dispatchSwapIdeas(job, fromId, crewId);
-    var ok = await dispatchConfirm({title:title, sub:dispatchStopSub(job),
+    var ok = await dispatchConfirm({title:title,
+      sub:dispatchStopSub(job) + (plan ? '<br><b>Nothing saves until you press Use Plan '+plan.key+'.</b>' : ''),
       body:dispatchMoveSummaryHtml(job, fromId, crewId) + (to ? dispatchSwapIdeasHtml(ideas, to.name) : ''),
       ok: ideas.length ? 'Move and swap' : !to ? 'Take it off' : (from ? 'Move to ' : 'Give to ')+escHtml(to.name),
       cancel: from ? 'Keep it on '+escHtml(from.name) : 'Leave it'});
@@ -864,6 +868,11 @@ async function dispatchAssignJob(jobId, crewId, leg){
     // The box keeps its contents after it closes, so the choice can be read here.
     var picked = document.querySelector('#dispatch-confirm input[name="dispatch-swap"]:checked');
     var swap = picked && picked.value !== '' ? ideas[+picked.value] : null;
+    if(plan){
+      _dispatchMenu = null;
+      dispatchEditPlan(job, crewId, swap);
+      return;
+    }
     if(swap){
       _dispatchMenu = null;
       var s = swap.stop, sLeg = s._isPickup ? 'pickup' : 'dropoff';
@@ -1106,7 +1115,7 @@ async function dispatchApplyPlan(assignments){
   var perJob = {};
   assignments.forEach(function(a){
     if(!perJob[a.jobId]) perJob[a.jobId] = {};
-    perJob[a.jobId][a.leg === 'pickup' ? 'pickup_crew_id' : 'dropoff_crew_id'] = a.crewId;
+    perJob[a.jobId][a.leg === 'pickup' ? 'pickup_crew_id' : 'dropoff_crew_id'] = a.crewId || null;
   });
   for(var jid in perJob){
     var u2 = perJob[jid];
@@ -1126,14 +1135,16 @@ async function dispatchApplyPlan(assignments){
 // Every driver change is written to the job history by the database itself (the
 // log_job_changes trigger, migration 20260904_log_crew_assignments), so a plan that
 // landed wrong is reverted from the log instead of rebuilt from GPS. "Last change"
-// is the newest driver row on this day's bin jobs plus every row the same person
-// wrote in the two minutes before it: a plan is twenty-odd single-job writes a few
-// hundred milliseconds apart, so they group as one; two people working the board
-// an hour apart do not. The undo is itself logged, so it can be undone again.
-var DISPATCH_UNDO_WINDOW_MS = 2*60*1000;
+// is one action: the newest driver row on this day's bin jobs, plus the rows the same
+// person wrote just before it, each within DISPATCH_UNDO_GAP_MS of the next. A plan
+// or a swap is several single-job writes a fraction of a second apart, so they go
+// back together; a move made 25 seconds later is its own action (Jake 2026-12-10:
+// a two-minute window had undone an earlier move along with the last one).
+// The undo is itself logged, so it can be undone again.
+var DISPATCH_UNDO_GAP_MS = 5*1000;
 var DISPATCH_DRIVER_FIELDS = {'Drop-off Driver':'dropoff_crew_id', 'Pickup Driver':'pickup_crew_id'};
 async function dispatchUndoLastChange(){
-  if(_dispatchPreview){ toast('Apply or discard the preview first.'); return; }
+  if(_dispatchPreview){ toast('Use or throw away the plans on screen first.'); return; }
   var ids = _dispatchJobsCache.map(function(j){ return j.id; });
   if(!ids.length){ toast('Nothing on this day to undo.'); return; }
   var r = await db.from('job_changes').select('job_id,field_name,old_value,changed_by,changed_at')
@@ -1143,10 +1154,13 @@ async function dispatchUndoLastChange(){
   var rows = r.data || [];
   if(!rows.length){ toast('No driver changes in the history for this day yet.'); return; }
   var newest = rows[0];
-  var cutoff = new Date(newest.changed_at).getTime() - DISPATCH_UNDO_WINDOW_MS;
-  var batch = rows.filter(function(c){
-    return c.changed_by === newest.changed_by && new Date(c.changed_at).getTime() >= cutoff;
-  });
+  var batch = [newest];
+  for(var b = 1; b < rows.length; b++){
+    var prev = batch[batch.length - 1];
+    if(rows[b].changed_by !== newest.changed_by) break;
+    if(new Date(prev.changed_at).getTime() - new Date(rows[b].changed_at).getTime() > DISPATCH_UNDO_GAP_MS) break;
+    batch.push(rows[b]);
+  }
   // Oldest first, first write wins: if a leg moved A -> B -> C inside the batch it goes back to A.
   var perJob = {}, lines = [];
   batch.slice().reverse().forEach(function(c){
@@ -1346,9 +1360,33 @@ function dispatchChoosePlan(key){
   if(!p) return;
   p.chosen = key;
   var o = dispatchChosenPlan(), byJob = {};
-  o.plan.assignments.forEach(function(a){ byJob[a.jobId] = {leg:a.leg, crewId:a.crewId}; });
+  o.plan.assignments.forEach(function(a){ byJob[a.jobId] = {leg:a.leg, crewId:a.crewId || ''}; });
   p.byJob = byJob;
   if(o.plan.flagged.length) toast(dispatchBigTruckNote(o.plan.flagged).trim());
+  renderDispatch();
+}
+// A hand move made while a plan is on screen: it goes into that plan only.
+function dispatchEditPlan(job, crewId, swap){
+  var p = _dispatchPreview, o = dispatchChosenPlan();
+  function setLeg(j, id){
+    var leg = j._isPickup ? 'pickup' : 'dropoff';
+    o.plan.assignments = o.plan.assignments.filter(function(a){ return !(String(a.jobId) === String(j.id) && a.leg === leg); });
+    o.plan.assignments.push({jobId: j.id, crewId: id || null, leg: leg});
+    o.plan.flagged = o.plan.flagged.filter(function(f){ return f !== j; });
+  }
+  setLeg(job, crewId);
+  if(swap) setLeg(swap.stop, swap.recv);
+  o.edited = true;
+  var firstProp = dispatchPlanProposed(p.options[0].plan);
+  p.options.forEach(function(x){
+    x.stats = dispatchPlanStats(x.plan);
+    var prop = dispatchPlanProposed(x.plan);
+    x.stats.differ = Object.keys(prop).filter(function(k){ return prop[k] !== firstProp[k]; }).length;
+  });
+  var byJob = {};
+  o.plan.assignments.forEach(function(a){ byJob[a.jobId] = {leg:a.leg, crewId:a.crewId || ''}; });
+  p.byJob = byJob;
+  toast('Plan '+o.key+' changed'+(swap ? ', with the swap' : '')+'. Nothing is saved until you press Use Plan '+o.key+'.');
   renderDispatch();
 }
 async function dispatchApplyPreview(){
@@ -1396,6 +1434,7 @@ function dispatchPlanCardsHtml(){
     return '<button onclick="dispatchChoosePlan(\''+o.key+'\')" aria-pressed="'+on+'" style="text-align:left;cursor:pointer;font-family:inherit;color:var(--text);background:'+(on?'rgba(34,197,94,.10)':'var(--surface2)')+';border:'+(on?'2px solid var(--accent)':'1px solid var(--border)')+';border-radius:12px;padding:'+(on?'9px 11px':'10px 12px')+'">'
       + '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span style="font-size:14px;font-weight:800">Plan '+o.key+'</span>'
       + '<span style="font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:6px;background:rgba(34,197,94,.14);color:var(--accent)">'+o.tag+'</span>'
+      + (o.edited ? '<span style="font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:6px;background:#f59e0b1f;color:#d97706">edited by you</span>' : '')
       + (on ? '<span style="font-size:10.5px;color:var(--accent);margin-left:auto">&#10003; showing</span>' : '')+'</div>'
       + '<div style="font-size:11px;color:var(--muted);margin:2px 0 7px">'+o.sub+'</div>'
       + '<div style="display:flex;flex-direction:column;gap:4px">'+rows+'</div>'
