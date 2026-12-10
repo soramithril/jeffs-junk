@@ -187,7 +187,7 @@ function drawHead(){
   if(n) h += un ? '<span class="dm-chip warn"><b>' + un + '</b> need' + (un === 1 ? 's' : '') + ' a driver</span>' : '<span class="dm-chip good">Every stop has a driver</span>';
   h += '<span class="dm-chip"><b>' + n + '</b> stop' + (n === 1 ? '' : 's') + '</span>'
     + (n ? '<span class="dm-chip"><b>' + drops + '</b> drop' + (drops === 1 ? '' : 's') + ' &middot; <b>' + (n - drops) + '</b> pickup' + (n - drops === 1 ? '' : 's') + '</span>' : '')
-    + '<div class="dm-seg"><button class="on">Map</button><button onclick="dispatchSetViewMode(\'canvas\')">Canvas</button><button onclick="dispatchSetViewMode(\'list\')">List</button></div>'
+    + '<div class="dm-seg"><button class="on">Map</button><button onclick="dispatchSetViewMode(\'list\')">List</button></div>'
     + '<button class="dm-btn go" onclick="dispatchPreviewBalance(\'fill\')" title="Makes plans for every stop that has no driver yet and shows them side by side. Nothing saves until you pick one and press Use.">Auto-assign the rest</button>'
     + '<button class="dm-btn" onclick="dispatchPreviewBalance(\'all\')" title="Makes plans that choose every driver again from scratch, to compare. Nothing saves until you pick one and press Use.">Replan the day</button>'
     + '<button class="dm-btn" onclick="dispatchUndoLastChange()" title="Puts the drivers for this day back to how they were before the most recent change, whoever made it.">Undo</button>';
