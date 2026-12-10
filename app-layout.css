@@ -39,6 +39,15 @@
 .jjl-col .djj-main > div:first-child{flex-wrap:wrap;row-gap:2px}
 .jjl-col .djj-main .djj-name{flex:none;max-width:100%}
 
+/* The search box on the date's line, at the right, instead of a full-width row of its own
+   (Jake, 2026-12-10: "the search bar is huge, move everything up and move the search to
+   the right"). The top strip goes from 154px to 58px tall, so every card moves up ~100px.
+   Only in this layout; the classic dashboard keeps its big box. */
+#view-dashboard:has(#jjl-grid) #dash-strip{flex-wrap:nowrap;padding:8px 14px;gap:12px}
+#view-dashboard:has(#jjl-grid) #dash-strip-date{flex:0 0 auto}
+#view-dashboard:has(#jjl-grid) #global-search-wrap{flex:0 1 560px;margin-left:auto;margin-top:0}
+#view-dashboard:has(#jjl-grid) .gs-input{padding:10px 170px 10px 12px;font-size:14px}
+
 .jjl-toggle{
   display:inline-flex;align-items:center;gap:6px;
   padding:6px 12px;border-radius:999px;

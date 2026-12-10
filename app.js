@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '797';
+var APP_VERSION = '798';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -74,7 +74,7 @@ var JOB_KEY_MAP = {confirmed:'confirmed', emailSent:'email_sent', emailConfirmed
   recurring:'recurring', recurInterval:'recur_interval', materialType:'material_type',
   toolsNeeded:'tools_needed', swapCount:'swap_count', deposit:'deposit',
   depositPaid:'deposit_paid', editedBy:'edited_by', editedByEmail:'edited_by_email',
-  clientId:'client_cid', assignedCrewIds:'assigned_crew_ids', binWillCall:'bin_will_call',
+  clientId:'client_cid', assignedCrewIds:'assigned_crew_ids', binWillCall:'bin_will_call', wantedDate:'wanted_date',
   binLiveLoad:'bin_live_load',
   dropoffCrewId:'dropoff_crew_id', pickupCrewId:'pickup_crew_id', truckSize:'truck_size',
   poNumber:'po_number'};
@@ -1021,7 +1021,7 @@ var sizeOrder = {'4 yard':0,'7 yard':1,'14 yard':2,'20 yard':3};
 // photo upload adds to its list — without them Job details said "Photos (0)" and an upload
 // wiped the job's other photos (fixed 2026-10-27). Edit (openEdit) does its own fresh select('*').
 // Partial jobs in memory must only be saved via patchJob(), never saveSingleJob.
-var JOB_LIST_COLS = 'job_id,service,status,name,names,phone,phones,emails,address,city,date,time,price,quoted_amount,est_duration_min,paid,notes,items,referral,confirmed,email_sent,no_email,bin_size,bin_duration,bin_dropoff,bin_dropoff_time,bin_pickup,bin_pickup_time,bin_instatus,bin_side,bin_bid,bin_live_load,bin_will_call,deposit,deposit_paid,etransfer_refund_sent,created_at,updated_at,created_by,edited_by,created_by_email,edited_by_email,pay_method,recurring,recur_interval,material_type,tools_needed,email_confirmed,swap_count,business_name,fb_date,fb_time,junk_date,junk_time,completed_by_vehicle,client_cid,assigned_crew_ids,dropoff_crew_id,pickup_crew_id,job_name,crew_size,tasks,po_number,completed,completed_at,truck_size,review_ask,review_asked_at,photos,internal_notes';
+var JOB_LIST_COLS = 'job_id,service,status,name,names,phone,phones,emails,address,city,date,time,price,quoted_amount,est_duration_min,paid,notes,items,referral,confirmed,email_sent,no_email,bin_size,bin_duration,bin_dropoff,bin_dropoff_time,bin_pickup,bin_pickup_time,bin_instatus,bin_side,bin_bid,bin_live_load,bin_will_call,wanted_date,deposit,deposit_paid,etransfer_refund_sent,created_at,updated_at,created_by,edited_by,created_by_email,edited_by_email,pay_method,recurring,recur_interval,material_type,tools_needed,email_confirmed,swap_count,business_name,fb_date,fb_time,junk_date,junk_time,completed_by_vehicle,client_cid,assigned_crew_ids,dropoff_crew_id,pickup_crew_id,job_name,crew_size,tasks,po_number,completed,completed_at,truck_size,review_ask,review_asked_at,photos,internal_notes';
 // Client columns. addresses MUST stay in this list: dbToClient falls back to deriving it from the
 // address text when it's absent, and any save writes that derivation back over the real list.
 var CLIENT_LIST_COLS ='cid,name,business_name,names,phone,phones,email,emails,address,addresses,city,referral,notes,internal_notes,photos,created_at,blacklisted,contractor,contact_person,playbook,billing_note,no_confirmation_needed,billable';
@@ -1064,6 +1064,7 @@ function dbToJob(r) {
     binSide:    r.bin_side   || '',
     binBid:     r.bin_bid    || '',
     binWillCall:r.bin_will_call || false,
+    wantedDate:r.wanted_date || '',
     binLiveLoad:r.bin_live_load || false,
     clientId:   r.client_cid || '',
     deposit:    r.deposit != null ? String(r.deposit) : '',
@@ -1244,6 +1245,7 @@ function jobToDb(j) {
     bin_side:    j.binSide     || '',
     bin_bid:     j.binBid      || '',
     bin_will_call: j.binWillCall || false,
+    wanted_date: j.wantedDate || null,
     bin_live_load: j.binLiveLoad || false,
     client_cid:  j.clientId    || '',
     deposit:     j.deposit !== '' && j.deposit != null ? parseFloat(j.deposit) : null,
@@ -1959,17 +1961,17 @@ async function loadJobsPage(page) {
     query = query.eq('completed', true);
   } else if (svcF === 'Cancelled') {
     query = query.eq('status', 'Cancelled');
-  } else if (svcF === 'Postponed') {
-    query = query.eq('status', 'Postponed');
+  } else if (svcF === 'Postponed' || svcF === 'Maybe') {
+    query = query.eq('status', svcF);
   } else if (svcF === 'Recurring') {
     query = query.eq('recurring', true);
   } else if (svcF && svcF !== 'all') {
     query = query.eq('service', svcF);
   }
-  // 4A: the "Active" Show mode hides completed + postponed jobs server-side
+  // 4A: the "Active" Show mode hides completed, postponed and maybe jobs server-side
   // (every job's status is a non-null string, so neq is safe here)
   if (jobShowF === 'active') {
-    query = query.eq('completed', false).neq('status', 'Postponed');
+    query = query.eq('completed', false).neq('status', 'Postponed').neq('status', 'Maybe');
   }
   // Apply status filter
   if (jobStatusF && jobStatusF !== 'all') {
@@ -2143,7 +2145,7 @@ async function aiJobSearch(){
   if(plan.item) query = query.ilike('items', '%' + plan.item + '%');
   if(plan.status === 'Cancelled' || plan.status === 'Postponed') query = query.eq('status', plan.status);
   else if(plan.status === 'Completed') query = query.eq('completed', true);
-  else if(plan.status === 'active') query = query.neq('status', 'Cancelled').neq('status', 'Postponed').eq('completed', false);
+  else if(plan.status === 'active') query = query.neq('status', 'Cancelled').neq('status', 'Postponed').neq('status', 'Maybe').eq('completed', false);
   // Dates: a job matches if ANY of its dates falls in the range — same rule as the
   // jobs page date filter. Only ISO dates from the plan are trusted into the query.
   var dOk = /^\d{4}-\d{2}-\d{2}$/;
@@ -3150,7 +3152,7 @@ function binSideLabel(side){
   var t=s.split(' ').map(function(w){return w.charAt(0).toUpperCase()+w.slice(1);}).join(' ');
   return (s==='left'||s==='right') ? t+' Side' : t;
 }
-function stb(s){if(s==='Cancelled')return '<span class="badge badge-cancelled">⚪ Cancelled</span>';if(s==='Postponed')return '<span class="badge badge-postponed">⏸ Postponed</span>';return '';}
+function stb(s){if(s==='Cancelled')return '<span class="badge badge-cancelled">⚪ Cancelled</span>';if(s==='Postponed')return '<span class="badge badge-postponed">⏸ Postponed</span>';if(s==='Maybe')return '<span class="badge badge-maybe">Maybe</span>';return '';}
 function sb(s){var cls={'Bin Rental':'svc-bin','Junk Removal':'svc-junk','Junk Quote':'svc-quote','Furniture Pickup':'svc-furn','Furniture Delivery':'svc-furn-del','Extra Jobs':'svc-landscaping'};return '<span class="service-badge '+(cls[s]||'')+'">'+s+'</span>';}
 function jid(id,svc){return '<span class="'+jobIdCls(id,svc)+'">'+id+'</span>';}
 
@@ -5018,6 +5020,7 @@ async function renderDash(bg){
   renderWeekCal();
   renderDashBinsOut();
   renderPossibleJobs();
+  renderMaybeJobs();   // the Maybe folder (app-maybe.js)
 
   // If the user has the picker on a non-today date (e.g. assigning crew to
   // tomorrow's jobs), the dash-today-jobs panel was just overwritten with
@@ -5041,7 +5044,7 @@ var _possibleJobs = [];
 async function renderPossibleJobs(){
   var card=document.getElementById('card-possible-jobs');
   if(!card) return;
-  var r=await db.from('jobs').select('*').eq('service','Extra Jobs').is('junk_date',null).is('date',null).neq('status','Cancelled');
+  var r=await db.from('jobs').select('*').eq('service','Extra Jobs').is('junk_date',null).is('date',null).neq('status','Cancelled').neq('status','Maybe');
   var list=(r.data||[]).map(dbToJob).filter(function(j){return !j.completed;});
   list.forEach(function(j){ if(!jobs.find(function(x){return x.id===j.id;})) jobs.push(j); });
   list.sort(function(a,b){ return (a.createdAt||'').localeCompare(b.createdAt||''); });
@@ -5110,7 +5113,7 @@ function renderPossibleJobsList(){
 // Dedicated page for the landscaping division: Possible (undated) / Scheduled (dated)
 // / Completed, each as cards. Mark Completed, Reopen, Print, and Schedule live here.
 async function renderLandscapingPage(){
-  var r = await db.from('jobs').select('*').eq('service','Extra Jobs').neq('status','Cancelled');
+  var r = await db.from('jobs').select('*').eq('service','Extra Jobs').neq('status','Cancelled').neq('status','Maybe');
   var list = (r.data||[]).map(dbToJob);
   list.forEach(function(j){ if(!jobs.find(function(x){return x.id===j.id;})) jobs.push(j); });
   var possible  = list.filter(function(j){ return !j.completed && !j.junkDate && !j.date; });
@@ -5214,7 +5217,7 @@ async function renderWillCallCard(){
   var listEl=document.getElementById('dash-will-call-list');
   var countEl=document.getElementById('dash-will-call-count');
   if(!listEl)return;
-  var r=await db.from('jobs').select('*').eq('service','Bin Rental').eq('bin_will_call',true).neq('bin_instatus','pickedup').neq('status','Cancelled').order('bin_pickup');
+  var r=await db.from('jobs').select('*').eq('service','Bin Rental').eq('bin_will_call',true).neq('bin_instatus','pickedup').neq('status','Cancelled').neq('status','Maybe').order('bin_pickup');
   var wcJobs=(r.data||[]).map(dbToJob);
   // Merge into local jobs array so action buttons (openDetail, etc.) work
   wcJobs.forEach(function(j){ if(!jobs.find(function(x){return x.id===j.id;})) jobs.push(j); });
@@ -5469,6 +5472,7 @@ function _applyJobFilters(){
   else if (jobShowF === 'Recurring') svcF = 'Recurring';
   else if (jobShowF === 'Completed') svcF = 'Completed';
   else if (jobShowF === 'Postponed') svcF = 'Postponed';
+  else if (jobShowF === 'Maybe')     svcF = 'Maybe';
   else                               svcF = jobSvcF;   // 'active': 'all' = grouped view, or one service
 
   // Bin-drop filter only makes sense for bin rows
@@ -6511,12 +6515,12 @@ function renderJobs(){
     document.getElementById('jobs-cancelled-junk-tbody').innerHTML=crJunk.length?crJunk.map(makeCancelledRow).join(''):emptyJobRow(5);
     document.getElementById('jobs-cancelled-quote-tbody').innerHTML=crQuote.length?crQuote.map(makeCancelledRow).join(''):emptyJobRow(5);
     document.getElementById('jobs-cancelled-furn-tbody').innerHTML=crFurn.length?crFurn.map(makeCancelledRowWithSvc).join(''):emptyJobRow(6);
-  } else if(svcF==='Postponed'){
+  } else if(svcF==='Postponed'||svcF==='Maybe'){
     if(cancelledSection) cancelledSection.style.display='none';
     ['jobs-bin-count','jobs-junk-count','jobs-quote-count','jobs-furn-count','jobs-landscaping-count'].forEach(function(id){var el=document.getElementById(id);if(el)el.closest('.cat-section').style.display='block';});
     document.getElementById('jobs-cat-view').style.display='none';document.getElementById('jobs-single-view').style.display='block';
-    // No date filter — postponed jobs have their dates cleared until reopened
-    var pfilt=all.filter(function(j){return j.status==='Postponed'&&m(j);});
+    // No date filter — postponed and maybe jobs have no schedule dates
+    var pfilt=all.filter(function(j){return j.status===svcF&&m(j);});
     document.getElementById('jobs-tbody').innerHTML=pfilt.length?pfilt.map(makeJobRowWithSvc).join(''):emptyJobRow(8);
   } else if(svcF==='Recurring'){
     if(cancelledSection) cancelledSection.style.display='none';
@@ -11331,6 +11335,7 @@ function newJob(){
   _resetJobModalScroll();
   document.getElementById('modal-ttl').textContent='New Job';document.getElementById('save-btn').textContent='Save Job';
   setFormSvc('');document.getElementById('f-status').value='';
+  setMaybeForm(false);
   document.getElementById('f-names-wrap').innerHTML=_jobNameRow('');
   document.getElementById('f-phones-wrap').innerHTML=_jobPhoneRow('','','cell');
   document.getElementById('f-emails-wrap').innerHTML=_jobEmailRow('');
@@ -12014,6 +12019,10 @@ async function openEdit(id){
     if(jRecOpts){jRecOpts.style.display=(j.recurring?'block':'none');}
     var jRecInt=document.getElementById('f-junk-recur-interval');
     if(jRecInt&&j.recurInterval){jRecInt.value=j.recurInterval;}
+    // A maybe has no schedule dates; the day the customer asked for is in wantedDate.
+    // It goes in the service's own date box, so unticking Maybe and saving books it then.
+    setMaybeForm(j.status==='Maybe');
+    if(j.status==='Maybe' && j.wantedDate) document.getElementById(_maybeDateFieldId(j.service)).value=j.wantedDate;
     _formPhotos = (j.photos || []).slice();
     _renderFormPhotos();
     document.getElementById('job-modal').classList.add('open');
@@ -12101,6 +12110,8 @@ async function saveJob(e){
   // landscaping job with no main date falls back to today (the date column is
   // secondary — junkDate carries the real schedule).
   var landscapeNoDate = (svc==='Extra Jobs') && !!((document.getElementById('f-landscape-nodate')||{}).checked);
+  // A maybe waits on the customer: no date needed, it holds nothing, it warns about nothing.
+  var isMaybe = document.getElementById('f-maybe').checked;
   if(landscapeNoDate) date='';
   else if(svc==='Extra Jobs' && !date) date=todayStr();
 
@@ -12133,12 +12144,12 @@ async function saveJob(e){
   if(!svc)      { showErr('f-svc');      errs.push('Service type is required — choose Bin Rental, Junk Removal, etc.'); if(!firstErrField) firstErrField='f-svc'; }
   if(!names.length && svc!=='Extra Jobs')  { showErr('f-names');     errs.push('At least one contact name is required.'); if(!firstErrField) firstErrField='f-names-wrap'; }
   if(dateField && !landscapeNoDate){
-    if(!visibleDate){
+    if(!visibleDate && !isMaybe){
       showErr(dateField.id);
       errs.push(dateField.label+' is missing — every job needs a date so it lands on the right day.');
       if(!firstErrField) firstErrField=dateField.id;
     }
-  } else if(!date && !landscapeNoDate) { showErr('f-date'); errs.push('Date is required.'); if(!firstErrField) firstErrField='f-date'; }
+  } else if(!date && !landscapeNoDate && !isMaybe) { showErr('f-date'); errs.push('Date is required.'); if(!firstErrField) firstErrField='f-date'; }
   // Extra Jobs are JWG's own work — nobody phoned in off an ad, so there is no source
   // to record and demanding one just taught people to pick a junk answer.
   if(!referral && !editId && svc!=='Extra Jobs') { showErr('f-referral'); errs.push('Referral source is required.'); if(!firstErrField) firstErrField='f-referral'; }
@@ -12154,7 +12165,11 @@ async function saveJob(e){
     // A bin with no pickup date and no Will call is never due, so nothing ever asks about
     // it: on 2026-11-17, 19 of the 41 bins out were like that, the oldest 127 days.
     var _wcOn=document.getElementById('f-bwillcall').checked, _llOn=document.getElementById('f-liveload').checked;
-    if(!document.getElementById('f-bpick').value && !_wcOn && !_llOn && document.getElementById('f-binstatus').value!=='pickedup'){
+    // A maybe holds no bin, so one already at the customer's can't be one.
+    if(isMaybe && document.getElementById('f-binstatus').value){
+      errs.push('This bin has already gone out, so it can\'t be a maybe. Untick Maybe, or cancel the job instead.'); if(!firstErrField) firstErrField='f-maybe-wrap';
+    }
+    if(!isMaybe && !document.getElementById('f-bpick').value && !_wcOn && !_llOn && document.getElementById('f-binstatus').value!=='pickedup'){
       showErr('f-bpick'); errs.push('Pick-up date is missing — choose a date, or press Will call if the customer will phone when the bin is ready.'); if(!firstErrField) firstErrField='f-bpick';
     }
   }
@@ -12176,14 +12191,14 @@ async function saveJob(e){
   }
 
   // Vehicle availability warning (skip when there's no date to check, e.g. undated landscaping)
-  if(!editId && date){
+  if(!editId && date && !isMaybe){
     var avail=checkVehicleAvailability(svc,date);
     if(!avail.ok&&!confirm(avail.msg)){_setSaveJobLock(false);return;}
   }
 
   // Bin availability warning (overbooking prevention). Judged on the drop-off →
   // pickup window, because the bin is unavailable to anyone else for all of it.
-  if(svc==='Bin Rental'){
+  if(svc==='Bin Rental' && !isMaybe){
     var _bsize=document.getElementById('f-bsize').value;
     var _bdrop=document.getElementById('f-bdrop').value;
     if(_bsize&&_bdrop){
@@ -12268,7 +12283,8 @@ async function saveJob(e){
   var job = {
     id:        editId || await nextIdFromDb(svc),
     service:   svc,
-    status:    document.getElementById('f-status').value,
+    // Unticking Maybe on a maybe is the customer saying yes: it becomes a normal booking.
+    status:    isMaybe ? 'Maybe' : (document.getElementById('f-status').value==='Maybe' ? '' : document.getElementById('f-status').value),
     name:      name,
     names:     names,
     phones:    phones,
@@ -12434,7 +12450,7 @@ async function saveJob(e){
     }
     // Guard against double-dropping: if this bin is still dropped on another live
     // job, warn before marking it out here.
-    if(job.binInstatus === 'dropped' && pickedBid){
+    if(job.binInstatus === 'dropped' && pickedBid && !isMaybe){
       var _otherDrop = binDroppedElsewhere(pickedBid, editId);
       if(_otherDrop && _otherDrop!==handoffJob){
         var _bnS=(binItems.find(function(b){return b.bid===pickedBid;})||{num:pickedBid}).num;
@@ -12449,6 +12465,20 @@ async function saveJob(e){
     if(job.binInstatus === 'pickedup' && pickedBin){
       binWrites.push([pickedBin.bid,{status:'in'}]);
     }
+  }
+
+  // A maybe holds nothing (Jake, 2026-12-10): the date they asked for is kept in
+  // wantedDate and every schedule date is cleared, so no date-driven screen, count or
+  // bin check can see it. Times, duration and size stay for when they say yes. A bin
+  // picked on the form is let go: only the "back in the yard" writes survive.
+  if(isMaybe){
+    job.wantedDate = visibleDate || '';
+    job.date=''; job.junkDate=''; job.fbDate=''; job.binDropoff=''; job.binPickup='';
+    job.binBid=''; job.binInstatus='';
+    handoffJob = null;
+    binWrites = binWrites.filter(function(w){ return w[1].status==='in'; });
+  } else {
+    job.wantedDate = '';
   }
 
   // Auto-create client record if none selected
@@ -12549,7 +12579,7 @@ async function saveJob(e){
   // the moment a job becomes recurring — a new booking, or the box ticked on an
   // existing job. On a plain re-save the run is already booked; re-running it would
   // stack a second run on top. Read before the memory swap below overwrites the old job.
-  var startRun = svc==='Junk Removal' && job.recurring
+  var startRun = svc==='Junk Removal' && job.recurring && !isMaybe
               && !(editId && (jobs.find(function(x){return x.id===editId;})||{}).recurring);
 
   // editId and the on-screen job list stay untouched until the DB write confirms, so a
@@ -12626,13 +12656,16 @@ async function saveJob(e){
       if(idx >= 0) jobs[idx] = job; else jobs.push(job);
     } else {
       jobs.push(job);
-      if(_convertFromQuoteId){ quoteMarkBooked(_convertFromQuoteId, job.id); _convertFromQuoteId = null; }
+      // A maybe is not booked yet, so the quote stays open for its follow-up.
+      if(_convertFromQuoteId && !isMaybe) quoteMarkBooked(_convertFromQuoteId, job.id);
+      _convertFromQuoteId = null;
     }
     editId = null;
     _clientStatsCache = null;
     /* A new booking gets the page stamp instead of a toast \u2014 never both.
-       An edit has no stamp, so it keeps its toast. */
-    if(wasEdit) toast('\u2705 ' + job.id + ' updated!');
+       An edit has no stamp, so it keeps its toast. A maybe isn't booked: no stamp. */
+    if(isMaybe) toast('Saved as a maybe \u2014 it\'s in the Maybe folder on the dashboard.');
+    else if(wasEdit) toast('\u2705 ' + job.id + ' updated!');
     else _stampBookedOnDetail = job.id;
     if(startRun){
       try { await bookRecurringRun(job); }
@@ -12648,6 +12681,7 @@ async function saveJob(e){
   closeM('job-modal');
   loadJobsPage(jobsPage);
   if(typeof renderPossibleJobs==='function') renderPossibleJobs();
+  renderMaybeJobs();
   // Always reopen the saved job as detail so user can review/print immediately
   setTimeout(function(){ openDetail(savedJobId); },400);
 
@@ -13011,6 +13045,10 @@ async function openDetail(id, returnCid){
 
     +'</div><div class="det-actions">'
 
+    // A maybe gets its yes/no bar in place of the booking actions: nothing to email,
+    // confirm, drop or pick up until the customer says yes (app-maybe.js).
+    +(j.status==='Maybe' ? maybeDetailActions(j) : (''
+
     // ── Pickup date bar (bins) ── It was one small button among fifteen and hard to
     // find (Jake, 2026-12-10), so the date sits at the top with its own Change button.
     +(j.service==='Bin Rental'?(function(){
@@ -13084,6 +13122,7 @@ async function openDetail(id, returnCid){
       var sectionLabel=j.service==='Bin Rental'?'Bin Actions':'Job Actions';
       return btns.length ? '<div class="det-action-group"><div class="det-group-label">'+sectionLabel+'</div><div class="det-btn-grid">'+btns.join('')+'</div></div>' : '';
     }())
+    ))
 
     // ── Group 4: Danger Zone ──
     +'<div class="det-danger-box"><div class="det-action-group" style="gap:10px"><div class="det-group-label">Danger Zone</div><div class="det-btn-grid">'
