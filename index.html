@@ -27,7 +27,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Jeff's Junk">
 <meta name="theme-color" content="#16a34a">
-<link rel="stylesheet" href="style.css?v=800">
+<link rel="stylesheet" href="style.css?v=803">
 <link rel="stylesheet" href="mobile.css?v=638">
 <link rel="stylesheet" href="login-art.css?v=724">
 <link rel="stylesheet" href="app-jwg-scheduler.css?v=765">
@@ -405,6 +405,8 @@
             <button style="background:rgba(0,0,0,.1);border:none;padding:6px 16px;font-size:18px;line-height:1;font-weight:700;color:#fff;cursor:pointer;transition:background .15s,transform .15s;" onmouseover="this.style.background='rgba(0,0,0,.25)';this.style.transform='scale(1.15)'" onmouseout="this.style.background='rgba(0,0,0,.1)';this.style.transform='scale(1)'" onclick="event.stopPropagation();shiftDashDate(1)">›</button>
           </div>
         </div>
+        <!-- The day road: the truck guy drives along as today's bin stops get done (renderDayRoad, v803) -->
+        <div id="dash-day-road"></div>
         <div id="dash-today-count" style="font-size:12px;color:var(--muted);padding:11px 20px 0;"></div>
         <!-- Furniture Bank Toronto collection: the line on the day, the next date otherwise (app-fbcollect.js) -->
         <div id="dash-fb-collect"></div>
@@ -3241,7 +3243,7 @@
 <script src="jwg-stamp.js?v=466"></script>
 <script src="app-fun.js?v=706"></script>
 <script src="app-icons-3d.js?v=788"></script>
-<script src="app.js?v=802"></script>
+<script src="app.js?v=803"></script>
 <script src="app-maybe.js?v=798"></script>
 <script>
   /* In season only, see JJ_SEASON in the head. document.write keeps them running right
