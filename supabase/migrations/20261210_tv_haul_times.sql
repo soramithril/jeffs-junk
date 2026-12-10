@@ -12,3 +12,34 @@ select cron.alter_job(
 select cron.schedule('night-message-trigger', '15 22,23 * * 1-5',
   $cmd$DO $tz$ BEGIN IF extract(hour from now() at time zone 'America/Toronto') = 18 THEN EXECUTE 'select public.trigger_daily_briefing(''night'')'; END IF; END $tz$$cmd$
 );
+
+-- trigger_daily_briefing() only sends the kinds it knows: add 'night'.
+CREATE OR REPLACE FUNCTION public.trigger_daily_briefing(kind text DEFAULT 'briefing'::text)
+ RETURNS bigint
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  tok text;
+begin
+  if kind not in ('briefing', 'driving', 'night') then
+    raise exception 'trigger_daily_briefing: unknown kind %', kind;
+  end if;
+  select decrypted_secret into tok from vault.decrypted_secrets where name = 'github_briefing_token';
+  if tok is null then
+    raise exception 'github_briefing_token is not in the vault, so the office TV briefing cannot be started';
+  end if;
+  return net.http_post(
+    url := 'https://api.github.com/repos/soramithril/jeffs-junk/dispatches',
+    headers := jsonb_build_object(
+      'Authorization', 'Bearer ' || tok,
+      'Accept', 'application/vnd.github+json',
+      'X-GitHub-Api-Version', '2022-11-28',
+      'User-Agent', 'jeffs-junk-pg-cron',
+      'Content-Type', 'application/json'
+    ),
+    body := jsonb_build_object('event_type', kind)
+  );
+end;
+$function$;
