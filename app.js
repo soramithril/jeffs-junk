@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '806';
+var APP_VERSION = '807';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -342,9 +342,14 @@ function mascotHTML(name, height){
   return '<img class="jj-mascot" src="assets/mascots/'+name+'.webp" alt="" draggable="false"'
     +' width="'+Math.round(sz[0]*height/sz[1])+'" height="'+height+'">';
 }
-// The little guy on each Today's jobs group heading (v803): bin on drop-offs, truck on
-// pickups, junk box, computer on quotes, couch on furniture, dirt pile on extra jobs.
-function tjCatGuy(name){ return mascotHTML(name, 46); }
+// The little guy on each Today's jobs group heading (v803): bin on drop-offs and pickups,
+// junk box, computer on quotes, couch on furniture, dirt pile on extra jobs. The two bin
+// groups share one guy, so each gets a small arrow (v807): down = set down, up = lifted away.
+function tjCatGuy(name, arrow){
+  var img = mascotHTML(name, 46);
+  if(!arrow) return img;
+  return '<span class="tj-guy-arrow">'+img+'<span class="tj-arrow" aria-hidden="true">'+arrow+'</span></span>';
+}
 
 // ── Skeleton loading helpers (Dribbble v18) ──
 function skeletonCards(n){
@@ -4292,10 +4297,10 @@ async function refreshDashJobs(){
   // below the taller side. tjFlow() emits nothing when both sides are empty, so
   // an empty day still falls through to the empty state below.
   var html = tjFlow(
-    makeCat('Bin Drop-offs',dayDropoffs,false,tjCatGuy('bin'),'dcat-dropoffs',1)
+    makeCat('Bin Drop-offs',dayDropoffs,false,tjCatGuy('bin','↓'),'dcat-dropoffs',1)
     + makeCat('Junk Removals',junkRemovals,false,tjCatGuy('junk'),'dcat-junk',3)
     + makeCat('Junk Quotes',junkQuotes,false,tjCatGuy('computer'),'dcat-quotes',4),
-    makeCat('Bin Pickups',dayPickups,true,tjCatGuy('truck'),'dcat-pickups',2)
+    makeCat('Bin Pickups',dayPickups,true,tjCatGuy('bin','↑'),'dcat-pickups',2)
     + makeCat('Furniture Pickups',furnPickups,false,tjCatGuy('couch'),'dcat-furniture',5)
     + makeCat('Extra Jobs',landscaping,false,tjCatGuy('dirt'),'dcat-extra',6));
 
@@ -4989,10 +4994,10 @@ async function renderDash(bg){
   // The same two columns as refreshDashJobs, in the same order. Both paths must
   // match or the layout would jump when the date picker moves off today.
   var todayHtml = tjFlow(
-    makeTodayCat('Bin Drop-offs',todayBinDropoffs,false,tjCatGuy('bin'),'dcat-dropoffs',1)
+    makeTodayCat('Bin Drop-offs',todayBinDropoffs,false,tjCatGuy('bin','↓'),'dcat-dropoffs',1)
     + makeTodayCat('Junk Removals',todayJunkRemovals,false,tjCatGuy('junk'),'dcat-junk',3)
     + makeTodayCat('Junk Quotes',todayJunkQuotes,false,tjCatGuy('computer'),'dcat-quotes',4),
-    makeTodayCat('Bin Pickups',todayBinPickups,true,tjCatGuy('truck'),'dcat-pickups',2)
+    makeTodayCat('Bin Pickups',todayBinPickups,true,tjCatGuy('bin','↑'),'dcat-pickups',2)
     + makeTodayCat('Furniture Pickups',todayFurnPickups,false,tjCatGuy('couch'),'dcat-furniture',5)
     + makeTodayCat('Extra Jobs',todayLandscaping,false,tjCatGuy('dirt'),'dcat-extra',6));
 

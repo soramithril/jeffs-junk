@@ -2610,6 +2610,10 @@ body.startup-loading .gs-hint::after{content:'Loading clients…';font-size:13px
 .tj-cat{margin-bottom:4px}
 .tj-cat-hd{display:flex;align-items:center;gap:8px;font-family:'Bebas Neue',sans-serif;font-size:20px;letter-spacing:1.5px;padding:8px 14px 4px}
 .tj-cat-hd .jj-mascot{margin:-6px 2px -4px -4px}
+/* Bin drop-offs and pickups share the bin guy; a small dark arrow tells them apart (v807) */
+.tj-guy-arrow{position:relative;flex:none;margin:-6px 2px -4px -4px}
+.tj-cat-hd .tj-guy-arrow .jj-mascot{margin:0}
+.tj-arrow{position:absolute;right:-6px;bottom:-2px;width:22px;height:22px;border-radius:50%;background:#1f2a24;color:#fff;font:800 14px/22px Inter,sans-serif;text-align:center;letter-spacing:0;box-shadow:0 0 0 2px var(--surface,#fff)}
 /* The print button is the one job-row button with no word, so it keeps its icon, in grey (v805) */
 .djj-btn.print img{filter:grayscale(1) opacity(.7)}
 /* The day road under the green Today's jobs bar (renderDayRoad, v803) */
