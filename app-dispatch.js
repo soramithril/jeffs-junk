@@ -1085,6 +1085,8 @@ function dispatchPlanOptions(mode){
     {key:'least', name:'Least driving', sub:'fewest truck hours, some finish early', plan: dispatchPlanBalance(mode, 'least', working)}
   ];
   opts.forEach(function(o){ o.stats = dispatchPlanStats(o.plan); });
+  // The greedy chaining does not always beat Even day; the card says so rather than claim it.
+  if(opts[1].stats.total >= opts[0].stats.total) opts[1].sub = 'no less truck time than Even day today';
   var note = '';
   if(mode === 'all' && working.length > 1){
     var best = null;
@@ -1364,7 +1366,11 @@ async function renderDispatch(){
   var _vm = dispatchGetViewMode();
   if(_vm === 'map'){
     // Kelly's map board lives in app-dispatch-map.js; it writes through dispatchAssignJob like every view.
-    DispatchMap.render(host, {date: _dispatchDate, jobs: todayJobs, laneIds: laneIds, byLane: byLane, unassigned: unassigned});
+    // While plans are up it draws the chosen one, so a plan can be played before it is used.
+    var mapLanes = {}, mapWaiting = [];
+    laneIds.forEach(function(id){ mapLanes[id] = []; });
+    todayJobs.forEach(function(j){ var c = dispatchProposedCrewId(j); if(c && mapLanes[c]) mapLanes[c].push(j); else mapWaiting.push(j); });
+    DispatchMap.render(host, {date: _dispatchDate, jobs: todayJobs, laneIds: laneIds, byLane: mapLanes, unassigned: mapWaiting, planning: !!_dispatchPreview});
     dispatchFillMissingCoords();
     return;
   }
@@ -1395,9 +1401,8 @@ async function renderDispatch(){
   html += '</div>';
   // Balance routes (primary action, icon, pushed to right via margin-left:auto)
   html += '<div style="display:inline-flex;gap:8px;margin-left:auto">';
-  html += dispatchBtnHtml("dispatchBalanceRoutes('fill')", 'Auto-assign the rest', 'only stops with no driver yet', 'go', null, false, 'data-tour="dispatch-fill" title="Gives a driver to every stop that has none, and asks first. Everything you set by hand stays."');
-  html += dispatchBtnHtml("dispatchPreviewBalance()", 'Preview a full replan', 'look first, save nothing', '', null, false, 'title="Draws a suggested plan beside the real one and lists every stop that would move. Saves nothing until you press Apply."');
-  html += dispatchBtnHtml("dispatchBalanceRoutes('all')", 'Replan the whole day', 'replaces every driver', 'hot', null, false, 'title="Chooses every driver again from scratch. Shows you the plan and asks before it saves."');
+  html += dispatchBtnHtml("dispatchPreviewBalance('fill')", 'Auto-assign the rest', 'plans to pick from', 'go', null, false, 'data-tour="dispatch-fill" title="Makes plans for every stop that has no driver yet and shows them side by side. Everything you set by hand stays. Nothing saves until you pick one and press Use."');
+  html += dispatchBtnHtml("dispatchPreviewBalance('all')", 'Replan the whole day', 'plans from scratch to compare', 'hot', null, false, 'title="Makes plans that choose every driver again from scratch and shows them side by side. Nothing saves until you pick one and press Use."');
   html += dispatchBtnHtml("dispatchUndoLastChange()", 'Undo', 'last change, by anyone', '', null, false, 'title="Puts the drivers for this day back to how they were before the most recent change, whoever made it. Works from the job history, so it can be undone again."');
   html += '</div>';
   html += '</div></div>';
@@ -1870,9 +1875,8 @@ function dcvMount(){
   h += '</div>';
   var _dim = _dispatchPreview ? 'opacity:.4;' : '';
   h += '<div style="display:inline-flex;gap:8px;margin-left:auto">';
-  h += dispatchBtnHtml("dispatchBalanceRoutes('fill')", 'Auto-assign the rest', 'only stops with no driver yet', 'go', T, !!_dispatchPreview, 'title="Gives a driver to every stop that has none, and asks first. Everything you set by hand stays."');
-  h += dispatchBtnHtml("dispatchPreviewBalance()", 'Preview a full replan', 'look first, save nothing', '', T, false, 'title="Draws a suggested plan beside the real one and lists every stop that would move. Saves nothing until you press Apply."');
-  h += dispatchBtnHtml("dispatchBalanceRoutes('all')", 'Replan the whole day', 'replaces every driver', 'hot', T, !!_dispatchPreview, 'title="Chooses every driver again from scratch. Shows you the plan and asks before it saves."');
+  h += dispatchBtnHtml("dispatchPreviewBalance('fill')", 'Auto-assign the rest', 'plans to pick from', 'go', T, !!_dispatchPreview, 'title="Makes plans for every stop that has no driver yet and shows them side by side. Everything you set by hand stays. Nothing saves until you pick one and press Use."');
+  h += dispatchBtnHtml("dispatchPreviewBalance('all')", 'Replan the whole day', 'plans from scratch to compare', 'hot', T, !!_dispatchPreview, 'title="Makes plans that choose every driver again from scratch and shows them side by side. Nothing saves until you pick one and press Use."');
   h += dispatchBtnHtml("dispatchUndoLastChange()", 'Undo', 'last change, by anyone', '', T, !!_dispatchPreview, 'title="Puts the drivers for this day back to how they were before the most recent change, whoever made it. Works from the job history, so it can be undone again."');
   h += '</div>';
   h += '</div>';
