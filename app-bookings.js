@@ -250,13 +250,23 @@ async function renderTodayBookings(){
   var startISO = t + 'T00:00:00';
   var endD = new Date(t + 'T00:00:00'); endD.setDate(endD.getDate()+1);
   var endISO = ymdLocal(endD) + 'T00:00:00';
-  var r = await db.from('jobs')
-    .select('job_id,name,service,address,city,bin_size,date,created_by,created_at,status,email_sent,email_confirmed,no_email')
-    .gte('created_at', startISO).lt('created_at', endISO)
-    .neq('status', 'Maybe')   // a maybe isn't a booking until the customer says yes
-    .order('created_at', { ascending: false });
-  if(r.error){ host.innerHTML = '<div style="color:var(--muted);font-size:12px;padding:8px 16px">Could not load bookings.</div>'; return; }
+  // The customers ticked "Regular — no confirmation email needed" come from their own tiny
+  // query: this card draws in wave 1, before the full client list is in (v772).
+  var res = await Promise.all([
+    db.from('jobs')
+      .select('job_id,name,service,address,city,bin_size,date,created_by,created_at,status,email_sent,email_confirmed,no_email,emails,client_cid')
+      .gte('created_at', startISO).lt('created_at', endISO)
+      .neq('status', 'Maybe')   // a maybe isn't a booking until the customer says yes
+      .order('created_at', { ascending: false }),
+    db.from('clients').select('cid').eq('no_confirmation_needed', true)
+  ]);
+  var r = res[0];
+  if(r.error || res[1].error){ host.innerHTML = '<div style="color:var(--muted);font-size:12px;padding:8px 16px">Could not load bookings.</div>'; return; }
+  var regular = {};
+  res[1].data.forEach(function(c){ regular[c.cid] = true; });
   var list = r.data || [];
+  // A regular's booking is answered for good — treat it like a job marked "No email".
+  list.forEach(function(j){ j._regular = !!(j.client_cid && regular[j.client_cid]); });
   var n = list.length;
 
   // "Entered", not "Booked": this card is jobs TYPED IN on the date, whatever day
@@ -270,7 +280,7 @@ async function renderTodayBookings(){
   if(chipEl) chipEl.textContent = n;
   // Email-still-to-send badge on the Booked Today pill — counts bookings whose
   // confirmation email hasn't gone out yet (same rule as each row's 📧 Send chip).
-  var emailsNeeded = list.filter(function(j){ return j.status!=='Cancelled' && !(j.email_sent||j.email_confirmed||j.no_email); }).length;
+  var emailsNeeded = list.filter(function(j){ return j.status!=='Cancelled' && !(j.email_sent||j.email_confirmed||j.no_email||j._regular); }).length;
   var emChipEl = document.getElementById('dash-tab-n-booking-emails');
   if(emChipEl){
     if(emailsNeeded>0){ emChipEl.textContent = '📧 ' + emailsNeeded; emChipEl.style.display = 'inline-flex'; }
@@ -303,13 +313,21 @@ async function renderTodayBookings(){
        or a customer taking two bins today) rather than an oversight, or they send
        the email that was being avoided. Still clickable, because "normally no
        email" and "never, under any circumstances" aren't the same thing. */
+    /* No address on the booking -> say so, and the button opens the booking to add one.
+       Still class "email", so it counts as an email to do in the jump-bar chip. The grey
+       "No email" beside it is for one-offs; regulars use the tick on their client page. */
+    var jid=_bkEsc(j.job_id);
+    var hasAddr=Array.isArray(j.emails) && j.emails.length>0 && !!j.emails[0];
     var emailBtn=emailed
-      ? '<span class="djj-stamp-btn" title="Confirmation email sent — view or resend" onclick="event.stopPropagation();openEmailModal(\''+_bkEsc(j.job_id)+'\')">'
+      ? '<span class="djj-stamp-btn" title="Confirmation email sent — view or resend" onclick="event.stopPropagation();openEmailModal(\''+jid+'\')">'
           + JWGStamp.emailed({size:'sm', fresh:false}) + '</span>'
-      : (j.no_email
-        ? '<span class="djj-stamp-btn" title="No confirmation email needed for this one — click to send anyway" onclick="event.stopPropagation();openEmailModal(\''+_bkEsc(j.job_id)+'\')">'
+      : ((j.no_email||j._regular)
+        ? '<span class="djj-stamp-btn" title="'+(j._regular?'Regular customer — no confirmation emails. Click to send one anyway':'No confirmation email needed for this one — click to send anyway')+'" onclick="event.stopPropagation();openEmailModal(\''+jid+'\')">'
             + JWGStamp.stamp('voided',{size:'sm', word:'NO EMAIL', fresh:false}) + '</span>'
-        : '<button class="djj-btn email" data-email-job="'+_bkEsc(j.job_id)+'" title="Send confirmation email" onclick="event.stopPropagation();openEmailModal(\''+_bkEsc(j.job_id)+'\')">Email</button>');
+        : (hasAddr
+            ? '<button class="djj-btn email" data-email-job="'+jid+'" title="Send confirmation email" onclick="event.stopPropagation();openEmailModal(\''+jid+'\')">Email</button>'
+            : '<button class="djj-btn email" title="This booking has no email address — click to add one" onclick="event.stopPropagation();openEdit(\''+jid+'\')">No email on file</button>')
+          + '<button class="djj-btn" title="This one doesn\'t need a confirmation email" onclick="event.stopPropagation();markNoEmail(\''+jid+'\')">No email</button>');
     var nameStyle=cancelled?'text-decoration:line-through;':'';
     var rowOp=cancelled?';opacity:.55':'';
     return '<div class="djj-row" style="cursor:pointer'+rowOp+'" onclick="openDetail(\''+_bkEsc(j.job_id)+'\')">'
