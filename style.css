@@ -2609,6 +2609,18 @@ body.startup-loading .gs-hint::after{content:'Loading clients…';font-size:13px
    rules reproduce exactly what was inline, which is what the phone keeps. */
 .tj-cat{margin-bottom:4px}
 .tj-cat-hd{display:flex;align-items:center;gap:8px;font-family:'Bebas Neue',sans-serif;font-size:20px;letter-spacing:1.5px;padding:8px 14px 4px}
+.tj-cat-hd .jj-mascot{margin:-6px 2px -4px -4px}
+/* The day road under the green Today's jobs bar (renderDayRoad, v803) */
+.dday-road{padding:12px 20px 4px}
+.dday-top{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--muted)}
+.dday-top b{color:var(--text);font-size:14px}
+.dday-track{position:relative;height:66px}
+.dday-track::before,.dday-fill{content:"";position:absolute;left:0;bottom:6px;height:10px;border-radius:99px}
+.dday-track::before{right:0;background:var(--n3)}
+.dday-fill{background:var(--accent-hero);transition:width .8s ease}
+.dday-yard{position:absolute;right:0;bottom:2px;width:18px;height:18px;border-radius:50%;background:var(--surface);border:3px solid var(--border-strong);box-sizing:border-box}
+.dday-truck{position:absolute;bottom:9px;z-index:1;transition:left .8s ease}
+@media (prefers-reduced-motion:reduce){.dday-fill,.dday-truck{transition:none}}
 
 /* ── LEDGER LISTS (v632, desktop only) ───────────────────────────────────────
    A card per row meant 40 borders and 40 shadows down a busy day, and the eye

@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '802';
+var APP_VERSION = '803';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -335,13 +335,16 @@ function emptyStateHTML(icon, title, text){
 // One of Jeff's Junk's little guys (the website mascots, assets/mascots). Only for
 // good-news moments — an empty list, a finished day — never as a row or button icon:
 // below ~80px their faces turn to mush, and on every row they'd be noise (v800).
-var MASCOT_SIZE = {junk:[237,240], bin:[399,240], truck:[392,240], couch:[285,240]};
+var MASCOT_SIZE = {junk:[237,240], bin:[399,240], truck:[392,240], 'truck-r':[392,240], couch:[285,240], computer:[240,240], dirt:[234,240]};
 function mascotHTML(name, height){
   var sz = MASCOT_SIZE[name];
   if(!sz) throw new Error('mascotHTML: no little guy called ' + name);
   return '<img class="jj-mascot" src="assets/mascots/'+name+'.webp" alt="" draggable="false"'
     +' width="'+Math.round(sz[0]*height/sz[1])+'" height="'+height+'">';
 }
+// The little guy on each Today's jobs group heading (v803): bin on drop-offs, truck on
+// pickups, junk box, computer on quotes, couch on furniture, dirt pile on extra jobs.
+function tjCatGuy(name){ return mascotHTML(name, 46); }
 
 // ── Skeleton loading helpers (Dribbble v18) ──
 function skeletonCards(n){
@@ -4291,12 +4294,12 @@ async function refreshDashJobs(){
   // below the taller side. tjFlow() emits nothing when both sides are empty, so
   // an empty day still falls through to the empty state below.
   var html = tjFlow(
-    makeCat('Bin Drop-offs','#0891b2',dayDropoffs,false,iconTile('binDrop',{size:24}),'dcat-dropoffs',1)
-    + makeCat('Junk Removals','#eab308',junkRemovals,false,iconTile('junk',{size:24,color:'yellow'}),'dcat-junk',3)
-    + makeCat('Junk Quotes','#0d6efd',junkQuotes,false,iconTile('junkQuote',{size:24}),'dcat-quotes',4),
-    makeCat('Bin Pickups','#ec4899',dayPickups,true,iconTile('binPickup',{size:24}),'dcat-pickups',2)
-    + makeCat('Furniture Pickups','#8b5cf6',furnPickups,false,iconTile('furniture',{size:24}),'dcat-furniture',5)
-    + makeCat('Extra Jobs','#65a30d',landscaping,false,iconTile('landscaping',{size:24}),'dcat-extra',6));
+    makeCat('Bin Drop-offs','#0891b2',dayDropoffs,false,tjCatGuy('bin'),'dcat-dropoffs',1)
+    + makeCat('Junk Removals','#eab308',junkRemovals,false,tjCatGuy('junk'),'dcat-junk',3)
+    + makeCat('Junk Quotes','#0d6efd',junkQuotes,false,tjCatGuy('computer'),'dcat-quotes',4),
+    makeCat('Bin Pickups','#ec4899',dayPickups,true,tjCatGuy('truck'),'dcat-pickups',2)
+    + makeCat('Furniture Pickups','#8b5cf6',furnPickups,false,tjCatGuy('couch'),'dcat-furniture',5)
+    + makeCat('Extra Jobs','#65a30d',landscaping,false,tjCatGuy('dirt'),'dcat-extra',6));
 
   // A newer click already went out while this one was fetching — its answer is the
   // one that belongs on screen, so drop this instead of overwriting the right day.
@@ -4313,6 +4316,7 @@ async function refreshDashJobs(){
 
   document.getElementById('dash-today-jobs').innerHTML = html
     || emptyStateHTML(mascotHTML('truck',110),'No jobs on this date','Nothing booked for this day. Pick another day with the arrows.');
+  renderDayRoad(dateS);
   renderFbCollect(dateS);   // Furniture Bank Toronto collection line / next-date chip (app-fbcollect.js)
 }
 var dragJobId=null; // week-strip chip being dragged
@@ -4989,12 +4993,12 @@ async function renderDash(bg){
   // The same two columns as refreshDashJobs, in the same order. Both paths must
   // match or the layout would jump when the date picker moves off today.
   var todayHtml = tjFlow(
-    makeTodayCat('Bin Drop-offs','#0891b2',todayBinDropoffs,false,iconTile('binDrop',{size:24}),'dcat-dropoffs',1)
-    + makeTodayCat('Junk Removals','#eab308',todayJunkRemovals,false,iconTile('junk',{size:24,color:'yellow'}),'dcat-junk',3)
-    + makeTodayCat('Junk Quotes','#0d6efd',todayJunkQuotes,false,iconTile('junkQuote',{size:24}),'dcat-quotes',4),
-    makeTodayCat('Bin Pickups','#ec4899',todayBinPickups,true,iconTile('binPickup',{size:24}),'dcat-pickups',2)
-    + makeTodayCat('Furniture Pickups','#8b5cf6',todayFurnPickups,false,iconTile('furniture',{size:24}),'dcat-furniture',5)
-    + makeTodayCat('Extra Jobs','#65a30d',todayLandscaping,false,iconTile('landscaping',{size:24}),'dcat-extra',6));
+    makeTodayCat('Bin Drop-offs','#0891b2',todayBinDropoffs,false,tjCatGuy('bin'),'dcat-dropoffs',1)
+    + makeTodayCat('Junk Removals','#eab308',todayJunkRemovals,false,tjCatGuy('junk'),'dcat-junk',3)
+    + makeTodayCat('Junk Quotes','#0d6efd',todayJunkQuotes,false,tjCatGuy('computer'),'dcat-quotes',4),
+    makeTodayCat('Bin Pickups','#ec4899',todayBinPickups,true,tjCatGuy('truck'),'dcat-pickups',2)
+    + makeTodayCat('Furniture Pickups','#8b5cf6',todayFurnPickups,false,tjCatGuy('couch'),'dcat-furniture',5)
+    + makeTodayCat('Extra Jobs','#65a30d',todayLandscaping,false,tjCatGuy('dirt'),'dcat-extra',6));
 
   if(typeof mSetDaySummary==='function') mSetDaySummary({
     dropoffs: todayBinDropoffs.length, pickups: todayBinPickups.length,
@@ -5004,6 +5008,7 @@ async function renderDash(bg){
   });
   document.getElementById('dash-today-jobs').innerHTML = todayHtml
     ||emptyStateHTML(mascotHTML('truck',110),'No Jobs Today','Nothing scheduled. Hit "+ New Job" to add one.');
+  renderDayRoad(todayS);
   renderFbCollect(todayS);   // Furniture Bank Toronto collection line / next-date chip (app-fbcollect.js)
 
   renderWillCallCard();
@@ -6224,6 +6229,89 @@ var LiveMap = (function(){
  * Never writes anything — Live Jobs is fully isolated.
  */
 
+// Today's bin stops and whether each is done. Live Jobs and the dashboard's day road
+// (renderDayRoad) both read this, so the two can never count "done" differently (v803).
+function todayBinJobs(today){
+  return jobs.filter(function(j){
+    return j.service==='Bin Rental' && j.status!=='Cancelled'
+      && (j.binDropoff===today || j.binPickup===today);
+  });
+}
+// Today's geofence notifications — visual cross-off only, no DB writes
+async function loadTodayGeoNotifs(today){
+  var geoNotifs={dropped:new Set(),pickedup:new Set()};
+  try {
+    var rNotif = await db.from('geofence_notifications').select('job_id,status')
+      .gte('created_at', today+'T00:00:00')
+      .lt('created_at', today+'T23:59:59.999');
+    (rNotif.data||[]).forEach(function(x){ if(geoNotifs[x.status]) geoNotifs[x.status].add(x.job_id); });
+  } catch(e) { console.warn('geofence notif load error:', e); }
+  return geoNotifs;
+}
+// One leg per bin stop, with its base status: complete, onsite, issue or notstarted.
+function buildTodayBinLegs(todayJobs, geoNotifs, today){
+  // One row per bin LEG. On a swap day the drop leg owns the live Geotab
+  // signal until it completes, then the pickup leg does.
+  var legs=[];
+  todayJobs.forEach(function(j){
+    var dropToday=j.binDropoff===today, pickToday=j.binPickup===today;
+    var geoPicked=geoNotifs.pickedup.has(j.id);
+    var dropDone=j.binInstatus==='pickedup'||geoPicked||geoNotifs.dropped.has(j.id);
+    // Both legs on one job on one day is a ONE-DAY RENTAL, not a swap-out. It used to
+    // be labelled 'swap', which was never right: a real swap-out is two separate jobs
+    // (_doSwapOutBin pickup-dates the old one and creates a new drop), so neither of
+    // them ever has both legs itself. Since the drop-off day started counting as day 1
+    // the 1 Day preset produces exactly this shape, which is what made it worth fixing.
+    // A live load is same-day too, and keeps its own badge below.
+    var isOneDay=dropToday&&pickToday&&!j.binLiveLoad;
+    if(dropToday) legs.push({j:j,leg:'dropoff',time:j.binDropoffTime||'',crewId:j.dropoffCrewId,oneDay:isOneDay,liveOwner:!dropDone||!pickToday});
+    if(pickToday) legs.push({j:j,leg:'pickup',time:j.binPickupTime||'',crewId:j.pickupCrewId,oneDay:isOneDay,liveOwner:!dropToday||dropDone});
+  });
+  legs.forEach(function(l){
+    var j=l.j, geoPicked=geoNotifs.pickedup.has(j.id);
+    var complete=(l.leg==='pickup')
+      ?(j.binInstatus==='pickedup'||geoPicked)
+      :(j.binInstatus==='pickedup'||geoPicked||geoNotifs.dropped.has(j.id));
+    var live=LiveMap.getLiveStatus(j.id);
+    if(!complete && l.liveOwner && live==='done') complete=true;
+    if(complete){ l.status='complete'; return; }
+    if(l.liveOwner && live==='onsite'){
+      var mins=LiveMap.getOnSiteMinutes(j.id);
+      l.status=(mins!=null && mins>=LiveMap.getOvertimeMin())?'issue':'onsite';
+      return;
+    }
+    l.status='notstarted';
+  });
+  return legs;
+}
+
+// The day road on the dashboard (v803): the truck guy drives from the left to "back
+// at the yard" as today's bin stops get done. Bins only: junk and furniture jobs are
+// never ticked off in the app (0 of 59 in the 30 days before 2026-12-10), so they
+// would hold the truck back all day. Shown only when the dashboard is on today.
+var _dayRoadTicket=0;
+async function renderDayRoad(dateS){
+  var el=document.getElementById('dash-day-road');
+  var my=++_dayRoadTicket;
+  var today=todayStr();
+  if(dateS!==today){ el.innerHTML=''; return; }
+  var legs=buildTodayBinLegs(todayBinJobs(today), await loadTodayGeoNotifs(today), today);
+  if(my!==_dayRoadTicket) return;   // a newer render is on its way
+  if(!legs.length){ el.innerHTML=''; return; }
+  var done=legs.filter(function(l){ return l.status==='complete'; }).length;
+  var total=legs.length, pct=Math.round(done/total*100);
+  var sz=MASCOT_SIZE['truck-r'], h=54, w=Math.round(sz[0]*h/sz[1]);
+  var label = done===total
+    ? '<b>All '+total+' bin stops done.</b> Back at the yard.'
+    : '<b>'+done+' of '+total+'</b> bin stops done today';
+  el.innerHTML='<div class="dday-road">'
+    +'<div class="dday-top"><span>'+label+'</span><span class="dday-end">back at the yard</span></div>'
+    +'<div class="dday-track" role="progressbar" aria-label="Bin stops done today" aria-valuemin="0" aria-valuemax="'+total+'" aria-valuenow="'+done+'">'
+      +'<div class="dday-fill" style="width:'+pct+'%"></div><span class="dday-yard"></span>'
+      +'<div class="dday-truck" style="left:calc('+pct+'% - '+(w*pct/100)+'px)">'+mascotHTML('truck-r',h)+'</div>'
+    +'</div></div>';
+}
+
 async function renderLiveJobs(){
   // Kick off the Geotab visual layer. Idempotent — safe to call on every render.
   try { LiveMap.start(); } catch(e){ console.warn('LiveMap.start:', e); }
@@ -6243,19 +6331,8 @@ async function renderLiveJobs(){
       if(idx>=0) jobs[idx]=fresh; else jobs.push(fresh);
     });});
   } catch(e){ console.warn('live jobs refresh:', e); }
-  var todayJobs=jobs.filter(function(j){
-    return j.service==='Bin Rental' && j.status!=='Cancelled'
-      && (j.binDropoff===today || j.binPickup===today);
-  });
-
-  // Today's geofence notifications — visual cross-off only, no DB writes
-  var geoNotifs={dropped:new Set(),pickedup:new Set()};
-  try {
-    var rNotif = await db.from('geofence_notifications').select('job_id,status')
-      .gte('created_at', today+'T00:00:00')
-      .lt('created_at', today+'T23:59:59.999');
-    (rNotif.data||[]).forEach(function(x){ if(geoNotifs[x.status]) geoNotifs[x.status].add(x.job_id); });
-  } catch(e) { console.warn('geofence notif load error:', e); }
+  var todayJobs=todayBinJobs(today);
+  var geoNotifs=await loadTodayGeoNotifs(today);
 
   // Which of today's jobs actually got a map pin this morning. The 6 am sync
   // skips any address it cannot geocode and only says so in a log nobody reads,
@@ -6274,40 +6351,8 @@ async function renderLiveJobs(){
     } catch(e) { console.warn('geofence zone load error:', e); }
   }
 
-  // One row per bin LEG. On a swap day the drop leg owns the live Geotab
-  // signal until it completes, then the pickup leg does.
-  var legs=[];
-  todayJobs.forEach(function(j){
-    var dropToday=j.binDropoff===today, pickToday=j.binPickup===today;
-    var geoPicked=geoNotifs.pickedup.has(j.id);
-    var dropDone=j.binInstatus==='pickedup'||geoPicked||geoNotifs.dropped.has(j.id);
-    // Both legs on one job on one day is a ONE-DAY RENTAL, not a swap-out. It used to
-    // be labelled 'swap', which was never right: a real swap-out is two separate jobs
-    // (_doSwapOutBin pickup-dates the old one and creates a new drop), so neither of
-    // them ever has both legs itself. Since the drop-off day started counting as day 1
-    // the 1 Day preset produces exactly this shape, which is what made it worth fixing.
-    // A live load is same-day too, and keeps its own badge below.
-    var isOneDay=dropToday&&pickToday&&!j.binLiveLoad;
-    if(dropToday) legs.push({j:j,leg:'dropoff',time:j.binDropoffTime||'',crewId:j.dropoffCrewId,oneDay:isOneDay,liveOwner:!dropDone||!pickToday});
-    if(pickToday) legs.push({j:j,leg:'pickup',time:j.binPickupTime||'',crewId:j.pickupCrewId,oneDay:isOneDay,liveOwner:!dropToday||dropDone});
-  });
-
   // Base status per leg (the En Route upgrade happens after grouping below)
-  legs.forEach(function(l){
-    var j=l.j, geoPicked=geoNotifs.pickedup.has(j.id);
-    var complete=(l.leg==='pickup')
-      ?(j.binInstatus==='pickedup'||geoPicked)
-      :(j.binInstatus==='pickedup'||geoPicked||geoNotifs.dropped.has(j.id));
-    var live=LiveMap.getLiveStatus(j.id);
-    if(!complete && l.liveOwner && live==='done') complete=true;
-    if(complete){ l.status='complete'; return; }
-    if(l.liveOwner && live==='onsite'){
-      var mins=LiveMap.getOnSiteMinutes(j.id);
-      l.status=(mins!=null && mins>=LiveMap.getOvertimeMin())?'issue':'onsite';
-      return;
-    }
-    l.status='notstarted';
-  });
+  var legs=buildTodayBinLegs(todayJobs, geoNotifs, today);
 
   // Drivers whose truck is moving right now (device name → vehicle → crew)
   var drivingCrew=new Set();
