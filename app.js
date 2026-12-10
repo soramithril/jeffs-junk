@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '798';
+var APP_VERSION = '799';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -3180,16 +3180,13 @@ function setDashJobCountBadge(n){
   if(n>0){ el.textContent=n+' JOB'+(n===1?'':'S'); el.style.display='inline-flex'; }
   else { el.style.display='none'; }
 }
-// One flashy, color-coded count pill for the Today's Jobs subheader. Optional
-// onclick makes it an action chip (cursor + click handler).
-function dashCountChip(rgbCsv, color, icon, count, label, onclick){
+// One count pill for the Today's Jobs subheader. All the same quiet grey (v799,
+// Jake: "too many colours"): the job types keep their colour on the row stripes
+// below, so the pills don't repeat it. Optional onclick makes it an action chip.
+function dashCountChip(count, label, onclick){
   var click = onclick ? ' onclick="'+onclick+'"' : '';
-  var cursor = onclick ? 'cursor:pointer;' : '';
-  return '<span'+click+' style="'+cursor+'display:inline-flex;align-items:center;gap:5px;padding:4px 11px;border-radius:99px;'
-    +'background:rgba('+rgbCsv+',.12);border:1px solid rgba('+rgbCsv+',.4);color:'+color+';'
-    +'font-size:12px;line-height:1.4;white-space:nowrap">'
-    +icon+'<strong style="font-family:\'Bebas Neue\',sans-serif;font-size:16px;letter-spacing:.5px">'+count+'</strong>'
-    +'<span style="font-weight:600;opacity:.9">'+label+'</span></span>';
+  return '<span class="dash-count-chip'+(onclick?' act':'')+'"'+click+'>'
+    +'<strong>'+count+'</strong><span>'+label+'</span></span>';
 }
 // Builds the full chip row. Shared by both render paths so today + picked-date match.
 // calls = jobs needing a confirmation call (that day); emails = jobs whose email
@@ -3197,14 +3194,14 @@ function dashCountChip(rgbCsv, color, icon, count, label, onclick){
 function dashCountChipsHTML(c){
   var jump = "document.getElementById('card-today-jobs').scrollIntoView({behavior:'smooth',block:'start'})";
   var chips=[];
-  if(c.dropoffs)     chips.push(dashCountChip('8,145,178','#0891b2',iconTile('binDrop',{size:22}),c.dropoffs,'drop'+(c.dropoffs!==1?'s':'')));
-  if(c.pickups)      chips.push(dashCountChip('236,72,153','#ec4899',iconTile('binPickup',{size:22}),c.pickups,'pickup'+(c.pickups!==1?'s':'')));
-  if(c.junkRemovals) chips.push(dashCountChip('234,179,8','#a16207',iconTile('junk',{size:22,color:'yellow'}),c.junkRemovals,'junk'));
-  if(c.junkQuotes)   chips.push(dashCountChip('13,110,253','#0d6efd',iconTile('junkQuote',{size:22}),c.junkQuotes,'quote'+(c.junkQuotes!==1?'s':'')));
-  if(c.landscaping)  chips.push(dashCountChip('101,163,13','#65a30d',iconTile('landscaping',{size:22}),c.landscaping,'landscaping'));
-  if(c.furniture)    chips.push(dashCountChip('139,92,246','#8b5cf6',iconTile('furniture',{size:22}),c.furniture,'furniture'));
-  if(c.calls)        chips.push(dashCountChip('230,126,34','var(--warn)',iconTile('call',{size:22}),c.calls,'to call',jump));
-  if(c.emails)       chips.push(dashCountChip('20,184,166','#0d9488',iconTile('email',{size:22}),c.emails,'to email',jump));
+  if(c.dropoffs)     chips.push(dashCountChip(c.dropoffs,'drop'+(c.dropoffs!==1?'s':'')));
+  if(c.pickups)      chips.push(dashCountChip(c.pickups,'pickup'+(c.pickups!==1?'s':'')));
+  if(c.junkRemovals) chips.push(dashCountChip(c.junkRemovals,'junk'));
+  if(c.junkQuotes)   chips.push(dashCountChip(c.junkQuotes,'quote'+(c.junkQuotes!==1?'s':'')));
+  if(c.landscaping)  chips.push(dashCountChip(c.landscaping,'landscaping'));
+  if(c.furniture)    chips.push(dashCountChip(c.furniture,'furniture'));
+  if(c.calls)        chips.push(dashCountChip(c.calls,'to call',jump));
+  if(c.emails)       chips.push(dashCountChip(c.emails,'to email',jump));
   return chips.length
     ? '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:5px">'+chips.join('')+'</div>'
     : '<span style="color:var(--muted)">Nothing booked</span>';
@@ -3390,7 +3387,7 @@ async function refreshDashBinStats(){
       +odPill
       // Size sits in the corner rather than in the column, so the card gets
       // shorter by a whole line without the photo giving up any of its 180px.
-      +'<div style="position:absolute;top:7px;right:10px;z-index:1;font-family:\'Bebas Neue\',sans-serif;font-size:21px;letter-spacing:1px;line-height:1;color:var(--accent-warm)">'+s.replace(/\s*yard/i,' yd')+'</div>'
+      +'<div style="position:absolute;top:7px;right:10px;z-index:1;font-family:\'Bebas Neue\',sans-serif;font-size:21px;letter-spacing:1px;line-height:1;color:var(--text)">'+s.replace(/\s*yard/i,' yd')+'</div>'
       +'<img src="assets/'+imgKey+'.png?v=608" alt="'+s+' bin" style="position:relative;width:100%;max-width:320px;height:auto;margin-bottom:4px'+(isFull?';opacity:.35;filter:grayscale(.4)':'')+'">'
       +'<div style="position:relative;margin-top:8px;line-height:1"><span data-bincount="'+inY+'" data-binsize="'+s+'" style="font-family:\'Bebas Neue\',sans-serif;font-size:40px;color:'+numColor+'">'+(_binCountLast[s]==null?0:_binCountLast[s])+'</span></div>'
       +'<div style="position:relative;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;white-space:nowrap;color:'+(isLow?'var(--warn-ink)':'var(--muted)')+';margin-top:5px">'+(isFull?'all out':(isLow?'of '+tot+' — low':'of '+tot))+'</div>'
@@ -3512,9 +3509,6 @@ function renderNeedsYou(){
   }
   var rowsHtml=items.map(function(it){
     var j=it.j;
-    // Line icon from JWGIcons, not emoji — the same set the sidebar uses, so the row
-    // reads as one visual language.
-    var icon=lineIcon('email',17,'#2563eb');
     // The name used to sit at the END of this string inside a single-line
     // ellipsis, so on a phone the row read "Send confirmation email — " and the
     // customer was gone. Name first at both widths, and the phone gets its own
@@ -3533,15 +3527,16 @@ function renderNeedsYou(){
       +'<span class="ny-t-phone">Send email · '+nameHtml+' · '+svcShort+(whenTxt?' · '+whenTxt:'')+'</span>';
     var cdChip='';
     if(dropD2 && daysUntil!=null){
-      var cdc=daysUntil<=0?{bg:'#fdecee',fg:'var(--bad)'}:daysUntil===1?{bg:'#fff2e6',fg:'#c2410c'}:daysUntil<=3?{bg:'#fffbeb',fg:'var(--warn-ink)'}:{bg:'#f0fdf4',fg:'#16a34a'};
+      // Orange = needs doing soon; everything further out is plain grey. Due today is not
+      // late, so it is never red (v799: red on the dashboard means late, nothing else).
+      var cdc=daysUntil<=1?{bg:'#fff4ec',fg:'#c2410c'}:{bg:'#f1f3f2',fg:'var(--muted)'};
       var isBinJob=j.service==='Bin Rental';
       var cdTxt=daysUntil<=0?(isBinJob?'out today':'today'):daysUntil===1?(isBinJob?'out tomorrow':'tomorrow'):(new Date(dropD2+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'})+' · '+daysUntil+'d');
       cdChip='<span style="display:inline-flex;align-items:center;gap:5px;flex:none;font-size:12px;font-weight:800;color:'+cdc.fg+';background:'+cdc.bg+';border-radius:8px;padding:6px 11px;white-space:nowrap">'+lineIcon('schedule',12,cdc.fg)+cdTxt+'</span>';
     }
     var action='<button class="djj-btn green" onclick="event.stopPropagation();openEmailModal(\''+j.id+'\')" style="font-size:13px;padding:9px 18px;border-radius:9px">'+(isSwapDrop(j)?'Send swap-out email':'Send email')+'</button>'
       +'<button title="This one doesn\'t need a confirmation email — for example a customer taking more than one bin today" onclick="event.stopPropagation();markNoEmail(\''+j.id+'\')" style="flex:none;background:var(--surface);border:1.5px solid var(--border);color:var(--muted);font-family:inherit;font-size:13px;font-weight:700;padding:8px 13px;border-radius:9px;cursor:pointer;white-space:nowrap">No email needed</button>';
-    return '<div class="ny-row" data-nyk="'+j.id+':email" style="display:flex;align-items:center;gap:14px;background:#f9fbfd;border:1px solid var(--border);border-left:3px solid #2563eb;border-radius:12px;padding:13px 16px;margin-bottom:7px">'
-      +'<span style="flex:none;width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:17px;background:#eaf2ff">'+icon+'</span>'
+    return '<div class="ny-row" data-nyk="'+j.id+':email" style="display:flex;align-items:center;gap:14px;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:13px 16px;margin-bottom:7px">'
       +'<div style="flex:1;min-width:0"><div class="ny-title" style="font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+titleHtml+'</div><div class="ny-meta" style="font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+szClean+'</div></div>'
       +cdChip
       +'<div class="ny-actions">'+action+'</div>'
@@ -4220,7 +4215,7 @@ async function refreshDashJobs(){
     // layout moved to .tj-cat-hd in style.css so the desktop block can retune the
     // padding without an inline style beating it.
     return '<div class="tj-cat" id="'+anchorId+'" data-mo="'+mOrder+'" style="--tjc:'+color+'">'
-      +'<div class="tj-cat-hd" style="color:'+svcInk(color)+'">'+(icon||'')+'<span>'+title+'</span><span style="font-family:Inter,sans-serif;font-size:11px;font-weight:700;background:rgba(0,0,0,.06);border-radius:10px;padding:1px 8px">'+list.length+'</span></div>'
+      +'<div class="tj-cat-hd">'+(icon||'')+'<span>'+title+'</span><span style="font-family:Inter,sans-serif;font-size:11px;font-weight:700;background:rgba(0,0,0,.06);border-radius:10px;padding:1px 8px">'+list.length+'</span></div>'
       +list.map(function(j){
         var cfm=j.confirmed, isBin=j.service==='Bin Rental';
         // A live load only ever shows on the drop-off side (one truck visit), so its
@@ -4230,13 +4225,11 @@ async function refreshDashJobs(){
                : (j.service==='Furniture Delivery'||j.service==='Furniture Pickup') ? j.fbTime
                : (j.service==='Junk Removal'||j.service==='Junk Quote'||j.service==='Extra Jobs') ? j.junkTime : '';
         var timeStr = st ? ft(st) : '';
-        var timeCell = timeStr ? '<span class="tjr2-time" style="color:'+svcInk(color)+'">'+timeStr+'</span>' : '';
-        var _cc=_cityColor(j.city);
-        var cityChip = (j.city&&_cc) ? '<span class="djj-city" style="background:'+_cc.bg+';color:'+_cc.fg+'">'+escHtml(j.city)+'</span>' : '';
+        var timeCell = timeStr ? '<span class="tjr2-time">'+timeStr+'</span>' : '';
+        var cityChip = j.city ? '<span class="djj-city">'+escHtml(j.city)+'</span>' : '';
         var bizChip  = j.businessName ? '<span class="djj-biz" style="display:inline-flex;align-items:center;gap:4px">'+lineIcon('clients',11)+escHtml(j.businessName)+'</span>' : '';
-        var rgbCsv = _hexOrRgbToRgbCsv(color) || '34,197,94';
         var durStr = (j.service==='Junk Removal'||j.service==='Extra Jobs'||j.service==='Furniture Delivery'||j.service==='Furniture Pickup') ? fmtDur(j.estDurationMin) : '';
-        var durChip = durStr ? '<span style="font-size:10px;font-weight:700;color:'+svcInk(color)+';background:rgba('+rgbCsv+',.10);border:1px solid '+color+';border-radius:5px;padding:1px 6px;white-space:nowrap;flex-shrink:0;letter-spacing:0.3px">⏱ '+durStr+'</span>' : '';
+        var durChip = durStr ? '<span class="djj-dur">⏱ '+durStr+'</span>' : '';
         // Landscaping: surface the job name + crew so jobs are distinguishable without tapping in.
         var landChip = '';
         if(j.service==='Extra Jobs'){
@@ -4255,8 +4248,7 @@ async function refreshDashJobs(){
           // not the norm, so it only appears once someone has set it on the booking —
           // otherwise every pickup would carry a chip that says nothing. Tap to change.
           if(isPickLeg && j.truckSize){
-            var tcol = j.truckSize==='BIG' ? '#8b5cf6' : '#0ea5e9';
-            binBadge += '<span class="tjr2-bin assigned" title="Tap to change or clear" style="cursor:pointer;color:'+tcol+';border-color:'+tcol+'" onclick="cycleTruckSize(\''+j.id+'\',event)">🚚 '+j.truckSize+'</span>';
+            binBadge += '<span class="tjr2-bin assigned" title="Tap to change or clear" style="cursor:pointer" onclick="cycleTruckSize(\''+j.id+'\',event)">🚚 '+j.truckSize+'</span>';
           }
         }
         var btns='';
@@ -4925,7 +4917,7 @@ async function renderDash(bg){
     // layout moved to .tj-cat-hd in style.css so the desktop block can retune the
     // padding without an inline style beating it.
     return '<div class="tj-cat" id="'+anchorId+'" data-mo="'+mOrder+'" style="--tjc:'+color+'">'
-      +'<div class="tj-cat-hd" style="color:'+svcInk(color)+'">'+(icon||'')+'<span>'+title+'</span><span style="font-family:Inter,sans-serif;font-size:11px;font-weight:700;background:rgba(0,0,0,.06);border-radius:10px;padding:1px 8px">'+list.length+'</span></div>'
+      +'<div class="tj-cat-hd">'+(icon||'')+'<span>'+title+'</span><span style="font-family:Inter,sans-serif;font-size:11px;font-weight:700;background:rgba(0,0,0,.06);border-radius:10px;padding:1px 8px">'+list.length+'</span></div>'
       +list.map(function(j){
         var cfm=j.confirmed, isBin=j.service==='Bin Rental';
         // A live load only ever shows on the drop-off side (one truck visit), so its
@@ -4935,13 +4927,11 @@ async function renderDash(bg){
                : (j.service==='Furniture Delivery'||j.service==='Furniture Pickup') ? j.fbTime
                : (j.service==='Junk Removal'||j.service==='Junk Quote'||j.service==='Extra Jobs') ? j.junkTime : '';
         var timeStr = st ? ft(st) : '';
-        var timeCell = timeStr ? '<span class="tjr2-time" style="color:'+svcInk(color)+'">'+timeStr+'</span>' : '';
-        var _cc=_cityColor(j.city);
-        var cityChip = (j.city&&_cc) ? '<span class="djj-city" style="background:'+_cc.bg+';color:'+_cc.fg+'">'+escHtml(j.city)+'</span>' : '';
+        var timeCell = timeStr ? '<span class="tjr2-time">'+timeStr+'</span>' : '';
+        var cityChip = j.city ? '<span class="djj-city">'+escHtml(j.city)+'</span>' : '';
         var bizChip  = j.businessName ? '<span class="djj-biz" style="display:inline-flex;align-items:center;gap:4px">'+lineIcon('clients',11)+escHtml(j.businessName)+'</span>' : '';
-        var rgbCsv = _hexOrRgbToRgbCsv(color) || '34,197,94';
         var durStr = (j.service==='Junk Removal'||j.service==='Extra Jobs'||j.service==='Furniture Delivery'||j.service==='Furniture Pickup') ? fmtDur(j.estDurationMin) : '';
-        var durChip = durStr ? '<span style="font-size:10px;font-weight:700;color:'+svcInk(color)+';background:rgba('+rgbCsv+',.10);border:1px solid '+color+';border-radius:5px;padding:1px 6px;white-space:nowrap;flex-shrink:0;letter-spacing:0.3px">⏱ '+durStr+'</span>' : '';
+        var durChip = durStr ? '<span class="djj-dur">⏱ '+durStr+'</span>' : '';
         // Landscaping: surface the job name + crew so jobs are distinguishable without tapping in.
         var landChip = '';
         if(j.service==='Extra Jobs'){
@@ -4960,8 +4950,7 @@ async function renderDash(bg){
           // not the norm, so it only appears once someone has set it on the booking —
           // otherwise every pickup would carry a chip that says nothing. Tap to change.
           if(isPickLeg && j.truckSize){
-            var tcol = j.truckSize==='BIG' ? '#8b5cf6' : '#0ea5e9';
-            binBadge += '<span class="tjr2-bin assigned" title="Tap to change or clear" style="cursor:pointer;color:'+tcol+';border-color:'+tcol+'" onclick="cycleTruckSize(\''+j.id+'\',event)">🚚 '+j.truckSize+'</span>';
+            binBadge += '<span class="tjr2-bin assigned" title="Tap to change or clear" style="cursor:pointer" onclick="cycleTruckSize(\''+j.id+'\',event)">🚚 '+j.truckSize+'</span>';
           }
         }
         var btns='';
@@ -5240,8 +5229,8 @@ async function renderWillCallCard(){
     var bizChip=j.businessName?'<span class="djj-biz" style="display:inline-flex;align-items:center;gap:4px">'+lineIcon('clients',11)+_esc(j.businessName)+'</span>':'';
     var phoneBtn=j.phone?'<a href="tel:'+_esc(j.phone)+'" class="djj-btn call" onclick="event.stopPropagation()" style="text-decoration:none">'+lineIcon('call',13)+' '+_esc(j.phone)+'</a>':'';
     var schedBtn='<button class="djj-btn green" onclick="scheduleWillCallPickup(\''+j.id+'\',event);event.stopPropagation()">📅 Schedule</button>';
-    return '<div class="djj-row" style="--djj-c:var(--warn)" onclick="openDetail(\''+j.id+'\')">'
-      +'<span style="flex:none;width:30px;height:30px;border-radius:8px;background:#f3f0fb;color:#7c3aed;display:flex;align-items:center;justify-content:center">'+lineIcon('clients',15,'#7c3aed')+'</span>'
+    return '<div class="djj-row" onclick="openDetail(\''+j.id+'\')">'
+      +'<span style="flex:none;width:30px;height:30px;border-radius:8px;background:#f1f3f2;display:flex;align-items:center;justify-content:center">'+lineIcon('clients',15,'var(--muted)')+'</span>'
       +'<div class="djj-main"><div style="display:flex;align-items:center;gap:8px;min-width:0"><span class="djj-name">'+_esc(j.name)+'</span>'+bizChip+'</div>'+(detail?'<div class="djj-sub">'+detail+'</div>':'')+'</div>'
       +daysPill
       +phoneBtn
@@ -5314,10 +5303,12 @@ async function renderDashBinsOut(){
   var sizeKeys=Object.keys(grouped).sort(function(a,b){return (sizeOrder.indexOf(a)===-1?99:sizeOrder.indexOf(a))-(sizeOrder.indexOf(b)===-1?99:sizeOrder.indexOf(b));});
   function binRow(j){
     var attn=j._attn, hasBin=!!j.binBid;
+    // Red is for late only (v799): past its pickup date, or a will-call with no pickup
+    // booked. A bin that's simply been out a week stays in this list, but in plain ink.
+    var late=attn && (j._overdue || (j.binWillCall && !j.binPickup));
     var bidTxt=hasBin?('#'+_esc(j.binBid)):'no bin';
-    var bidColor=attn?'var(--bad)':(hasBin?'#9aa39b':'#0d6efd');
-    var cc=(typeof _cityColor==='function')?_cityColor(j.city):null;
-    var cityChip=(j.city&&cc)?'<span class="djj-city" style="background:'+cc.bg+';color:'+cc.fg+'">'+_esc(j.city)+'</span>':'';
+    var bidColor=late?'var(--bad)':(!hasBin?'var(--accent-warm)':(attn?'var(--text)':'#9aa39b'));
+    var cityChip=j.city?'<span class="djj-city">'+_esc(j.city)+'</span>':'';
     var bizChip=j.businessName?'<span class="djj-biz" style="display:inline-flex;align-items:center;gap:4px">'+lineIcon('clients',11)+_esc(j.businessName)+'</span>':'';
     var addr=j.address?_esc(j.address.split(',')[0]):'';
     // "Overdue by 3 days" and "overdue by 65 days" used to read identically here, which
@@ -5326,7 +5317,7 @@ async function renderDashBinsOut(){
     // status nobody updated, so it says so — and it says whether a bin is even attached,
     // because that was the giveaway: of 51 bins out, his was the only one without one.
     var subLine = attn
-      ? lineIcon('damage',12,'currentColor')+' '+(j._overdue
+      ? (late?lineIcon('damage',12,'currentColor')+' ':'')+(j._overdue
           ? (j._overdueDays>=14
               ? 'overdue '+j._overdueDays+' days — was this actually picked up?'
                 + (j.binBid?'':' · no bin assigned')
@@ -5339,10 +5330,10 @@ async function renderDashBinsOut(){
     var daysPill='<span class="djj-days'+(j._days>=14?' over':'')+'">out '+j._days+' day'+(j._days===1?'':'s')+'</span>';
     var phoneBtn=j.phone?'<a href="tel:'+_esc(j.phone)+'" class="djj-btn call" onclick="event.stopPropagation()" style="text-decoration:none;display:inline-flex;align-items:center;gap:5px">'+lineIcon('call',13)+_esc(j.phone)+'</a>':'';
     var dateBtn='<button class="djj-btn" onclick="openBinPickup(\''+j.id+'\',event)" title="Change pickup date">'+lineIcon('calendar',13)+' '+(binPickupLabel(j)||'Set pickup')+'</button>';
-    var callBtn=attn?'<button class="djj-btn danger" onclick="event.stopPropagation();'+(j.phone?('window.location.href=\''+'tel:'+_esc(j.phone)+'\''):('openDetail(\''+j.id+'\')'))+'">'+lineIcon('call',14)+' Call customer</button>':'';
-    return '<div class="djj-row'+(attn?' attn':'')+'" onclick="openDetail(\''+j.id+'\')">'
+    var callBtn=attn?'<button class="djj-btn" onclick="event.stopPropagation();'+(j.phone?('window.location.href=\''+'tel:'+_esc(j.phone)+'\''):('openDetail(\''+j.id+'\')'))+'">'+lineIcon('call',14)+' Call customer</button>':'';
+    return '<div class="djj-row'+(late?' attn':'')+'" onclick="openDetail(\''+j.id+'\')">'
       +'<span style="flex:none;font-family:\'Bebas Neue\',sans-serif;font-size:15px;letter-spacing:.5px;color:'+bidColor+';width:46px">'+bidTxt+'</span>'
-      +'<div class="djj-main"><div style="display:flex;align-items:center;gap:8px;min-width:0"><span class="djj-name">'+_esc(j.name)+'</span>'+cityChip+bizChip+'</div><div class="djj-sub'+(attn?' attn':'')+'">'+subLine+'</div></div>'
+      +'<div class="djj-main"><div style="display:flex;align-items:center;gap:8px;min-width:0"><span class="djj-name">'+_esc(j.name)+'</span>'+cityChip+bizChip+'</div><div class="djj-sub'+(late?' attn':'')+'">'+subLine+'</div></div>'
       +daysPill
       +dateBtn
       +phoneBtn
