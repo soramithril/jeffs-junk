@@ -302,17 +302,42 @@ function dispatchGroupCombos(list){
   });
   return out;
 }
+// A promised time on either leg: the drop-off time on a drop, the pickup time on a
+// pickup. Both mean "there by then" (Jake, 2026-12-10). Minutes after midnight, or null.
+function dispatchApptOf(j){ return dispatchParseClock(j._isPickup ? j.binPickupTime : j.binDropoffTime); }
+function dispatchApptTxt(j){ return j._isPickup ? j.binPickupTime : j.binDropoffTime; }
+// Pickups are not done before 10 AM (Jake, 2026-12-10). Three exceptions: a far
+// town, where the truck may be out there early anyway (Collingwood is the example
+// he gave; "far" is 45+ minutes in the town table); a swap-out, whose pickup is the
+// same visit as its drop; and a pickup the customer asked for before 10, which goes
+// by its own time.
+var DISPATCH_PICKUP_FROM = 600;        // 10 AM
+var DISPATCH_FAR_TOWN_MINS = 45;
+function dispatchPickupFar(j){ return dispatchJobMins(j) >= DISPATCH_FAR_TOWN_MINS; }
+function dispatchPickupNotBefore(j){
+  if(!j._isPickup || j._kind === 'swap-pickup-onsite' || dispatchPickupFar(j)) return null;
+  var appt = dispatchApptOf(j);
+  if(appt != null && appt < DISPATCH_PICKUP_FROM) return null;
+  return DISPATCH_PICKUP_FROM;
+}
+// A pickup done before 10 because its town is far: allowed, and shown.
+function dispatchIsEarlyPickup(j, arrive){
+  return !!j._isPickup && j._kind !== 'swap-pickup-onsite' && dispatchApptOf(j) == null && arrive < DISPATCH_PICKUP_FROM;
+}
 // Walks one driver's day the way the truck drives it, and orders it: a promised
 // time is the latest the bin may arrive, so work that still fits in front of it
 // goes first and reaching it early is fine; swap-outs and stacks travel as one
-// unit. 5+ minutes late is a miss. endMins is when the truck is back at the
-// yard. Returns {ordered, steps, warnings, endMins, earlyMins, misses}; each
-// step is {job, start, arrive, end, mins}. startMins is where the clock was
-// anchored and `anchored` says whether a promised time did the anchoring.
+// unit. 5+ minutes late is a miss. A pickup that may not happen before 10 waits
+// for 10 (at the yard if it is the first stop, which just means leaving later).
+// endMins is when the truck is back at the yard. Returns {ordered, steps,
+// warnings, endMins, earlyMins, misses, earlyPicks}; each step is {job, start,
+// arrive, end, mins, earlyPickup}. startMins is where the clock was anchored and
+// `anchored` says whether a promised time did the anchoring.
 function dispatchSimulateLane(laneJobs, startMins){
   var jobs = laneJobs || [];
   // Called with no start (the normal way), the run anchors itself: see dispatchLaneStart.
   var start = (typeof startMins === 'number') ? startMins : dispatchLaneStart(jobs);
+  var anchored = start !== DISPATCH_NOMINAL_START;
   var warnings = [];
   var byId = {}; jobs.forEach(function(j){ byId[j.id] = j; });
   var claimed = {}, units = [];
@@ -322,42 +347,50 @@ function dispatchSimulateLane(laneJobs, startMins){
     // Drop first for a swap-out (the truck arrives with the fresh bin), nearer drop first for a stack.
     var members = (p && !claimed[p.id]) ? ((j._isDelivery || j._kind === 'stack-first') ? [j, p] : [p, j]) : [j];
     members.forEach(function(m){ claimed[m.id] = true; });
-    var appts = members.filter(function(m){ return m._isDelivery; })
-      .map(function(m){ return dispatchParseClock(m.binDropoffTime); })
-      .filter(function(t){ return t != null; });
+    var appts = members.map(dispatchApptOf).filter(function(t){ return t != null; });
     units.push({members: members, appt: appts.length ? Math.min.apply(null, appts) : null});
   });
   var timed = units.filter(function(u){ return u.appt != null; }).sort(function(a,b){ return a.appt - b.appt; });
   for(var i=1;i<timed.length;i++){
     if(timed[i].appt === timed[i-1].appt){
-      var dup = timed[i].members.filter(function(m){ return m._isDelivery && dispatchParseClock(m.binDropoffTime) === timed[i].appt; })[0];
-      if(dup) warnings.push('Two timed drops at '+ft(dup.binDropoffTime));
+      var dup = timed[i].members.filter(function(m){ return dispatchApptOf(m) === timed[i].appt; })[0];
+      if(dup) warnings.push('Two promised times at '+ft(dispatchApptTxt(dup)));
     }
   }
   var flex = units.filter(function(u){ return u.appt == null; });
-  var st = {at:'yard', full:null, prev:null}, clock = start, early = 0, misses = 0, steps = [], ordered = [];
+  var st = {at:'yard', full:null, prev:null}, clock = start, early = 0, misses = 0, earlyPicks = 0, steps = [], ordered = [];
+  // Minutes spent waiting for 10 AM if this stop is reached at `arrive`.
+  function waitFor(m, arrive){
+    var nb = dispatchPickupNotBefore(m);
+    return (nb != null && arrive < nb) ? nb - arrive : 0;
+  }
   // What a unit would take from a state, without moving. Returns the end state too.
   function tryUnit(u, from, at){
     var s = from, t = at;
-    u.members.forEach(function(m){ var leg = dispatchLegMins(s, m); t += leg.toSite + leg.atSite; s = dispatchAfterLeg(m); });
+    u.members.forEach(function(m){ var leg = dispatchLegMins(s, m); t += leg.toSite; t += waitFor(m, t) + leg.atSite; s = dispatchAfterLeg(m); });
     return {clock: t, state: s};
   }
   function place(u){
     u.members.forEach(function(m){
       var leg = dispatchLegMins(st, m);
-      var arrive = clock + leg.toSite;
+      var wait = waitFor(m, clock + leg.toSite);
+      // Nothing done yet: the truck leaves later instead of idling at the kerb.
+      if(wait && !steps.length){ start += wait; clock += wait; wait = 0; }
+      var arrive = clock + leg.toSite + wait;
       // A promised time is the LATEST the bin may arrive, never a start time.
       // The model used to hold the truck at the kerb until the clock came round;
       // on Friday Kevin reached the 9am Kawartha Lakes drop at 8:13 and was gone
       // by 8:30, and the old rule booked him idle there until 9:05. Early is
       // counted and shown, not waited out; late is still a miss.
-      var appt = m._isDelivery ? dispatchParseClock(m.binDropoffTime) : null;
+      var appt = dispatchApptOf(m);
       if(appt != null){
-        if(arrive > appt + 5){ misses++; warnings.push('May miss '+ft(m.binDropoffTime)+' drop'); }
+        if(arrive > appt + 5){ misses++; warnings.push('May miss '+ft(dispatchApptTxt(m))+' '+(m._isPickup ? 'pickup' : 'drop')); }
         else if(arrive < appt) early += appt - arrive;
       }
+      var earlyPickup = dispatchIsEarlyPickup(m, arrive);
+      if(earlyPickup) earlyPicks++;
       var end = arrive + leg.atSite;
-      steps.push({job: m, start: clock, arrive: arrive, end: end, mins: end - clock});
+      steps.push({job: m, start: clock, arrive: arrive, end: end, mins: end - clock, earlyPickup: earlyPickup});
       ordered.push(m);
       clock = end; st = dispatchAfterLeg(m);
     });
@@ -380,7 +413,7 @@ function dispatchSimulateLane(laneJobs, startMins){
     }
   }
   return {ordered: ordered, steps: steps, warnings: warnings, startMins: start, endMins: clock + dispatchHomeMins(st),
-          anchored: start !== DISPATCH_NOMINAL_START, earlyMins: early, misses: misses};
+          anchored: anchored, earlyMins: early, misses: misses, earlyPicks: earlyPicks};
 }
 async function dispatchLoadJobs(dateISO){
   var r = await db.from('jobs').select('*').eq('service','Bin Rental').neq('status','Cancelled')
@@ -476,16 +509,18 @@ function dispatchToggleWorking(crewId){
 var DISPATCH_NOMINAL_START = 480;   // 8am, the reference for a run with nothing promised
 function dispatchLaneStart(laneJobs){
   var jobs = laneJobs || [];
-  var hasAppt = jobs.some(function(j){ return j._isDelivery && dispatchParseClock(j.binDropoffTime) != null; });
+  var hasAppt = jobs.some(function(j){ return dispatchApptOf(j) != null; });
   if(!hasAppt) return DISPATCH_NOMINAL_START;
   // The order can itself depend on the clock, so solve, re-order, solve again.
+  // A wait for 10 AM between the start and a promise makes this a little early,
+  // never late: a later start would only shorten that wait.
   var start = DISPATCH_NOMINAL_START;
   for(var pass = 0; pass < 2; pass++){
     var sim = dispatchSimulateLane(jobs, start), latest = null;
     sim.steps.forEach(function(st){
-      var appt = st.job._isDelivery ? dispatchParseClock(st.job.binDropoffTime) : null;
+      var appt = dispatchApptOf(st.job);
       if(appt == null) return;
-      var need = appt - (st.arrive - start);   // the start that lands this arrival exactly on the promise
+      var need = appt - (st.arrive - sim.startMins);   // the start that lands this arrival exactly on the promise
       if(latest === null || need < latest) latest = need;
     });
     if(latest === null) return DISPATCH_NOMINAL_START;
@@ -667,7 +702,7 @@ function dispatchMoveSummaryHtml(job, fromId, toId){
       var before = dispatchLoadOf(id, gains ? o : o.concat([job]));
       var after  = dispatchLoadOf(id, gains ? o.concat([job]) : o);
       h += '<div style="font-size:12px;color:var(--muted);margin-top:2px">'+dispatchLoadTxt(before)+' &rarr; <b style="color:var(--text)">'+dispatchLoadTxt(after)+'</b>'+(gains && after.stops ? ' &middot; done ~'+dispatchFmtClock(after.endMins) : '')+'</div>';
-      if(gains && after.misses > before.misses) warns.push(escHtml(c.name)+' would miss a timed drop with this on the run.');
+      if(gains && after.misses > before.misses) warns.push(escHtml(c.name)+' would miss a promised time with this on the run.');
     } else {
       var pool = _dispatchJobsCache.filter(function(x){ return x !== job && !((x._isPickup ? x.pickupCrewId : x.dropoffCrewId)); }).length;
       h += '<div style="font-size:12px;color:var(--muted);margin-top:2px">'+(gains ? pool : pool+1)+' waiting &rarr; <b style="color:var(--text)">'+(gains ? pool+1 : pool)+' waiting</b></div>';
@@ -711,7 +746,7 @@ function dispatchPlanListHtml(assignments){
     var same = (b.stops === a.stops && b.mins === a.mins);
     h += '<div style="margin-top:10px"><div style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:800">'+dispatchCrewDot(c)+escHtml(c.name)
       + '<span style="margin-left:auto;font-family:ui-monospace,monospace;font-size:11px;font-weight:500;color:var(--muted)">'+dispatchLoadTxt(b)+(same ? ' &middot; no change' : ' &rarr; <b style="color:var(--text)">'+dispatchLoadTxt(a)+'</b>')
-      + (a.misses ? ' <span title="Would miss '+a.misses+' timed drop'+(a.misses===1?'':'s')+'" style="color:var(--bad);font-weight:800">&#9888;'+a.misses+'</span>' : '')+'</span></div>';
+      + (a.misses ? ' <span title="Would miss '+a.misses+' promised time'+(a.misses===1?'':'s')+'" style="color:var(--bad);font-weight:800">&#9888;'+a.misses+'</span>' : '')+'</span></div>';
     (gains[id] || []).forEach(function(j){
       var f = dispatchCrewById(curOf(j));
       h += '<div style="'+rowSt+'">'+dispatchSizeTag(j)+'<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+dispatchStopLabel(j)+'</span>'
@@ -825,12 +860,21 @@ function dispatchPreviewStats(){
   return {before: dispatchLaneStats(_dispatchJobsCache), after: after};
 }
 // Appointment-aware balancing. Timed units place first (earliest appointment
-// first), the rest longest-first. Each unit tries every working driver and
-// lands where it causes no new missed appointments and the earliest simulated
-// end of day — so colliding timed drops spread across drivers, and waiting
-// for an appointment counts against a lane like the real clock does.
-function dispatchPlanBalance(mode){
-  var working = dispatchGetWorkingIds();
+// first), the rest longest-first. Each unit tries every driver in `working` and
+// lands where it causes no new missed appointments, then by the goal:
+//   'even'  — the shortest run once it is on (runs come out about the same length)
+//   'least' — the fewest minutes added to the day, so stops chain onto whoever is
+//             already nearby; a run past an 8-hour day only takes more when every
+//             run is past it
+// Colliding timed drops spread across drivers, and waiting for an appointment
+// or for 10 AM counts against a lane like the real clock does.
+var DISPATCH_DAY_MINS = 480;   // the 8-hour day every load bar measures against
+// True when score a beats score b, comparing the first place they differ.
+function dispatchKeyLess(a, b){
+  for(var i = 0; i < a.length; i++){ if(a[i] !== b[i]) return a[i] < b[i]; }
+  return false;
+}
+function dispatchPlanBalance(mode, goal, working){
   if(!working.length) return {error:'Pick at least one driver first.'};
   function legAssigned(j){ return j._isPickup ? (j.pickupCrewId||'') : (j.dropoffCrewId||''); }
   var partner = dispatchFindSwaps(_dispatchJobsCache);
@@ -844,9 +888,7 @@ function dispatchPlanBalance(mode){
     var p = pId ? _dispatchJobsCache.find(function(jj){return jj.id===pId;}) : null;
     var us = p ? [j, p] : [j];
     us.forEach(function(x){ seen[x.id] = true; });
-    var appts = us.filter(function(x){ return x._isDelivery; })
-      .map(function(x){ return dispatchParseClock(x.binDropoffTime); })
-      .filter(function(t){ return t != null; });
+    var appts = us.map(dispatchApptOf).filter(function(t){ return t != null; });
     units.push({jobs: us,
                 total: us.reduce(function(s,x){ return s+(x._estMinutes||0); },0),
                 appt: appts.length ? Math.min.apply(null, appts) : null,
@@ -905,13 +947,14 @@ function dispatchPlanBalance(mode){
       u = {jobs: rest, appt: u.appt,
            total: rest.reduce(function(s,x){ return s+(x._estMinutes||0); }, 0)};
     }
-    var best = null, bestMiss = 0, bestLen = 0;
+    var best = null, bestKey = null;
     working.forEach(function(id){
       var sim = dispatchSimulateLane(lanes[id].concat(u.jobs));
-      var newMiss = sim.misses - base[id].misses;
-      if(best === null || newMiss < bestMiss || (newMiss === bestMiss && runLength(sim) < bestLen)){
-        best = id; bestMiss = newMiss; bestLen = runLength(sim);
-      }
+      var len = runLength(sim);
+      var key = goal === 'least'
+        ? [sim.misses - base[id].misses, len > DISPATCH_DAY_MINS ? 1 : 0, len - runLength(base[id])]
+        : [sim.misses - base[id].misses, len];
+      if(best === null || dispatchKeyLess(key, bestKey)){ best = id; bestKey = key; }
     });
     give(u, best);
   });
@@ -1006,21 +1049,94 @@ async function dispatchUndoLastChange(){
   renderDispatch();
   toast('Put '+legs+' leg'+(legs===1?'':'s')+' back.');
 }
-async function dispatchBalanceRoutes(mode){
-  mode = mode || 'fill';
-  if(_dispatchPreview){ toast('Apply or discard the preview first.'); return; }
-  var plan = dispatchPlanBalance(mode);
-  if(plan.error){ toast(plan.error); return; }
-  var list = dispatchPlanListHtml(plan.assignments);
-  var n = plan.assignments.length;
-  var ok = await dispatchConfirm({
-    title: mode === 'all' ? 'Replan the whole day?' : 'Auto-assign '+n+' stop'+(n===1?'':'s')+'?',
-    sub: mode === 'all' ? 'Every driver is chosen again from scratch. '+list.moved+' stop'+(list.moved===1?'':'s')+' would change hands.'
-                        : 'Only stops with no driver yet. Everything you set by hand stays.',
-    body: list.html, ok: mode === 'all' ? 'Replan the day' : 'Assign them', cancel: 'Leave it', danger: mode === 'all'});
+// ─── Plans to choose from (Jake, 2026-12-10) ───
+// "There should be multiple auto assigns, so we can see different types of the
+// day." Auto-assign and Replan each build every kind of plan at once and put them
+// side by side on the board, the first one drawn in. Nothing is saved until a
+// person picks one and presses Use; that asks first, like every write here.
+//   Even day        — runs about the same length
+//   Least driving   — the fewest truck hours, so some drivers finish early
+//   One truck fewer — Replan only: the day on one driver fewer, offered only when
+//                     it misses nothing the full crew makes and no run passes 8 hours
+function dispatchPlanStats(plan){
+  var proposed = {};
+  plan.assignments.forEach(function(a){ proposed[String(a.jobId)] = a.crewId || ''; });
+  var by = {}, moved = 0;
+  _dispatchJobsCache.forEach(function(j){
+    var cur = (j._isPickup ? j.pickupCrewId : j.dropoffCrewId) || '';
+    var n = proposed.hasOwnProperty(String(j.id)) ? proposed[String(j.id)] : cur;
+    if(n !== cur) moved++;
+    if(n) (by[n] = by[n] || []).push(j);
+  });
+  var s = {trucks: 0, longest: 0, total: 0, misses: 0, earlyPicks: 0, moved: moved};
+  Object.keys(by).forEach(function(id){
+    var sim = dispatchSimulateLane(by[id]), len = sim.endMins - sim.startMins;
+    s.trucks++; s.total += len; s.longest = Math.max(s.longest, len);
+    s.misses += sim.misses; s.earlyPicks += sim.earlyPicks;
+  });
+  return s;
+}
+function dispatchPlanOptions(mode){
+  var working = dispatchGetWorkingIds();
+  var even = dispatchPlanBalance(mode, 'even', working);
+  if(even.error) return {error: even.error};
+  var opts = [
+    {key:'even', name:'Even day', sub:'runs about the same length', plan: even},
+    {key:'least', name:'Least driving', sub:'fewest truck hours, some finish early', plan: dispatchPlanBalance(mode, 'least', working)}
+  ];
+  opts.forEach(function(o){ o.stats = dispatchPlanStats(o.plan); });
+  var note = '';
+  if(mode === 'all' && working.length > 1){
+    var best = null;
+    working.forEach(function(out){
+      var plan = dispatchPlanBalance('all', 'even', working.filter(function(id){ return id !== out; }));
+      var st = dispatchPlanStats(plan);
+      if(st.misses > opts[0].stats.misses || plan.flagged.length > even.flagged.length || st.longest > DISPATCH_DAY_MINS) return;
+      if(!best || st.longest < best.stats.longest) best = {out: out, plan: plan, stats: st};
+    });
+    var left = working.length - 1;
+    if(best) opts.push({key:'fewer', name:'One truck fewer', sub: escHtml(dispatchCrewById(best.out).name)+' stays in the yard', plan: best.plan, stats: best.stats});
+    else note = 'No plan on '+left+' truck'+(left===1?'':'s')+': the day does not fit in 8-hour runs without missing a promised time.';
+  }
+  return {options: opts, note: note};
+}
+// Builds the plans and shows the first. mode 'fill' = only stops with no driver, 'all' = the whole day.
+function dispatchPreviewBalance(mode){
+  if(_dispatchPreview){ toast('Use or discard the plans on screen first.'); return; }
+  var r = dispatchPlanOptions(mode);
+  if(r.error){ toast(r.error); return; }
+  _dispatchPreview = {date:_dispatchDate, mode:mode, options:r.options, note:r.note, chosen:null, byJob:{}};
+  dispatchChoosePlan('even');
+}
+function dispatchChosenPlan(){
+  var p = _dispatchPreview;
+  return p.options.find(function(o){ return o.key === p.chosen; });
+}
+function dispatchChoosePlan(key){
+  var p = _dispatchPreview;
+  if(!p) return;
+  p.chosen = key;
+  var o = dispatchChosenPlan(), byJob = {};
+  o.plan.assignments.forEach(function(a){ byJob[a.jobId] = {leg:a.leg, crewId:a.crewId}; });
+  p.byJob = byJob;
+  if(o.plan.flagged.length) toast(dispatchBigTruckNote(o.plan.flagged).trim());
+  renderDispatch();
+}
+async function dispatchApplyPreview(){
+  var p = _dispatchPreview;
+  if(!p) return;
+  var o = dispatchChosenPlan(), list = dispatchPlanListHtml(o.plan.assignments);
+  var ok = await dispatchConfirm({title:'Use the &ldquo;'+o.name+'&rdquo; plan?',
+    sub: list.moved+' stop'+(list.moved===1?'':'s')+' change hands. Undo puts them back.',
+    body: list.html, ok:'Use this plan', cancel:'Not yet'});
   if(!ok) return;
-  await dispatchApplyPlan(plan.assignments);
-  toast((mode==='all'?'Replanned the day — ':'Assigned ')+plan.assignments.length+' stop(s) across '+plan.working.length+' driver(s).'+dispatchBigTruckNote(plan.flagged));
+  _dispatchPreview = null;
+  await dispatchApplyPlan(o.plan.assignments);
+  toast('Using '+o.name+': '+list.moved+' stop'+(list.moved===1?'':'s')+' changed hands.'+dispatchBigTruckNote(o.plan.flagged));
+  renderDispatch();
+}
+function dispatchDiscardPreview(){
+  _dispatchPreview = null;
   renderDispatch();
 }
 // Spells out any 4/7 yard pickups the balancer deliberately refused to place, so a
@@ -1030,52 +1146,37 @@ function dispatchBigTruckNote(flagged){
   return ' '+flagged.length+' pickup'+(flagged.length>1?'s':'')+' left for you — only '+
          DISPATCH_BIG_TRUCK_DRIVER+' can haul a 4 or 7 yard away, and he is not working today.';
 }
-// Mock-up: shows what a full re-balance would look like. Nothing is written until Apply.
-function dispatchPreviewBalance(){
-  if(_dispatchPreview){ toast('Apply or discard the current preview first.'); return; }
-  var plan = dispatchPlanBalance('all');
-  if(plan.error){ toast(plan.error); return; }
-  var byJob = {}, moved = 0;
-  plan.assignments.forEach(function(a){
-    byJob[a.jobId] = {leg:a.leg, crewId:a.crewId};
-    var j = _dispatchJobsCache.find(function(x){ return String(x.id)===String(a.jobId); });
-    var cur = j ? (j._isPickup ? (j.pickupCrewId||'') : (j.dropoffCrewId||'')) : '';
-    if(cur !== a.crewId) moved++;
-  });
-  _dispatchPreview = {date:_dispatchDate, byJob:byJob, moved:moved, flagged:plan.flagged};
-  if(plan.flagged && plan.flagged.length) toast(dispatchBigTruckNote(plan.flagged).trim());
-  renderDispatch();
-}
-async function dispatchApplyPreview(){
+// One card per plan; clicking one draws it on the board.
+function dispatchPlanCardsHtml(){
   var p = _dispatchPreview;
-  if(!p) return;
-  var assignments = Object.keys(p.byJob).map(function(id){
-    return {jobId:id, leg:p.byJob[id].leg, crewId:p.byJob[id].crewId};
-  });
-  _dispatchPreview = null;
-  await dispatchApplyPlan(assignments);
-  toast('Plan applied — '+assignments.length+' stop(s) assigned.');
-  renderDispatch();
+  return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;margin-top:10px">' + p.options.map(function(o){
+    var s = o.stats, on = o.key === p.chosen;
+    return '<button onclick="dispatchChoosePlan(\''+o.key+'\')" aria-pressed="'+on+'" style="text-align:left;cursor:pointer;font-family:inherit;color:var(--text);background:'+(on?'rgba(34,197,94,.10)':'var(--surface2)')+';border:'+(on?'2px solid var(--accent)':'1px solid var(--border)')+';border-radius:12px;padding:'+(on?'9px 11px':'10px 12px')+'">'
+      + '<div style="font-size:13.5px;font-weight:800">'+o.name+(on?' <span style="font-size:10.5px;color:var(--accent)">&#10003; showing</span>':'')+'</div>'
+      + '<div style="font-size:11px;color:var(--muted);margin-bottom:6px">'+o.sub+'</div>'
+      + '<div style="font-size:11.5px;line-height:1.55">'+s.trucks+' truck'+(s.trucks===1?'':'s')+' &middot; longest run '+dispatchFmtTotal(s.longest)
+      + '<br>'+dispatchFmtTotal(s.total)+' of truck time in all'
+      + '<br><span style="color:'+(s.misses?'var(--bad)':'var(--muted)')+';font-weight:'+(s.misses?800:500)+'">'+(s.misses?'&#9888; misses '+s.misses+' promised time'+(s.misses===1?'':'s'):'Every promised time made')+'</span>'
+      + (s.earlyPicks?'<br><span style="color:#d97706;font-weight:700">'+s.earlyPicks+' early pickup'+(s.earlyPicks===1?'':'s')+' (far town)</span>':'')
+      + '<br><span style="color:var(--muted)">'+s.moved+' stop'+(s.moved===1?'':'s')+' change hands</span></div></button>';
+  }).join('') + '</div>' + (p.note ? '<div style="font-size:11.5px;color:var(--muted);margin-top:6px">'+p.note+'</div>' : '');
 }
-function dispatchDiscardPreview(){
-  _dispatchPreview = null;
-  renderDispatch();
-}
-// Banner shown in both views while a preview is up: what moves, and before → after per driver.
-function dispatchPreviewBannerHtml(){
+// Shown while plans are up: pick one, then use it or throw them away. `compact`
+// (the map's side column) leaves out the stop-by-stop list; the map shows that.
+function dispatchPreviewBannerHtml(compact){
   var p = _dispatchPreview;
   if(!p) return '';
-  var assignments = Object.keys(p.byJob).map(function(id){ return {jobId:id, leg:p.byJob[id].leg, crewId:p.byJob[id].crewId}; });
-  var list = dispatchPlanListHtml(assignments);
-  var h = '<div style="background:var(--surface);color:var(--text);border:1px solid var(--border);border-left:4px solid #f59e0b;border-radius:14px;padding:13px 16px;margin-bottom:14px;box-shadow:0 8px 24px rgba(26,26,46,.10)">';
+  var h = '<div style="background:var(--surface);color:var(--text);border:1px solid var(--border);border-left:4px solid #f59e0b;border-radius:14px;padding:13px 16px;'+(compact?'':'margin-bottom:14px;')+'box-shadow:0 8px 24px rgba(26,26,46,.10)">';
   h += '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">';
-  h += '<div style="line-height:1.25"><div style="font-size:14px;font-weight:800;letter-spacing:-.2px">Suggested plan &mdash; nothing saved yet</div>';
-  h += '<div style="font-size:11.5px;color:var(--muted)">'+list.moved+' stop'+(list.moved===1?'':'s')+' would change hands. Drivers keep everything not listed here. On the canvas each driver\'s proposed run is the faded column beside them.</div></div>';
-  h += '<div style="display:inline-flex;gap:8px;margin-left:auto">';
+  h += '<div style="line-height:1.25;flex:1;min-width:180px"><div style="font-size:14px;font-weight:800;letter-spacing:-.2px">Pick a plan &mdash; nothing saved yet</div>';
+  h += '<div style="font-size:11.5px;color:var(--muted)">'+(p.mode === 'all' ? 'Every driver chosen again from scratch.' : 'Only stops with no driver yet. Everything set by hand stays.')
+    + (compact ? ' Press Play the day on the map to watch it.' : ' On the canvas each driver\'s run under the plan is the faded column beside them.')+'</div></div>';
+  h += '<div style="display:inline-flex;gap:8px">';
   h += '<button onclick="dispatchDiscardPreview()" style="background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:8px 15px;border-radius:10px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit">Discard</button>';
-  h += '<button onclick="dispatchApplyPreview()" style="background:var(--accent);border:0;color:#fff;padding:8px 16px;border-radius:10px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit">Apply this plan</button>';
+  h += '<button onclick="dispatchApplyPreview()" style="background:var(--accent);border:0;color:#fff;padding:8px 16px;border-radius:10px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit">Use this plan</button>';
   h += '</div></div>';
-  h += list.html;
+  h += dispatchPlanCardsHtml();
+  if(!compact) h += dispatchPlanListHtml(dispatchChosenPlan().plan.assignments).html;
   h += '</div>';
   return h;
 }
@@ -1130,7 +1231,7 @@ function dispatchRenderCard(j, step){
   var stripe = ownerCol || legBg;
   var cardBg = ownerCol ? ownerCol+'12' : 'var(--surface)';
   var sizeCol = binSizeColor(j.binSize), sizeTxt = binSizeLabel(j.binSize);
-  var appt = isPickup ? null : dispatchParseClock(j.binDropoffTime);
+  var appt = dispatchApptOf(j);
   // A 4 or 7 yard can only be hauled away on the big truck. Say so on any such
   // pickup that isn't on Kevin — unassigned, or deliberately moved to someone else.
   var bigWarn = dispatchNeedsBigTruck(j) && assigned !== dispatchBigTruckDriverId();
@@ -1148,7 +1249,8 @@ function dispatchRenderCard(j, step){
       +'<span style="margin-left:auto;font-size:13px;font-weight:800;color:var(--text);background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:3px 9px;white-space:nowrap">'
         +(j._cityUnknown?'<span title="Town not in the drive-time list — using a 20 min guess" style="color:#d97706">&#9888; </span>':'')+j._estMinutes+' min</span>'
     +'</div>'
-    +(appt!=null?'<div style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:800;color:#fff;background:#be123c;border-radius:7px;padding:5px 10px;margin-bottom:9px">&#9200; Must be dropped at '+ft(j.binDropoffTime)+'</div>':'')
+    +(appt!=null?'<div style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:800;color:#fff;background:#be123c;border-radius:7px;padding:5px 10px;margin-bottom:9px">&#9200; '+(isPickup ? 'Must be picked up by ' : 'Must be dropped at ')+ft(dispatchApptTxt(j))+'</div>':'')
+    +(step && step.earlyPickup?'<div title="Pickups wait for 10 AM, except in towns 45+ minutes out" style="font-size:11.5px;font-weight:700;color:#92400e;background:#f59e0b22;border:1px solid #f59e0b66;border-radius:7px;padding:5px 9px;margin-bottom:9px">Early pickup, before 10 AM &mdash; far town</div>':'')
     +(bigWarn?'<div style="font-size:11.5px;font-weight:700;color:#92400e;background:#f59e0b22;border:1px solid #f59e0b66;border-radius:7px;padding:5px 9px;margin-bottom:9px">&#9888; '+DISPATCH_BIG_TRUCK_DRIVER+' only &mdash; a loaded '+sizeTxt+' needs the big truck</div>':'')
     +clockTxt
     +'<div style="font-size:15px;font-weight:700;color:var(--text);line-height:1.3">'+escHtml(j.name||'—')+'</div>'
@@ -1580,7 +1682,7 @@ function dcvJobCardHtml(j, T, p, selected, opts){
   var svcCol = j._isPickup ? '#60a5fa' : '#eab308';
   // How long it takes and when it must happen are two different facts — show both
   // rather than letting an appointment hide the estimate.
-  var apptMins = j._isPickup ? null : dispatchParseClock(j.binDropoffTime);
+  var apptMins = dispatchApptOf(j);
   var win = (j._cityUnknown ? '⚠ ' : '') + (j._estMinutes||0) + 'm';
   var markCol = opts.mark === 'in' ? '#22c55e' : (opts.mark === 'out' ? '#f59e0b' : '');
   var outline = selected ? 'outline:2px solid '+T.accent+';outline-offset:2px;'
@@ -1610,7 +1712,7 @@ function dcvJobCardHtml(j, T, p, selected, opts){
     var mvTxt = (opts.mark === 'in' ? '&larr; ' : '&rarr; ') + (mvC ? escHtml(mvC.name) : 'unassigned');
     h += '<span style="font-size:8px;font-weight:800;letter-spacing:.4px;color:'+markCol+';border:1px solid '+markCol+';border-radius:3px;padding:0 4px;white-space:nowrap">'+mvTxt+'</span>';
   }
-  if(apptMins != null) h += '<span title="This drop has a promised time" style="font-size:9px;font-weight:800;letter-spacing:.3px;color:#fff;background:#be123c;border-radius:3px;padding:1px 5px;white-space:nowrap">&#9200; '+dispatchFmtClock(apptMins)+'</span>';
+  if(apptMins != null) h += '<span title="This stop has a promised time" style="font-size:9px;font-weight:800;letter-spacing:.3px;color:#fff;background:#be123c;border-radius:3px;padding:1px 5px;white-space:nowrap">&#9200; '+dispatchFmtClock(apptMins)+'</span>';
   h += '<span style="margin-left:auto;font-size:10px;color:'+T.sub+';font-family:ui-monospace,monospace">'+win+'</span>';
   h += '</div>';
   h += '<div style="font-size:16px;font-weight:800;letter-spacing:-.3px;color:'+T.ink+';line-height:1.06;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+escHtml(j.city||'—')+'</div>';
@@ -2227,7 +2329,7 @@ function dcvInspectorHtml(){
     h += '<div style="font-size:12.5px;color:#868e96;margin-bottom:16px">'+escHtml((j.address||'—')+(j.city?', '+j.city:''))+'</div>';
     h += row('Type', escHtml(svc));
     h += row('Bin size', escHtml(j.binSize||'—'));
-    h += row('Window', (!j._isPickup && dispatchParseClock(j.binDropoffTime)!=null) ? dispatchFmtClock(dispatchParseClock(j.binDropoffTime)) : 'Flexible');
+    h += row('Window', dispatchApptOf(j) != null ? 'by '+dispatchFmtClock(dispatchApptOf(j)) : (dispatchPickupNotBefore(j) != null ? '10 AM or later' : 'Flexible'));
     h += row('Est. time', '~'+(j._estMinutes||0)+'m');
     if(partner) h += row('With', escHtml(partner.name||('#'+partner.id)));
     h += row('Driver', cr ? escHtml(cr.name) : '<span style="color:#d97706">Unassigned — drag its ○ onto a crew card</span>');
