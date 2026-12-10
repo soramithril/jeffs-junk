@@ -419,7 +419,59 @@ async function dispatchLoadJobs(dateISO){
   var r = await db.from('jobs').select('*').eq('service','Bin Rental').neq('status','Cancelled')
     .or('bin_dropoff.eq.'+dateISO+',bin_pickup.eq.'+dateISO);
   if(r.error){ console.error('Dispatch jobs error:', r.error); return []; }
-  return (r.data||[]).map(dbToJob);
+  return (r.data||[]).map(function(row){ var j = dbToJob(row); j.folderSheets = row.folder_sheets || {}; return j; });
+}
+// ─── Sheets in the drivers' folders (Jake, 2026-12-10) ───
+// The office prints a sheet for every stop and puts it in that driver's folder. Each
+// stop on the List has a worded button to say so. jobs.folder_sheets remembers, per
+// leg, whose folder the sheet went into and for which day; a leg counts as filed only
+// while both still match, so a stop that moves driver or day after filing turns orange
+// and says where its sheet is. jobToDb never writes this column, so saving a job keeps it.
+function dispatchFolderLeg(j){ return j._isPickup ? 'pickup' : 'drop'; }
+function dispatchFolderState(j, crewId){
+  var f = (j.folderSheets || {})[dispatchFolderLeg(j)];
+  if(!f) return {state: 'todo'};
+  if(f.crew === crewId && f.date === _dispatchDate) return {state: 'filed'};
+  return {state: 'moved', crew: f.crew, date: f.date};
+}
+async function dispatchToggleFolder(jobId, leg){
+  if(_dispatchPreview){ toast('Use or throw away the plans on screen first.'); return; }
+  var j = _dispatchJobsCache.find(function(x){ return x.id === jobId && dispatchFolderLeg(x) === leg; });
+  if(!j) throw new Error('dispatchToggleFolder: job '+jobId+' is not on this day');
+  var crewId = j._isPickup ? j.pickupCrewId : j.dropoffCrewId;
+  if(!crewId) throw new Error('dispatchToggleFolder: job '+jobId+' has no driver');
+  var next = Object.assign({}, j.folderSheets);
+  if(dispatchFolderState(j, crewId).state === 'filed') delete next[leg];
+  else next[leg] = {crew: crewId, date: _dispatchDate};
+  var r = await db.from('jobs').update({folder_sheets: next}).eq('job_id', jobId);
+  if(r.error){ console.error('Folder tick not saved:', r.error); toast('Could not save the folder tick. Try again.'); return; }
+  j.folderSheets = next;
+  renderDispatch();
+}
+function dispatchFolderBtnHtml(j, crewId){
+  var c = dispatchCrewById(crewId);
+  if(!c) return '';
+  var leg = dispatchFolderLeg(j), st = dispatchFolderState(j, crewId);
+  var who = escHtml(c.name)+'&rsquo;s';
+  var look, box, txt, tip;
+  if(st.state === 'filed'){
+    look = 'border:1px solid #16a34a;background:rgba(22,163,74,.08);color:#15803d;';
+    box = '<span style="width:13px;height:13px;border-radius:3px;background:#16a34a;color:#fff;font-size:9px;display:inline-flex;align-items:center;justify-content:center">&#10003;</span>';
+    txt = '&#128193; In '+who+' folder'; tip = 'The sheet is in '+who+' folder. Click to untick.';
+  } else if(st.state === 'moved'){
+    var was = dispatchCrewById(st.crew), wasWho = was ? escHtml(was.name)+'&rsquo;s' : 'another';
+    look = 'border:1px solid #f59e0b;background:#fdf1dc;color:#854d0e;';
+    box = '<span style="width:13px;height:13px;border-radius:3px;border:1.5px solid currentColor;font-size:9px;font-weight:800;display:inline-flex;align-items:center;justify-content:center">!</span>';
+    txt = st.crew === crewId ? '&#128193; Filed for '+escHtml(fd(st.date))+': check it'
+                             : '&#128193; Move from '+wasWho+' to '+who+' folder';
+    tip = st.crew === crewId ? 'The sheet was filed for '+escHtml(fd(st.date))+', but this stop is now on this day. Click once the right sheet is in '+who+' folder.'
+                             : 'The sheet is in '+wasWho+' folder, but this stop is on '+escHtml(c.name)+' now. Click once you have moved it to '+who+' folder.';
+  } else {
+    look = 'border:1px dashed var(--border);background:var(--surface);color:var(--muted);';
+    box = '<span style="width:13px;height:13px;border-radius:3px;border:1.5px solid currentColor;display:inline-flex"></span>';
+    txt = '&#128193; Not in folder yet'; tip = 'Click once the printed sheet is in '+who+' folder.';
+  }
+  return '<button onclick="event.stopPropagation();dispatchToggleFolder(\''+j.id+'\',\''+leg+'\')" title="'+tip+'" style="display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-size:11.5px;font-weight:600;border-radius:7px;padding:2px 8px;cursor:pointer;font-family:inherit;'+look+'">'+box+'<span>'+txt+'</span></button>';
 }
 async function dispatchLoadGeofences(jobIds){
   if(!jobIds.length) return {};
@@ -1533,13 +1585,17 @@ function dispatchRenderCard(j, step){
     menu = '<div style="position:absolute;right:4px;top:100%;z-index:6;min-width:190px;background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:0 12px 28px rgba(0,0,0,.18);overflow:hidden">'+menu+'</div>';
   }
   var legBg = isPickup ? 'rgba(13,110,253,.14)' : 'rgba(234,179,8,.2)', legFg = isPickup ? '#0d6efd' : '#a16207';
-  return '<div draggable="true" ondragstart="dispatchOnDragStart(event,\''+j.id+'\',\''+leg+'\')" ondragend="dispatchOnDragEnd(event)" title="'+tip+'" style="position:relative;display:flex;align-items:center;gap:7px;padding:4px 4px 4px 2px;border-top:1px solid var(--border);font-size:12.5px;cursor:grab;min-height:30px">'
+  return '<div draggable="true" ondragstart="dispatchOnDragStart(event,\''+j.id+'\',\''+leg+'\')" ondragend="dispatchOnDragEnd(event)" title="'+tip+'" style="position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:4px 7px;padding:4px 4px 4px 2px;border-top:1px solid var(--border);font-size:12.5px;cursor:grab;min-height:30px">'
     + (step ? '<span style="flex:none;width:86px;font-variant-numeric:tabular-nums;font-size:11.5px;color:var(--muted);white-space:nowrap">'+dispatchFmtClock(step.start)+'&ndash;'+dispatchFmtClock(step.end)+'</span>' : '')
     + '<span title="'+(isPickup ? 'Pickup' : 'Drop')+'" style="flex:none;width:18px;text-align:center;font-size:10.5px;font-weight:800;border-radius:4px;padding:1px 0;background:'+legBg+';color:'+legFg+'">'+(isPickup ? 'P' : 'D')+'</span>'
     + dispatchSizeTag(j)
-    + '<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><b style="font-weight:700">'+escHtml(j.city || '—')+'</b> <span style="color:var(--muted)">'+escHtml(j.name || '')+'</span></span>'
+    + '<span style="flex:1;min-width:78px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><b style="font-weight:700">'+escHtml(j.city || '—')+'</b> <span style="color:var(--muted)">'+escHtml(j.name || '')+'</span></span>'
     + tags
+    // The folder button and the menu travel together: on a narrow screen they drop under the stop as a pair.
+    + '<span style="flex:none;margin-left:auto;display:inline-flex;align-items:center;gap:7px">'
+    + dispatchFolderBtnHtml(j, assigned)
     + '<button onclick="event.stopPropagation();dispatchToggleCardMenu(\''+key+'\')" title="Move this stop" aria-label="Move this stop" style="flex:none;width:28px;height:24px;border:1px solid var(--border);background:'+(menuOpen ? 'var(--surface2)' : 'transparent')+';color:var(--text);border-radius:6px;font-size:14px;line-height:1;cursor:pointer;font-family:inherit">&#8943;</button>'
+    + '</span>'
     + menu
   + '</div>';
 }
@@ -1732,6 +1788,11 @@ async function renderDispatch(){
       if(routeUrl) html += '<a href="'+routeUrl+'" target="_blank" rel="noopener" title="Open this driver\'s stops in order in Google Maps" style="font-size:11px;font-weight:600;color:#0d6efd;background:rgba(13,110,253,.08);border:1px solid rgba(13,110,253,.35);border-radius:6px;padding:2px 7px;white-space:nowrap;text-decoration:none">Maps</a>';
       html += '</div>';
       html += '<div title="'+_pct+'% of an 8-hour day" style="height:4px;border-radius:3px;background:var(--surface2);overflow:hidden;margin:6px 0 4px"><div style="height:100%;width:'+_pct+'%;background:'+_barCol+'"></div></div>';
+      if(laneJobs.length){
+        var filed = laneJobs.filter(function(x){ return dispatchFolderState(x, id).state === 'filed'; }).length;
+        var allIn = filed === laneJobs.length;
+        html += '<div style="margin:0 0 5px"><span style="font-size:11.5px;font-weight:600;border-radius:999px;padding:1px 9px;'+(allIn ? 'background:rgba(22,163,74,.12);color:#15803d' : 'background:#fdf1dc;color:#854d0e')+'">&#128193; Sheets in '+escHtml(crew.name)+'&rsquo;s folder: '+filed+' of '+laneJobs.length+(allIn ? ' &#10003;' : '')+'</span></div>';
+      }
       if(!laneJobs.length){
         html += '<div style="font-size:12px;color:var(--muted);text-align:center;padding:8px;font-style:italic">Drag a stop here, or use &#8943; on a stop.</div>';
       } else {
