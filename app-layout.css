@@ -32,7 +32,7 @@
    gave way, down to nothing. Now the name keeps at least 150px and the buttons drop to a
    second line when there isn't room for both. */
 .jjl-col .ny-row,.jjl-col .djj-row{flex-wrap:wrap;row-gap:8px}
-.jjl-col .ny-row > :nth-child(2),.jjl-col .djj-main{min-width:150px !important}
+.jjl-col .ny-row > :first-child,.jjl-col .djj-main{min-width:150px !important}
 .jjl-col .ny-actions{margin-left:auto}
 .jjl-col .ny-title{white-space:normal !important;overflow:visible;line-height:1.35}
 /* Waiting on a call: the business chip shared the name's line and squeezed it to "R". */
