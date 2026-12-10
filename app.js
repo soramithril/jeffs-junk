@@ -11656,6 +11656,17 @@ function binPickupLabel(j){
   return j.binPickup ? fd(j.binPickup) : '';
 }
 
+// The rental length a drop-off and a pickup date make, worded the way the duration
+// buttons word it (setBinDuration). Days between the two, drop day not counted — the
+// same rule _binPickupAfter books with, so Mon -> Thu is "3 days". '' when either date
+// is missing or the pickup is not after the drop (a live load has no rental period).
+function binDurationFromDates(drop, pick){
+  if(!drop || !pick) return '';
+  var days = Math.round((new Date(pick+'T12:00:00') - new Date(drop+'T12:00:00')) / 86400000);
+  if(days < 1) return '';
+  return days===30 ? '1 month' : days===1 ? '1 day' : days+' days';
+}
+
 function fmtDur(min){
   var m=parseInt(min,10);
   if(!m||m<=0) return '';
@@ -11712,6 +11723,21 @@ function setBinDuration(days){
   // pickup date off the drop-off date. Live load is the last writer either way.
   syncLiveLoadForm();
   renderBinSizeAvailability();
+  renderBinPriceScript();
+}
+// A pickup date picked by hand decides the rental length, so the Duration box follows
+// it (Jake, 2026-12-10). Not while a duration button is on: the button chose the length
+// and placed the pickup itself, weekend roll included, so a Wednesday 3-day that comes
+// back on Monday stays "3 days" rather than turning into five.
+function syncBinDurationFromDates(byHand){
+  if(window._binPresetDays && !byHand) return;
+  var dur=binDurationFromDates(document.getElementById('f-bdrop').value, document.getElementById('f-bpick').value);
+  if(!dur) return;   // a date missing, or a live load: the box is left as it is
+  document.getElementById('f-bdur').value=dur;
+  if(window._binPresetDays && window._binPresetDays!==binDurationDays(dur)){
+    window._binPresetDays=null;
+    document.querySelectorAll('.bin-quick-dur').forEach(function(b){b.classList.remove('active');});
+  }
   renderBinPriceScript();
 }
 function applyBinPresetDuration(){
@@ -12985,6 +13011,18 @@ async function openDetail(id, returnCid){
 
     +'</div><div class="det-actions">'
 
+    // ── Pickup date bar (bins) ── It was one small button among fifteen and hard to
+    // find (Jake, 2026-12-10), so the date sits at the top with its own Change button.
+    +(j.service==='Bin Rental'?(function(){
+      var val=j.binPickup?fd(j.binPickup)+(j.binPickupTime?' · '+ft(j.binPickupTime):''):(j.binWillCall?'Not set · waiting on call':'Not set');
+      return '<button type="button" onclick="openBinPickup(\''+j.id+'\')" style="display:flex;align-items:center;gap:12px;width:100%;margin-bottom:14px;padding:12px 14px;border-radius:12px;border:1.5px solid rgba(8,145,178,.55);background:rgba(8,145,178,.08);cursor:pointer;font-family:inherit;text-align:left">'
+        +'<span style="color:#0891b2;flex:none">'+lineIcon('calendar',24,'#0891b2')+'</span>'
+        +'<span style="flex:1;min-width:0"><span style="display:block;font-size:12px;color:#0e7490">Pickup date'+(j.binDuration?' · '+_esc(j.binDuration):'')+'</span>'
+        +'<span style="display:block;font-size:18px;font-weight:800;color:var(--text)">'+_esc(val)+'</span></span>'
+        +'<span style="flex:none;background:#0891b2;color:#fff;border-radius:9px;padding:9px 16px;font-size:14px;font-weight:700">Change</span>'
+      +'</button>';
+    }()):'')
+
     // ── Group 1: Actions ──
     +'<div class="det-action-group"><div class="det-group-label">Actions</div><div class="det-btn-grid">'
     +'<button class="btn btn-primary det-full" onclick="openEdit(\''+j.id+'\')" style="padding:14px 20px;font-size:15px;justify-content:center">'+lineIcon('edit',14)+' Edit Job</button>'
@@ -12994,7 +13032,6 @@ async function openDetail(id, returnCid){
     +reviewBtnHtml(j)
     +(window.reviewTextBtnHtml?reviewTextBtnHtml(j):'')
     +(j.service==='Bin Rental'?'<button class="btn btn-ghost" onclick="printBinRental(\''+j.id+'\')" style="justify-content:center;border-color:var(--border-strong);color:var(--text-secondary)">'+lineIcon('print',14)+' Print Form</button>':'')
-    +(j.service==='Bin Rental'?'<button class="btn btn-ghost" onclick="openBinPickup(\''+j.id+'\')" style="justify-content:center;border-color:rgba(8,145,178,.4);color:#0891b2">'+lineIcon('calendar',14)+' Change Pickup</button>':'')
     +(j.service==='Junk Removal'?'<button class="btn btn-ghost" onclick="printJunkRemoval(\''+j.id+'\')" style="justify-content:center;border-color:var(--border-strong);color:var(--text-secondary)">'+lineIcon('print',14)+' Print Form</button>':'')
     +(j.service==='Junk Quote'?'<button class="btn btn-ghost" onclick="printJunkQuote(\''+j.id+'\')" style="justify-content:center;border-color:var(--border-strong);color:var(--text-secondary)">'+lineIcon('print',14)+' Print Form</button>':'')
     +(j.service==='Junk Quote'?'<button class="btn btn-ghost" onclick="openQuoteInvite(\''+j.id+'\')" style="justify-content:center;border-color:rgba(13,110,253,.4);color:#0d6efd">📅 Calendar Invite</button>':'')
@@ -13035,7 +13072,10 @@ async function openDetail(id, returnCid){
       if(j.service==='Bin Rental'&&!j.binBid) btns.push('<button class="btn btn-ghost" onclick="openLinkBinFromJob(\''+j.id+'\')" style="justify-content:center;border-color:rgba(13,110,253,.4);color:#0d6efd">🔗 Link a Bin</button>');
       if(j.service==='Bin Rental'){
         var wcIcon='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px;vertical-align:-2px"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>';
-        if(j.binWillCall) btns.push('<button class="btn btn-ghost" onclick="toggleWillCall(\''+j.id+'\',event)" style="justify-content:center;border-color:rgba(217,119,6,.5);color:var(--warn);background:rgba(217,119,6,.08);font-weight:700">'+wcIcon+'Waiting on Call · Clear</button>');
+        if(j.binWillCall){
+          btns.push('<button class="btn btn-ghost" onclick="toggleWillCall(\''+j.id+'\',event)" style="justify-content:center;border-color:rgba(217,119,6,.5);color:var(--warn);background:rgba(217,119,6,.08);font-weight:700">'+wcIcon+'Waiting on Call · Clear</button>');
+          btns.push('<button class="btn btn-primary det-full" onclick="openBinPickup(\''+j.id+'\')" style="justify-content:center;font-weight:700">'+lineIcon('calendar',14)+' Customer called · Schedule pickup</button>');
+        }
         else            btns.push('<button class="btn btn-ghost" onclick="toggleWillCall(\''+j.id+'\',event)" style="justify-content:center;border-color:rgba(217,119,6,.4);color:var(--warn)">'+wcIcon+'Mark Waiting on Call</button>');
       }
       if(j.recurring && j.service==='Junk Removal'){
@@ -13820,6 +13860,7 @@ function openBinPickup(jobId,e){
   document.getElementById('bpd-date').value=j.binPickup||'';
   document.getElementById('bpd-time').value=j.binPickupTime||'';
   _syncTimeChips(document.getElementById('bpd-time'));
+  bpdShowDuration();
   openM('binpickup-modal');
 }
 function bpdBump(days){
@@ -13827,6 +13868,22 @@ function bpdBump(days){
   var d=new Date((el.value||todayStr())+'T12:00:00');
   d.setDate(d.getDate()+days);
   el.value=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  bpdShowDuration();
+}
+// The rental length the picked date makes, shown before Save so it can be read out to
+// the customer. The drop-off is the bin's drop-off date, or the booking date when the
+// job has none of its own (the same fallback the Bins Out list counts days from).
+function _bpdDrop(j){ return j.binDropoff||j.date||''; }
+function bpdShowDuration(){
+  var j=jobs.find(function(x){return x.id===_bpdJobId;});
+  var el=document.getElementById('bpd-dur');
+  if(!j) throw new Error('bpdShowDuration: no job '+_bpdJobId);
+  var drop=_bpdDrop(j), pick=document.getElementById('bpd-date').value;
+  var dur=binDurationFromDates(drop,pick);
+  if(!dur){ el.style.display='none'; return; }
+  el.style.display='flex';
+  el.innerHTML='<span style="font-size:20px">⏱</span><div><div style="font-size:15px;font-weight:800">Duration: '+_esc(dur)+'</div>'
+    +'<div style="font-size:12px;color:var(--muted)">Drop '+_esc(fd(drop))+' → pick '+_esc(fd(pick))+'</div></div>';
 }
 async function saveBinPickupDate(e){
   if(e)e.preventDefault();
@@ -13838,6 +13895,8 @@ async function saveBinPickupDate(e){
   var patch={binPickup:nd,binPickupTime:nt};
   if(dateMoved&&j.confirmed){j.confirmed=false;patch.confirmed=false;}
   if(j.binWillCall){j.binWillCall=false;patch.binWillCall=false;}
+  var dur=binDurationFromDates(_bpdDrop(j),nd);
+  if(dur&&dur!==j.binDuration){j.binDuration=dur;patch.binDuration=dur;}
   j.binPickup=nd;j.binPickupTime=nt;
   // Await the write — same rule as relocate: never close the modal over a save
   // the database never received.
@@ -14508,20 +14567,11 @@ function syncLiveLoadForm(){
     _liveLoadPrevPickup=null;
   }
 }
+// The customer rang in. Same calendar popup as Change Pickup, which already clears
+// waiting-on-call and fills in the rental length on save. (It used to ask for the
+// date typed out as YYYY-MM-DD in a browser prompt box.)
 function scheduleWillCallPickup(id,e){
-  if(e)e.stopPropagation();
-  var j=jobs.find(function(jj){return jj.id===id;});
-  if(!j)return;
-  var current=j.binPickup||'';
-  var d=prompt('Pickup date (YYYY-MM-DD):',current);
-  if(!d)return;
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(d.trim())){toast('⚠ Date must be YYYY-MM-DD','error');return;}
-  d=d.trim();
-  j.binPickup=d;
-  j.binWillCall=false;
-  patchJob(id,{binPickup:d,binWillCall:false});
-  toast('Pickup scheduled for '+fd(d));
-  refresh();
+  openBinPickup(id,e);
 }
 /* A toast you can take back. The mail app never tells us whether you actually
    pressed send — mailto is a one-way handoff — so the "sent" mark lands
@@ -19790,9 +19840,12 @@ function _pvCell(r, sz, aq, tq){
   if(!(base>0)) return '<td class="pv-cell pv-empty">—</td>';
   var allIn = pvCalcAllIn(base, sz, r.tonne);
   var sel = (r.area===_pvSel.area && r.town===_pvSel.town && sz===_pvSel.size);
+  // The before-tax line is the all-in less the HST, dump fee and tariff included. It used
+  // to print the bin price alone under that label, which on a 14 or 20 yard left out the
+  // dump fee, so it never matched the all-in above it.
   return '<td class="pv-cell pv-g-'+(PV_SIZE_GROUP[sz]||'week')+(sel?' pv-selected':'')+'" onclick="pvPick(\''+aq+'\',\''+tq+'\',\''+sz+'\')">'
     + '<div class="pv-c-allin">'+pvFmtC(allIn)+'</div>'
-    + '<div class="pv-c-base">'+pvFmtC(base)+' before tax</div>'
+    + '<div class="pv-c-base">'+pvFmtC(allIn/1.13)+' before tax</div>'
     + '</td>';
 }
 
@@ -19932,6 +19985,7 @@ function renderPricingRail(){
   html += '<div class="pv-rail-line"><span class="lbl">Bin price</span><span class="val">$'+base.toFixed(2)+'</span></div>';
   if(hasDump) html += '<div class="pv-rail-line"><span class="lbl">+ Dump fee (1 tonne included)</span><span class="val">$'+dump.toFixed(2)+'</span></div>'
                    +  '<div class="pv-rail-line"><span class="lbl">+ Dump tariff ('+(DUMP_TARIFF_RATE*100)+'% of dump fee)</span><span class="val">$'+tariff.toFixed(2)+'</span></div>';
+  html += '<div class="pv-rail-line" style="border-top:1px solid var(--border);margin-top:4px;padding-top:8px;font-weight:800"><span class="lbl">Total before tax</span><span class="val">$'+(base+dump+tariff).toFixed(2)+'</span></div>';
   html += '<div class="pv-rail-line"><span class="lbl">+ HST (13%)</span><span class="val">$'+hst.toFixed(2)+'</span></div>';
   html += '<div class="pv-rail-total"><div class="lbl">All-in price</div><div class="val">$'+total.toFixed(2)+'</div></div>';
   // The deposit, off the same rules the booking form uses — binDepositFor() is the one
@@ -20833,8 +20887,9 @@ function renderBinPriceScript(){
       : q.flatRate
         ? '<div class="bps-row"><span>Dump fee</span><b>none &mdash; flat rate</b></div>'
         : '<div class="bps-note">No per-tonne rate on the sheet for '+escHtml(area)+'.</div>')
-    +'<div class="bps-row"><span>HST 13%</span><b>'+_bpsMoney(total-subtotal)+'</b></div>'
-    +'<div class="bps-row bps-total"><span>Price</span><b>'+_bpsMoney(total)+'</b></div>'
+    +'<div class="bps-row" style="border-top:1px solid var(--border);padding-top:6px;font-weight:800"><span>Total before tax</span><b>'+_bpsMoney(subtotal)+'</b></div>'
+    +'<div class="bps-row"><span>+ HST 13%</span><b>'+_bpsMoney(total-subtotal)+'</b></div>'
+    +'<div class="bps-row bps-total"><span>All-in price</span><b>'+_bpsMoney(total)+'</b></div>'
     +(perTonne>0
       ? '<div class="bps-over">'
         +'<div class="bps-over-h">⚖️ If the load goes over 1 tonne</div>'
