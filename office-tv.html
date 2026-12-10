@@ -3030,7 +3030,7 @@
     // went silent.
     var ANNOUNCE = {
       briefing: { asset:'briefing.mp3', hour:9 },
-      driving:  { asset:'driving.mp3',  hour:13 }
+      driving:  { asset:'driving.mp3',  hour:11 }   // TEMPORARY 2026-12-10: Jake wants it now; back to 13 after
     };
     var BRIEF_SHOW_MS = 45000;
 
@@ -3040,7 +3040,7 @@
     // standing at the wall saying "silence". Every notable event goes to the
     // proxy's tv-log action (function log only, no auth, no Geotab, nothing
     // stored). Fire-and-forget: telemetry must never be able to break the board.
-    var TV_BUILD = '2026-12-09-nine';
+    var TV_BUILD = '2026-12-10-driving-now';
     function tvLog(event, detail){
       try{
         fetch(SUPABASE_URL + '/functions/v1/geotab-proxy', {
