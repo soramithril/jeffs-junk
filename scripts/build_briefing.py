@@ -108,14 +108,31 @@ def weather():
                "&forecast_days=1&timezone=auto")
         with urllib.request.urlopen(url, timeout=15) as r:
             w = json.load(r)
-        code = w["current"]["weather_code"]
         high = round(w["daily"]["temperature_2m_max"][0])
-        sky = ("clear", "mostly sunny", "partly cloudy", "overcast")[min(code, 3)] if code <= 3 else {
-            45: "foggy", 48: "foggy", 51: "drizzly", 53: "drizzly", 55: "drizzly",
-            61: "rainy", 63: "rainy", 65: "wet", 71: "snowy", 73: "snowy", 75: "snowy",
-            80: "showery", 81: "showery", 82: "showery", 95: "stormy", 96: "stormy",
-        }.get(code, "")
-        return {"high": high, "sky": sky}
+        return {"high": high, "sky": sky_word(w["current"]["weather_code"])}
+    except Exception as e:
+        print("weather unavailable: %s" % e)
+        return None
+
+
+def sky_word(code):
+    """An Open-Meteo weather code as a word that reads aloud: 'snowy', 'partly cloudy'."""
+    return ("clear", "mostly sunny", "partly cloudy", "overcast")[min(code, 3)] if code <= 3 else {
+        45: "foggy", 48: "foggy", 51: "drizzly", 53: "drizzly", 55: "drizzly",
+        61: "rainy", 63: "rainy", 65: "wet", 71: "snowy", 73: "snowy", 75: "snowy",
+        80: "showery", 81: "showery", 82: "showery", 95: "stormy", 96: "stormy",
+    }.get(code, "")
+
+
+def morning_weather(day):
+    """The low and the sky for a coming day, for the night message. Never fatal, like weather()."""
+    try:
+        url = ("https://api.open-meteo.com/v1/forecast?latitude=44.3683&longitude=-79.6831"
+               "&daily=temperature_2m_min,weather_code&forecast_days=4&timezone=auto")
+        with urllib.request.urlopen(url, timeout=15) as r:
+            w = json.load(r)["daily"]
+        i = w["time"].index(day.isoformat())
+        return {"low": round(w["temperature_2m_min"][i]), "sky": sky_word(w["weather_code"][i])}
     except Exception as e:
         print("weather unavailable: %s" % e)
         return None
@@ -558,6 +575,53 @@ def write_script(s, today):
     return " ".join(lines)
 
 
+def next_workday(d):
+    """The next weekday after d: Friday's next one is Monday."""
+    d += datetime.timedelta(days=1)
+    while d.weekday() >= 5:
+        d += datetime.timedelta(days=1)
+    return d
+
+
+def write_night(today, done, nxt, next_day, w):
+    """
+    The 6:40 PM night message (Jake 2026-12-10), the last thing H.A.U.L. says before the TV
+    goes dark at 6:45: what today's board held, the bins left out overnight, the next
+    working day's board, and the morning weather. Plain numbers, like the morning briefing.
+    """
+    lines = ["That's a wrap for %s, y'all." % today.strftime("%A")]
+    moved = done["drops"] + done["picks"]
+    day = ("Today's board: %s, %s out and %s back" % (plural(moved, "bin", "bins"), done["drops"] or "none", done["picks"] or "none")
+           if moved else "No bins on the board today")
+    if done["junk"]:
+        day += ", plus %s" % plural(done["junk"], "junk removal", "junk removals")
+    lines.append(day + ".")
+    if done["bins_out"]:
+        lines.append("%s out in the field tonight." % plural(done["bins_out"], "bin is", "bins are"))
+
+    when = "Tomorrow" if next_day == today + datetime.timedelta(days=1) else next_day.strftime("%A")
+    if holiday_name(next_day):
+        lines.append("%s is %s." % (when, holiday_name(next_day)))
+    ahead = nxt["drops"] + nxt["picks"]
+    if ahead:
+        board = "%s: %s, %s out and %s back" % (when, plural(ahead, "bin", "bins"), nxt["drops"] or "none", nxt["picks"] or "none")
+        if nxt["junk"]:
+            board += ", and %s" % plural(nxt["junk"], "junk removal", "junk removals")
+        lines.append(board + ".")
+    elif nxt["junk"]:
+        lines.append("%s: no bins yet, and %s." % (when, plural(nxt["junk"], "junk removal", "junk removals")))
+    else:
+        lines.append("Nothing on the board for %s yet." % ("tomorrow" if when == "Tomorrow" else when))
+    if nxt["unassigned"]:
+        lines.append("%s a driver." % plural(nxt["unassigned"], "job still needs", "jobs still need"))
+    if w:
+        # "minus" spelled out: the coach voice reads "-7" as "seven" (tested 2026-12-04)
+        lines.append("%s morning it'll be %s%d degrees%s." % (when, "minus " if w["low"] < 0 else "", abs(w["low"]),
+                                                              " and " + w["sky"] if w["sky"] else ""))
+    lines.append("Have a great weekend, everyone. Good night." if today.weekday() == 4 else "Good night, everyone.")
+    return " ".join(lines)
+
+
 def speak(text, out_wav):
     """The coach, cloned from the VOICE_COACH secret: {"text": what the clip says, "ogg": base64 Ogg/Opus}."""
     import base64
@@ -592,11 +656,11 @@ def main():
     # BRIEFING_TEXT bypasses the database entirely, so the voice can be auditioned
     # before the Supabase secrets exist — and so the pipeline (model download,
     # phonemiser, encode, publish) is proven separately from the data side.
-    # BRIEFING_KIND picks which announcement this run makes: the morning briefing, or
-    # the afternoon driving report. Each is its own file on the release.
+    # BRIEFING_KIND picks which announcement this run makes: the morning briefing, the
+    # afternoon driving report, or the night message. Each is its own file on the release.
     kind = os.environ.get("BRIEFING_KIND", "").strip() or "briefing"
-    if kind not in ("briefing", "driving"):
-        sys.exit("BRIEFING_KIND must be briefing or driving, not %r" % kind)
+    if kind not in ("briefing", "driving", "night"):
+        sys.exit("BRIEFING_KIND must be briefing, driving or night, not %r" % kind)
     override = os.environ.get("BRIEFING_TEXT", "").strip()
     if override:
         print("BRIEFING_TEXT set — speaking that instead of today's numbers.")
@@ -605,6 +669,11 @@ def main():
         token = sign_in()
         stats = collect(token, today.isoformat())
         text = write_script(stats, today)
+    elif kind == "night":
+        token, next_day = sign_in(), next_workday(today)
+        done, nxt = collect(token, today.isoformat()), collect(token, next_day.isoformat())
+        stats = {"today": done, "next": nxt, "next_day": next_day.isoformat()}
+        text = write_night(today, done, nxt, next_day, morning_weather(next_day))
     else:
         rows = collect_driving(sign_in(), today)
         stats, text = {"rows": len(rows)}, write_driving_report(rows, today)
