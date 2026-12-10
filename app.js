@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '794';
+var APP_VERSION = '795';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -14638,17 +14638,63 @@ function _saveDiedMessage(reason) {
 // straight in. Supabase also re-reads that token when the tab regains focus, which is a
 // second door into the same room.
 //
-// So there is no flag now and no condition. A page load NEVER signs anyone in. A session
-// still sitting in storage is somebody's OLD session, not permission to enter: it gets
-// thrown away and the sign-in screen comes up. doLogin() is the only door.
-// The cost is real and intended — a refresh mid-shift means typing the password again.
+// So there is no flag. A session sitting in storage is not, by itself, permission to
+// enter: it is somebody's OLD session, and it gets thrown away and the sign-in screen
+// comes up. doLogin() is the only door — with ONE exception (Jake, 2026-12-10, so the
+// office can book in one tab with the price page open in another):
+//
+// A new tab may come straight in when another dashboard tab in this same browser is
+// signed in RIGHT NOW. It asks on a channel only this site's open tabs can hear, and a
+// tab answers only if it is signed in, fully let in, and not sitting behind the 4:15
+// "Still …?" lock. A closed browser has no open tabs, so a session left behind by one
+// still lets nobody in — the hole above stays shut. Before this, opening a second tab
+// threw the shared session away and signed the first tab out with it.
+// A refresh with no other tab open still means typing the password again.
+var _signedInTabs = new BroadcastChannel('jj-signed-in-tabs');
+_signedInTabs.onmessage = function(ev) {
+  if (!(ev.data && ev.data.ask)) return;
+  if (!currentUser || !appLoaded || document.getElementById('desk-lock')) return;
+  _signedInTabs.postMessage({ here: true, email: currentUser.email });
+};
+
+// Resolves true if an open, signed-in tab for this email answers within 400 ms.
+function _askForSignedInTab(email) {
+  return new Promise(function(resolve) {
+    var timer = setTimeout(function() {
+      _signedInTabs.removeEventListener('message', onReply);
+      resolve(false);
+    }, 400);
+    function onReply(ev) {
+      if (!(ev.data && ev.data.here && ev.data.email === email)) return;
+      clearTimeout(timer);
+      _signedInTabs.removeEventListener('message', onReply);
+      resolve(true);
+    }
+    _signedInTabs.addEventListener('message', onReply);
+    _signedInTabs.postMessage({ ask: true });
+  });
+}
+
 db.auth.getSession().then(function(r) {
-  if (!(r.data && r.data.session)) return;
-  // scope:'local' refuses the session on THIS device only. That is the whole intent —
-  // it is not a security revocation — and because it makes no network call it cannot
-  // still be in flight a moment later and clear the session a real sign-in just made.
-  return db.auth.signOut({ scope: 'local' });
-}).then(_showLoginScreen).catch(function(e) {
+  var session = r.data && r.data.session;
+  if (!session) return _showLoginScreen();
+  return _askForSignedInTab(session.user.email).then(function(vouched) {
+    if (vouched) {
+      // Joining, not signing in: no JJLoginArt.advance() — the artwork moves on only
+      // when someone actually types their password.
+      currentUser = session.user;
+      return onLoginSuccess().then(function() {
+        // onLoginSuccess keeps its own errors and writes them into the sign-in screen's
+        // message line; that screen is still hidden here, so put it up.
+        if (!appLoaded) _showLoginScreen();
+      });
+    }
+    // scope:'local' refuses the session on THIS device only. That is the whole intent —
+    // it is not a security revocation — and because it makes no network call it cannot
+    // still be in flight a moment later and clear the session a real sign-in just made.
+    return db.auth.signOut({ scope: 'local' }).then(_showLoginScreen);
+  });
+}).catch(function(e) {
   // Whatever went wrong, the sign-in screen is the safe place to land. Failing to
   // reach Supabase must never mean failing to show a way in.
   console.warn('Boot session check failed:', e);
