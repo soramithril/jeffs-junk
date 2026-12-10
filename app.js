@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '795';
+var APP_VERSION = '796';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -13607,8 +13607,14 @@ function swapOutBin(id){
         +'<input type="date" id="swap-new-pickup" data-days="'+swapDays+'" value="'+(swapDays?_binPickupAfter(today,swapDays):'')+'" oninput="this.dataset.touched=1" style="width:100%;padding:9px 11px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);font-size:14px">'
         +'<div style="font-size:12px;color:var(--muted);margin-top:5px">'
           +(swapDays?'Worked out from the '+_esc(j.binDuration)+' rental. Change it if the customer wants it longer or shorter.'
-                    :'This booking has no rental length, so choose the date. Leave it empty if the customer will call.')
+                    :'This booking has no rental length, so choose the date, or tick Customer will call.')
         +'</div>'
+        // Will call, same as on the booking form: no date, and the new bin shows under
+        // Waiting on a call until the customer rings (Jake, 2026-12-10).
+        +'<label style="display:flex;align-items:center;gap:9px;margin-top:9px;padding:9px 11px;border:1px solid var(--border);border-radius:8px;cursor:pointer;background:var(--surface2);font-weight:700">'
+          +'<input type="checkbox" id="swap-will-call" onchange="_swapWillCallChanged()"'+(j.binWillCall?' checked':'')+' style="margin:0;width:16px;height:16px">'
+          +'Customer will call'
+        +'</label>'
       +'</div>'
       // Which bin is going OUT, chosen here rather than left blank and assigned in a
       // second trip through another screen — and it lets the note name both bins.
@@ -13631,6 +13637,7 @@ function swapOutBin(id){
       +'<button class="btn btn-primary" onclick="_doSwapOutBin()">Confirm Swap</button>'
     +'</div>'
   +'</div>';
+  _swapWillCallChanged();
   modal.classList.add('open');
 }
 
@@ -13641,6 +13648,13 @@ function _swapDateChanged(){
   if(!days || pk.dataset.touched) return;
   pk.value=_binPickupAfter(document.getElementById('swap-out-date').value||todayStr(), days);
 }
+// Will call means no pickup date: the date box greys out while it is ticked.
+function _swapWillCallChanged(){
+  var on=document.getElementById('swap-will-call').checked;
+  var pk=document.getElementById('swap-new-pickup');
+  pk.disabled=on;
+  pk.style.opacity=on?'.4':'';
+}
 
 async function _doSwapOutBin(){
   var pickEl=document.querySelector('#swap-out-modal input[name="swap-bin-pick"]:checked')
@@ -13650,7 +13664,10 @@ async function _doSwapOutBin(){
   var oldJob=jobs.find(function(x){return x.id===pickEl.value;});
   if(!oldJob){toast('Job not found','error');return;}
   var swapDate=dateEl.value||todayStr();
-  var newPickup=document.getElementById('swap-new-pickup').value;
+  var willCall=document.getElementById('swap-will-call').checked;
+  var newPickup=willCall?'':document.getElementById('swap-new-pickup').value;
+  var userEmail=currentUser?currentUser.email:'Unknown';
+  var userName=(currentUser&&currentUser.displayName)?currentUser.displayName:userEmail.split('@')[0];
   if(newPickup && newPickup<swapDate){ toast('⚠ The new bin can\'t be picked up before the swap date.','error'); return; }
   closeM('swap-out-modal');
 
@@ -13672,9 +13689,13 @@ async function _doSwapOutBin(){
     return b?(b.num||b.bid):bid;
   }
   var goingNo=binNo(oldJob.binBid), comingNo=binNo(newBid);
-  var swapLine='SWAP: bin '+(goingNo||'?')+' is being PICKED UP'
-    + (comingNo ? ', bin '+comingNo+' is being DROPPED' : ', replacement bin not chosen yet')
-    + ' on '+fd(swapDate)+'.';
+  // Worded the way the office types it by hand, so both read the same at a glance:
+  // "SWAP OUT 20-09 - drop 20-05 on Dec 12". _swapOutBinNo() reads the number back.
+  // Plain characters only: the bin sheet prints the notes in the PDF's built-in
+  // Helvetica, which throws on an arrow and the sheet would not print at all.
+  var swapLine='SWAP OUT '+(goingNo||'?')
+    + (comingNo ? ' - drop '+comingNo : ' - replacement bin not chosen yet')
+    + ' on '+fd(swapDate);
   // Carry the old notes across, minus any previous swap line — that is how a stale bin
   // number rides down a chain of swaps and ends up describing the wrong bin entirely.
   function stripSwapLines(txt){
@@ -13717,7 +13738,11 @@ async function _doSwapOutBin(){
     deposit:'', depositPaid:false, payMethod:oldJob.payMethod,
     recurring:oldJob.recurring, recurInterval:oldJob.recurInterval,
     materialType:oldJob.materialType, toolsNeeded:oldJob.toolsNeeded,
-    emailConfirmed:false, swapCount:0
+    emailConfirmed:false, swapCount:0,
+    binWillCall:willCall,
+    // Who pressed Confirm Swap. Without it the job pop-up had no "Created by" and the
+    // printed bin sheet no BOOKED BY (Jake, 2026-12-10).
+    createdBy:userName, createdByEmail:userEmail
   };
   var resNew=await db.from('jobs').insert(jobToDb(newJob));
   if(resNew.error){
@@ -15651,6 +15676,14 @@ function isSwapDrop(j) {
   return j.service === 'Bin Rental' && j.status !== 'Cancelled'
     && j.binInstatus !== 'dropped' && j.binInstatus !== 'pickedup'
     && /^\s*SWAP\b/im.test(j.notes || '');
+}
+
+/* The number of the bin going away, read from the swap line in the notes. It understands
+   the Swap Out button's line ("SWAP OUT 20-09 - drop 20-05", and the older "SWAP: bin
+   20-09 is being PICKED UP") and the office's own "SWAP OUT 20-09". '' when there is none. */
+function _swapOutBinNo(j) {
+  var m = /^\s*SWAP(?:\s*OUT)?\b[:\s-]*(?:bin\s+)?([0-9A-Z]{1,4}-[0-9A-Z]{1,4})\b/im.exec(j.notes || '');
+  return m ? m[1].toUpperCase() : '';
 }
 
 function guessPresetKey(j) {
@@ -18465,6 +18498,10 @@ async function printBinRental(jobId) {
 
     // ── RIGHT COLUMN: Bin Info ──
     drawText(binNum, 395, 70);          // Bin #
+    // Swap Out #: the bin this drop replaces. Its own bin would just repeat Bin #, so
+    // the pickup half of a swap leaves the blank alone.
+    var swapOutNo = _swapOutBinNo(j);
+    if (swapOutNo && swapOutNo !== String(binNum)) drawText(swapOutNo, 422, 190, { bold: true });
     drawText(binSize, 390, 110);        // Size
     drawText(_fmtDate(j.binDropoff) + (j.binDropoff && j.binDropoffTime ? ' ' + _fmtTime(j.binDropoffTime) : ''), 440, 130);  // Drop Off Date + time
     // A will-call goes to the truck with WILL CALL where the date would be, so the crew
