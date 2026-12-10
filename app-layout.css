@@ -9,6 +9,36 @@
 }
 .jjl-col{min-width:0;display:flex;flex-direction:column}
 
+/* Making the cards fit a third of the screen (Jake, 2026-12-10: "everything's overlapping"
+   on the 32-inch screen). Every rule below is about room, none about looks. Measured in a
+   1440 / 1600 / 1920 / 2560 / 3840 wide frame with a full day of jobs: nothing left its
+   column and no name was cut down to a letter. */
+
+/* Today's jobs splits into two inner columns on any screen 1100px or wider (mobile.css).
+   In the middle column that is two lists of a few hundred pixels each, and the rows ran
+   off the right edge. One list here. */
+.jjl-mid .tj-flow{display:block}
+.jjl-mid .tj-flow .mcol{display:contents}
+
+/* At 2200px and wider (Kelly's 2560 screen) these lists put their rows in two newspaper
+   columns (style.css), which is right across the full page and halves the room again in
+   a side column. One column here. */
+#jjl-grid #dash-needs-you>.chart-card,
+#jjl-grid #dash-will-call-list,
+#jjl-grid #dash-today-bookings{column-count:1}
+#jjl-grid #dash-will-call-list{display:flex}
+
+/* The rows never wrapped, so the buttons kept their width and the name was the part that
+   gave way, down to nothing. Now the name keeps at least 150px and the buttons drop to a
+   second line when there isn't room for both. */
+.jjl-col .ny-row,.jjl-col .djj-row{flex-wrap:wrap;row-gap:8px}
+.jjl-col .ny-row > :nth-child(2),.jjl-col .djj-main{min-width:150px !important}
+.jjl-col .ny-actions{margin-left:auto}
+.jjl-col .ny-title{white-space:normal !important;overflow:visible;line-height:1.35}
+/* Waiting on a call: the business chip shared the name's line and squeezed it to "R". */
+.jjl-col .djj-main > div:first-child{flex-wrap:wrap;row-gap:2px}
+.jjl-col .djj-main .djj-name{flex:none;max-width:100%}
+
 .jjl-toggle{
   display:inline-flex;align-items:center;gap:6px;
   padding:6px 12px;border-radius:999px;
