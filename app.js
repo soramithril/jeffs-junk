@@ -5317,7 +5317,7 @@ async function renderDashBinsOut(){
     // status nobody updated, so it says so — and it says whether a bin is even attached,
     // because that was the giveaway: of 51 bins out, his was the only one without one.
     var subLine = attn
-      ? lineIcon('damage',12,'currentColor')+' '+(j._overdue
+      ? (late?lineIcon('damage',12,'currentColor')+' ':'')+(j._overdue
           ? (j._overdueDays>=14
               ? 'overdue '+j._overdueDays+' days — was this actually picked up?'
                 + (j.binBid?'':' · no bin assigned')
