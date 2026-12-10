@@ -823,17 +823,6 @@
   #botbar .fspace{flex:1 1 auto}
   #botbar .fwhere{font:500 21px/1 Inter; letter-spacing:.18em; text-transform:uppercase; color:#ece3bf}
 
-  /* ── 9 AM briefing — voice-over only (Jake: the board keeps doing its normal
-     thing). The ONLY visual is this small note, shown when the browser REFUSES
-     the audio: a silent failure with no trace would be indistinguishable from
-     the feature not existing. ── */
-  #brief{position:fixed; left:50%; bottom:34px; transform:translateX(-50%); z-index:80;
-    display:none; align-items:center; gap:12px; background:rgba(17,24,18,.94);
-    border:1px solid var(--card-line); border-radius:16px;
-    padding:14px 22px; box-shadow:0 10px 26px rgba(0,0,0,.5)}
-  #brief.on{display:flex}
-  #brief .warn{font:600 17px/1.35 Inter; color:#f0b877}
-
   /* ── net-status pip ── */
   #netdot{position:fixed; bottom:14px; right:14px; width:12px; height:12px; border-radius:50%;
     background:#6fbf8a; opacity:.5; transition:background .3s, opacity .3s; z-index:50}
@@ -923,7 +912,6 @@
   </div>
   <!-- 9 AM briefing is voice-over only. This note appears solely when the
        browser refuses to play the audio, so a failure is never invisible. -->
-  <div id="brief"><span class="warn" id="briefWarn"></span></div>
 
   <div id="netdot"></div>
 
@@ -3015,24 +3003,20 @@
       }catch(e){ console.warn('weather failed', e); }   // board just shows no weather on a blip
     }
 
-    // ── 9 AM briefing ────────────────────────────────────────────────────────
-    // A GitHub Action speaks the day's work at 9 and publishes it as a Release
-    // asset. The board shows the text alongside, so if the browser blocks
-    // autoplay — Chrome does, without a user gesture, and nobody touches a wall
-    // display — the briefing still lands and we're told why it was silent.
+    // ── spoken messages ─────────────────────────────────────────────────────
+    // A GitHub Action records each message (the coach voice) and publishes it as a
+    // Release asset. When one is due the board hands it to H.A.U.L.: the TV app
+    // (ca.jeffsjunk.haul) brings Haul up full screen over the board, his sphere
+    // ripples with the voice, and he fades back to the board (Jake 2026-12-10).
+    // The board only runs inside that app now, so TV.haul is always there.
     var BRIEF_URL = 'https://github.com/soramithril/jeffs-junk/releases/download/briefing/';
-    // Each announcement opens at its own hour every day: the morning briefing at 9 AM
-    // (Jake 2026-12-09; it was 7 AM from 2026-12-04),
-    // the driving report at 1 PM (Jake 2026-12-04: "make sure the voice is working every
-    // morning"). From 2026-11-13 they waited for an arrival in tv_arrivals instead
-    // (Kelly signing in, or going idle after 1 PM), but none registered after Nov 13
-    // (she stays signed in, and the office camera was never wired up), so the TV
-    // went silent.
+    // Each message opens at its own time on weekdays. The morning briefing at 8:45, the
+    // moment the app wakes the TV (Jake 2026-12-10; 9:00 before that, 7:00 from 12-04),
+    // and the driving report at 1 PM.
     var ANNOUNCE = {
-      briefing: { asset:'briefing.mp3', hour:9 },
-      driving:  { asset:'driving.mp3',  hour:13 }
+      briefing: { asset:'briefing.mp3', h:8,  m:45 },
+      driving:  { asset:'driving.mp3',  h:13, m:0 }
     };
-    var BRIEF_SHOW_MS = 45000;
 
     // ── wall telemetry ──────────────────────────────────────────────────────
     // The TV is otherwise a black box that fails silently: the 2026-07-20
@@ -3040,7 +3024,7 @@
     // standing at the wall saying "silence". Every notable event goes to the
     // proxy's tv-log action (function log only, no auth, no Geotab, nothing
     // stored). Fire-and-forget: telemetry must never be able to break the board.
-    var TV_BUILD = '2026-12-10-one-pm';
+    var TV_BUILD = '2026-12-10-haul';
     function tvLog(event, detail){
       try{
         fetch(SUPABASE_URL + '/functions/v1/geotab-proxy', {
@@ -3061,10 +3045,10 @@
     var _hashArgs = new URLSearchParams((location.hash||'').replace(/^#/,''));
     var _played = { briefing:_hashArgs.get('b') || '', driving:_hashArgs.get('d') || '' };
 
-    // When today's announcement may start: its hour.
+    // When today's message may start.
     function opensToday(kind){
-      var t = new Date(); t.setHours(ANNOUNCE[kind].hour, 0, 0, 0);
-      return { t:t.getTime(), who:ANNOUNCE[kind].hour + ':00' };
+      var a = ANNOUNCE[kind], t = new Date(); t.setHours(a.h, a.m, 0, 0);
+      return { t:t.getTime(), who:a.h + ':' + String(a.m).padStart(2, '0') };
     }
 
     function playBriefing(kind, due, rel){
@@ -3087,36 +3071,13 @@
         // Action was still rendering, so the wall would never have spoken at all.
         _played[kind] = mp3.updated_at;
 
-        // Voice-over only (Jake): the board keeps rotating, nothing on screen.
-        // The one exception is a refusal — if autoplay is blocked, a silent
-        // failure would be invisible, so a small note names the fix.
-        var audio = new Audio(BRIEF_URL + asset + '?t=' + Date.now());
-        // The element's error event catches what play() can't: a media that
-        // starts, then dies on the redirect chain or a decode fault mid-stream.
-        audio.addEventListener('error', function(){
-          tvLog('brief-audio-error', String(audio.error && audio.error.code));
-        });
-        audio.addEventListener('playing', function(){ tvLog('brief-playing'); });
-        audio.addEventListener('ended', function(){ tvLog('brief-ended'); });
         tvLog('brief-attempt', kind + ' ' + due.who);
-        audio.play().then(function(){
-          tvLog('brief-play-accepted');
-        }).catch(function(err){
-          console.warn('briefing autoplay blocked', err);
-          // Diagnostic probe: many kiosks allow MUTED autoplay only. If muted
-          // playback is accepted, the blocker is precisely the audible-autoplay
-          // policy — worth knowing before touching Yodeck settings blind.
-          var probe = new Audio(BRIEF_URL + asset + '?t=' + Date.now());
-          probe.muted = true;
-          probe.play().then(function(){ probe.pause(); tvLog('brief-blocked-muted-ok', String(err && err.name)); })
-                      .catch(function(e2){ tvLog('brief-blocked-fully', String(err && err.name) + '/' + String(e2 && e2.name)); });
-          el('briefWarn').textContent = 'Briefing audio blocked — Yodeck needs autoplay '
-            + '(--autoplay-policy=no-user-gesture-required).';
-          el('brief').classList.add('on');
-          setTimeout(function(){ el('brief').classList.remove('on'); }, BRIEF_SHOW_MS);
-        });
+        TV.haul(BRIEF_URL + asset + '?t=' + Date.now());   // Haul speaks it; haulDone() hears how it went
       }catch(e){ tvLog('brief-error', String(e)); console.warn('briefing failed', e); }
     }
+
+    // The TV app calls this when Haul has finished: 'ended', or what went wrong.
+    window.haulDone = function(result){ tvLog(result === 'ended' ? 'brief-ended' : 'brief-haul-error', result); };
 
     // Ticks every minute, weekdays only like the runs that make the files. From each
     // announcement's hour it keeps trying until a today-dated file is found, then plays
