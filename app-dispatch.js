@@ -645,7 +645,7 @@ function dispatchConfirm(o){
       document.body.appendChild(ov);
     }
     var okBg = o.danger ? '#d97706' : 'var(--accent)';
-    ov.innerHTML = '<div style="width:470px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);overflow:auto;background:var(--surface);color:var(--text);border-radius:16px;box-shadow:0 30px 60px rgba(0,0,0,.45);font-family:inherit">'
+    ov.innerHTML = '<div style="width:'+(o.wide ? 540 : 470)+'px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);overflow:auto;background:var(--surface);color:var(--text);border-radius:16px;box-shadow:0 30px 60px rgba(0,0,0,.45);font-family:inherit">'
       + '<div style="padding:16px 20px 12px"><div style="font-size:17px;font-weight:800;letter-spacing:-.2px">'+o.title+'</div>'
       + (o.sub ? '<div style="font-size:12.5px;color:var(--muted);margin-top:3px">'+o.sub+'</div>' : '')+'</div>'
       + (o.body ? '<div style="padding:0 20px 14px">'+o.body+'</div>' : '')
@@ -660,11 +660,30 @@ function dispatchConfirm(o){
     }
     function onKey(e){ if(e.key === 'Escape') done(false); }
     ov.querySelectorAll('button[data-x]').forEach(function(b){ b.onclick = function(){ done(b.getAttribute('data-x') === '1'); }; });
+    // Choice rows: plain buttons, so the app's form styles (labels in capitals, inputs
+    // full width) cannot touch them. One is pressed at a time; data-ok names the green button.
+    var choices = ov.querySelectorAll('[data-choice]');
+    choices.forEach(function(b){ b.onclick = function(){
+      choices.forEach(function(x){ dispatchChoiceLook(x, x === b); });
+      if(b.getAttribute('data-ok')) ov.querySelector('button[data-x="1"]').textContent = b.getAttribute('data-ok');
+    }; });
     ov.onclick = function(e){ if(e.target === ov) done(false); };
     document.addEventListener('keydown', onKey);
     ov.classList.add('open');
     ov.querySelector('button[data-x="1"]').focus();
   });
+}
+function dispatchChoiceLook(b, on){
+  b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  b.style.border = on ? '2px solid var(--accent)' : '1px solid var(--border)';
+  b.style.background = on ? 'rgba(34,197,94,.10)' : 'var(--surface)';
+  b.style.padding = on ? '6px 9px' : '7px 10px';
+  b.querySelector('[data-dot]').style.border = on ? '5px solid var(--accent)' : '2px solid var(--muted)';
+}
+// Which choice row is pressed in the box that just closed (its contents stay until the next one).
+function dispatchPickedChoice(){
+  var b = document.querySelector('#dispatch-confirm [data-choice][aria-pressed="true"]');
+  return b ? b.getAttribute('data-choice') : null;
 }
 function dispatchCrewById(id){ return id ? crewMembers.find(function(c){ return c.id === id; }) : null; }
 function dispatchCrewDot(c){
@@ -672,10 +691,6 @@ function dispatchCrewDot(c){
   return '<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:'+col+';vertical-align:-1px;margin-right:6px"></span>';
 }
 function dispatchStopLabel(j){ return escHtml(j.name || j.city || ('#'+j.id))+' &middot; '+escHtml(j.city || '—')+' &middot; '+(j._isPickup ? 'pickup' : 'drop'); }
-function dispatchStopSub(j){
-  var sz = binSizeLabel(j.binSize);
-  return '#'+j.id+' &middot; '+escHtml(j.name || '—')+(sz ? ' &middot; '+sz : '')+' &middot; '+escHtml(j.city || '—')+' &middot; about '+(j._estMinutes||0)+' min';
-}
 function dispatchSizeTag(j){
   var n = parseInt(j.binSize, 10);
   return '<span style="display:inline-block;min-width:34px;text-align:center;font-family:\'Bebas Neue\',sans-serif;font-size:15px;letter-spacing:.5px;color:#fff;background:'+binSizeColor(j.binSize)+';border-radius:4px;padding:1px 5px">'+(isNaN(n) ? 'BIN' : n)+'</span>';
@@ -687,36 +702,31 @@ function dispatchLoadOf(crewId, list){
   return {stops:list.length, mins:sim.endMins - sim.startMins, misses:sim.misses, endMins:sim.endMins};
 }
 function dispatchLoadTxt(l){ return l.stops+' stop'+(l.stops===1?'':'s')+(l.stops ? ' &middot; '+dispatchFmtTotal(l.mins) : ''); }
-// Both drivers' days before and after one stop changes hands. toId '' = back to the pool.
+// Both drivers' days before and after one stop changes hands, one small cell each.
+// toId '' = back to the waiting list. Over 8 hours shows red.
 function dispatchMoveSummaryHtml(job, fromId, toId){
   function others(id){ return _dispatchJobsCache.filter(function(x){ return x !== job && dispatchProposedCrewId(x) === id; }); }
   var warns = [];
-  function side(label, id, gains){
-    var c = dispatchCrewById(id);
-    var bd = gains && c ? (c.color || crewAvatarColor(c.id)) : 'var(--border)';
-    var h = '<div style="border:1px solid '+bd+';border-radius:10px;padding:10px 12px;min-width:0">';
-    h += '<div style="font-size:10px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);font-weight:700">'+label+'</div>';
-    h += '<div style="font-size:14px;font-weight:800;margin-top:3px">'+dispatchCrewDot(c)+(c ? escHtml(c.name) : 'Unassigned')+'</div>';
-    if(c){
-      var o = others(id);
-      var before = dispatchLoadOf(id, gains ? o : o.concat([job]));
-      var after  = dispatchLoadOf(id, gains ? o.concat([job]) : o);
-      h += '<div style="font-size:12px;color:var(--muted);margin-top:2px">'+dispatchLoadTxt(before)+' &rarr; <b style="color:var(--text)">'+dispatchLoadTxt(after)+'</b>'+(gains && after.stops ? ' &middot; done ~'+dispatchFmtClock(after.endMins) : '')+'</div>';
-      if(gains && after.misses > before.misses) warns.push(escHtml(c.name)+' would miss a promised time with this on the run.');
-    } else {
+  function cell(id, gains){
+    var c = dispatchCrewById(id), h = '<div style="border:1px solid var(--border);border-radius:10px;padding:7px 10px;font-size:12.5px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">';
+    if(!c){
       var pool = _dispatchJobsCache.filter(function(x){ return x !== job && !dispatchProposedCrewId(x); }).length;
-      h += '<div style="font-size:12px;color:var(--muted);margin-top:2px">'+(gains ? pool : pool+1)+' waiting &rarr; <b style="color:var(--text)">'+(gains ? pool+1 : pool)+' waiting</b></div>';
+      return h+'Waiting <span style="color:var(--muted)">'+(gains ? pool : pool+1)+' &rarr;</span> <b>'+(gains ? pool+1 : pool)+'</b></div>';
     }
-    return h+'</div>';
+    var o = others(id);
+    var before = dispatchLoadOf(id, gains ? o : o.concat([job]));
+    var after  = dispatchLoadOf(id, gains ? o.concat([job]) : o);
+    if(gains && after.misses > before.misses) warns.push(escHtml(c.name)+' would miss a promised time with this on the run.');
+    return h+dispatchCrewDot(c)+escHtml(c.name)+' <span style="color:var(--muted)">'+dispatchFmtTotal(before.mins)+' &rarr;</span> '
+      + '<b style="color:'+(after.mins > DISPATCH_DAY_MINS ? 'var(--bad)' : 'var(--text)')+'">'+dispatchFmtTotal(after.mins)+'</b></div>';
   }
-  var h = '<div style="display:grid;grid-template-columns:1fr 22px 1fr;gap:10px;align-items:center">'
-    + side('From', fromId, false)
-    + '<div style="text-align:center;font-size:18px;color:var(--muted)">&rarr;</div>'
-    + side('To', toId, true) + '</div>';
+  var h = '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">'+cell(fromId, false)+cell(toId, true)+'</div>';
   if(toId && dispatchNeedsBigTruck(job) && toId !== dispatchBigTruckDriverId()) warns.push(DISPATCH_BIG_TRUCK_DRIVER+' only &mdash; a loaded '+binSizeLabel(job.binSize)+' needs the big truck.');
-  warns.forEach(function(w){ h += '<div style="margin-top:10px;font-size:12px;background:#f59e0b1a;border:1px solid #f59e0b66;color:#92400e;border-radius:8px;padding:7px 10px">&#9888; '+w+'</div>'; });
+  warns.forEach(function(w){ h += '<div style="margin-top:8px;font-size:12px;background:#f59e0b1a;border:1px solid #f59e0b66;color:#92400e;border-radius:8px;padding:6px 10px">&#9888; '+w+'</div>'; });
   return h;
 }
+// One line for a stop in the box: "Collingwood drop".
+function dispatchStopName(j){ return escHtml(j.city || j.name || '#'+j.id)+' '+(j._isPickup ? 'pickup' : 'drop'); }
 // The plan, spelled out: every stop that changes hands under the driver who gets it,
 // with where it came from, and each driver's day before and after. Shown in the
 // preview banner and in the check before Auto-assign / Replan write anything.
@@ -760,17 +770,6 @@ function dispatchPlanListHtml(assignments){
   });
   if(!moved) h += '<div style="font-size:12.5px;color:var(--muted);font-style:italic;padding:6px 0">Nothing would change hands.</div>';
   return {html:h, moved:moved};
-}
-// Toolbar button: what it does on the first line, a one-line hint under it. Only
-// the two that change the whole day carry colour.
-function dispatchBtnHtml(onclick, label, hint, kind, T, dim, attrs){
-  var base = (dim ? 'opacity:.4;' : '')+'display:inline-flex;flex-direction:column;align-items:flex-start;gap:1px;line-height:1.2;padding:7px 13px;border-radius:10px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit;';
-  var look = kind === 'go'  ? 'background:var(--accent);color:#fff;border:0;'
-           : kind === 'hot' ? 'background:#f59e0b18;border:1px solid #f59e0b80;color:#d97706;'
-           : T ? 'background:'+T.chip+';border:1px solid '+T.chipbd+';color:'+T.ink+';'
-               : 'background:var(--surface2);border:1px solid var(--border);color:var(--text);';
-  var hintCol = kind === 'go' ? 'rgba(255,255,255,.85)' : kind === 'hot' ? '#d97706' : (T ? T.sub : 'var(--muted)');
-  return '<button '+(attrs||'')+' onclick="'+onclick+'" style="'+base+look+'">'+label+'<small style="font-weight:500;font-size:10.5px;color:'+hintCol+'">'+hint+'</small></button>';
 }
 // ─── Swap ideas (Jake, 2026-12-10) ───
 // "Say I want to move something to a different person. Give me options of what to
@@ -821,25 +820,24 @@ function dispatchSwapIdeas(job, fromId, toId){
 }
 function dispatchSwapIdeasHtml(ideas, toName){
   if(!ideas.length) return '';
-  var opt = 'display:flex;align-items:center;gap:10px;margin-top:7px;padding:8px 11px;border-radius:10px;cursor:pointer;font-size:12.5px;';
-  function onPick(label){ return ' onchange="this.closest(\'#dispatch-confirm\').querySelector(\'button[data-x=&quot;1&quot;]\').textContent=\''+label+'\'"'; }
-  var h = '<div style="margin-top:14px;font-size:13px;font-weight:800">Switch something back?'
-    + ' <span style="font-size:11.5px;font-weight:500;color:var(--muted)">Best first. Kevin-only bins and promised times are checked.</span></div>';
+  function row(val, okLabel, on, left, right, tag){
+    return '<button type="button" data-choice="'+val+'" data-ok="'+okLabel+'" aria-pressed="'+on+'" style="display:flex;align-items:center;gap:8px;width:100%;margin-top:6px;border-radius:9px;cursor:pointer;font-family:inherit;font-size:12.5px;color:var(--text);text-align:left;'
+      + (on ? 'border:2px solid var(--accent);background:rgba(34,197,94,.10);padding:6px 9px' : 'border:1px solid var(--border);background:var(--surface);padding:7px 10px')+'">'
+      + '<span data-dot style="width:14px;height:14px;border-radius:50%;flex:none;box-sizing:border-box;border:'+(on ? '5px solid var(--accent)' : '2px solid var(--muted)')+'"></span>'
+      + left + '<span style="margin-left:auto;font-size:11.5px;color:var(--muted);white-space:nowrap">'+right+'</span>'+(tag || '')+'</button>';
+  }
+  var h = '<div style="margin-top:12px;font-size:13px;font-weight:800">Give one of '+escHtml(toName)+'&rsquo;s back?</div>';
   ideas.forEach(function(d, i){
     var r = dispatchCrewById(d.recv), s = d.stop;
     var lens = d.ids.map(function(id){ var c = dispatchCrewById(id); return (c ? escHtml(c.name) : '?')+' '+dispatchFmtTotal(d.after.lens[id]); }).join(' &middot; ');
     var diff = d.after.total - d.just.total;
-    var drive = diff < -2 ? dispatchFmtTotal(-diff)+' less driving' : diff > 2 ? dispatchFmtTotal(diff)+' more driving' : 'same driving';
-    h += '<label style="'+opt+'border:'+(i === 0 ? '2px solid var(--accent)' : '1px solid var(--border)')+'">'
-      + '<input type="radio" name="dispatch-swap" value="'+i+'"'+(i === 0 ? ' checked' : '')+onPick('Move and swap')+'>'
-      + dispatchSizeTag(s)
-      + '<span style="flex:1;min-width:0">'+escHtml(toName)+'&rsquo;s <b>'+escHtml(s.city || s.name || '#'+s.id)+' '+(s._isPickup ? 'pickup' : 'drop')+'</b> goes to '+(r ? escHtml(r.name) : '?')
-      + '<br><span style="font-size:11.5px;color:var(--muted)">'+lens+' &middot; '+drive+'</span></span>'
-      + (i === 0 ? '<span style="font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:6px;background:rgba(34,197,94,.14);color:var(--accent);white-space:nowrap">Best swap</span>' : '')
-      + '</label>';
+    if(diff < -2) lens += ' &middot; '+dispatchFmtTotal(-diff)+' less driving';
+    else if(diff > 2) lens += ' &middot; '+dispatchFmtTotal(diff)+' more driving';
+    h += row(String(i), 'Move and swap', i === 0,
+      dispatchSizeTag(s)+'<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+dispatchStopName(s)+' &rarr; '+(r ? escHtml(r.name) : '?')+'</span>', lens,
+      i === 0 ? '<span style="font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:6px;background:rgba(34,197,94,.14);color:var(--accent)">Best</span>' : '');
   });
-  h += '<label style="'+opt+'border:1px solid var(--border)"><input type="radio" name="dispatch-swap" value=""'+onPick('Just move it')+'>'
-    + '<span style="flex:1">Just move it, no swap<br><span style="font-size:11.5px;color:var(--muted)">'+escHtml(toName)+' ends up with a '+dispatchFmtTotal(ideas[0].just.lens[ideas[0].ids[0]])+' day</span></span></label>';
+  h += row('', 'Just move it', false, '<span>No swap, just move it</span>', escHtml(toName)+' '+dispatchFmtTotal(ideas[0].just.lens[ideas[0].ids[0]]), '');
   return h;
 }
 // While plans are on screen a move changes the plan being looked at (Jake
@@ -853,21 +851,24 @@ async function dispatchAssignJob(jobId, crewId, leg){
   if(job && fromId === crewId){ _dispatchMenu = null; renderDispatch(); return; }
   if(job){
     var to = dispatchCrewById(crewId), from = dispatchCrewById(fromId);
-    var legTxt = leg === 'pickup' ? 'pickup' : 'drop';
+    var what = 'the '+dispatchStopName(job);
     var inPlan = plan ? ' in Plan '+plan.key : '';
-    var title = !to ? 'Take this '+legTxt+' off '+escHtml(from ? from.name : '')+inPlan+'?'
-              : !from ? 'Give this '+legTxt+' to '+escHtml(to.name)+inPlan+'?'
-              : 'Move this '+legTxt+' to '+escHtml(to.name)+inPlan+'?';
+    var title = !to ? 'Take '+what+' off '+escHtml(from ? from.name : '')+inPlan+'?'
+              : !from ? 'Give '+what+' to '+escHtml(to.name)+inPlan+'?'
+              : 'Move '+what+' to '+escHtml(to.name)+inPlan+'?';
     var ideas = dispatchSwapIdeas(job, fromId, crewId);
-    var ok = await dispatchConfirm({title:title,
-      sub:dispatchStopSub(job) + (plan ? '<br><b>Nothing saves until you press Use Plan '+plan.key+'.</b>' : ''),
+    var appt = dispatchApptTxt(job);
+    var sub = '#'+job.id+' &middot; '+escHtml(job.name || '—')+' &middot; '+binSizeLabel(job.binSize)
+      + (appt ? ' &middot; <b style="color:var(--bad)">'+(job._isPickup ? 'picked up' : 'there')+' by '+dispatchFmtClock(dispatchParseClock(appt))+'</b>' : '');
+    var ok = await dispatchConfirm({title:title, wide:true,
+      sub: sub + (plan ? '<br><b>Nothing saves until you press Use Plan '+plan.key+'.</b>' : ''),
       body:dispatchMoveSummaryHtml(job, fromId, crewId) + (to ? dispatchSwapIdeasHtml(ideas, to.name) : ''),
       ok: ideas.length ? 'Move and swap' : !to ? 'Take it off' : (from ? 'Move to ' : 'Give to ')+escHtml(to.name),
       cancel: from ? 'Keep it on '+escHtml(from.name) : 'Leave it'});
     if(!ok){ _dispatchMenu = null; renderDispatch(); return; }
     // The box keeps its contents after it closes, so the choice can be read here.
-    var picked = document.querySelector('#dispatch-confirm input[name="dispatch-swap"]:checked');
-    var swap = picked && picked.value !== '' ? ideas[+picked.value] : null;
+    var picked = dispatchPickedChoice();
+    var swap = picked ? ideas[+picked] : null;
     if(plan){
       _dispatchMenu = null;
       dispatchEditPlan(job, crewId, swap);
@@ -1455,7 +1456,7 @@ function dispatchPreviewBannerHtml(compact){
   var h = '<div style="background:var(--surface);color:var(--text);border:1px solid var(--border);border-left:4px solid #f59e0b;border-radius:14px;padding:13px 16px;'+(compact?'':'margin-bottom:14px;')+'box-shadow:0 8px 24px rgba(26,26,46,.10)">';
   h += '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">';
   h += '<div style="line-height:1.25;flex:1;min-width:180px"><div style="font-size:14px;font-weight:800;letter-spacing:-.2px">'+p.options.length+' even-day plan'+(p.options.length===1?'':'s')+' &mdash; nothing saved yet</div>';
-  h += '<div style="font-size:11.5px;color:var(--muted)">Click a plan to see it'+(compact ? ' on the map, then Play the day.' : '. Every stop that would change hands is listed below.')+'</div></div>';
+  h += '<div style="font-size:11.5px;color:var(--muted)">Click a plan to see it'+(compact ? ' on the map, then Play the day.' : ' in the driver columns below. A stop that changes hands says who it came from.')+'</div></div>';
   h += '<div style="display:inline-flex;gap:8px">';
   h += '<button onclick="dispatchDiscardPreview()" style="background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:8px 15px;border-radius:10px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit">Throw away</button>';
   h += '<button onclick="dispatchApplyPreview()" style="background:var(--accent);border:0;color:#fff;padding:8px 16px;border-radius:10px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit">Use Plan '+p.chosen+'</button>';
@@ -1468,7 +1469,6 @@ function dispatchPreviewBannerHtml(compact){
   h += dispatchChipHtml("dispatchPlansSetMode('all')", 'Whole day', p.mode === 'all');
   h += '</div>';
   h += dispatchPlanCardsHtml();
-  if(!compact) h += dispatchPlanListHtml(dispatchChosenPlan().plan.assignments).html;
   h += '</div>';
   return h;
 }
@@ -1487,70 +1487,61 @@ function dispatchOnDrop(ev, crewId){
     if(data && data.jobId) dispatchAssignJob(data.jobId, crewId, data.leg);
   } catch(e){ console.error('drop parse error:', e); }
 }
+var _dispatchInfoOpen = false; // the "how times work" note under the i button
 var _dispatchMenu = null; // open Assign/Move menu key (jobId:leg) — only one at a time
 function dispatchToggleCardMenu(key){
   _dispatchMenu = (_dispatchMenu === key) ? null : key;
   renderDispatch();
 }
-// Tappable stop card: PICKUP/DROP pill, 🔁 combo ribbon, ~Nm, customer, and an
-// Assign/Move ▾ menu whose options call the existing dispatchAssignJob. Drag-to-assign
-// is preserved as a bonus.
+// One stop, one line (Jake 2026-12-10: "make it all fit on one page so we don't have
+// to scroll"): time slot, D or P, bin size, town and customer, then only the tags that
+// matter (promised time, swap-out, double stack, early pickup, Kevin only). Hover shows
+// the customer, address and job number; the button at the end opens Move and Maps.
+// Dragging a stop to another driver still works.
 function dispatchRenderCard(j, step){
   var isPickup = !!j._isPickup;
   var leg = isPickup ? 'pickup' : 'dropoff';
-  var legLabel = isPickup ? 'PICKUP' : 'DROP';
-  var legBg = isPickup ? '#0d6efd' : '#eab308';
-  var comboCol = j._comboColor || 'var(--accent)';
-  var working = dispatchGetWorkingIds();
-  var assigned = isPickup ? (j.pickupCrewId||'') : (j.dropoffCrewId||'');
+  var real = isPickup ? (j.pickupCrewId||'') : (j.dropoffCrewId||'');
+  var assigned = dispatchProposedCrewId(j) || '';
   var key = j.id + ':' + leg;
   var menuOpen = (_dispatchMenu === key);
-  var opts = '';
-  working.forEach(function(id){
-    var c = crewMembers.find(function(cm){return cm.id===id;}); if(!c) return;
-    var col = c.color || crewAvatarColor(c.id);
-    opts += '<button onclick="event.stopPropagation();dispatchAssignJob(\''+j.id+'\',\''+id+'\',\''+leg+'\')" style="display:flex;width:100%;align-items:center;gap:8px;min-height:42px;padding:0 13px;border:none;border-bottom:1px solid var(--border);background:var(--surface);color:var(--text);font-size:13px;'+(assigned===id?'font-weight:800;':'font-weight:600;')+'cursor:pointer;font-family:inherit;text-align:left"><span style="width:9px;height:9px;border-radius:50%;flex:none;background:'+col+'"></span>'+escHtml(c.name)+(assigned===id?' ✓':'')+'</button>';
-  });
-  if(assigned) opts += '<button onclick="event.stopPropagation();dispatchAssignJob(\''+j.id+'\',\'\',\''+leg+'\')" style="display:block;width:100%;min-height:40px;padding:0 13px;border:none;background:var(--surface);font-size:13px;color:var(--muted);cursor:pointer;font-family:inherit;text-align:left">↩ Unassign</button>';
-  if(!opts) opts = '<div style="padding:12px 13px;font-size:12px;color:var(--muted)">No drivers working — toggle one above.</div>';
-  var menu = menuOpen ? '<div style="position:absolute;left:10px;right:10px;z-index:6;background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:0 12px 28px rgba(0,0,0,.18);overflow:hidden;margin-top:5px">'+opts+'</div>' : '';
-  // The left edge and the faint wash say WHOSE stop this is — that's what stops the
-  // board reading as one block of green. Until someone owns it, the leg colour holds
-  // the edge instead. Crew colours are always hex, so the alpha suffix is safe here
-  // (never append alpha to a var(--...) colour — it silently produces no colour).
-  var owner = assigned ? crewMembers.find(function(cm){ return cm.id===assigned; }) : null;
-  var ownerCol = owner ? (owner.color || crewAvatarColor(owner.id)) : null;
-  var stripe = ownerCol || legBg;
-  var cardBg = ownerCol ? ownerCol+'12' : 'var(--surface)';
-  var sizeCol = binSizeColor(j.binSize), sizeTxt = binSizeLabel(j.binSize);
+  var tag = 'font-size:10.5px;font-weight:700;border-radius:5px;padding:1px 6px;white-space:nowrap;';
+  var tags = '';
+  if(assigned !== real){
+    var was = dispatchCrewById(real);
+    tags += '<span title="This plan moves it here. Nothing is saved until Use Plan." style="'+tag+'color:#b45309;background:#f59e0b22">'+(was ? 'from '+escHtml(was.name) : 'was waiting')+'</span>';
+  }
   var appt = dispatchApptOf(j);
-  // A 4 or 7 yard can only be hauled away on the big truck. Say so on any such
-  // pickup that isn't on Kevin — unassigned, or deliberately moved to someone else.
-  var bigWarn = dispatchNeedsBigTruck(j) && assigned !== dispatchBigTruckDriverId();
-  var clockTxt = step
-    ? '<div style="display:inline-block;font-size:12px;font-weight:800;color:#15803d;background:rgba(34,197,94,.13);border-radius:6px;padding:3px 8px;margin-bottom:8px">'
-        +dispatchFmtClock(step.start)+' &ndash; '+dispatchFmtClock(step.end)+'</div>'
-    : '';
-  return '<div draggable="true" ondragstart="dispatchOnDragStart(event,\''+j.id+'\',\''+leg+'\')" ondragend="dispatchOnDragEnd(event)" style="position:relative;background:'+cardBg+';border:1px solid var(--border);border-left:5px solid '+stripe+';border-radius:12px;padding:13px 14px;margin-bottom:10px;box-shadow:0 1px 3px rgba(0,0,0,.05);cursor:grab">'
-    +'<div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:9px">'
-      +'<span style="font-size:10.5px;font-weight:800;color:#fff;background:'+legBg+';padding:3px 9px;border-radius:5px;letter-spacing:.4px">'+legLabel+'</span>'
-      +(sizeTxt?'<span title="Bin size" style="font-size:11px;font-weight:800;color:#fff;background:'+sizeCol+';padding:3px 9px;border-radius:5px">'+sizeTxt+'</span>':'')
-      +(j._partnerId?(String(j._kind).indexOf('stack')===0
-        ?'<span title="Two far 14-yard drops on one trip — regular bin rides inside the low-wide" style="font-size:10.5px;font-weight:700;color:#7c3aed;background:rgba(124,58,237,.12);padding:3px 8px;border-radius:5px">📦 Double stack</span>'
-        :'<span title="Swap-out — pickup and drop at the same address, one visit" style="font-size:10.5px;font-weight:700;color:#15803d;background:rgba(34,197,94,.12);padding:3px 8px;border-radius:5px;border-left:3px solid '+comboCol+'">🔗 Swap-out</span>'):'')
-      +'<span style="margin-left:auto;font-size:13px;font-weight:800;color:var(--text);background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:3px 9px;white-space:nowrap">'
-        +(j._cityUnknown?'<span title="Town not in the drive-time list — using a 20 min guess" style="color:#d97706">&#9888; </span>':'')+j._estMinutes+' min</span>'
-    +'</div>'
-    +(appt!=null?'<div style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:800;color:#fff;background:#be123c;border-radius:7px;padding:5px 10px;margin-bottom:9px">&#9200; '+(isPickup ? 'Must be picked up by ' : 'Must be dropped at ')+ft(dispatchApptTxt(j))+'</div>':'')
-    +(step && step.earlyPickup?'<div title="Pickups wait for 10 AM, except in towns 45+ minutes out" style="font-size:11.5px;font-weight:700;color:#92400e;background:#f59e0b22;border:1px solid #f59e0b66;border-radius:7px;padding:5px 9px;margin-bottom:9px">Early pickup, before 10 AM &mdash; far town</div>':'')
-    +(bigWarn?'<div style="font-size:11.5px;font-weight:700;color:#92400e;background:#f59e0b22;border:1px solid #f59e0b66;border-radius:7px;padding:5px 9px;margin-bottom:9px">&#9888; '+DISPATCH_BIG_TRUCK_DRIVER+' only &mdash; a loaded '+sizeTxt+' needs the big truck</div>':'')
-    +clockTxt
-    +'<div style="font-size:15px;font-weight:700;color:var(--text);line-height:1.3">'+escHtml(j.name||'—')+'</div>'
-    +'<div style="font-size:13px;color:var(--text);margin-top:3px;line-height:1.35">'+(j.address?escHtml(j.address):'&mdash;')+'</div>'
-    +'<div style="font-size:12.5px;color:var(--muted);margin-top:1px;margin-bottom:11px">'+escHtml(j.city||'')+' <span style="opacity:.6">&middot; #'+j.id+'</span></div>'
-    +'<button onclick="event.stopPropagation();dispatchToggleCardMenu(\''+key+'\')" style="width:100%;min-height:42px;border:1px solid var(--border);background:var(--surface2);color:var(--text);border-radius:9px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit">'+(assigned?'Move &#9662;':'👤 Assign &#9662;')+'</button>'
-    +menu
-  +'</div>';
+  if(appt != null) tags += '<span title="'+(isPickup ? 'Must be picked up by ' : 'Must be dropped at ')+ft(dispatchApptTxt(j))+'" style="'+tag+'color:#fff;background:#be123c">'+(isPickup ? 'by ' : 'at ')+ft(dispatchApptTxt(j))+'</span>';
+  if(j._partnerId) tags += String(j._kind).indexOf('stack') === 0
+    ? '<span title="Two far 14-yard drops on one trip: the regular bin rides inside the low-wide" style="'+tag+'color:#7c3aed;background:rgba(124,58,237,.12)">Stack</span>'
+    : '<span title="Swap-out: pickup and drop at the same address, one visit" style="'+tag+'color:#15803d;background:rgba(34,197,94,.12);border-left:3px solid '+(j._comboColor || 'var(--accent)')+'">Swap-out</span>';
+  if(step && step.earlyPickup) tags += '<span title="Pickups wait for 10 AM, except in towns 45+ minutes out" style="'+tag+'color:#92400e;background:#f59e0b22">Early</span>';
+  if(dispatchNeedsBigTruck(j) && assigned !== dispatchBigTruckDriverId()) tags += '<span title="A loaded '+binSizeLabel(j.binSize)+' needs the big truck" style="'+tag+'color:#92400e;background:#f59e0b22">&#9888; '+DISPATCH_BIG_TRUCK_DRIVER+' only</span>';
+  if(j._cityUnknown) tags += '<span title="Town not in the drive-time list, so the time is a 20 min guess" style="'+tag+'color:#d97706;background:#f59e0b18">&#9888; guess</span>';
+  var tip = escHtml(j.name||'—')+' &#10;'+escHtml(j.address||'')+(j.city ? ', '+escHtml(j.city) : '')+' &#10;#'+j.id+' &middot; about '+j._estMinutes+' min';
+  var menu = '';
+  if(menuOpen){
+    var item = 'display:flex;width:100%;align-items:center;gap:8px;min-height:34px;padding:0 12px;border:none;border-bottom:1px solid var(--border);background:var(--surface);color:var(--text);font-size:12.5px;cursor:pointer;font-family:inherit;text-align:left;';
+    dispatchGetWorkingIds().forEach(function(id){
+      var c = dispatchCrewById(id); if(!c) return;
+      menu += '<button onclick="event.stopPropagation();dispatchAssignJob(\''+j.id+'\',\''+id+'\',\''+leg+'\')" style="'+item+'font-weight:'+(assigned===id?'800':'600')+'">'+dispatchCrewDot(c)+(assigned===id ? escHtml(c.name)+' &#10003;' : 'Move to '+escHtml(c.name))+'</button>';
+    });
+    if(assigned) menu += '<button onclick="event.stopPropagation();dispatchAssignJob(\''+j.id+'\',\'\',\''+leg+'\')" style="'+item+'color:var(--muted)">&#8617; Take off this driver</button>';
+    var url = dispatchMapsRouteUrl([j]);
+    if(url) menu += '<a href="'+url+'" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="'+item+'color:#0d6efd;text-decoration:none;border-bottom:0">Open in Google Maps</a>';
+    menu = '<div style="position:absolute;right:4px;top:100%;z-index:6;min-width:190px;background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:0 12px 28px rgba(0,0,0,.18);overflow:hidden">'+menu+'</div>';
+  }
+  var legBg = isPickup ? 'rgba(13,110,253,.14)' : 'rgba(234,179,8,.2)', legFg = isPickup ? '#0d6efd' : '#a16207';
+  return '<div draggable="true" ondragstart="dispatchOnDragStart(event,\''+j.id+'\',\''+leg+'\')" ondragend="dispatchOnDragEnd(event)" title="'+tip+'" style="position:relative;display:flex;align-items:center;gap:7px;padding:4px 4px 4px 2px;border-top:1px solid var(--border);font-size:12.5px;cursor:grab;min-height:30px">'
+    + (step ? '<span style="flex:none;width:86px;font-variant-numeric:tabular-nums;font-size:11.5px;color:var(--muted);white-space:nowrap">'+dispatchFmtClock(step.start)+'&ndash;'+dispatchFmtClock(step.end)+'</span>' : '')
+    + '<span title="'+(isPickup ? 'Pickup' : 'Drop')+'" style="flex:none;width:18px;text-align:center;font-size:10.5px;font-weight:800;border-radius:4px;padding:1px 0;background:'+legBg+';color:'+legFg+'">'+(isPickup ? 'P' : 'D')+'</span>'
+    + dispatchSizeTag(j)
+    + '<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><b style="font-weight:700">'+escHtml(j.city || '—')+'</b> <span style="color:var(--muted)">'+escHtml(j.name || '')+'</span></span>'
+    + tags
+    + '<button onclick="event.stopPropagation();dispatchToggleCardMenu(\''+key+'\')" title="Move this stop" aria-label="Move this stop" style="flex:none;width:28px;height:24px;border:1px solid var(--border);background:'+(menuOpen ? 'var(--surface2)' : 'transparent')+';color:var(--text);border-radius:6px;font-size:14px;line-height:1;cursor:pointer;font-family:inherit">&#8943;</button>'
+    + menu
+  + '</div>';
 }
 // Google Maps directions URL through every stop in a lane, in dispatch order.
 // Origin is omitted so Maps starts from the driver's current location; the last
@@ -1637,8 +1628,8 @@ async function renderDispatch(){
       _seenPair[j.id] = true; _seenPair[j._partnerId] = true;
     }
   });
-  // A preview never touches the loaded jobs — the board keeps showing what's really
-  // assigned, and the plan is drawn beside it as a ghost column to compare against.
+  // A preview never touches the loaded jobs: what is drawn follows the plan on screen,
+  // and nothing is written until Use Plan.
   if(_dispatchPreview && _dispatchPreview.date !== _dispatchDate) _dispatchPreview = null;
   var laneSet = {};
   workingIds.forEach(function(id){ laneSet[id] = true; });
@@ -1646,8 +1637,9 @@ async function renderDispatch(){
   var laneIds = Object.keys(laneSet);
   var byLane = {}; laneIds.forEach(function(id){ byLane[id]=[]; });
   var unassigned = [];
+  // While plans are up the columns show the plan being looked at, as the Map does.
   todayJobs.forEach(function(j){
-    var c = j._isPickup ? j.pickupCrewId : j.dropoffCrewId;
+    var c = dispatchProposedCrewId(j);
     if(c && byLane[c]) byLane[c].push(j); else unassigned.push(j);
   });
   var totalMins = todayJobs.reduce(function(s,j){return s+(j._estMinutes||0);},0);
@@ -1664,81 +1656,60 @@ async function renderDispatch(){
     dispatchFillMissingCoords();
     return;
   }
-  var html = '<div class="page-header">';
-  html += '<div><div class="page-title page-title-sm">Dispatch &mdash; '+fd(_dispatchDate)+'</div>';
-  html += '<div class="page-sub" data-tour="dispatch-summary">'+todayJobs.length+' bin jobs &middot; est '+dispatchFmtTotal(totalMins)+(swapPairs?' &middot; '+swapPairs+' swap-out'+(swapPairs>1?'s':''):'')+(stackPairs?' &middot; '+stackPairs+' double stack'+(stackPairs>1?'s':'')+' suggested':'')+'</div></div>';
-  html += '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">';
-  // Connected date stepper
-  html += '<div style="display:inline-flex;align-items:center;background:var(--surface);border:1px solid var(--border);border-radius:10px;overflow:hidden">';
-  html += '<button onclick="dispatchShiftDate(-1)" title="Previous day" style="background:transparent;border:0;padding:8px 14px;color:var(--text);cursor:pointer;font-size:18px;line-height:1;border-right:1px solid var(--border);font-family:inherit">&lsaquo;</button>';
-  html += '<input type="date" value="'+_dispatchDate+'" onchange="_dispatchDate=this.value;renderDispatch()" style="background:transparent;border:0;color:var(--text);padding:8px 14px;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;min-width:140px;text-align:center">';
-  html += '<button onclick="dispatchShiftDate(1)" title="Next day" style="background:transparent;border:0;padding:8px 14px;color:var(--text);cursor:pointer;font-size:18px;line-height:1;border-left:1px solid var(--border);font-family:inherit">&rsaquo;</button>';
+  var html = '';
+  var btn = 'background:var(--surface);border:1px solid var(--border);color:var(--text);padding:6px 11px;border-radius:9px;font-family:inherit;font-size:12.5px;font-weight:600;cursor:pointer;';
+  // Top row: date, view, who is working, then the two actions and the "how times work" note.
+  html += '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px">';
+  html += '<div class="page-title page-title-sm" style="margin:0 4px 0 0">Dispatch</div>';
+  html += '<div style="display:inline-flex;align-items:center;background:var(--surface);border:1px solid var(--border);border-radius:9px;overflow:hidden">';
+  html += '<button onclick="dispatchShiftDate(-1)" title="Previous day" style="background:transparent;border:0;padding:5px 11px;color:var(--text);cursor:pointer;font-size:17px;line-height:1;border-right:1px solid var(--border);font-family:inherit">&lsaquo;</button>';
+  html += '<input type="date" value="'+_dispatchDate+'" onchange="_dispatchDate=this.value;renderDispatch()" style="background:transparent;border:0;color:var(--text);padding:5px 10px;font-family:inherit;font-size:12.5px;font-weight:600;cursor:pointer;width:140px;text-align:center">';
+  html += '<button onclick="dispatchShiftDate(1)" title="Next day" style="background:transparent;border:0;padding:5px 11px;color:var(--text);cursor:pointer;font-size:17px;line-height:1;border-left:1px solid var(--border);font-family:inherit">&rsaquo;</button>';
   html += '</div>';
-  // Today button (always shown)
-  html += '<button onclick="_dispatchDate=null;renderDispatch()" style="background:transparent;border:1px solid var(--border);color:var(--text);padding:8px 14px;border-radius:10px;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer">Today</button>';
-  // Map / List view toggle
-  html += '<div style="display:inline-flex;background:var(--surface);border:1px solid var(--border);border-radius:10px;overflow:hidden">';
-  html += '<button onclick="dispatchSetViewMode(\'map\')" style="border:0;border-right:1px solid var(--border);padding:8px 14px;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;background:transparent;color:var(--text)">Map</button>';
-  html += '<button onclick="dispatchSetViewMode(\'list\')" style="border:0;padding:8px 14px;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;background:'+(_vm==='list'?'#1a1a2e':'transparent')+';color:'+(_vm==='list'?'#fff':'var(--text)')+'">List</button>';
+  html += '<button onclick="_dispatchDate=null;renderDispatch()" style="'+btn+'">Today</button>';
+  html += '<div style="display:inline-flex;background:var(--surface);border:1px solid var(--border);border-radius:9px;overflow:hidden">';
+  html += '<button onclick="dispatchSetViewMode(\'map\')" style="border:0;border-right:1px solid var(--border);padding:6px 12px;font-family:inherit;font-size:12.5px;font-weight:600;cursor:pointer;background:transparent;color:var(--text)">Map</button>';
+  html += '<button onclick="dispatchSetViewMode(\'list\')" style="border:0;padding:6px 12px;font-family:inherit;font-size:12.5px;font-weight:600;cursor:pointer;background:#1a1a2e;color:#fff">List</button>';
   html += '</div>';
-  // Balance routes (primary action, icon, pushed to right via margin-left:auto)
-  html += '<div style="display:inline-flex;gap:8px;margin-left:auto">';
-  html += dispatchBtnHtml("dispatchMakePlans()", 'Make plans', 'at least 3 even days to pick from', 'go', null, false, 'data-tour="dispatch-fill" title="Makes 3 to 5 even-day plans and shows them side by side. Choose how many, and whether to plan only the stops with no driver or the whole day. Nothing saves until you pick one and press Use."');
-  html += dispatchBtnHtml("dispatchUndoLastChange()", 'Undo', 'last change, by anyone', '', null, false, 'title="Puts the drivers for this day back to how they were before the most recent change, whoever made it. Works from the job history, so it can be undone again."');
+  html += '<div data-tour="dispatch-working" style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;margin-left:6px"><span style="font-size:12px;color:var(--muted)">Working:</span>';
+  if(!crewMembers.length) html += '<span style="font-size:12px;color:var(--muted);font-style:italic">No crew members yet.</span>';
+  crewMembers.forEach(function(c){
+    var on = workingIds.indexOf(c.id) >= 0;
+    var color = c.color || crewAvatarColor(c.id);
+    var cst = (typeof crewStatusForDate==='function') ? crewStatusForDate(c.id, _dispatchDate) : {state:'free',label:''};
+    var lbl = (cst.label||'').replace(/"/g,'&quot;');
+    var offTag = cst.state==='off' ? ' <span style="font-size:10px">🚫</span>' : cst.state==='partial' ? ' <span style="font-size:10px">⏱</span>' : '';
+    html += '<button onclick="dispatchToggleWorking(\''+c.id+'\')" title="'+(cst.state!=='free' ? lbl : 'Click to switch '+escHtml(c.name)+(on ? ' off' : ' on')+' for this day')+'" style="border:1px solid '+(on ? color : 'var(--border)')+';background:'+(on ? color+'22' : 'var(--surface)')+';color:'+(on ? color : 'var(--muted)')+';padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit">'+(on ? '&#10003; ' : '')+escHtml(c.name)+offTag+'</button>';
+  });
   html += '</div>';
+  html += '<div style="display:inline-flex;gap:6px;margin-left:auto;align-items:center">';
+  html += '<button data-tour="dispatch-fill" onclick="dispatchMakePlans()" title="Makes 3 to 5 even-day plans and shows them side by side. Nothing saves until you pick one and press Use." style="'+btn+'background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700">Make plans</button>';
+  html += '<button onclick="dispatchUndoLastChange()" title="Takes back the last change to this day&rsquo;s drivers, whoever made it" style="'+btn+'">Undo</button>';
+  html += '<button data-tour="dispatch-combo-info" onclick="_dispatchInfoOpen=!_dispatchInfoOpen;renderDispatch()" title="How the times are worked out" aria-label="How the times are worked out" style="'+btn+'width:30px;padding:6px 0;font-family:Georgia,serif;font-weight:800'+(_dispatchInfoOpen ? ';background:var(--surface2)' : '')+'">i</button>';
   html += '</div></div>';
+  var waiting = unassigned.length;
+  html += '<div class="page-sub" data-tour="dispatch-summary" style="margin:0 0 8px">'+fd(_dispatchDate)+' &middot; '+todayJobs.length+' stop'+(todayJobs.length===1?'':'s')+' &middot; about '+dispatchFmtTotal(totalMins)+' of work'
+    +(swapPairs ? ' &middot; '+swapPairs+' swap-out'+(swapPairs>1?'s':'') : '')+(stackPairs ? ' &middot; '+stackPairs+' double stack'+(stackPairs>1?'s':'')+' suggested' : '')
+    +' &middot; '+(waiting ? '<b style="color:#c2410c">'+waiting+' waiting for a driver</b>' : 'every stop has a driver')+'</div>';
+  if(_dispatchInfoOpen){
+    html += '<div style="background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.3);border-radius:10px;padding:9px 13px;margin-bottom:10px;font-size:12.5px;line-height:1.5;color:var(--text)">';
+    html += '<b>Times run stop to stop, the way the truck drives:</b> a pickup goes to the dump and the emptied bin straight on to the next drop; the truck only comes back to the yard for a bin it does not have. Roads by the free OSRM router; a stop it cannot place uses the town table. ';
+    html += '<b>Swap-out</b> = pickup and drop at the same address, one visit. <b>Stack</b> = two far 14-yard drops ride out together, the regular bin inside a low-wide. <b>Early</b> = a pickup before 10 AM, allowed only in towns 45+ minutes out. Hover any stop for the customer, address and job number.';
+    html += '</div>';
+  }
   html += dispatchPreviewBannerHtml();
   html += dispatchMismatchBannerHtml();
-  // Numbered steps + P/D legend
-  html += '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px;font-size:12px;color:var(--muted)">';
-  html += '<span style="background:var(--surface2);border:1px solid var(--border);border-radius:999px;padding:3px 10px"><strong style="color:var(--text)">1.</strong> Pick a date</span>';
-  html += '<span style="color:var(--border)">&rsaquo;</span>';
-  html += '<span style="background:var(--surface2);border:1px solid var(--border);border-radius:999px;padding:3px 10px"><strong style="color:var(--text)">2.</strong> Pick who&rsquo;s working</span>';
-  html += '<span style="color:var(--border)">&rsaquo;</span>';
-  html += '<span style="background:var(--surface2);border:1px solid var(--border);border-radius:999px;padding:3px 10px"><strong style="color:var(--text)">3.</strong> Assign each stop</span>';
-  html += '<span style="margin-left:6px"><span style="display:inline-flex;width:16px;height:16px;border-radius:4px;background:rgba(13,110,253,.18);color:#0d6efd;font-size:10px;font-weight:700;align-items:center;justify-content:center;vertical-align:-3px">P</span> = pickup &nbsp; <span style="display:inline-flex;width:16px;height:16px;border-radius:4px;background:rgba(234,179,8,.18);color:#eab308;font-size:10px;font-weight:700;align-items:center;justify-content:center;vertical-align:-3px">D</span> = delivery &nbsp;&middot;&nbsp; times are rough estimates</span>';
-  html += '</div>';
-  html += '<div data-tour="dispatch-combo-info" style="background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.3);border-radius:10px;padding:10px 14px;margin-bottom:14px;display:flex;align-items:flex-start;gap:10px">';
-  html += '<div style="flex-shrink:0;width:22px;height:22px;border-radius:50%;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;font-family:Georgia,serif">i</div>';
-  html += '<div style="font-size:13px;line-height:1.5;color:var(--text)">';
-  html += '<strong>Times run stop to stop, the way the truck drives:</strong> a pickup goes to the dump and the emptied bin straight on to the next drop; the truck only comes back to the yard for a bin it does not have. Each stop shows the clock it gets in its driver\'s run, so the same stop costs less after a nearby one. Roads by the free OSRM router; a stop it cannot place uses the town table.';
-  html += '<span style="display:inline-block;font-size:10px;font-weight:700;color:var(--accent);background:rgba(34,197,94,.15);border:1px solid rgba(34,197,94,.3);padding:1px 6px;border-radius:4px;margin:0 6px;vertical-align:1px">SWAP-OUT</span>';
-  html += '<strong>= pickup and drop at the same address, one visit.</strong>';
-  html += '<span style="display:inline-block;font-size:10px;font-weight:700;color:#7c3aed;background:rgba(124,58,237,.12);border:1px solid rgba(124,58,237,.3);padding:1px 6px;border-radius:4px;margin:0 6px;vertical-align:1px">DOUBLE STACK</span>';
-  html += '<strong>= two far 14-yard drops ride out together</strong> &mdash; the regular bin nests inside a low-wide, so one trip delivers both. Suggested when two 14s land near each other roughly 20+ min out.';
-  html += '</div></div>';
-  html += '<div data-tour="dispatch-working" style="background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:14px">';
-  html += '<div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px">Working today &mdash; click to toggle</div>';
-  html += '<div style="display:flex;flex-wrap:wrap;gap:8px">';
-  if(!crewMembers.length){
-    html += '<div style="font-size:13px;color:var(--muted);font-style:italic">No crew members yet.</div>';
-  } else {
-    crewMembers.forEach(function(c){
-      var on = workingIds.indexOf(c.id) >= 0;
-      var color = c.color || crewAvatarColor(c.id);
-      var bg = on ? color+'22' : 'var(--surface)';
-      var fg = on ? color : 'var(--text)';
-      // Flag crew who are booked off / partly booked on the dispatch date
-      var cst = (typeof crewStatusForDate==='function') ? crewStatusForDate(c.id, _dispatchDate) : {state:'free',label:''};
-      var lbl = (cst.label||'').replace(/"/g,'&quot;');
-      var offTag = cst.state==='off' ? ' <span style="font-size:11px" title="Booked off '+fd(_dispatchDate)+': '+lbl+'">🚫</span>'
-                 : cst.state==='partial' ? ' <span style="font-size:11px" title="Partly booked '+fd(_dispatchDate)+': '+lbl+'">⏱</span>' : '';
-      html += '<button onclick="dispatchToggleWorking(\''+c.id+'\')" title="'+(cst.state!=='free'?lbl:'Available')+'" style="border:1px solid '+color+';background:'+bg+';color:'+fg+';padding:6px 12px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit">'+(on?'&#10003; ':'')+escHtml(c.name)+offTag+'</button>';
-    });
-  }
-  html += '</div></div>';
-  html += '<div data-tour="dispatch-unassigned" ondragover="dispatchOnDragOver(event)" ondrop="dispatchOnDrop(event, null)" style="background:var(--surface2);border:1px dashed var(--border);border-radius:10px;padding:10px 12px;margin-bottom:14px;min-height:60px">';
-  html += '<div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px">Unassigned ('+unassigned.length+')</div>';
-  if(!unassigned.length){
-    html += '<div style="font-size:13px;color:var(--muted);font-style:italic">No unassigned jobs. Drag a card here to unassign.</div>';
-  } else {
-    html += '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:10px">';
+  // Stops with no driver: a strip that is also where a stop is dragged to take it off a driver.
+  html += '<div data-tour="dispatch-unassigned" ondragover="dispatchOnDragOver(event)" ondrop="dispatchOnDrop(event, null)" style="background:var(--surface2);border:1px dashed var(--border);border-radius:10px;padding:'+(waiting ? '6px 10px 4px' : '5px 10px')+';margin-bottom:10px">';
+  html += '<div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.8px">Waiting for a driver ('+waiting+')'+(waiting ? '' : '<span style="font-weight:500;text-transform:none;letter-spacing:0"> &middot; drag a stop here to take it off its driver</span>')+'</div>';
+  if(waiting){
+    html += '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));column-gap:14px;margin-top:4px">';
     dispatchGroupCombos(unassigned).forEach(function(j){ html += dispatchRenderCard(j); });
     html += '</div>';
   }
   html += '</div>';
   if(laneIds.length){
-    html += '<div data-tour="dispatch-lanes" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px">';
+    html += '<div data-tour="dispatch-lanes" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:10px;align-items:start">';
     laneIds.forEach(function(id){
       var crew = crewMembers.find(function(c){return c.id===id;});
       if(!crew) return;
@@ -1749,31 +1720,20 @@ async function renderDispatch(){
       var spanMins = sim ? (sim.endMins - sim.startMins) : 0;
       var _pct = Math.min(Math.round(spanMins/480*100),100);
       var _barCol = _pct<60?'var(--accent)':(_pct<90?'#f59e0b':'var(--bad)');
-      var _noteCol = _pct>=90?'var(--bad)':(_pct>=60?'#c2410c':'#15803d');
-      // A finish time is only claimed when a promised drop anchors the clock;
-      // otherwise the honest figure is how long the run takes, whenever it starts.
-      var _note = !laneJobs.length ? 'Empty &mdash; add stops'
-        : sim.anchored ? (_pct+'% of an 8-hr day &middot; leave by '+dispatchFmtClock(sim.startMins)+' &middot; done ~'+dispatchFmtClock(sim.endMins))
-        : (_pct+'% of an 8-hr day &middot; '+dispatchFmtTotal(spanMins)+' from the moment they roll');
-      html += '<div ondragover="dispatchOnDragOver(event)" ondrop="dispatchOnDrop(event, \''+id+'\')" style="background:var(--surface);border:1px solid var(--border);border-radius:13px;overflow:hidden;min-height:120px">';
-      // lane header: avatar + name/count + load bar
-      html += '<div style="padding:12px 13px;border-bottom:1px solid var(--border)">';
-      html += '<div style="display:flex;align-items:center;gap:10px;margin-bottom:9px">';
-      html += (typeof teamAvatar==='function') ? teamAvatar(crew.name, color, 34)
-        : '<div style="width:34px;height:34px;border-radius:50%;background:'+color+';color:#fff;font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center;flex:none">'+(crew.name||'?').trim().charAt(0).toUpperCase()+'</div>';
-      html += '<div style="flex:1;min-width:0"><div style="font-weight:700;font-size:14.5px;color:var(--text)">'+escHtml(crew.name)+'</div><div style="font-size:11px;color:var(--muted)">'+laneJobs.length+' stop'+(laneJobs.length===1?'':'s')+'</div></div>';
-      html += '<span style="font-size:13px;font-weight:700;color:'+_noteCol+';white-space:nowrap">'+dispatchFmtTotal(spanMins)+'</span>';
+      var _noteCol = _pct>=90?'var(--bad)':(_pct>=60?'#c2410c':'var(--text)');
+      // A finish time is only claimed when a promised time anchors the clock.
+      var _when = !sim ? 'no stops yet' : sim.anchored ? 'leave '+dispatchFmtClock(sim.startMins)+' &rarr; done ~'+dispatchFmtClock(sim.endMins) : 'no promised times';
+      html += '<div ondragover="dispatchOnDragOver(event)" ondrop="dispatchOnDrop(event, \''+id+'\')" style="background:var(--surface);border:1px solid var(--border);border-top:3px solid '+color+';border-radius:12px;padding:8px 10px 4px;min-height:60px">';
+      html += '<div style="display:flex;align-items:center;gap:8px">';
+      html += '<span style="width:24px;height:24px;border-radius:50%;background:'+color+';color:#fff;font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center;flex:none">'+escHtml((crew.name||'?').trim().charAt(0).toUpperCase())+'</span>';
+      html += '<b style="font-size:13.5px">'+escHtml(crew.name)+'</b>';
+      html += '<span style="font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0">'+laneJobs.length+' stop'+(laneJobs.length===1?'':'s')+' &middot; '+_when+'</span>';
+      html += '<span title="'+_pct+'% of an 8-hour day" style="margin-left:auto;font-size:13px;font-weight:700;color:'+_noteCol+';white-space:nowrap">'+(sim ? dispatchFmtTotal(spanMins) : '')+'</span>';
+      if(routeUrl) html += '<a href="'+routeUrl+'" target="_blank" rel="noopener" title="Open this driver\'s stops in order in Google Maps" style="font-size:11px;font-weight:600;color:#0d6efd;background:rgba(13,110,253,.08);border:1px solid rgba(13,110,253,.35);border-radius:6px;padding:2px 7px;white-space:nowrap;text-decoration:none">Maps</a>';
       html += '</div>';
-      html += '<div style="height:8px;border-radius:5px;background:var(--surface2);overflow:hidden;margin-bottom:5px"><div style="height:100%;width:'+_pct+'%;background:'+_barCol+';border-radius:5px"></div></div>';
-      html += '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><span style="font-size:11px;font-weight:600;color:'+_noteCol+'">'+_note+'</span><span style="display:inline-flex;align-items:center;gap:8px">';
-      html += '<span title="'+(sim && sim.anchored ? 'The latest they can leave and still make every promised drop' : 'Nothing is promised on this run, so the clock beside each stop is measured from a nominal 8am start')+'" style="font-size:10px;color:var(--muted)">'+(sim && sim.anchored ? 'Leave by '+dispatchFmtClock(sim.startMins) : 'No promised times') + '</span>';
-      if(routeUrl) html += '<a href="'+routeUrl+'" target="_blank" rel="noopener" title="Open this driver\'s stops in order in Google Maps" style="font-size:11px;font-weight:600;color:#0d6efd;background:rgba(13,110,253,.08);border:1px solid rgba(13,110,253,.35);border-radius:6px;padding:3px 8px;white-space:nowrap;text-decoration:none;display:inline-flex;align-items:center;gap:4px">'+lineIcon('directions',13)+' Maps</a>';
-      html += '</span></div>';
-      html += '</div>';
-      // lane body: stops
-      html += '<div style="padding:11px">';
+      html += '<div title="'+_pct+'% of an 8-hour day" style="height:4px;border-radius:3px;background:var(--surface2);overflow:hidden;margin:6px 0 4px"><div style="height:100%;width:'+_pct+'%;background:'+_barCol+'"></div></div>';
       if(!laneJobs.length){
-        html += '<div style="font-size:12.5px;color:var(--muted);text-align:center;padding:16px;font-style:italic">No stops yet &mdash; assign one above.</div>';
+        html += '<div style="font-size:12px;color:var(--muted);text-align:center;padding:8px;font-style:italic">Drag a stop here, or use &#8943; on a stop.</div>';
       } else {
         var warns = sim.warnings;
         var _unkSeen = {};
@@ -1782,16 +1742,13 @@ async function renderDispatch(){
           if(uj._cityUnknown && !_unkSeen[uKey]){ _unkSeen[uKey] = true; warns.push('&ldquo;'+escHtml(uj.city||'?')+'&rdquo; not in the town list &mdash; times use a 20m guess'); }
         });
         sim.steps.forEach(function(s){ html += dispatchRenderCard(s.job, s); });
-        if(warns.length){
-          html += '<div style="margin-top:6px;font-size:11px;color:#d97706;background:#f59e0b18;border:1px solid #f59e0b55;border-radius:6px;padding:4px 8px;line-height:1.4">&#9888; '+warns.join('; ')+'</div>';
-        }
+        if(warns.length) html += '<div style="margin:4px 0;font-size:11px;color:#d97706;background:#f59e0b18;border:1px solid #f59e0b55;border-radius:6px;padding:3px 8px;line-height:1.4">&#9888; '+warns.join('; ')+'</div>';
       }
-      html += '</div>';
       html += '</div>';
     });
     html += '</div>';
   } else {
-    html += '<div style="text-align:center;padding:30px;color:var(--muted);font-size:14px">Pick at least one driver above to start dispatching.</div>';
+    html += '<div style="text-align:center;padding:30px;color:var(--muted);font-size:14px">Tick who&rsquo;s working above to start dispatching.</div>';
   }
   host.innerHTML = html;
   dispatchFillMissingCoords();
