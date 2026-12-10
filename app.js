@@ -6302,7 +6302,7 @@ async function renderDayRoad(dateS){
   var total=legs.length, pct=Math.round(done/total*100);
   var sz=MASCOT_SIZE['truck-r'], h=54, w=Math.round(sz[0]*h/sz[1]);
   var label = done===total
-    ? '<b>All '+total+' bin stops done.</b> Back at the yard.'
+    ? '<b>All '+total+' bin stops done!</b>'
     : '<b>'+done+' of '+total+'</b> bin stops done today';
   el.innerHTML='<div class="dday-road">'
     +'<div class="dday-top"><span>'+label+'</span><span class="dday-end">back at the yard</span></div>'
