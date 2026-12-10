@@ -45,7 +45,7 @@ var PAGE_TOURS = [
   ]},
   { view:'dispatch', label:'Dispatch', icon:'🚚', section:'Operations', summary:'The daily route-planning board for bin trips.', steps:[
     { sel:'[data-tour="dispatch-summary"]', title:'Day summary', body:'The header shows which day you are planning and a quick tally — how many bin jobs there are, the rough total time, and how many money-saving paired trips were found.' },
-    { sel:'[data-tour="dispatch-fill"]', title:'Fill unassigned button', body:'Auto-assigns only the jobs that still have no driver, leaving any you set by hand untouched. The grey button beside it wipes everything and reshuffles from scratch.' },
+    { sel:'[data-tour="dispatch-fill"]', title:'Make plans', body:'Makes at least 3 even-day plans side by side, for the stops with no driver or the whole day. Nothing saves until you pick one and press Use.' },
     { sel:'[data-tour="dispatch-combo-info"]', title:'Paired trips', body:'A PAIRED trip handles both a pickup and a delivery in one run, so the empty bin goes straight to the next customer instead of back to the yard — about 6–10 minutes saved.' },
     { sel:'[data-tour="dispatch-working"]', title:'Working today', body:'Click a crew member to toggle whether they are working this day; only the ones turned on get a route lane and become assignable.' },
     { sel:'[data-tour="dispatch-unassigned"]', title:'Unassigned pool', body:'Holds every stop with no driver yet, with a count in the header. Tap 👤 Assign on a card and pick a driver — the stop jumps to that lane (dragging a card still works too).' },
