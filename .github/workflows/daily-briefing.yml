@@ -29,8 +29,9 @@ on:
   # winter, so this drifts to 7:45 AM in November — earlier is harmless, the
   # board still waits for 9.
   repository_dispatch:
-    # 'briefing' = the morning briefing; 'driving' = the afternoon driving report (Jake 2026-11-13).
-    types: [briefing, driving]
+    # 'briefing' = the morning briefing; 'driving' = the afternoon driving report (Jake 2026-11-13);
+    # 'night' = the 6:40 PM night message (Jake 2026-12-10).
+    types: [briefing, driving, night]
   workflow_dispatch:        # so it can be tested without waiting for 9 AM
     inputs:
       sample_text:
@@ -60,7 +61,7 @@ jobs:
   speak:
     runs-on: ubuntu-latest
     env:
-      KIND: ${{ github.event.action == 'driving' && 'driving' || 'briefing' }}
+      KIND: ${{ github.event_name == 'repository_dispatch' && github.event.action || 'briefing' }}
     permissions:
       contents: write       # to publish the Release asset
     steps:
@@ -96,7 +97,7 @@ jobs:
           # Only set on a manual run — the 8:45 dispatch carries no inputs, so it always speaks real numbers.
           BRIEFING_TEXT: ${{ github.event.inputs.sample_text }}
           VOICE_COACH: ${{ secrets.VOICE_COACH }}
-          BRIEFING_KIND: ${{ github.event.action == 'driving' && 'driving' || 'briefing' }}
+          BRIEFING_KIND: ${{ env.KIND }}
         run: python scripts/build_briefing.py
 
       - name: Encode to mp3

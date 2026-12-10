@@ -3012,10 +3012,12 @@
     var BRIEF_URL = 'https://github.com/soramithril/jeffs-junk/releases/download/briefing/';
     // Each message opens at its own time on weekdays. The morning briefing at 8:45, the
     // moment the app wakes the TV (Jake 2026-12-10; 9:00 before that, 7:00 from 12-04),
-    // and the driving report at 1 PM.
+    // the driving report at 1 PM, and the night message at 6:40, just before the app
+    // switches the TV off at 6:45.
     var ANNOUNCE = {
       briefing: { asset:'briefing.mp3', h:8,  m:45 },
-      driving:  { asset:'driving.mp3',  h:13, m:0 }
+      driving:  { asset:'driving.mp3',  h:13, m:0 },
+      night:    { asset:'night.mp3',    h:18, m:40 }
     };
 
     // ── wall telemetry ──────────────────────────────────────────────────────
@@ -3024,7 +3026,7 @@
     // standing at the wall saying "silence". Every notable event goes to the
     // proxy's tv-log action (function log only, no auth, no Geotab, nothing
     // stored). Fire-and-forget: telemetry must never be able to break the board.
-    var TV_BUILD = '2026-12-10-haul';
+    var TV_BUILD = '2026-12-10-night';
     function tvLog(event, detail){
       try{
         fetch(SUPABASE_URL + '/functions/v1/geotab-proxy', {
@@ -3043,7 +3045,7 @@
     // a Yodeck restart inside the window is the one case that plays it twice.
     var BRIEF_WINDOW_MS = 30 * 60 * 1000;
     var _hashArgs = new URLSearchParams((location.hash||'').replace(/^#/,''));
-    var _played = { briefing:_hashArgs.get('b') || '', driving:_hashArgs.get('d') || '' };
+    var _played = { briefing:_hashArgs.get('b') || '', driving:_hashArgs.get('d') || '', night:_hashArgs.get('n') || '' };
 
     // When today's message may start.
     function opensToday(kind){
@@ -3132,7 +3134,7 @@
           // reload — without this the board stranded on the "needs display link"
           // gate after every update until someone reloaded it by hand.
           var frag = _tvCreds ? ('#e='+encodeURIComponent(_tvCreds.email)+'&p='+encodeURIComponent(_tvCreds.pass)
-                                 +'&b='+encodeURIComponent(_played.briefing)+'&d='+encodeURIComponent(_played.driving)) : '';
+                                 +'&b='+encodeURIComponent(_played.briefing)+'&d='+encodeURIComponent(_played.driving)+'&n='+encodeURIComponent(_played.night)) : '';
           tvLog('reload-for-update');
           location.replace(location.pathname + '?r=' + Date.now() + frag);
         }
