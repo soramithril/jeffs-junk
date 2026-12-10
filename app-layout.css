@@ -1,0 +1,21 @@
+/* Dashboard layout switch (app-layout.js). Placements only: nothing here colours a card.
+   The middle column is the widest because it holds the four bin photos and the job rows. */
+.jjl-grid{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1fr);
+  gap:18px;
+  align-items:start;
+  margin-bottom:8px;
+}
+.jjl-col{min-width:0;display:flex;flex-direction:column}
+
+.jjl-toggle{
+  display:inline-flex;align-items:center;gap:6px;
+  padding:6px 12px;border-radius:999px;
+  border:1px solid var(--border);background:var(--surface);
+  font:inherit;font-size:12px;font-weight:700;color:var(--text-secondary);
+  cursor:pointer;
+}
+.jjl-toggle:hover{border-color:var(--border-strong);color:var(--text)}
+/* Three columns need the room; narrower screens always get today's layout. */
+@media (max-width:1399px){ .jjl-toggle{display:none} }
