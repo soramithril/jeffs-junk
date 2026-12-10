@@ -3,7 +3,7 @@
 
      left    Needs you, Review follow-ups, Entered today
      middle  Bins available now (the four bins), Today's jobs
-     right   Crew and vehicles, Waiting on a call
+     right   Crew and vehicles, Waiting on a call, Maybe
      bottom  Bins currently out, full width, where it already is
 
    The real cards are MOVED into three columns and put back, never rebuilt, so every
@@ -19,8 +19,14 @@
   var COLS = {
     left:  ['dash-needs-you', 'dash-review-followups', 'sec-bookings'],
     mid:   ['card-binavail', 'card-today-jobs'],
-    right: ['card-fleetcrew', 'card-will-call']
+    right: ['card-fleetcrew', 'card-will-call', 'card-maybe-jobs']
   };
+  // The search box sits on the date's line in this layout (app-layout.css), too short
+  // for the full wording, so it gets a shorter one there.
+  var search = document.getElementById('global-search-input');
+  if (!search) throw new Error('app-layout.js: #global-search-input is missing from the dashboard');
+  var SEARCH_LONG = search.placeholder;
+  var SEARCH_SHORT = 'Customer calling? Name, phone or address';
 
   function chosen(){ try { return localStorage.getItem(KEY) === 'new'; } catch (e) { return false; } }
 
@@ -67,6 +73,7 @@
 
   function apply(){
     if (chosen() && WIDE.matches) on(); else off();
+    search.placeholder = document.getElementById('jjl-grid') ? SEARCH_SHORT : SEARCH_LONG;
     var b = document.getElementById('jjl-toggle');
     if (b) b.lastChild.textContent = chosen() ? 'Classic layout' : 'New layout';
   }

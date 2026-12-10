@@ -1,0 +1,92 @@
+/* Maybe jobs (app-maybe.js). Amber is "waiting on someone", the same family as Waiting on
+   a call; green is the yes. The folder is the iPhone home-screen folder: a rounded tile of
+   little icons that opens into a big rounded panel over a dimmed page. No backdrop blur:
+   blurring a full-screen picture is what made the Halloween theme crawl. */
+
+.badge-maybe{background:rgba(217,119,6,.12);color:#b45309;}
+
+/* ── Booking form: the tick box, left of Close / Save ── */
+.mbf-tick{
+  margin-right:auto;display:inline-flex;align-items:center;gap:8px;
+  padding:8px 12px;border-radius:10px;border:1px solid var(--border);
+  font-size:13px;font-weight:700;color:var(--text-secondary);cursor:pointer;user-select:none;
+}
+.mbf-tick input{width:16px;height:16px;margin:0;accent-color:#d97706}
+.mbf-tick.on{background:rgba(245,158,11,.12);border-color:rgba(217,119,6,.5);color:#b45309}
+#save-btn.mbf-save{background:#d97706;border-color:#d97706;color:#fff}
+
+/* ── Dashboard: jump-bar chip and the folder card ── */
+.djj-seg-badge.mbf-seg-badge{background:rgba(245,158,11,.18);color:#b45309}
+.mbf-card{padding:0;overflow:hidden;cursor:pointer}
+.mbf-head{padding:16px 20px 0}
+.mbf-head-sub{font-size:12px;color:var(--muted);margin-top:2px}
+.mbf-body{display:flex;align-items:center;gap:18px;padding:14px 20px 18px}
+.jjl-col .mbf-body{flex-direction:column;gap:10px;text-align:center}
+.mbf-tile{
+  width:124px;height:124px;flex:none;box-sizing:border-box;border-radius:30px;padding:14px;
+  display:grid;grid-template-columns:repeat(3,1fr);gap:8px;align-content:start;justify-items:center;
+  background:linear-gradient(160deg,color-mix(in oklab,var(--surface) 96%,#fff),color-mix(in oklab,var(--surface) 86%,#94a3b8));
+  border:1px solid var(--border);
+  box-shadow:0 10px 24px rgba(0,0,0,.10),inset 0 1px 0 rgba(255,255,255,.8);
+  transition:transform .22s cubic-bezier(.22,1.2,.36,1);
+}
+.mbf-card:hover .mbf-tile{transform:scale(1.05)}
+.mbf-mini{display:flex;align-items:center;justify-content:center;width:26px;height:26px}
+.mbf-count{font-size:15px;font-weight:800;color:var(--text)}
+.mbf-sub{font-size:12px;color:var(--muted);margin-top:2px}
+.mbf-oldest{display:inline-block;margin-top:8px;font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;background:rgba(100,116,139,.12);color:var(--text-secondary)}
+.mbf-oldest.old,.mbf-wait.old{background:rgba(220,38,38,.10);color:#b91c1c}
+
+/* ── The folder, opened ── */
+.modal-overlay.mbf-overlay{background:rgba(15,23,19,.55)}
+.mbf-open{display:flex;flex-direction:column;align-items:center;max-width:94vw}
+.mbf-title{font-size:34px;font-weight:800;color:#fff;letter-spacing:-.5px;text-shadow:0 2px 12px rgba(0,0,0,.3)}
+.mbf-title-sub{font-size:14px;color:rgba(255,255,255,.85);margin:4px 0 18px;text-align:center}
+.mbf-panel{
+  width:min(820px,92vw);max-height:68vh;overflow-y:auto;box-sizing:border-box;
+  border-radius:38px;padding:22px;
+  background:color-mix(in oklab,var(--surface) 90%,transparent);
+  border:1px solid rgba(255,255,255,.5);
+  box-shadow:0 30px 80px rgba(0,0,0,.35);
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;
+}
+/* Grows out of the tile that was clicked (transform-origin is set by openMaybeFolder).
+   Plays even with Windows animations off: without it the folder just blinks in. */
+.mbf-overlay.open .mbf-panel{animation:mbfGrow .42s cubic-bezier(.22,1.12,.36,1) both}
+.mbf-overlay.open .mbf-title,.mbf-overlay.open .mbf-title-sub,.mbf-overlay.open .mbf-close{animation:mbfFade .3s ease both}
+@keyframes mbfGrow{from{opacity:0;transform:scale(.3)}to{opacity:1;transform:scale(1)}}
+@keyframes mbfFade{from{opacity:0}to{opacity:1}}
+
+.mbf-job{
+  background:var(--surface);border-radius:22px;padding:14px;border:1px solid var(--border);
+  box-shadow:0 4px 14px rgba(0,0,0,.06);cursor:pointer;transition:transform .15s;min-width:0;
+}
+.mbf-job:hover{transform:translateY(-2px)}
+.mbf-job-top{display:flex;align-items:center;gap:10px;min-width:0}
+.mbf-job-name{font-weight:800;font-size:15px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mbf-job-svc{font-size:12px;color:var(--muted)}
+.mbf-job-mid{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:12px 0 10px;font-size:13px;color:var(--text)}
+.mbf-wait{font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;background:rgba(100,116,139,.12);color:var(--text-secondary);white-space:nowrap}
+.mbf-job-btns{display:flex;gap:8px}
+.mbf-btn{
+  flex:1;display:inline-flex;align-items:center;justify-content:center;
+  border-radius:12px;padding:8px 6px;font:inherit;font-weight:700;font-size:12px;white-space:nowrap;
+  border:1px solid var(--border);background:var(--surface);color:var(--text-secondary);
+  cursor:pointer;text-decoration:none;
+}
+.mbf-btn.mbf-yes,.btn.mbf-yes{background:#16a34a;border-color:#16a34a;color:#fff}
+.mbf-close{
+  margin-top:18px;font:inherit;font-size:13px;font-weight:700;color:#fff;cursor:pointer;
+  padding:8px 22px;border-radius:999px;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.4);
+}
+
+/* ── Job pop-up ── */
+.mbf-detail{margin-bottom:14px}
+.mbf-detail-bar{
+  padding:12px 14px;border-radius:12px;margin-bottom:10px;
+  background:rgba(245,158,11,.12);border:1.5px solid rgba(217,119,6,.45);
+  color:#b45309;font-weight:800;font-size:15px;
+}
+.mbf-detail-btns{display:flex;gap:8px}
+.mbf-detail-btns .btn{flex:1;justify-content:center;padding:12px;font-weight:700}
+.mbf-detail-note{font-size:12px;color:var(--muted);margin-top:8px}

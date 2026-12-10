@@ -253,6 +253,7 @@ async function renderTodayBookings(){
   var r = await db.from('jobs')
     .select('job_id,name,service,address,city,bin_size,date,created_by,created_at,status,email_sent,email_confirmed,no_email')
     .gte('created_at', startISO).lt('created_at', endISO)
+    .neq('status', 'Maybe')   // a maybe isn't a booking until the customer says yes
     .order('created_at', { ascending: false });
   if(r.error){ host.innerHTML = '<div style="color:var(--muted);font-size:12px;padding:8px 16px">Could not load bookings.</div>'; return; }
   var list = r.data || [];
