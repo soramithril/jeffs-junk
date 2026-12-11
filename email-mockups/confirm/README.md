@@ -10,6 +10,7 @@ Each one has a sister among the 2026-12-04 review-request emails:
 | C | Cream postcard, rounded retro font | Five bins in a gravel yard as a postcard, stamp + postmark kept off the decals | Swash draws under "on its way!" |
 | D | Big show, yellow | Green Hino truck on yellow rays | Scrolling ticker top and bottom, shine on "COMING!" |
 | E | Clean white, tappable tiles | The driveway photo with round corners; the Hino truck in "When we show up" | Tick draws into the "Confirmed" chip |
+| F | Big-brand look from Jake's Pinterest picks (see PINTEREST-RESEARCH.md) | Driveway photo in an arch breaking out of the green, size sticker; bin with fact bubbles; truck standing on its panel | Shine across "BOOKED!" |
 
 All five share the same facts, in the same order: Hi {name} → drop-off and pick-up date
 tiles → rental duration → address and driveway side → what can't go in (with the real

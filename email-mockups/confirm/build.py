@@ -757,7 +757,248 @@ def build_E(P):
                  row(img(pics['hero'], "A green Jeff's Junk bin on the left side of a driveway"), '#FFFFFF'))
     return page(T, hero_rows, build_body(T, P, pics), "You're all set")
 
-BUILDERS = dict(A=build_A, B=build_B, C=build_C, D=build_D, E=build_E)
+# ---- F: the "big brand" look from Jake's Pinterest picks (2026-12-11): a spaced line over a
+#      huge headline, the photo in an arch that breaks out of the green, a progress tracker,
+#      fact bubbles round the real bin, ✗ pills, wavy section edges, the truck breaking out
+#      of its panel. Curves are pictures (email can't draw them); facts stay live text.
+CREAM_F, INK_F, PALE_F = '#FBF6EA', '#0B3D22', '#A9D3B6'
+
+def supersample(size, draw_fn, mode='RGBA', bg=(0, 0, 0, 0), k=3):
+    """Draws at k times the size, then shrinks: smooth edges on curves Pillow can't anti-alias."""
+    big = Image.new(mode, (size[0] * k, size[1] * k), bg)
+    draw_fn(ImageDraw.Draw(big), k)
+    return big.resize(size, Image.LANCZOS)
+
+def wave(top, bottom, height_css=36, amp_css=10, waves=1.25, phase=0.0):
+    """A soft wave from one section colour into the next."""
+    size = (WW, height_css * S)
+    def draw(d, k):
+        w, h = size[0] * k, size[1] * k
+        d.rectangle((0, 0, w, h), fill=rgba(bottom))
+        pts = [(x, h / 2 + amp_css * S * k * math.sin(phase + x / w * waves * 2 * math.pi)) for x in range(0, w + 1, 6)]
+        d.polygon([(0, 0)] + pts + [(w, 0)], fill=rgba(top))
+    return supersample(size, draw)
+
+def spaced(text, fnt, fill, tracking, width=WW, bg=None, pad_y=0):
+    """A short line in widely spaced capitals (the 'H E R E ' S  Y O U R' look)."""
+    widths = [fnt.getlength(c) for c in text]
+    total = sum(widths) + tracking * (len(text) - 1)
+    asc = -fnt.getbbox('H', anchor='ls')[1]
+    im = Image.new('RGBA', (width, asc + 2 * pad_y), rgba(bg) if bg else (0, 0, 0, 0))
+    d, x = ImageDraw.Draw(im), (width - total) / 2
+    for c, w in zip(text, widths):
+        d.text((x, pad_y + asc), c, font=fnt, anchor='ls', fill=rgba(fill))
+        x += w + tracking
+    return im
+
+def arch_hero(bin_label):
+    """The driveway photo in an arch with a white rim, straddling the green and the cream,
+    and a round size sticker on the rim (one picture per bin size when this goes live)."""
+    aw, ah = 420 * S, 440 * S
+    src = v2('driveway-day.png')
+    crop_w = int(src.height * aw / ah)
+    photo = src.crop((0, 0, crop_w, src.height)).resize((aw, ah), Image.LANCZOS)
+    def arch_mask(w, h):
+        def draw(d, k):
+            d.ellipse((0, 0, w * k, w * k), fill=255)
+            d.rectangle((0, w * k // 2, w * k, h * k), fill=255)
+        return supersample((w, h), draw, mode='L', bg=0)
+    rim = 8 * S
+    H = ah + rim * 2 + 40 * S
+    hero = Image.new('RGBA', (WW, H), rgba(CREAM_F))
+    hero.paste(rgba(GREEN), (0, 0, WW, int(H * 0.46)))
+    x0, y0 = (WW - aw) // 2, 6 * S
+    outer = arch_mask(aw + 2 * rim, ah + 2 * rim)
+    sh = Image.new('L', hero.size, 0)
+    sh.paste(outer.point(lambda v: v * 70 // 255), (x0 - rim + 6 * S, y0 + 14 * S))
+    hero.paste((10, 40, 25, 255), (0, 0), sh.filter(ImageFilter.GaussianBlur(14 * S)))
+    hero.paste((255, 255, 255, 255), (x0 - rim, y0), outer)
+    hero.paste(photo, (x0, y0 + rim), arch_mask(aw, ah))
+    # size sticker on the right-hand rim
+    r = 56 * S
+    cx, cy = x0 + aw - 6 * S, y0 + 150 * S
+    def sticker(d, k):
+        d.ellipse((0, 0, 2 * r * k, 2 * r * k), fill=(255, 255, 255, 255))
+        d.ellipse((7 * S * k, 7 * S * k, (2 * r - 7 * S) * k, (2 * r - 7 * S) * k), outline=rgba(GREEN), width=4 * S * k)
+    st = supersample((2 * r, 2 * r), sticker)
+    sd = ImageDraw.Draw(st)
+    num, word = bin_label.split(' ')
+    sd.text((r, r + 8 * S), num, font=font('anton', 50 * S), anchor='ms', fill=rgba(GREEN_DK))
+    sd.text((r, r + 32 * S), word.upper(), font=font('archivo', 15 * S), anchor='ms', fill=rgba(GREEN_DK))
+    st = st.rotate(-10, resample=Image.BICUBIC, expand=True)
+    hero.alpha_composite(st, (cx - st.width // 2, cy - st.height // 2))
+    return hero
+
+def tracker():
+    """Three steps on one line: booked (done), drop-off (next), pick-up (later).
+    Centres at 100, 300 and 500 css px so a three-column table of live dates lines up under it."""
+    size = (WW, 74 * S)
+    cy, r = 37 * S, 27 * S
+    xs = [100 * S, 300 * S, 500 * S]
+    def draw(d, k):
+        K = lambda v: v * k
+        d.rectangle((K(xs[0]), K(cy - 3 * S), K(xs[1]), K(cy + 3 * S)), fill=rgba(GREEN))
+        for x in range(xs[1], xs[2], 20 * S):
+            d.rounded_rectangle((K(x + 4 * S), K(cy - 3 * S), K(x + 14 * S), K(cy + 3 * S)), radius=K(3 * S), fill=rgba(PALE_F))
+        for i, x in enumerate(xs):
+            col = GREEN if i < 2 else PALE_F
+            d.ellipse((K(x - r), K(cy - r), K(x + r), K(cy + r)), fill=rgba(GREEN) if i == 0 else (255, 255, 255, 255),
+                      outline=rgba(col), width=K(5 * S))
+        x = xs[0]                                        # tick
+        d.line([(K(x - 11 * S), K(cy + 1 * S)), (K(x - 3 * S), K(cy + 9 * S)), (K(x + 12 * S), K(cy - 8 * S))],
+               fill=(255, 255, 255, 255), width=K(5 * S), joint='curve')
+        for x, col, sgn in ((xs[1], GREEN, 1), (xs[2], PALE_F, -1)):   # drop-off points down, pick-up up
+            tail, neck, tip = cy - 11 * S * sgn, cy + 1 * S * sgn, cy + 13 * S * sgn
+            d.rectangle((K(x - 3 * S), K(min(tail, neck)), K(x + 3 * S), K(max(tail, neck))), fill=rgba(col))
+            d.polygon([(K(x - 10 * S), K(neck)), (K(x + 10 * S), K(neck)), (K(x), K(tip))], fill=rgba(col))
+    return supersample(size, draw, bg=rgba(CREAM_F))
+
+def bin_bubbles(bin_label):
+    """The real bin with three round fact bubbles and curly lines pointing at it."""
+    b = fit_width(bin14(), 360 * S)
+    H = b.height + 130 * S
+    im = Image.new('RGBA', (WW, H), rgba(CREAM_F))
+    bx, by = (WW - b.width) // 2, 84 * S
+    paste_with_shadow(im, b, bx, by, shadow_alpha=80, shadow_h=0.09, colour=(40, 35, 20))
+    r = 50 * S
+    # every line ends on bare steel (the hook end, the top corner, the plain right-hand end),
+    # never on a decal; places measured on the 360 px wide bin
+    bubbles = [((70 * S, 70 * S), bin_label.upper().split(' '), (bx + 40 * S, by + 90 * S)),
+               ((530 * S, 66 * S), ['FILL TO', 'THE TOP'], (bx + 350 * S, by + 22 * S)),
+               ((528 * S, H - 66 * S), ['8 AM –', '8 PM'], (bx + 345 * S, by + 130 * S))]
+    lines = Image.new('RGBA', im.size, (0, 0, 0, 0))
+    def draw(d, k):
+        for (cx, cy), _, (tx, ty) in bubbles:
+            ang = math.atan2(ty - cy, tx - cx)
+            sx, sy = cx + (r + 6 * S) * math.cos(ang), cy + (r + 6 * S) * math.sin(ang)
+            mx, my = (sx + tx) / 2, (sy + ty) / 2
+            c1 = (mx + (sy - ty) * 0.35, my - (sx - tx) * 0.35)     # bend the line into a gentle S
+            c2 = (mx - (sy - ty) * 0.35, my + (sx - tx) * 0.35)
+            pts = []
+            for i in range(41):
+                t = i / 40
+                px = (1-t)**3*sx + 3*(1-t)**2*t*c1[0] + 3*(1-t)*t*t*c2[0] + t**3*tx
+                py = (1-t)**3*sy + 3*(1-t)**2*t*c1[1] + 3*(1-t)*t*t*c2[1] + t**3*ty
+                pts.append((px * k, py * k))
+            d.line(pts, fill=rgba(INK_F), width=3 * S * k, joint='curve')
+            d.ellipse(((tx - 6 * S) * k, (ty - 6 * S) * k, (tx + 6 * S) * k, (ty + 6 * S) * k), fill=rgba(INK_F))
+        for (cx, cy), _, _ in bubbles:
+            d.ellipse(((cx - r) * k, (cy - r) * k, (cx + r) * k, (cy + r) * k), fill=(255, 255, 255, 255),
+                      outline=rgba(GREEN), width=4 * S * k)
+    im.alpha_composite(supersample(im.size, draw))
+    d = ImageDraw.Draw(im)
+    for (cx, cy), words, _ in bubbles:
+        big = len(words[0]) <= 3
+        f1 = font('anton', (40 if big else 22) * S)
+        f2 = font('archivo', (14 if big else 15) * S)
+        d.text((cx, cy + (6 if big else -3) * S), words[0], font=f1, anchor='ms', fill=rgba(GREEN_DK))
+        d.text((cx, cy + (26 if big else 20) * S), words[1], font=f2 if big else font('anton', 22 * S), anchor='ms', fill=rgba(GREEN_DK))
+    return im
+
+def truck_breakout():
+    """The truck standing on the top edge of a white panel; the panel carries on below as HTML."""
+    t = fit_width(trim(v2('truck-34-cutout.png')), 440 * S)
+    over = int(t.height * 0.72)                 # how much of the truck stands above the panel
+    im = Image.new('RGBA', (WW, t.height + 6 * S), rgba(CREAM_F))
+    ImageDraw.Draw(im).rounded_rectangle((24 * S, over, WW - 24 * S, im.height + 40 * S), radius=26 * S, fill=(255, 255, 255, 255))
+    paste_with_shadow(im, t, (WW - t.width) // 2, 0, shadow_alpha=60, shadow_h=0.07, colour=(30, 40, 30))
+    return im
+
+def build_F(P):
+    T = dict(outer='#E4EFE7', body=CREAM_F)
+    hl = dict(fg=GREEN, underline=YELLOW, u_off=10 * S, u_th=11 * S)
+    pics = {}
+    pics['logo'] = P.add(logo_pill(border='#D5EADB'), 'logo.png')
+    # spaced line + huge headline, one GIF with a shine across BOOKED!
+    kick = spaced("YOUR BIN IS", font('archivo', 24 * S), '#DDF1E4', 14 * S, bg=GREEN, pad_y=6 * S)
+    word, info = headline(['*BOOKED!*'], font('anton', 150 * S), '#FFFFFF', hl=dict(fg=YELLOW), bg=GREEN, top=4 * S, bottom=0)
+    base = Image.new('RGBA', (WW, kick.height + word.height + 18 * S), rgba(GREEN))
+    base.alpha_composite(kick, (0, 22 * S))
+    base.alpha_composite(word, (0, kick.height + 18 * S))
+    mask = Image.new('L', base.size, 0)
+    mask.paste(info['mask'], (0, kick.height + 18 * S))
+    frames, durs = shine_frames(base, mask)
+    pics['head'] = P.gif(frames, durs, 'headline.gif', GREEN)
+    pics['hero'] = P.add(arch_hero(F['bin_size']), 'driveway.jpg', 'jpg', quality=82)
+    pics['track'] = P.add(tracker(), 'tracker.png')
+    hd = lambda text, name: P.add(headline([text], font('anton', 52 * S), INK_F, hl=hl, top=18 * S, bottom=14 * S)[0], name)
+    pics['h_bin'] = hd('MEET YOUR *BIN*', 'h_bin.png')
+    pics['bubbles'] = P.add(bin_bubbles(F['bin_size']), 'bin.jpg', 'jpg', quality=84)
+    pics['h_cant'] = hd('WHAT *CAN’T* GO IN', 'h_cant.png')
+    pics['bin4'] = P.add(small_bin('assets/bin-4yd.png', '#FFFFFF', 200), 'bin-4yd.jpg', 'jpg')
+    pics['bin7'] = P.add(small_bin('assets/bin-7yd.png', '#FFFFFF', 200), 'bin-7yd.jpg', 'jpg')
+    pics['w1'] = P.add(wave(CREAM_F, GREEN), 'wave1.png')
+    pics['h_time'] = P.add(headline(['WHEN WE *SHOW UP*'], font('anton', 52 * S), '#FFFFFF',
+                                    hl=dict(fg=YELLOW), bg=GREEN, top=22 * S, bottom=10 * S)[0], 'h_time.png')
+    pics['w2'] = P.add(wave(GREEN, CREAM_F, phase=math.pi), 'wave2.png')
+    pics['truck'] = P.add(truck_breakout(), 'truck.jpg', 'jpg', quality=84)
+    pics['thumbs'] = P.add(thumbs(CREAM_F), 'thumbs.jpg', 'jpg')
+    B = STACK_BODY
+    def cell(html_, bg, pad):
+        return row(f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="padding:{pad};font-family:{B};">{html_}</td></tr></table>', bg)
+    o = []
+    o.append(row(img(pics['logo'], "Jeff's Junk"), GREEN, '26px 0 0'))
+    o.append(row(img(pics['head'], 'Your bin is booked!'), GREEN))
+    o.append(row(img(pics['hero'], "A green Jeff's Junk 14 yard bin on the left side of a driveway"), CREAM_F))
+    o.append(cell(f'''<div style="font-family:{STACK_BLACK};font-size:30px;line-height:36px;font-weight:900;color:{INK_F};text-align:center;">Hi {esc(F['name'])}!</div>
+<div style="font-size:18px;line-height:27px;color:#3B3226;text-align:center;padding-top:8px;">This is a confirmation that your <b>{esc(F['bin_size'])} bin</b> will be dropped off on <b>{esc(F['drop_full'])}</b>.</div>''', CREAM_F, '22px 32px 14px'))
+    o.append(row(img(pics['track'], 'Booked, then drop-off, then pick-up'), CREAM_F, '6px 0 0'))
+    step = lambda label, day, col: f'''<td width="33%" align="center" valign="top" style="font-family:{B};padding:6px 4px 0;">
+<div style="font-size:12px;letter-spacing:2px;font-weight:800;color:{col};text-transform:uppercase;">{label}</div>
+<div style="font-family:{STACK_BLACK};font-size:20px;line-height:26px;font-weight:900;color:{INK_F};padding-top:2px;">{day}</div></td>'''
+    o.append(row(f'''<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+{step('Booked', 'Done', GREEN)}{step('Drop-off', esc(F['drop_full']), GREEN)}{step('Pick-up', esc(F['pick_full']), '#5E8F6E')}
+</tr></table>
+<table role="presentation" align="center" cellpadding="0" cellspacing="0" style="margin:16px auto 0;"><tr><td bgcolor="{INK_F}" style="border-radius:30px;padding:9px 22px;font-family:{B};color:#FFFFFF;font-size:15px;font-weight:800;letter-spacing:1px;">
+RENTAL DURATION&nbsp;&nbsp;<span style="color:{YELLOW};">{esc(F['duration'].upper())}</span></td></tr></table>''', CREAM_F, '0 0 30px'))
+    o.append(row(img(pics['h_bin'], 'Meet your bin'), CREAM_F, '10px 0 0'))
+    o.append(row(img(pics['bubbles'], '14 yard bin. Drops 8 AM to 8 PM. Fill to the top, never over.'), CREAM_F))
+    o.append(cell(f'''<div style="font-family:{STACK_BLACK};font-size:22px;line-height:28px;font-weight:900;color:{INK_F};text-align:center;">Nothing higher than the top of the bin.</div>
+<div style="font-size:17px;line-height:26px;color:#3B3226;text-align:center;padding-top:8px;">Overloading makes it unsafe to secure the bin and its contents during transportation. If bins are overloaded, our drivers may refuse to pick up any unsafe loads, and you may be subject to additional charges.</div>''', CREAM_F, '4px 32px 6px'))
+    o.append(cell(f'''<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td bgcolor="#FFFFFF" style="border-radius:24px;border:2px solid #E7DFCB;padding:20px 22px;font-family:{B};">
+<div style="font-size:13px;letter-spacing:2px;font-weight:800;color:{GREEN};text-transform:uppercase;">Delivery address</div>
+<div style="font-size:21px;line-height:28px;font-weight:800;color:{INK_F};padding:4px 0 12px;">{esc(F['address'])}</div>
+<span style="display:inline-block;background-color:{GREEN};color:#FFFFFF;font-size:16px;font-weight:800;padding:7px 16px;border-radius:30px;">{esc(F['side'])} of the driveway</span>
+<div style="font-size:16px;line-height:24px;color:#3B3226;padding-top:10px;">Please ensure there is adequate space in your driveway ({esc(F['side'].lower())}).</div>
+</td></tr></table>''', CREAM_F, '14px 24px 30px'))
+    o.append(row(img(pics['h_cant'], "What can't go in"), CREAM_F, '6px 0 6px'))
+    pills = ''.join(f'''<tr><td align="center" style="padding:0 24px 10px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:440px;"><tr>
+<td bgcolor="#FFFFFF" style="border-radius:40px;border:2px solid #EADFC9;padding:9px 12px;"><table role="presentation" cellpadding="0" cellspacing="0"><tr>
+<td width="34" height="34" align="center" bgcolor="#C8322B" style="border-radius:17px;color:#FFFFFF;font-family:{B};font-size:17px;font-weight:900;">&#10005;</td>
+<td style="padding-left:14px;font-family:{B};font-size:19px;font-weight:800;color:{INK_F};">{esc(x)}</td></tr></table></td></tr></table></td></tr>''' for x in NO_LIST)
+    o.append(row(f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0">{pills}</table>', CREAM_F))
+    o.append(cell(f'''<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td bgcolor="#FFFFFF" style="border-radius:24px;border:2px solid #E7DFCB;padding:18px 18px 10px;font-family:{B};text-align:center;color:#3B3226;">
+<div style="font-family:{STACK_BLACK};font-size:22px;line-height:28px;font-weight:900;color:{INK_F};">Dirt or concrete?</div>
+<div style="font-size:17px;line-height:25px;padding-top:6px;">Yes &mdash; in a special bin: <b>4 yard or 7 yard bins only</b>.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;"><tr>
+<td width="50%" align="center" style="font-size:14px;font-weight:800;letter-spacing:1px;color:{INK_F};">{img(pics['bin4'], '4 yard bin')}4 YARD</td>
+<td width="50%" align="center" style="font-size:14px;font-weight:800;letter-spacing:1px;color:{INK_F};">{img(pics['bin7'], '7 yard bin')}7 YARD</td></tr></table>
+</td></tr></table>''', CREAM_F, '10px 24px 26px'))
+    o.append(row(img(pics['w1'], ''), GREEN))
+    o.append(row(img(pics['h_time'], 'When we show up'), GREEN))
+    o.append(cell(f'''<div style="font-family:{STACK_BLACK};font-size:46px;line-height:52px;font-weight:900;color:#FFFFFF;text-align:center;">8&nbsp;AM&nbsp;&ndash;&nbsp;8&nbsp;PM</div>
+<div style="font-size:17px;line-height:25px;color:#DDF1E4;text-align:center;padding-top:8px;">Drops and pick-ups begin as early as 8 AM and can be as late as 8 PM. We do not give specific times for drops or pick-ups &mdash; bin delivery times are subject to driver availability, traffic and weather.</div>
+<div style="font-size:18px;line-height:26px;font-weight:800;color:{YELLOW};text-align:center;padding-top:12px;">Please have your bin ready for pick-up as early as 8 AM.</div>''', GREEN, '4px 32px 10px'))
+    o.append(row(img(pics['w2'], ''), CREAM_F))
+    o.append(row(img(pics['truck'], "Jeff's Junk truck with a green bin"), CREAM_F, '8px 0 0'))
+    o.append(cell(f'''<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td bgcolor="#FFFFFF" style="border-radius:0 0 26px 26px;padding:6px 20px 26px;text-align:center;font-family:{B};">
+<div style="font-size:15px;letter-spacing:2px;font-weight:800;color:{GREEN};text-transform:uppercase;">Questions? Call the office</div>
+<table role="presentation" align="center" cellpadding="0" cellspacing="0" style="margin:12px auto 0;"><tr><td bgcolor="{GREEN}" style="border-radius:40px;padding:14px 34px;">
+<a href="tel:7053337767" style="font-family:{STACK_BLACK};font-size:32px;line-height:38px;font-weight:900;color:#FFFFFF;text-decoration:none;">{F['phone']}</a></td></tr></table>
+</td></tr></table>''', CREAM_F, '0 24px 10px'))
+    o.append(row(f'''<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+<td valign="middle" style="padding:26px 10px 26px 32px;font-family:{B};color:#3B3226;">
+<div style="font-size:18px;line-height:26px;">Thank you for choosing Jeff&rsquo;s Junk!</div>
+<div style="font-family:{STACK_BLACK};font-size:24px;line-height:30px;font-weight:900;color:{INK_F};padding-top:6px;">From everyone at Jeff&rsquo;s&nbsp;Junk</div></td>
+<td width="140" valign="bottom" style="padding:16px 20px 0 0;">{img(pics['thumbs'], 'Thumbs up')}</td></tr></table>''', CREAM_F))
+    o.append(row(f'''<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:26px 24px 30px;font-family:{B};color:#DDF1E4;font-size:14px;line-height:22px;text-align:center;">
+<div style="width:150px;margin:0 auto 12px;">{img(pics['logo'], "Jeff's Junk")}</div>
+<b style="color:#FFFFFF;">Jeff&rsquo;s Junk</b> &middot; Bin rentals and junk removal<br>92 Davidson Street, Unit 2, Barrie, ON<br>
+{F['phone']} &middot; <a href="https://jeffsjunk.ca" style="color:{YELLOW};text-decoration:underline;">jeffsjunk.ca</a>
+</td></tr></table>''', INK_F))
+    return page(T, '', ''.join(o), 'Your bin is booked!')
+
+BUILDERS = dict(A=build_A, B=build_B, C=build_C, D=build_D, E=build_E, F=build_F)
 
 def main():
     for key, fn in BUILDERS.items():
