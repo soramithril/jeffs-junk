@@ -1,0 +1,57 @@
+{
+  "subject": "TEST – Spring clean-up (F look)",
+  "attachments": [
+    {
+      "file": "logo.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "headline.gif",
+      "mime": "image/gif"
+    },
+    {
+      "file": "wave0.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "junk-into-bin.jpg",
+      "mime": "image/jpeg"
+    },
+    {
+      "file": "h_size.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "size-0.jpg",
+      "mime": "image/jpeg"
+    },
+    {
+      "file": "size-1.jpg",
+      "mime": "image/jpeg"
+    },
+    {
+      "file": "h_can.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "h_rev.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "promises.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "wave1.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "h_book.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "wave2.png",
+      "mime": "image/png"
+    }
+  ]
+}

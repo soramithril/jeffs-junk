@@ -1,0 +1,45 @@
+{
+  "subject": "TEST – Bin pick-up reminder (F look)",
+  "attachments": [
+    {
+      "file": "logo.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "headline.gif",
+      "mime": "image/gif"
+    },
+    {
+      "file": "truck.jpg",
+      "mime": "image/jpeg"
+    },
+    {
+      "file": "tracker.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "h_ready.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "fill-line.jpg",
+      "mime": "image/jpeg"
+    },
+    {
+      "file": "wave1.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "h_longer.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "wave2.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "thumbs.jpg",
+      "mime": "image/jpeg"
+    }
+  ]
+}

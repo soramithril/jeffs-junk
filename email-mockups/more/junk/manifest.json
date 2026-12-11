@@ -1,0 +1,29 @@
+{
+  "subject": "TEST – Junk removal confirmation (F look)",
+  "attachments": [
+    {
+      "file": "logo.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "headline.gif",
+      "mime": "image/gif"
+    },
+    {
+      "file": "junk.jpg",
+      "mime": "image/jpeg"
+    },
+    {
+      "file": "h_ready.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "h_rev.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "thumbs.jpg",
+      "mime": "image/jpeg"
+    }
+  ]
+}

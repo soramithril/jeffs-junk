@@ -829,29 +829,31 @@ def arch_hero(bin_label):
     hero.alpha_composite(st, (cx - st.width // 2, cy - st.height // 2))
     return hero
 
-def tracker():
-    """Three steps on one line: booked (done), drop-off (next), pick-up (later).
+def tracker(done=1, bg=CREAM_F):
+    """Three steps on one line: booked, drop-off (arrow down), pick-up (arrow up). Steps before
+    `done` are ticked, step `done` is next (green ring), later ones are pale.
     Centres at 100, 300 and 500 css px so a three-column table of live dates lines up under it."""
     size = (WW, 74 * S)
     cy, r = 37 * S, 27 * S
     xs = [100 * S, 300 * S, 500 * S]
     def draw(d, k):
         K = lambda v: v * k
-        d.rectangle((K(xs[0]), K(cy - 3 * S), K(xs[1]), K(cy + 3 * S)), fill=rgba(GREEN))
-        for x in range(xs[1], xs[2], 20 * S):
+        d.rectangle((K(xs[0]), K(cy - 3 * S), K(xs[done]), K(cy + 3 * S)), fill=rgba(GREEN))
+        for x in range(xs[done], xs[2], 20 * S):
             d.rounded_rectangle((K(x + 4 * S), K(cy - 3 * S), K(x + 14 * S), K(cy + 3 * S)), radius=K(3 * S), fill=rgba(PALE_F))
         for i, x in enumerate(xs):
-            col = GREEN if i < 2 else PALE_F
-            d.ellipse((K(x - r), K(cy - r), K(x + r), K(cy + r)), fill=rgba(GREEN) if i == 0 else (255, 255, 255, 255),
+            col = GREEN if i <= done else PALE_F
+            d.ellipse((K(x - r), K(cy - r), K(x + r), K(cy + r)), fill=rgba(GREEN) if i < done else (255, 255, 255, 255),
                       outline=rgba(col), width=K(5 * S))
-        x = xs[0]                                        # tick
-        d.line([(K(x - 11 * S), K(cy + 1 * S)), (K(x - 3 * S), K(cy + 9 * S)), (K(x + 12 * S), K(cy - 8 * S))],
-               fill=(255, 255, 255, 255), width=K(5 * S), joint='curve')
-        for x, col, sgn in ((xs[1], GREEN, 1), (xs[2], PALE_F, -1)):   # drop-off points down, pick-up up
-            tail, neck, tip = cy - 11 * S * sgn, cy + 1 * S * sgn, cy + 13 * S * sgn
-            d.rectangle((K(x - 3 * S), K(min(tail, neck)), K(x + 3 * S), K(max(tail, neck))), fill=rgba(col))
-            d.polygon([(K(x - 10 * S), K(neck)), (K(x + 10 * S), K(neck)), (K(x), K(tip))], fill=rgba(col))
-    return supersample(size, draw, bg=rgba(CREAM_F))
+            if i < done:                                 # tick
+                d.line([(K(x - 11 * S), K(cy + 1 * S)), (K(x - 3 * S), K(cy + 9 * S)), (K(x + 12 * S), K(cy - 8 * S))],
+                       fill=(255, 255, 255, 255), width=K(5 * S), joint='curve')
+            elif i:                                      # drop-off points down, pick-up up
+                sgn = 1 if i == 1 else -1
+                tail, neck, tip = cy - 11 * S * sgn, cy + 1 * S * sgn, cy + 13 * S * sgn
+                d.rectangle((K(x - 3 * S), K(min(tail, neck)), K(x + 3 * S), K(max(tail, neck))), fill=rgba(col))
+                d.polygon([(K(x - 10 * S), K(neck)), (K(x + 10 * S), K(neck)), (K(x), K(tip))], fill=rgba(col))
+    return supersample(size, draw, bg=rgba(bg))
 
 def bin_bubbles(bin_label):
     """The real bin with three round fact bubbles and curly lines pointing at it."""
@@ -1001,7 +1003,7 @@ def promise_icons(bg):
 REVIEWS = [("Their communication has been excellent, their timing has been reliable, and their "
             "customer service has been second to none.", 'Cindy', 'Bin rentals'),
            ("What a great team! Kelly in the office was very helpful and explained everything clearly.",
-            'Susan O.', 'Bin rental'),
+            'Susan O.', 'Google review'),
            ("Jeff’s Junk is my go-to for my contracting business’s disposal needs!", 'Diego L.', 'Contractor')]
 RATING, RATING_COUNT = '4.9', '271'
 
