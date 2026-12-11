@@ -645,14 +645,14 @@ PICK_TAGS = ["Home safe, like a runner sliding into home plate.",
              "Every one of them a job well done.",
              "Headed home like geese in the fall.",
              "Back in the barn, happy as clams."]
-NO_DROPS = ["No drop-offs today. Even the bins get a breather."]
-NO_PICKS = ["No pickups today. They're all out making friends."]
+NO_DROPS = ["Even the bins get a breather."]
+NO_PICKS = ["They're all out making friends."]
 JUNK_TAGS = ["Somebody's garage can breathe again tonight.",
              "That's more space for somebody's dreams.",
              "One person's junk, and our pleasure.",
              "Cleaner than a whistle on Sunday morning."]
-NO_BINS_TONIGHT = ["No bins on the board today. Quiet as a library on a Saturday.",
-                   "No bins on the board today. Even a racehorse gets a day in the pasture."]
+NO_BINS_TONIGHT = ["Quiet as a library on a Saturday.",
+                   "Even a racehorse gets a day in the pasture."]
 TONIGHT_TAGS = ["Tucked in all over the county like kids at a sleepover.",
                 "Standing guard out there like little green soldiers.",
                 "Sleeping under the stars, every last one of them.",
@@ -719,18 +719,29 @@ def write_night(today, done, nxt, next_day, w):
     wd = min(today.weekday(), 4)
     week_step, step = today.toordinal() // 7, today.toordinal()
     lines = [pick(NIGHT_OPENERS[wd], "nopen%d" % wd, week_step)]
+    # A saying after every other count, not all of them (Jake 2026-12-10: "maybe less ted lasso
+    # like every other"); which ones get it flips from day to day.
+    said = [0]
+
+    def say(count, saying):
+        lines.append(count + (" " + saying if (said[0] + step) % 2 == 0 else ""))
+        said[0] += 1
 
     if done["drops"] + done["picks"]:
-        lines.append("We dropped off %s today. %s" % (plural(done["drops"], "bin", "bins"), pick(DROP_TAGS, "ndrop", step))
-                     if done["drops"] else NO_DROPS[0])
-        lines.append("And we picked up %s. %s" % (plural(done["picks"], "bin", "bins"), pick(PICK_TAGS, "npick", step))
-                     if done["picks"] else NO_PICKS[0])
+        if done["drops"]:
+            say("We dropped off %s today." % plural(done["drops"], "bin", "bins"), pick(DROP_TAGS, "ndrop", step))
+        else:
+            say("No drop-offs today.", NO_DROPS[0])
+        if done["picks"]:
+            say("And we picked up %s." % plural(done["picks"], "bin", "bins"), pick(PICK_TAGS, "npick", step))
+        else:
+            say("No pickups today.", NO_PICKS[0])
     else:
-        lines.append(pick(NO_BINS_TONIGHT, "nnobins", step))
+        say("No bins on the board today.", pick(NO_BINS_TONIGHT, "nnobins", step))
     if done["junk"]:
-        lines.append("Plus %s. %s" % (plural(done["junk"], "junk removal", "junk removals"), pick(JUNK_TAGS, "njunk", step)))
+        say("Plus %s." % plural(done["junk"], "junk removal", "junk removals"), pick(JUNK_TAGS, "njunk", step))
     if done["bins_out"]:
-        lines.append("%s out in the field tonight. %s" % (plural(done["bins_out"], "bin is", "bins are"), pick(TONIGHT_TAGS, "ntonight", step)))
+        say("%s out in the field tonight." % plural(done["bins_out"], "bin is", "bins are"), pick(TONIGHT_TAGS, "ntonight", step))
 
     when = "Tomorrow" if next_day == today + datetime.timedelta(days=1) else next_day.strftime("%A")
     if holiday_name(next_day):
@@ -740,17 +751,17 @@ def write_night(today, done, nxt, next_day, w):
                                                          plural(nxt["picks"], "bin", "bins") if nxt["picks"] else "none")
         if nxt["junk"]:
             board += ", and %s" % plural(nxt["junk"], "junk removal", "junk removals")
-        lines.append(board + ". " + pick(TOMORROW_TAGS, "ntomorrow", step))
+        say(board + ".", pick(TOMORROW_TAGS, "ntomorrow", step))
     elif nxt["junk"]:
-        lines.append("%s, no bins yet, and %s. %s" % (when, plural(nxt["junk"], "junk removal", "junk removals"), pick(TOMORROW_TAGS, "ntomorrow", step)))
+        say("%s, no bins yet, and %s." % (when, plural(nxt["junk"], "junk removal", "junk removals")), pick(TOMORROW_TAGS, "ntomorrow", step))
     else:
-        lines.append("Nothing on the board for %s yet. %s" % ("tomorrow" if when == "Tomorrow" else when, pick(EMPTY_TOMORROW, "nempty", step)))
+        say("Nothing on the board for %s yet." % ("tomorrow" if when == "Tomorrow" else when), pick(EMPTY_TOMORROW, "nempty", step))
     if nxt["unassigned"]:
-        lines.append("%s a driver. %s" % (plural(nxt["unassigned"], "job still needs", "jobs still need"), pick(NO_DRIVER_TAGS, "nodriver", step)))
+        say("%s a driver." % plural(nxt["unassigned"], "job still needs", "jobs still need"), pick(NO_DRIVER_TAGS, "nodriver", step))
     if w:
         # "minus" spelled out: the coach voice reads "-7" as "seven" (tested 2026-12-04)
-        lines.append("%s morning, %s%d degrees%s. %s" % (when, "minus " if w["low"] < 0 else "", abs(w["low"]),
-                                                       " and " + w["sky"] if w["sky"] else "", night_weather_tag(w, step)))
+        say("%s morning, %s%d degrees%s." % (when, "minus " if w["low"] < 0 else "", abs(w["low"]),
+                                            " and " + w["sky"] if w["sky"] else ""), night_weather_tag(w, step))
     j = josh_line("night", today)
     if j:
         lines.append(j)
