@@ -431,14 +431,15 @@ STACK_BODY = "Arial,'Helvetica Neue',Helvetica,sans-serif"
 GREEN, GREEN_DK = '#00853E', '#006B31'
 PICKUP_BODY, PICKUP_TYRES = 600, 700   # rows in assets/tv-truck.png: bottom of the body, under the tyres
 
-def section_headers(P, fnt_name, px, fg, hl, words=None, over_fg=None):
+def section_headers(P, fnt_name, px, fg, hl, words=None, over_fg=None, over_hl=None):
     """The three section titles. over_fg: title colour for the overload section when it
     sits on a different colour block from the other two."""
     words = words or ["WHAT *CAN’T* GO IN", "DON’T *OVERLOAD* IT", 'WHEN WE *SHOW UP*']
     out = {}
     for key, text in zip(['h_cant', 'h_over', 'h_time'], words):
         colour = over_fg if key == 'h_over' and over_fg else fg
-        im, _ = headline([text], font(fnt_name, px * S), colour, hl=hl, top=18 * S, bottom=8 * S)
+        style = over_hl if key == 'h_over' and over_hl else hl
+        im, _ = headline([text], font(fnt_name, px * S), colour, hl=style, top=18 * S, bottom=8 * S)
         out[key] = P.add(im, key + '.png')
     return out
 
@@ -456,71 +457,86 @@ def base_theme(**kw):
     t.update(kw)
     return t
 
+FOREST = '#0E3A24'          # deep brand green, the dark background for B
+YELLOW = '#FFD84A'          # highlight only: behind or on words, never a background
+
+def stage(obj, width_css, bg, glow=None, top=8, bottom=30, shadow=(20, 45, 30), shadow_alpha=95):
+    """A product cut-out on a plain light stage, so green trucks and bins never sit on green.
+    glow: a soft pool of light behind the product (used on the dark green of B)."""
+    obj = fit_width(obj, width_css * S)
+    im = Image.new('RGBA', (WW, obj.height + (top + bottom) * S), rgba(bg))
+    if glow:
+        g = Image.new('L', im.size, 0)
+        ImageDraw.Draw(g).ellipse((WW * 0.2, im.height * 0.22, WW * 0.8, im.height * 0.9), fill=210)
+        edge = Image.new('L', im.size, 0)          # glow fades to nothing before the picture's edges
+        ImageDraw.Draw(edge).rectangle((30 * S, 30 * S, im.width - 30 * S, im.height - 30 * S), fill=255)
+        g = ImageChops.multiply(g.filter(ImageFilter.GaussianBlur(55 * S)), edge.filter(ImageFilter.GaussianBlur(14 * S)))
+        im.paste(rgba(glow), (0, 0), g)
+    paste_with_shadow(im, obj, (WW - obj.width) // 2, top * S, shadow_alpha=shadow_alpha, colour=shadow)
+    return im
+
+def hino():
+    return trim(art('review:truck-green-bin.png'))
+
+def bin14():
+    return trim(art('assets/tv-bin-14.png'))
+
 # ---- A: bold green, chunky Impact-style
 def build_A(P):
+    STAGE = '#F2F6F3'
     T = base_theme(outer='#E6F2EA', body='#FFFFFF', text='#1B2A20', head=GREEN_DK, label=GREEN,
-                   tile=GREEN, tile_border='0', tile_label='#FFE14D', tile_sub='#FFFFFF', tile_value='#FFFFFF',
-                   strip='#FFE14D', strip_ink='#0B3D1E', card='#F1F8F3', card_border='2px solid #CDE8D6',
-                   pill=GREEN, pill_ink='#FFFFFF', sec='#FFFFFF', item='#F1F8F3', item_ink='#1B2A20',
-                   num=GREEN, num_ink='#FFFFFF', no='#D7261E', note='#FFF6C7', note_ink='#3A2E00',
-                   sec2=GREEN, sec2_ink='#FFFFFF', sec2_head='#FFE14D', fill_line='#FFE14D', fill_label='#FFFFFF',
-                   sec3='#FFFFFF', time_card='#F1F8F3', time_ink='#1B2A20', time_big=GREEN_DK,
-                   call_bg='#0B3D1E', call_label='#FFE14D', call_btn='#FFE14D', call_ink='#0B3D1E',
-                   foot='#F1F8F3', foot_ink='#3D5245', foot_link=GREEN, hfont="Impact,'Arial Black',sans-serif")
+                   tile=GREEN, tile_border='0', tile_label=YELLOW, tile_sub='#FFFFFF', tile_value='#FFFFFF',
+                   strip='#E3F2E8', strip_ink=GREEN_DK, card='#F2F6F3', card_border='2px solid #D5EADB',
+                   pill=GREEN, pill_ink='#FFFFFF', sec='#FFFFFF', item='#F2F6F3', item_ink='#1B2A20',
+                   num=GREEN, num_ink='#FFFFFF', no='#C8322B', note='#F2F6F3', note_ink='#1B2A20',
+                   sec2=STAGE, sec2_ink='#1B2A20', sec2_head=GREEN_DK, fill_line=GREEN, fill_label=GREEN_DK,
+                   sec3='#FFFFFF', time_card='#F2F6F3', time_ink='#1B2A20', time_big=GREEN_DK,
+                   call_bg=GREEN, call_label='#FFFFFF', call_btn='#FFFFFF', call_ink=GREEN_DK,
+                   foot='#F2F6F3', foot_ink='#3D5245', foot_link=GREEN, hfont="Impact,'Arial Black',sans-serif")
     pics = {}
     pics['logo'] = P.add(logo_pill(), 'logo.png')
-    hl = dict(fg=GREEN_DK, bg='#FFE14D', pad=12 * S, radius=12 * S)
-    base, info = headline(['YOUR BIN IS', '*BOOKED!*'], font('anton', 118 * S), '#FFFFFF', hl=hl, bg=GREEN,
-                          gap=1.12, top=26 * S, bottom=26 * S)
+    hl = dict(fg=GREEN_DK, bg=YELLOW, pad=12 * S, radius=12 * S)
+    base, info = headline(['YOUR BIN IS', '*BOOKED!*'], font('anton', 112 * S), '#FFFFFF', hl=hl, bg=GREEN,
+                          gap=1.12, top=22 * S, bottom=34 * S)
     frames, durs = shine_frames(base, info['mask'])
     pics['head'] = P.gif(frames, durs, 'headline.gif', GREEN)
-    truck = fit_width(trim(art('review:truck-green-bin.png')), 540 * S)
-    hero = Image.new('RGBA', (WW, truck.height + 40 * S), rgba(GREEN))
-    paste_with_shadow(hero, truck, (WW - truck.width) // 2, 4 * S, shadow_alpha=120, colour=(0, 40, 18))
-    pics['hero'] = P.add(hero, 'truck.jpg', 'jpg')
+    pics['hero'] = P.add(stage(hino(), 500, STAGE, top=22, bottom=26), 'truck.jpg', 'jpg')
     pics['logo_small'] = pics['logo']
-    pics.update(section_headers(P, 'anton', 52, GREEN_DK, dict(fg=GREEN_DK, bg='#FFE14D', pad=8 * S, radius=8 * S),
-                                over_fg='#FFFFFF'))
+    pics.update(section_headers(P, 'anton', 52, GREEN_DK, dict(fg=GREEN_DK, bg=YELLOW, pad=8 * S, radius=8 * S)))
     pics.update(shared(P, T))
     hero_rows = (row(img(pics['logo'], "Jeff's Junk"), GREEN, '28px 0 0') +
                  row(img(pics['head'], 'Your bin is booked!'), GREEN) +
-                 row(img(pics['hero'], "Jeff's Junk truck with a green bin"), GREEN))
+                 row(img(pics['hero'], "Jeff's Junk truck with a green bin"), STAGE))
     return page(T, hero_rows, build_body(T, P, pics), "Your bin is booked!")
 
-# ---- B: dark with gold
+# ---- B: deep green with gold (premium; the brand's own green instead of black)
 def build_B(P):
-    GOLD = '#E3B54A'
-    T = base_theme(outer='#08090B', body='#111216', text='#E9E6DE', head='#FFFFFF', label=GOLD,
-                   tile='#1B1C21', tile_border='1px solid #6E5A2A', tile_label=GOLD, tile_sub='#B9B4A8', tile_value='#FFFFFF',
-                   strip='#1B1C21', strip_ink='#F3D98C', card='#1B1C21', card_border='1px solid #3A352A',
-                   pill=GOLD, pill_ink='#16130A', sec='#111216', item='#1B1C21', item_ink='#E9E6DE',
-                   num=GOLD, num_ink='#16130A', no='#F07B6A', note='#24211A', note_ink='#F3E6C2',
-                   sec2='#17181D', sec2_ink='#D9D5CB', sec2_head='#F3D98C', fill_line=GOLD, fill_label='#F3D98C',
-                   sec3='#111216', time_card='#1B1C21', time_ink='#E9E6DE', time_big='#F3D98C',
-                   call_bg='#0B0C0F', call_label=GOLD, call_btn=GOLD, call_ink='#16130A',
-                   foot='#0B0C0F', foot_ink='#9C988E', foot_link='#F3D98C', fill_font='bebas', talign='center')
+    GOLD, CARD, LINE = '#E3B54A', '#144B30', '#3E6B45'
+    T = base_theme(outer='#082717', body=FOREST, text='#E8EFE9', head='#FFFFFF', label=GOLD,
+                   tile=CARD, tile_border=f'1px solid {LINE}', tile_label=GOLD, tile_sub='#B8CDBE', tile_value='#FFFFFF',
+                   strip=CARD, strip_ink='#F3D98C', card=CARD, card_border=f'1px solid {LINE}',
+                   pill=GOLD, pill_ink='#1C1606', sec=FOREST, item=CARD, item_ink='#E8EFE9',
+                   num=GOLD, num_ink='#1C1606', no='#FF8F7A', note='#F4EEDC', note_ink='#1F2A1F',
+                   sec2='#F4EEDC', sec2_ink='#2B3A2D', sec2_head=FOREST, fill_line='#B8862A', fill_label=FOREST,
+                   sec3=FOREST, time_card=CARD, time_ink='#E8EFE9', time_big='#F3D98C',
+                   call_bg='#0A2E1C', call_label=GOLD, call_btn=GOLD, call_ink='#1C1606',
+                   foot='#0A2E1C', foot_ink='#A9BDB0', foot_link='#F3D98C', fill_font='bebas', talign='center')
     gold_fill = ['#FFF0B8', '#F1C75A', '#C58F22', '#F6D77A']
     pics = {}
     pics['logo'] = P.add(logo_pill(), 'logo.png')
     base, info = headline(['YOUR BIN IS', '*CONFIRMED*'], font('anton', 104 * S), '#FFFFFF',
-                          hl=dict(fill=gold_fill), bg='#111216', gap=1.12, top=26 * S, bottom=10 * S)
+                          hl=dict(fill=gold_fill), bg=FOREST, gap=1.12, top=24 * S, bottom=6 * S)
     frames, durs = shine_frames(base, info['mask'], colour=(255, 250, 225), strength=210, band=50 * S)
-    pics['head'] = P.gif(frames, durs, 'headline.gif', '#111216')
-    truck = fit_width(pickup(), 470 * S)
-    hero = Image.new('RGBA', (WW, truck.height + 60 * S), rgba('#111216'))
-    glow = Image.new('L', hero.size, 0)
-    ImageDraw.Draw(glow).ellipse((WW * 0.12, hero.height * 0.12, WW * 0.88, hero.height * 1.02), fill=120)
-    hero.paste(rgba('#5A4718'), (0, 0), glow.filter(ImageFilter.GaussianBlur(70 * S)))
-    d = ImageDraw.Draw(hero)
-    paste_with_shadow(hero, truck, (WW - truck.width) // 2 - 10 * S, 14 * S, shadow_alpha=150, colour=(0, 0, 0))
-    d.line((WW * 0.22, hero.height - 24 * S, WW * 0.78, hero.height - 24 * S), fill=rgba(GOLD, 255), width=2 * S)
-    pics['hero'] = P.add(hero, 'truck.jpg', 'jpg', quality=88)
+    pics['head'] = P.gif(frames, durs, 'headline.gif', FOREST)
+    pics['hero'] = P.add(stage(bin14(), 440, FOREST, glow='#E9DFC2', top=40, bottom=40, shadow=(5, 25, 15),
+                               shadow_alpha=150), 'bin.jpg', 'jpg', quality=88)
     pics['logo_small'] = pics['logo']
-    pics.update(section_headers(P, 'anton', 50, '#FFFFFF', dict(fill=gold_fill)))
+    pics.update(section_headers(P, 'anton', 50, '#FFFFFF', dict(fill=gold_fill), over_fg=FOREST,
+                                over_hl=dict(fill=['#C99A2E', '#9C6E12', '#B8862A'])))
     pics.update(shared(P, T))
-    hero_rows = (row(img(pics['logo'], "Jeff's Junk"), '#111216', '30px 0 0') +
-                 row(img(pics['head'], 'Your bin is confirmed'), '#111216') +
-                 row(img(pics['hero'], "Jeff's Junk truck"), '#111216'))
+    hero_rows = (row(img(pics['logo'], "Jeff's Junk"), FOREST, '30px 0 0') +
+                 row(img(pics['head'], 'Your bin is confirmed'), FOREST) +
+                 row(img(pics['hero'], "Jeff's Junk 14 yard bin"), FOREST))
     return page(T, hero_rows, build_body(T, P, pics), 'Your bin is confirmed')
 
 # ---- C: friendly cream postcard, rounded retro font
@@ -529,11 +545,11 @@ def build_C(P):
     T = base_theme(outer='#EADFC6', body=CREAM, text='#3B3226', head=INK, label=ORANGE,
                    tile='#FFFBF2', tile_border=f'2px solid {INK}', tile_label=ORANGE, tile_sub='#6B5E4A', tile_value=INK,
                    strip=INK, strip_ink='#FFF4DC', card='#FFFBF2', card_border=f'2px solid {INK}',
-                   pill=MUSTARD, pill_ink='#3B2A00', sec=CREAM, item='#FFFBF2', item_ink='#3B3226',
-                   num=ORANGE, num_ink='#FFFFFF', no=ORANGE, note='#FBE3B0', note_ink='#3B2A00',
+                   pill=INK, pill_ink='#FFF4DC', sec=CREAM, item='#FFFBF2', item_ink='#3B3226',
+                   num=ORANGE, num_ink='#FFFFFF', no=ORANGE, note='#FFFBF2', note_ink='#3B3226',
                    sec2='#EFE2C4', sec2_ink='#3B3226', sec2_head=INK, fill_line=ORANGE, fill_label=INK,
                    sec3=CREAM, time_card='#FFFBF2', time_ink='#3B3226', time_big=INK,
-                   call_bg=INK, call_label=MUSTARD, call_btn=MUSTARD, call_ink='#2B2000',
+                   call_bg=INK, call_label=MUSTARD, call_btn='#FFF4DC', call_ink=INK,
                    foot='#EADFC6', foot_ink='#5E533F', foot_link=INK, radius=22,
                    hfont="'Cooper Black','Cooper Std',Georgia,serif", fill_font='caprasimo')
     pics = {}
@@ -605,46 +621,47 @@ def build_C(P):
                  row(img(pics['hero'], "Postcard of green Jeff's Junk bins"), CREAM))
     return page(T, hero_rows, build_body(T, P, pics), 'Your bin is on its way!')
 
-# ---- D: big show, yellow, ticker and motion
+# ---- D: big show: ticker and motion on brand green, yellow only on words
 def build_D(P):
-    Y, K = '#FFD21F', '#111111'
-    T = base_theme(outer='#1A1A1A', body='#FFFFFF', text='#1A1A1A', head=K, label='#8A6D00',
-                   tile=K, tile_border='0', tile_label=Y, tile_sub='#CFCFCF', tile_value='#FFFFFF',
-                   strip=Y, strip_ink=K, card='#FFF8D6', card_border='0',
-                   pill=K, pill_ink=Y, sec='#FFFFFF', item='#F4F4F4', item_ink='#1A1A1A',
-                   num=Y, num_ink=K, no='#D7261E', note='#FFF1A8', note_ink='#2A2200',
-                   sec2=Y, sec2_ink=K, sec2_head=K, fill_line=K, fill_label=K,
-                   sec3='#FFFFFF', time_card=K, time_ink='#FFFFFF', time_big=Y,
-                   call_bg=K, call_label=Y, call_btn=Y, call_ink=K,
-                   foot='#F4F4F4', foot_ink='#555555', foot_link=K, radius=14, fill_font='bebas',
+    INK, STAGE = '#0B3D22', '#F3F8F4'
+    T = base_theme(outer='#0B3D22', body='#FFFFFF', text='#1B2A20', head=INK, label=GREEN,
+                   tile=GREEN, tile_border='0', tile_label=YELLOW, tile_sub='#D9F0E0', tile_value='#FFFFFF',
+                   strip=INK, strip_ink='#FFFFFF', card=STAGE, card_border='0',
+                   pill=INK, pill_ink=YELLOW, sec='#FFFFFF', item=STAGE, item_ink='#1B2A20',
+                   num=INK, num_ink=YELLOW, no='#C8322B', note=STAGE, note_ink='#1B2A20',
+                   sec2=STAGE, sec2_ink='#1B2A20', sec2_head=INK, fill_line=GREEN, fill_label=INK,
+                   sec3='#FFFFFF', time_card=INK, time_ink='#FFFFFF', time_big=YELLOW,
+                   call_bg=GREEN, call_label='#FFFFFF', call_btn='#FFFFFF', call_ink=INK,
+                   foot=STAGE, foot_ink='#4A5A50', foot_link=GREEN, radius=14, fill_font='bebas',
                    hfont="Impact,'Arial Black',sans-serif", talign='center')
     pics = {}
-    tf, td = ticker('BIN CONFIRMED ★ JEFF’S JUNK ★ SEE YOU SOON', K, Y, '#FFFFFF')
-    pics['ticker'] = P.gif(tf, td, 'ticker.gif', K, colors=8, scale=1)
-    pics['logo'] = P.add(logo_pill(), 'logo.png')
-    hl = dict(fg=Y, bg=K, pad=12 * S, radius=10 * S)
-    base, info = headline(['BIN DAY IS', '*COMING!*'], font('anton', 122 * S), K, hl=hl, bg=Y, gap=1.12, top=22 * S, bottom=24 * S)
-    frames, durs = shine_frames(base, info['mask'], colour=(255, 236, 120), strength=120)
-    pics['head'] = P.gif(frames, durs, 'headline.gif', Y)
-    truck = fit_width(trim(art('assets/truck-l7-original.png'), 128), 480 * S)
-    hero = Image.new('RGBA', (WW, truck.height + 36 * S), rgba(Y))
+    tf, td = ticker('BIN CONFIRMED ★ JEFF’S JUNK ★ SEE YOU SOON', GREEN, '#FFFFFF', YELLOW)
+    pics['ticker'] = P.gif(tf, td, 'ticker.gif', GREEN, colors=8, scale=1)
+    pics['logo'] = P.add(logo_pill(border='#D5EADB'), 'logo.png')
+    hl = dict(fg=INK, bg=YELLOW, pad=12 * S, radius=10 * S)
+    base, info = headline(['BIN DAY IS', '*COMING!*'], font('anton', 118 * S), INK, hl=hl, bg='#FFFFFF', gap=1.12,
+                          top=20 * S, bottom=26 * S)
+    frames, durs = shine_frames(base, info['mask'])
+    pics['head'] = P.gif(frames, durs, 'headline.gif', '#FFFFFF')
+    truck = fit_width(trim(art('assets/truck-l7-original.png'), 128), 420 * S)
+    hero = Image.new('RGBA', (WW, truck.height + 30 * S), rgba(STAGE))
     rays = Image.new('L', hero.size, 0)
     rd = ImageDraw.Draw(rays)
     cx, cy = WW / 2, hero.height * 0.55
     for k in range(18):
         a0 = k * 2 * math.pi / 18
         rd.polygon([(cx, cy), (cx + 1400 * S * math.cos(a0), cy + 1400 * S * math.sin(a0)),
-                    (cx + 1400 * S * math.cos(a0 + 0.16), cy + 1400 * S * math.sin(a0 + 0.16))], fill=60)
-    hero.paste(rgba('#FFE466'), (0, 0), rays.filter(ImageFilter.GaussianBlur(3 * S)))
-    paste_with_shadow(hero, truck, (WW - truck.width) // 2, 6 * S, shadow_alpha=110, colour=(90, 70, 0))
+                    (cx + 1400 * S * math.cos(a0 + 0.16), cy + 1400 * S * math.sin(a0 + 0.16))], fill=255)
+    hero.paste(rgba('#E2F1E7'), (0, 0), rays.filter(ImageFilter.GaussianBlur(3 * S)))
+    paste_with_shadow(hero, truck, (WW - truck.width) // 2, 6 * S, shadow_alpha=90, colour=(20, 45, 30))
     pics['hero'] = P.add(hero, 'truck.jpg', 'jpg', quality=86)
     pics['logo_small'] = pics['logo']
-    pics.update(section_headers(P, 'anton', 52, K, dict(fg=Y, bg=K, pad=8 * S, radius=8 * S)))
+    pics.update(section_headers(P, 'anton', 52, INK, dict(fg=INK, bg=YELLOW, pad=8 * S, radius=8 * S)))
     pics.update(shared(P, T))
-    tick = row(img(pics['ticker'], 'Bin confirmed'), K)
-    hero_rows = (row(img(pics['logo'], "Jeff's Junk"), Y, '26px 0 0') +
-                 row(img(pics['head'], 'Bin day is coming!'), Y) +
-                 row(img(pics['hero'], "Jeff's Junk truck"), Y))
+    tick = row(img(pics['ticker'], 'Bin confirmed'), GREEN)
+    hero_rows = (row(img(pics['logo'], "Jeff's Junk"), '#FFFFFF', '26px 0 0') +
+                 row(img(pics['head'], 'Bin day is coming!'), '#FFFFFF') +
+                 row(img(pics['hero'], "Jeff's Junk truck"), STAGE))
     return page(T, hero_rows, build_body(T, P, pics), 'Bin day is coming!', extra_top=tick, extra_bottom=tick)
 
 # ---- E: clean white with tappable-looking tiles
@@ -654,7 +671,7 @@ def build_E(P):
                    tile='#F2F5F3', tile_border='1px solid #E1E7E3', tile_label=GREEN, tile_sub='#6B7A72', tile_value=INK,
                    strip='#F2F5F3', strip_ink=INK, card='#F2F5F3', card_border='1px solid #E1E7E3',
                    pill='#DDF1E4', pill_ink=GREEN_DK, sec='#FFFFFF', item='#F2F5F3', item_ink=INK,
-                   num='#FFFFFF', num_ink=GREEN, no='#C8322B', note='#EAF6EE', note_ink='#1F3A2A',
+                   num='#FFFFFF', num_ink=GREEN, no='#C8322B', note='#F2F5F3', note_ink='#1F3A2A',
                    sec2='#FFFFFF', sec2_ink='#33403A', sec2_head=INK, fill_line=GREEN, fill_label=GREEN_DK,
                    sec3='#FFFFFF', time_card='#F2F5F3', time_ink='#33403A', time_big=INK,
                    call_bg='#FFFFFF', call_label='#6B7A72', call_btn=GREEN, call_ink='#FFFFFF',
@@ -680,8 +697,7 @@ def build_E(P):
         d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=rgba(GREEN))
         pts = [(cx - 8 * S, cy + 1 * S), (cx - 2 * S, cy + 7 * S), (cx + 9 * S, cy - 6 * S)]
         seg = [pts[0]]
-        total = 2
-        p = progress * total
+        p = progress * 2
         if p > 0:
             seg.append(tuple(pts[0][k] + (pts[1][k] - pts[0][k]) * min(p, 1) for k in range(2)))
         if p > 1:
@@ -693,10 +709,10 @@ def build_E(P):
     frames = [draw_chip(1.0)] + [draw_chip(k / 10) for k in range(0, 11)]
     durs = [2600] + [300] + [40] * 10
     pics['head'] = P.gif(frames, durs, 'headline.gif', '#FFFFFF')
-    truck = fit_width(trim(art('assets/truck-bin-original.png'), 128), 520 * S)
+    truck = fit_width(hino(), 470 * S)
     hero = Image.new('RGBA', (WW, truck.height + 56 * S), (255, 255, 255, 255))
     ImageDraw.Draw(hero).rounded_rectangle((24 * S, 0, WW - 24 * S, hero.height - 8 * S), radius=24 * S, fill=rgba('#F2F5F3'))
-    paste_with_shadow(hero, truck, (WW - truck.width) // 2, 18 * S, shadow_alpha=70, colour=(20, 40, 30))
+    paste_with_shadow(hero, truck, (WW - truck.width) // 2, 22 * S, shadow_alpha=70, colour=(20, 40, 30))
     pics['hero'] = P.add(hero, 'truck.jpg', 'jpg', quality=88)
     pics['logo_small'] = pics['logo']
     pics.update(section_headers(P, 'archivo', 38, INK, dict(fg=GREEN),
