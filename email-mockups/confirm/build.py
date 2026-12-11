@@ -904,6 +904,146 @@ def truck_breakout():
     paste_with_shadow(im, t, (WW - t.width) // 2, 0, shadow_alpha=60, shadow_h=0.07, colour=(30, 40, 30))
     return im
 
+# The five junk cut-outs in art-v2/junk-floating.png (ChatGPT, see-through background):
+# where each one sits on the sheet, found by tracing the solid areas.
+JUNK_BOXES = dict(armchair=(36, 12, 708, 612), boxes=(756, 18, 1224, 552), rug=(426, 528, 858, 1236),
+                  lamp=(852, 564, 1236, 1230), chair=(0, 594, 444, 1242))
+
+def main_part(im, k=4):
+    """Keeps only the biggest solid shape in a cut-out (drops corners of the neighbouring pieces)."""
+    a = im.getchannel('A').resize((im.width // k, im.height // k)).point(lambda v: 255 if v > 40 else 0)
+    w, h = a.size
+    px, seen, best = a.load(), set(), []
+    for y in range(h):
+        for x in range(w):
+            if px[x, y] and (x, y) not in seen:
+                part, stack = [], [(x, y)]
+                seen.add((x, y))
+                while stack:
+                    cx, cy = stack.pop()
+                    part.append((cx, cy))
+                    for nx, ny in ((cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)):
+                        if 0 <= nx < w and 0 <= ny < h and px[nx, ny] and (nx, ny) not in seen:
+                            seen.add((nx, ny)); stack.append((nx, ny))
+                if len(part) > len(best):
+                    best = part
+    keep = Image.new('L', (w, h), 0)
+    kp = keep.load()
+    for x, y in best:
+        kp[x, y] = 255
+    keep = keep.resize(im.size, Image.NEAREST).filter(ImageFilter.MaxFilter(2 * k + 1))
+    im.putalpha(ImageChops.multiply(im.getchannel('A'), keep))
+    return im
+
+def junk(name, width_css, angle=0):
+    im = fit_width(trim(main_part(v2('junk-floating.png').crop(JUNK_BOXES[name]))), width_css * S)
+    return im.rotate(angle, resample=Image.BICUBIC, expand=True) if angle else im
+
+def junk_into_bin(bg):
+    """Household junk tumbling into the real 14 yard bin: the lower pieces sit behind the
+    bin's front wall, so they read as going in."""
+    b = fit_width(bin14(), 400 * S)
+    H = 210 * S + b.height + 26 * S
+    im = Image.new('RGBA', (WW, H), rgba(bg))
+    bx, by = (WW - b.width) // 2, 210 * S
+    for name, w, ang, cx, cy in (('armchair', 170, 12, 150, 112), ('boxes', 118, -10, 455, 96),
+                                 ('rug', 120, 38, 330, 222), ('chair', 104, -16, 220, 214),
+                                 ('lamp', 66, 16, 505, 200)):
+        p = junk(name, w, ang)
+        im.alpha_composite(p, (cx * S - p.width // 2, cy * S - p.height // 2))
+    paste_with_shadow(im, b, bx, by, shadow_alpha=80, shadow_h=0.09, colour=(40, 35, 20))
+    return im
+
+def junk_cluster(bg):
+    """The five junk pieces floating in a loose arc, no bin (for emails that already show one)."""
+    H = 300 * S
+    im = Image.new('RGBA', (WW, H), rgba(bg))
+    for name, w, ang, cx, cy in (('armchair', 190, 9, 130, 170), ('chair', 108, -14, 268, 118),
+                                 ('rug', 118, 28, 368, 186), ('boxes', 128, -9, 478, 118),
+                                 ('lamp', 66, 14, 548, 218)):
+        p = junk(name, w, ang)
+        im.alpha_composite(p, (cx * S - p.width // 2, cy * S - p.height // 2))
+    return im
+
+def promise_icons(bg):
+    """Three round icons for three true promises, centred at 100, 300 and 500 css px so a
+    three-column table of live text lines up under them: wood under the bin, the area we
+    serve, how long we've been at it."""
+    size = (WW, 84 * S)
+    cy, r = 42 * S, 36 * S
+    xs = [100 * S, 300 * S, 500 * S]
+    white, g = (255, 255, 255, 255), rgba(GREEN)
+    def draw(d, k):
+        K = lambda v: v * k
+        for x in xs:
+            d.ellipse((K(x - r), K(cy - r), K(x + r), K(cy + r)), fill=g)
+        x = xs[0]                                   # bin sitting on two planks
+        d.polygon([(K(x - 20 * S), K(cy - 12 * S)), (K(x + 20 * S), K(cy - 12 * S)), (K(x + 16 * S), K(cy + 6 * S)),
+                   (K(x - 20 * S), K(cy + 6 * S))], fill=white)
+        for px in (x - 22 * S, x + 2 * S):
+            d.rounded_rectangle((K(px), K(cy + 10 * S), K(px + 20 * S), K(cy + 16 * S)), radius=K(2 * S), fill=white)
+        x = xs[1]                                   # map pin
+        d.ellipse((K(x - 14 * S), K(cy - 22 * S), K(x + 14 * S), K(cy + 6 * S)), fill=white)
+        d.polygon([(K(x - 12 * S), K(cy - 2 * S)), (K(x + 12 * S), K(cy - 2 * S)), (K(x), K(cy + 20 * S))], fill=white)
+        d.ellipse((K(x - 5 * S), K(cy - 13 * S), K(x + 5 * S), K(cy - 3 * S)), fill=g)
+        x = xs[2]                                   # calendar
+        d.rounded_rectangle((K(x - 19 * S), K(cy - 15 * S), K(x + 19 * S), K(cy + 19 * S)), radius=K(5 * S), fill=white)
+        d.rectangle((K(x - 19 * S), K(cy - 7 * S), K(x + 19 * S), K(cy - 4 * S)), fill=g)
+        for px in (x - 10 * S, x + 10 * S):
+            d.rounded_rectangle((K(px - 2 * S), K(cy - 21 * S), K(px + 2 * S), K(cy - 10 * S)), radius=K(2 * S), fill=white)
+    im = supersample(size, draw, bg=rgba(bg))
+    ImageDraw.Draw(im).text((xs[2], cy + 16 * S), '’92', font=font('anton', 19 * S), anchor='ms', fill=g)
+    return im
+
+# Real Google reviews (Jeff's Junk Bin Rentals / Junk Removal profile, read 2026-12-11), quoted
+# word for word, first name + last initial only. The rating and count change: refresh them
+# from the profile before any of this goes live.
+REVIEWS = [("Their communication has been excellent, their timing has been reliable, and their "
+            "customer service has been second to none.", 'Cindy', 'Bin rentals'),
+           ("What a great team! Kelly in the office was very helpful and explained everything clearly.",
+            'Susan O.', 'Bin rental'),
+           ("Jeff’s Junk is my go-to for my contracting business’s disposal needs!", 'Diego L.', 'Contractor')]
+RATING, RATING_COUNT = '4.9', '271'
+
+def reviews_html(bg, quotes=REVIEWS):
+    """The rating line and quote cards (live text, so the words stay real and searchable)."""
+    B = STACK_BODY
+    cards = ''.join(f'''<tr><td style="padding:0 24px 12px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+<td bgcolor="#FFFFFF" style="border-radius:24px;border:2px solid #E7DFCB;padding:18px 22px 18px;font-family:{B};">
+<div style="font-family:Georgia,serif;font-size:46px;line-height:30px;color:{GREEN};font-weight:700;">&ldquo;</div>
+<div style="font-size:18px;line-height:27px;color:#2E2A22;padding-top:2px;">{esc(q)}</div>
+<div style="padding-top:10px;font-size:14px;font-weight:800;letter-spacing:1px;color:{GREEN};text-transform:uppercase;">
+<span style="color:#E0A800;letter-spacing:2px;">&#9733;&#9733;&#9733;&#9733;&#9733;</span>&nbsp;&nbsp;{esc(who)} &middot; <span style="color:#7A8A7E;">{esc(what)}</span></div>
+</td></tr></table></td></tr>''' for q, who, what in quotes)
+    return row(f'''<table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+<tr><td align="center" style="padding:0 24px 18px;font-family:{B};">
+<span style="font-family:{STACK_BLACK};font-size:52px;line-height:56px;font-weight:900;color:{INK_F};">{RATING}</span>
+<span style="font-size:26px;color:#E0A800;letter-spacing:3px;">&nbsp;&#9733;&#9733;&#9733;&#9733;&#9733;</span>
+<div style="font-size:15px;font-weight:800;letter-spacing:2px;color:#5E6B60;text-transform:uppercase;padding-top:2px;">from {RATING_COUNT} Google reviews</div>
+</td></tr>{cards}</table>''', bg, '0 0 18px')
+
+PROMISES = [('No driveway marks', 'we put wood under every bin'),
+            ('Simcoe County', 'and the surrounding area'),
+            ('Since 1992', 'based in Barrie')]
+
+def promises_html(bg, pic):
+    B = STACK_BODY
+    cols = ''.join(f'''<td width="33%" align="center" valign="top" style="padding:8px 6px 0;font-family:{B};">
+<div style="font-family:{STACK_BLACK};font-size:17px;line-height:21px;font-weight:900;color:{INK_F};">{a}</div>
+<div style="font-size:14px;line-height:19px;color:#5E6B60;padding-top:3px;">{b}</div></td>''' for a, b in PROMISES)
+    return (row(img(pic, 'Wood under every bin, serving Simcoe County, since 1992'), bg, '6px 0 0')
+            + row(f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>{cols}</tr></table>', bg, '0 0 30px'))
+
+# What the website says the bins are for (jeffsjunk.ca home page, read 2026-12-11).
+YES_LIST = ['Yard waste', 'Clear-outs', 'Moving or right-sizing', 'Building-site waste']
+
+def pills_html(items, mark, mark_bg):
+    B = STACK_BODY
+    return ''.join(f'''<tr><td align="center" style="padding:0 24px 10px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:440px;"><tr>
+<td bgcolor="#FFFFFF" style="border-radius:40px;border:2px solid #EADFC9;padding:9px 12px;"><table role="presentation" cellpadding="0" cellspacing="0"><tr>
+<td width="34" height="34" align="center" bgcolor="{mark_bg}" style="border-radius:17px;color:#FFFFFF;font-family:{B};font-size:17px;font-weight:900;">{mark}</td>
+<td style="padding-left:14px;font-family:{B};font-size:19px;font-weight:800;color:{INK_F};">{x}</td></tr></table></td></tr></table></td></tr>''' for x in items)
+
 def build_F(P):
     T = dict(outer='#E4EFE7', body=CREAM_F)
     hl = dict(fg=GREEN, underline=YELLOW, u_off=10 * S, u_th=11 * S)
@@ -924,6 +1064,8 @@ def build_F(P):
     hd = lambda text, name: P.add(headline([text], font('anton', 52 * S), INK_F, hl=hl, top=18 * S, bottom=14 * S)[0], name)
     pics['h_bin'] = hd('MEET YOUR *BIN*', 'h_bin.png')
     pics['bubbles'] = P.add(bin_bubbles(F['bin_size']), 'bin.jpg', 'jpg', quality=84)
+    pics['h_can'] = hd('WHAT *CAN* GO IN', 'h_can.png')
+    pics['junk'] = P.add(junk_cluster(CREAM_F), 'junk.jpg', 'jpg', quality=82)
     pics['h_cant'] = hd('WHAT *CAN’T* GO IN', 'h_cant.png')
     pics['bin4'] = P.add(small_bin('assets/bin-4yd.png', '#FFFFFF', 200), 'bin-4yd.jpg', 'jpg')
     pics['bin7'] = P.add(small_bin('assets/bin-7yd.png', '#FFFFFF', 200), 'bin-7yd.jpg', 'jpg')
@@ -931,6 +1073,8 @@ def build_F(P):
     pics['h_time'] = P.add(headline(['WHEN WE *SHOW UP*'], font('anton', 52 * S), '#FFFFFF',
                                     hl=dict(fg=YELLOW), bg=GREEN, top=22 * S, bottom=10 * S)[0], 'h_time.png')
     pics['w2'] = P.add(wave(GREEN, CREAM_F, phase=math.pi), 'wave2.png')
+    pics['h_rev'] = hd('YOUR *NEIGHBOURS* SAY', 'h_rev.png')
+    pics['icons'] = P.add(promise_icons(CREAM_F), 'promises.png')
     pics['truck'] = P.add(truck_breakout(), 'truck.jpg', 'jpg', quality=84)
     pics['thumbs'] = P.add(thumbs(CREAM_F), 'thumbs.jpg', 'jpg')
     B = STACK_BODY
@@ -961,12 +1105,11 @@ RENTAL DURATION&nbsp;&nbsp;<span style="color:{YELLOW};">{esc(F['duration'].uppe
 <span style="display:inline-block;background-color:{GREEN};color:#FFFFFF;font-size:16px;font-weight:800;padding:7px 16px;border-radius:30px;">{esc(F['side'])} of the driveway</span>
 <div style="font-size:16px;line-height:24px;color:#3B3226;padding-top:10px;">Please ensure there is adequate space in your driveway ({esc(F['side'].lower())}).</div>
 </td></tr></table>''', CREAM_F, '14px 24px 30px'))
+    o.append(row(img(pics['h_can'], 'What can go in'), CREAM_F, '6px 0 0'))
+    o.append(row(img(pics['junk'], 'An old armchair, boxes, a chair, a rug and a lamp'), CREAM_F))
+    o.append(row(f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0">{pills_html(YES_LIST, "&#10003;", GREEN)}</table>', CREAM_F, '6px 0 20px'))
     o.append(row(img(pics['h_cant'], "What can't go in"), CREAM_F, '6px 0 6px'))
-    pills = ''.join(f'''<tr><td align="center" style="padding:0 24px 10px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:440px;"><tr>
-<td bgcolor="#FFFFFF" style="border-radius:40px;border:2px solid #EADFC9;padding:9px 12px;"><table role="presentation" cellpadding="0" cellspacing="0"><tr>
-<td width="34" height="34" align="center" bgcolor="#C8322B" style="border-radius:17px;color:#FFFFFF;font-family:{B};font-size:17px;font-weight:900;">&#10005;</td>
-<td style="padding-left:14px;font-family:{B};font-size:19px;font-weight:800;color:{INK_F};">{esc(x)}</td></tr></table></td></tr></table></td></tr>''' for x in NO_LIST)
-    o.append(row(f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0">{pills}</table>', CREAM_F))
+    o.append(row(f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0">{pills_html([esc(x) for x in NO_LIST], "&#10005;", "#C8322B")}</table>', CREAM_F))
     o.append(cell(f'''<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td bgcolor="#FFFFFF" style="border-radius:24px;border:2px solid #E7DFCB;padding:18px 18px 10px;font-family:{B};text-align:center;color:#3B3226;">
 <div style="font-family:{STACK_BLACK};font-size:22px;line-height:28px;font-weight:900;color:{INK_F};">Dirt or concrete?</div>
 <div style="font-size:17px;line-height:25px;padding-top:6px;">Yes &mdash; in a special bin: <b>4 yard or 7 yard bins only</b>.</div>
@@ -977,9 +1120,12 @@ RENTAL DURATION&nbsp;&nbsp;<span style="color:{YELLOW};">{esc(F['duration'].uppe
     o.append(row(img(pics['w1'], ''), GREEN))
     o.append(row(img(pics['h_time'], 'When we show up'), GREEN))
     o.append(cell(f'''<div style="font-family:{STACK_BLACK};font-size:46px;line-height:52px;font-weight:900;color:#FFFFFF;text-align:center;">8&nbsp;AM&nbsp;&ndash;&nbsp;8&nbsp;PM</div>
-<div style="font-size:17px;line-height:25px;color:#DDF1E4;text-align:center;padding-top:8px;">Drops and pick-ups begin as early as 8 AM and can be as late as 8 PM. We do not give specific times for drops or pick-ups &mdash; bin delivery times are subject to driver availability, traffic and weather.</div>
-<div style="font-size:18px;line-height:26px;font-weight:800;color:{YELLOW};text-align:center;padding-top:12px;">Please have your bin ready for pick-up as early as 8 AM.</div>''', GREEN, '4px 32px 10px'))
+<div style="font-size:17px;line-height:25px;color:#DDF1E4;text-align:center;padding-top:8px;">Drops and pick-ups begin as early as 8&nbsp;AM and can be as late as 8&nbsp;PM. We do not give specific times for drops or pick-ups &mdash; bin delivery times are subject to driver availability, traffic and weather.</div>
+<div style="font-size:18px;line-height:26px;font-weight:800;color:{YELLOW};text-align:center;padding-top:12px;">Please have your bin ready for pick-up as early as 8&nbsp;AM.</div>''', GREEN, '4px 32px 10px'))
     o.append(row(img(pics['w2'], ''), CREAM_F))
+    o.append(row(img(pics['h_rev'], 'Your neighbours say'), CREAM_F, '14px 0 4px'))
+    o.append(reviews_html(CREAM_F))
+    o.append(promises_html(CREAM_F, pics['icons']))
     o.append(row(img(pics['truck'], "Jeff's Junk truck with a green bin"), CREAM_F, '8px 0 0'))
     o.append(cell(f'''<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td bgcolor="#FFFFFF" style="border-radius:0 0 26px 26px;padding:6px 20px 26px;text-align:center;font-family:{B};">
 <div style="font-size:15px;letter-spacing:2px;font-weight:800;color:{GREEN};text-transform:uppercase;">Questions? Call the office</div>

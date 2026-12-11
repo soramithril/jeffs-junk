@@ -26,6 +26,14 @@
       "mime": "image/jpeg"
     },
     {
+      "file": "h_can.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "junk.jpg",
+      "mime": "image/jpeg"
+    },
+    {
       "file": "h_cant.png",
       "mime": "image/png"
     },
@@ -47,6 +55,14 @@
     },
     {
       "file": "wave2.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "h_rev.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "promises.png",
       "mime": "image/png"
     },
     {
