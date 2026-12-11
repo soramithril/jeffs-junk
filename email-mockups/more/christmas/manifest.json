@@ -1,0 +1,41 @@
+{
+  "subject": "TEST – Holiday Bin Blitz (F look)",
+  "attachments": [
+    {
+      "file": "logo.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "headline.gif",
+      "mime": "image/gif"
+    },
+    {
+      "file": "truck-lights.jpg",
+      "mime": "image/jpeg"
+    },
+    {
+      "file": "h_deal.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "h_good.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "wave1.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "h_book.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "wave2.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "thumbs.jpg",
+      "mime": "image/jpeg"
+    }
+  ]
+}

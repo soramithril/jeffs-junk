@@ -330,6 +330,131 @@ You're getting this because you've rented a bin from us. Unsubscribe: (link)
     pre = 'We leave it, you load it! Bins for yard waste, clear-outs and moves.'
     return doc(pre, ''.join(o), 'Spring clean-up'), 'TEST – Spring clean-up (F look)', text
 
+# ---------------------------------------------------------------- the Christmas bin blitz
+# The office is off from Christmas Eve until Mon Jan 4, 2027 (Jake, 2026-12-11), so a bin dropped
+# before the break stays out until we're back. The deal wording is a proposal for Jake and Sam.
+XMAS = dict(last_drop='Wed Dec 23', back='Mon Jan 4', offer_ends='Dec 23')
+XMAS_GOOD_FOR = ['Holiday clear-outs', 'Boxes and packaging', 'Year-end renos', 'Moving or right-sizing']
+
+def christmas_lights(H):
+    """A string of lights on green, swooping across the width, with a soft glow round each bulb."""
+    im = Image.new('RGBA', (WW, H), rgba(GREEN))
+    wire = lambda x: 16 * S + 20 * S * math.sin(math.pi * x / (WW / 2)) ** 2
+    d = ImageDraw.Draw(im)
+    d.line([(x, wire(x)) for x in range(0, WW + 1, S)], fill=(14, 40, 26, 255), width=3 * S)
+    cols = ['#E8453C', YELLOW, '#FFFFFF', '#5BB8F0']
+    glow = Image.new('RGBA', im.size, (0, 0, 0, 0))
+    gd = ImageDraw.Draw(glow)
+    bulbs = []
+    for i, x in enumerate(range(30 * S, WW, 56 * S)):
+        y, c = wire(x), cols[i % len(cols)]
+        bulbs.append((x, y, c))
+        gd.ellipse((x - 22 * S, y + 2 * S, x + 22 * S, y + 46 * S), fill=rgba(c)[:3] + (110,))
+    im.alpha_composite(glow.filter(ImageFilter.GaussianBlur(12 * S)))
+    d = ImageDraw.Draw(im)
+    for x, y, c in bulbs:
+        d.rounded_rectangle((x - 5 * S, y - 2 * S, x + 5 * S, y + 8 * S), radius=2 * S, fill=(40, 52, 44, 255))
+        d.ellipse((x - 9 * S, y + 6 * S, x + 9 * S, y + 32 * S), fill=rgba(c))
+        d.ellipse((x - 5 * S, y + 10 * S, x - 1 * S, y + 17 * S), fill=(255, 255, 255, 170))
+    return im
+
+def snow(im, top, bottom, n=70, seed=12):
+    """White snowflakes scattered over the green band (rows top..bottom)."""
+    import random
+    r = random.Random(seed)
+    layer = Image.new('RGBA', im.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    for _ in range(n):
+        x, y = r.uniform(0, WW), r.uniform(top, bottom)
+        if r.random() < 0.18:                        # a six-armed flake now and then
+            k = r.uniform(7, 12) * S
+            for a in range(6):
+                t = a * math.pi / 3
+                d.line((x, y, x + k * math.cos(t), y + k * math.sin(t)), fill=(255, 255, 255, 230), width=2 * S)
+        else:
+            k = r.uniform(1.6, 4.2) * S
+            d.ellipse((x - k, y - k, x + k, y + k), fill=(255, 255, 255, r.randint(150, 235)))
+    # snow only lands on plain green: never on the white card, the bulbs or the truck
+    from PIL import ImageChops
+    on_green = ImageChops.difference(im.convert('RGB'), Image.new('RGB', im.size, rgba(GREEN)[:3])) \
+        .convert('L').point(lambda v: 255 if v < 8 else 0)
+    layer.putalpha(ImageChops.multiply(layer.getchannel('A'), on_green))
+    im.alpha_composite(layer)
+    return im
+
+def christmas_hero():
+    """Lights, then the truck card on the green-to-cream split, with snow falling on the green."""
+    lights = christmas_lights(70 * S)
+    card = card_hero()
+    im = Image.new('RGBA', (WW, lights.height + card.height), rgba(GREEN))
+    im.alpha_composite(lights, (0, 0))
+    im.alpha_composite(card, (0, lights.height))
+    return snow(im, 0, lights.height + int(card.height * 0.46))
+
+def build_christmas(P):
+    pics = dict(logo=P.add(logo_pill(border='#D5EADB'), 'logo.png'),
+                head=big_head(P, 'THE HOLIDAY BIN BLITZ', ['KEEP IT THE', '*WHOLE BREAK*'], px=130))
+    pics['hero'] = P.add(christmas_hero(), 'truck-lights.jpg', 'jpg', quality=84)
+    pics['h_deal'] = section_head(P, 'HOW THE *BLITZ* WORKS', 'h_deal.png')
+    pics['h_good'] = section_head(P, 'GOOD *FOR*', 'h_good.png')
+    pics['w1'] = P.add(wave(CREAM_F, GREEN), 'wave1.png')
+    pics['h_book'] = green_head(P, 'BOOK BY *DEC 23*', 'h_book.png')
+    pics['w2'] = P.add(wave(GREEN, CREAM_F, phase=math.pi), 'wave2.png')
+    pics['thumbs'] = P.add(thumbs(CREAM_F), 'thumbs.jpg', 'jpg')
+    o = [row(img(pics['logo'], "Jeff's Junk"), GREEN, '26px 0 0'),
+         row(img(pics['head'], 'The Holiday Bin Blitz: keep it the whole break'), GREEN),
+         row(img(pics['hero'], "Christmas lights over a Jeff's Junk truck with a green bin"), CREAM_F),
+         cell(f'''<div style="font-family:{STACK_BLACK};font-size:30px;line-height:36px;font-weight:900;color:{INK_F};text-align:center;">Clear it out before the <span style="color:{GREEN};">new year!</span></div>
+<div style="font-size:18px;line-height:27px;color:{BODY_INK};text-align:center;padding-top:10px;">We&rsquo;re off from Christmas Eve until <b>{day('Monday, January 4')}</b>. Get a bin dropped off before the break and keep it the whole time we&rsquo;re away. Fill it at your own pace over the holidays, and we&rsquo;ll pick it up when we&rsquo;re back.</div>''', CREAM_F, '18px 32px 24px'),
+         row(img(pics['h_deal'], 'How the blitz works'), CREAM_F, '6px 0 4px'),
+         cell(f'''<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td bgcolor="#FFFFFF" style="border-radius:24px;border:2px solid #E7DFCB;padding:18px 8px 16px;">
+{step_cols([('Drop-off', 'By&nbsp;' + day(XMAS['last_drop']), GREEN), ('Keep it', 'All&nbsp;break', GREEN), ('Pick-up', 'From&nbsp;' + day(XMAS['back']), GREEN)])}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:16px 14px 2px;">
+<table role="presentation" cellpadding="0" cellspacing="0"><tr><td bgcolor="{YELLOW}" style="border-radius:30px;padding:10px 22px;font-family:{STACK_BLACK};font-size:21px;line-height:27px;font-weight:900;color:{INK_F};text-align:center;">Up to 3 weeks for the price of&nbsp;1</td></tr></table>
+</td></tr></table></td></tr></table>''', CREAM_F, '6px 24px 10px'),
+         cell(f'<div style="font-size:15px;line-height:22px;color:#5E6B60;text-align:center;">Our usual rental is 7 days. Book a drop-off by {day(XMAS["last_drop"])} and the days over the break are on us.</div>', CREAM_F, '4px 40px 26px'),
+         row(img(pics['h_good'], 'Good for'), CREAM_F, '6px 0 6px'),
+         row(pills(XMAS_GOOD_FOR), CREAM_F, '0 0 6px'),
+         cell(f'<div style="font-size:15px;line-height:22px;color:#5E6B60;text-align:center;">Not in any bin: hazardous or medical waste, tires, propane tanks, paints, liquids or solvents.</div>', CREAM_F, '4px 40px 26px'),
+         row(img(pics['w1'], ''), GREEN),
+         row(img(pics['h_book'], 'Book by Dec 23'), GREEN),
+         cell(f'''<div style="font-size:18px;line-height:27px;color:#DDF1E4;text-align:center;">The Blitz ends {day(XMAS['offer_ends'])}, our last drop-off day before the break. Call the office to book.</div>
+{call_button('#FFFFFF', GREEN_DK)}
+<div style="font-size:16px;line-height:24px;color:#DDF1E4;text-align:center;padding-top:14px;">or visit <a href="https://jeffsjunk.ca" style="color:{YELLOW};font-weight:800;text-decoration:underline;">jeffsjunk.ca</a></div>''', GREEN, '4px 32px 20px'),
+         row(img(pics['w2'], ''), CREAM_F),
+         sign_off(pics['thumbs'], 'Merry Christmas and happy new year!'),
+         footer(pics['logo'], '<br><br><span style="color:#9FC2AB;font-size:12px;line-height:18px;">Office closed Dec 24 to Jan 3. Back Monday, January 4.<br>'
+                              'You&rsquo;re getting this because you&rsquo;ve rented a bin from us. '
+                              '<a href="#unsubscribe" style="color:#9FC2AB;text-decoration:underline;">Unsubscribe</a></span>')]
+    text = f'''THE HOLIDAY BIN BLITZ - keep it the whole break
+
+Clear it out before the new year! We're off from Christmas Eve until Monday, January 4. Get a bin dropped off before the break and keep it the whole time we're away. Fill it at your own pace over the holidays, and we'll pick it up when we're back.
+
+HOW THE BLITZ WORKS
+Drop-off: by {XMAS['last_drop']}
+Keep it: all break
+Pick-up: from {XMAS['back']}
+Up to 3 weeks for the price of 1. Our usual rental is 7 days; book a drop-off by {XMAS['last_drop']} and the days over the break are on us.
+
+GOOD FOR
+Holiday clear-outs, boxes and packaging, year-end renos, moving or right-sizing.
+Not in any bin: hazardous or medical waste, tires, propane tanks, paints, liquids or solvents.
+
+The Blitz ends {XMAS['offer_ends']}, our last drop-off day before the break.
+Book: call the office at {FACTS['phone']} or visit jeffsjunk.ca
+
+Merry Christmas and happy new year!
+From everyone at Jeff's Junk
+
+Jeff's Junk - Bin rentals and junk removal
+92 Davidson Street, Unit 2, Barrie, ON
+Office closed Dec 24 to Jan 3. Back Monday, January 4.
+
+You're getting this because you've rented a bin from us. Unsubscribe: (link)
+'''
+    pre = 'Get a bin before Christmas Eve and keep it the whole break. Up to 3 weeks for the price of 1.'
+    return doc(pre, ''.join(o), 'The Holiday Bin Blitz'), 'TEST – Holiday Bin Blitz (F look)', text
+
 # ---------------------------------------------------------------- social posts (1080 x 1080)
 SQ = 1080
 ARIAL_B = 'C:/Windows/Fonts/arialbd.ttf'
@@ -431,7 +556,12 @@ def write_social():
         fn().convert('RGB').save(folder / f'{name}.jpg', quality=90, optimize=True)
         print(f'social/{name}.jpg')
 
+EMAILS = dict(pickup=build_pickup, junk=build_junk, spring=build_spring, christmas=build_christmas)
+
 if __name__ == '__main__':
-    for key, fn in (('pickup', build_pickup), ('junk', build_junk), ('spring', build_spring)):
-        write_email(key, fn)
-    write_social()
+    # python build.py            -> every email and the social posts
+    # python build.py christmas  -> just the emails named
+    for key in sys.argv[1:] or EMAILS:
+        write_email(key, EMAILS[key])
+    if not sys.argv[1:]:
+        write_social()
