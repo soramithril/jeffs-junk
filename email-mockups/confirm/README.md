@@ -5,11 +5,11 @@ Each one has a sister among the 2026-12-04 review-request emails:
 
 | | Look | Main picture | Motion |
 |---|---|---|---|
-| A | Bold green, chunky headline | Green-bin Hino truck | Shine across "BOOKED!" |
-| B | Dark with gold | 3D white pickup with the JEFF'S JUNK sign | Gold shimmer on "CONFIRMED" |
-| C | Cream postcard, rounded retro font | Green bins scene as a postcard, stamp + postmark | Swash draws under "on its way!" |
+| A | Bold green, chunky headline | The bin on the left of a driveway (photo); the Hino truck in "When we show up" | Shine across "BOOKED!" |
+| B | Dark with gold | The 14 yard bin on a cream card | Gold shimmer on "CONFIRMED" |
+| C | Cream postcard, rounded retro font | Five bins in a gravel yard as a postcard, stamp + postmark kept off the decals | Swash draws under "on its way!" |
 | D | Big show, yellow | Green Hino truck on yellow rays | Scrolling ticker top and bottom, shine on "COMING!" |
-| E | Clean white, tappable tiles | Side-view green truck | Tick draws into the "Confirmed" chip |
+| E | Clean white, tappable tiles | The driveway photo with round corners; the Hino truck in "When we show up" | Tick draws into the "Confirmed" chip |
 
 All five share the same facts, in the same order: Hi {name} → drop-off and pick-up date
 tiles → rental duration → address and driveway side → what can't go in (with the real
@@ -40,8 +40,10 @@ python3 email-mockups/confirm/build.py
 node email-mockups/confirm/shoot.js /some/folder 600 1
 ```
 
-`build.py` reads the review art straight from the `review-email-art` branch and the rest
-from `assets/` on this branch. `shoot.js` takes full-height screenshots of every
+`build.py` reads the ChatGPT redraws from `art-v2/` (see `CHATGPT-PROMPTS.md`), the rest
+from `assets/` on this branch. The sign-off glove is green on light in every email (B's
+sign-off band is cream for that reason). Without node, headless Chrome takes the same
+screenshots: `chrome --headless=new --window-size=600,9000 --screenshot=out.png file:///.../A/preview.html`. `shoot.js` takes full-height screenshots of every
 `preview.html` (Playwright) and fails if a picture doesn't load.
 
 ## Fonts

@@ -10,6 +10,10 @@
       "mime": "image/gif"
     },
     {
+      "file": "driveway.jpg",
+      "mime": "image/jpeg"
+    },
+    {
       "file": "truck.jpg",
       "mime": "image/jpeg"
     },

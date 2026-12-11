@@ -39,8 +39,38 @@ def art(src):
         return Image.open(BytesIO(blob)).convert('RGBA')
     return Image.open(REPO / src).convert('RGBA')
 
+def v2(name):
+    """The ChatGPT redraws of 2026-12-11 (see CHATGPT-PROMPTS.md)."""
+    return art(f'email-mockups/confirm/art-v2/{name}')
+
 def trim(im, thresh=12):
     return im.crop(im.getchannel('A').point(lambda a: 255 if a > thresh else 0).getbbox())
+
+def trim_white(im, thresh=10):
+    """Crops a picture shot on plain white down to the product and its shadow."""
+    diff = ImageChops.difference(im.convert('RGB'), Image.new('RGB', im.size, (255, 255, 255)))
+    return im.crop(diff.convert('L').point(lambda v: 255 if v > thresh else 0).getbbox())
+
+def rounded(im, radius, bg):
+    """Rounds a photo's corners onto a flat background colour (no transparency in email)."""
+    m = Image.new('L', im.size, 0)
+    ImageDraw.Draw(m).rounded_rectangle((0, 0, im.width - 1, im.height - 1), radius=radius, fill=255)
+    out = Image.new('RGBA', im.size, rgba(bg))
+    out.paste(im, (0, 0), m)
+    return out
+
+def driveway(width_css, bg, radius=0):
+    """The hero photo: the green bin on the left side of a driveway (3:2)."""
+    im = fit_width(v2('driveway-day.png'), width_css * S)
+    return rounded(im, radius * S, bg) if radius else im
+
+def truck_on_white(width_css):
+    """The fixed Hino with the green bin, on its own white studio floor, for white sections."""
+    t = trim_white(v2('truck-34.png')).convert('RGB').point(lambda v: 255 if v >= 248 else v)  # studio white -> page white
+    t = fit_width(t.convert('RGBA'), width_css * S)
+    im = Image.new('RGBA', (WW, t.height + 20 * S), (255, 255, 255, 255))
+    im.alpha_composite(t, ((WW - t.width) // 2, 0))
+    return im
 
 def font(name, px):
     path = {'anton': FONTS / 'Anton-Regular.ttf', 'bebas': FONTS / 'BebasNeue-Regular.ttf',
@@ -232,7 +262,7 @@ def small_bin(src, bg, width_css=230):
     return im
 
 def thumbs(bg, width_css=140):
-    t = art('review:thumbs-up.png')
+    t = v2('thumbs-up-green.png')
     t = t.crop((0, 0, t.width, int(t.height * 0.78)))
     t = fit_width(trim(t), width_css * S)
     im = Image.new('RGBA', t.size, rgba(bg))
@@ -246,18 +276,22 @@ def ticker(text, bg, fg, star_col, height_css=40):
     pieces = [s.strip() for s in text.split('★') if s.strip()]
     gapw = 18
     widths = [f.getlength(p) for p in pieces]
-    starw = f.getlength('★')
+    starw = 18
     period = int(sum(widths) + len(pieces) * (starw + 2 * gapw))
     h = height_css
     strip = Image.new('RGBA', (period * 3, h), rgba(bg))
     d = ImageDraw.Draw(strip)
     x = 0
-    star_font = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 20)
+    def star(cx, cy, r):
+        """A five-point star drawn as a shape, so no font on the machine is needed."""
+        pts = [(cx + (r if k % 2 == 0 else r * 0.42) * math.sin(k * math.pi / 5),
+                cy - (r if k % 2 == 0 else r * 0.42) * math.cos(k * math.pi / 5)) for k in range(10)]
+        d.polygon(pts, fill=rgba(star_col))
     while x < strip.width:
         for p, w in zip(pieces, widths):
             d.text((x, h / 2 + 10), p, font=f, anchor='ls', fill=rgba(fg))
             x += w + gapw
-            d.text((x, h / 2 + 1), '★', font=star_font, anchor='lm', fill=rgba(star_col))
+            star(x + starw / 2, h / 2 + 1, 9)
             x += starw + gapw
     step = 4
     n = period // step
@@ -353,6 +387,8 @@ def build_body(T, P, pics):
 </td></tr></table>''', t['sec2']))
     # timing
     o.append(row(img(pics['h_time'], 'When we show up'), t['sec3'], '30px 0 4px'))
+    if 'time_pic' in pics:
+        o.append(row(img(pics['time_pic'], "Jeff's Junk truck with a green bin"), t['sec3'], '10px 0 4px'))
     o.append(row(f'''<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="padding:6px 24px 34px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td bgcolor="{t['time_card']}" style="border-radius:{t['radius']}px;border:{t['card_border']};padding:22px 22px;font-family:{t['bfont']};color:{t['time_ink']};text-align:center;">
 <div style="font-family:{t['hfont']};font-size:44px;line-height:50px;font-weight:900;color:{t['time_big']};">8&nbsp;AM&nbsp;&ndash;&nbsp;8&nbsp;PM</div>
@@ -365,12 +401,13 @@ def build_body(T, P, pics):
 <table role="presentation" align="center" cellpadding="0" cellspacing="0" style="margin:12px auto 0;"><tr><td bgcolor="{t['call_btn']}" style="border-radius:40px;padding:14px 34px;">
 <a href="tel:7053337767" style="font-family:{t['hfont']};font-size:34px;line-height:40px;font-weight:900;color:{t['call_ink']};text-decoration:none;">{F['phone']}</a></td></tr></table>
 </td></tr></table>''', t['call_bg']))
-    # sign-off
+    # sign-off (its own colours where the body is dark, so the green glove never sits on green)
+    s_bg, s_text, s_head = t.get('sign', t['body']), t.get('sign_text', t['text']), t.get('sign_head', t['head'])
     o.append(row(f'''<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-<td valign="middle" style="padding:26px 10px 26px 32px;font-family:{t['bfont']};color:{t['text']};">
+<td valign="middle" style="padding:26px 10px 26px 32px;font-family:{t['bfont']};color:{s_text};">
 <div style="font-size:18px;line-height:26px;">Thank you for choosing Jeff&rsquo;s Junk!</div>
-<div style="font-family:{t['hfont']};font-size:24px;line-height:30px;font-weight:900;color:{t['head']};padding-top:6px;">From everyone at Jeff&rsquo;s&nbsp;Junk</div></td>
-<td width="140" valign="bottom" style="padding:16px 20px 0 0;">{img(pics['thumbs'], 'Thumbs up')}</td></tr></table>''', t['body']))
+<div style="font-family:{t['hfont']};font-size:24px;line-height:30px;font-weight:900;color:{s_head};padding-top:6px;">From everyone at Jeff&rsquo;s&nbsp;Junk</div></td>
+<td width="140" valign="bottom" style="padding:16px 20px 0 0;">{img(pics['thumbs'], 'Thumbs up')}</td></tr></table>''', s_bg))
     # footer
     o.append(row(f'''<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:26px 24px 30px;font-family:{t['bfont']};color:{t['foot_ink']};font-size:14px;line-height:22px;text-align:center;">
 <div style="width:150px;margin:0 auto 12px;">{img(pics['logo_small'], "Jeff's Junk")}</div>
@@ -448,7 +485,7 @@ def shared(P, T):
     pics['bin4'] = P.add(small_bin('assets/bin-4yd.png', T['note']), 'bin-4yd.jpg', 'jpg')
     pics['bin7'] = P.add(small_bin('assets/bin-7yd.png', T['note']), 'bin-7yd.jpg', 'jpg')
     pics['overload'] = P.add(overload_pic(T['sec2'], T['fill_line'], T['fill_label'], T['fill_font']), 'overload.jpg', 'jpg')
-    pics['thumbs'] = P.add(thumbs(T['body']), 'thumbs.jpg', 'jpg')
+    pics['thumbs'] = P.add(thumbs(T.get('sign', T['body'])), 'thumbs.jpg', 'jpg')
     return pics
 
 def base_theme(**kw):
@@ -460,23 +497,12 @@ def base_theme(**kw):
 FOREST = '#0E3A24'          # deep brand green, the dark background for B
 YELLOW = '#FFD84A'          # highlight only: behind or on words, never a background
 
-def stage(obj, width_css, bg, glow=None, top=8, bottom=30, shadow=(20, 45, 30), shadow_alpha=95):
-    """A product cut-out on a plain light stage, so green trucks and bins never sit on green.
-    glow: a soft pool of light behind the product (used on the dark green of B)."""
+def stage(obj, width_css, bg, top=8, bottom=30, shadow=(20, 45, 30), shadow_alpha=95):
+    """A product cut-out on a plain light stage, so green trucks and bins never sit on green."""
     obj = fit_width(obj, width_css * S)
     im = Image.new('RGBA', (WW, obj.height + (top + bottom) * S), rgba(bg))
-    if glow:
-        g = Image.new('L', im.size, 0)
-        ImageDraw.Draw(g).ellipse((WW * 0.2, im.height * 0.22, WW * 0.8, im.height * 0.9), fill=210)
-        edge = Image.new('L', im.size, 0)          # glow fades to nothing before the picture's edges
-        ImageDraw.Draw(edge).rectangle((30 * S, 30 * S, im.width - 30 * S, im.height - 30 * S), fill=255)
-        g = ImageChops.multiply(g.filter(ImageFilter.GaussianBlur(55 * S)), edge.filter(ImageFilter.GaussianBlur(14 * S)))
-        im.paste(rgba(glow), (0, 0), g)
     paste_with_shadow(im, obj, (WW - obj.width) // 2, top * S, shadow_alpha=shadow_alpha, colour=shadow)
     return im
-
-def hino():
-    return trim(art('review:truck-green-bin.png'))
 
 def bin14():
     return trim(art('assets/tv-bin-14.png'))
@@ -500,13 +526,14 @@ def build_A(P):
                           gap=1.12, top=22 * S, bottom=34 * S)
     frames, durs = shine_frames(base, info['mask'])
     pics['head'] = P.gif(frames, durs, 'headline.gif', GREEN)
-    pics['hero'] = P.add(stage(hino(), 500, STAGE, top=22, bottom=26), 'truck.jpg', 'jpg')
+    pics['hero'] = P.add(driveway(600, GREEN), 'driveway.jpg', 'jpg', quality=82)
+    pics['time_pic'] = P.add(truck_on_white(440), 'truck.jpg', 'jpg', quality=84)
     pics['logo_small'] = pics['logo']
     pics.update(section_headers(P, 'anton', 52, GREEN_DK, dict(fg=GREEN_DK, bg=YELLOW, pad=8 * S, radius=8 * S)))
     pics.update(shared(P, T))
     hero_rows = (row(img(pics['logo'], "Jeff's Junk"), GREEN, '28px 0 0') +
                  row(img(pics['head'], 'Your bin is booked!'), GREEN) +
-                 row(img(pics['hero'], "Jeff's Junk truck with a green bin"), STAGE))
+                 row(img(pics['hero'], "A green Jeff's Junk bin on the left side of a driveway"), GREEN))
     return page(T, hero_rows, build_body(T, P, pics), "Your bin is booked!")
 
 # ---- B: deep green with gold (premium; the brand's own green instead of black)
@@ -520,7 +547,8 @@ def build_B(P):
                    sec2='#F4EEDC', sec2_ink='#2B3A2D', sec2_head=FOREST, fill_line='#B8862A', fill_label=FOREST,
                    sec3=FOREST, time_card=CARD, time_ink='#E8EFE9', time_big='#F3D98C',
                    call_bg='#0A2E1C', call_label=GOLD, call_btn=GOLD, call_ink='#1C1606',
-                   foot='#0A2E1C', foot_ink='#A9BDB0', foot_link='#F3D98C', fill_font='bebas', talign='center')
+                   foot='#0A2E1C', foot_ink='#A9BDB0', foot_link='#F3D98C', fill_font='bebas', talign='center',
+                   sign='#F4EEDC', sign_text='#2B3A2D', sign_head=FOREST)
     gold_fill = ['#FFF0B8', '#F1C75A', '#C58F22', '#F6D77A']
     pics = {}
     pics['logo'] = P.add(logo_pill(), 'logo.png')
@@ -528,8 +556,12 @@ def build_B(P):
                           hl=dict(fill=gold_fill), bg=FOREST, gap=1.12, top=24 * S, bottom=6 * S)
     frames, durs = shine_frames(base, info['mask'], colour=(255, 250, 225), strength=210, band=50 * S)
     pics['head'] = P.gif(frames, durs, 'headline.gif', FOREST)
-    pics['hero'] = P.add(stage(bin14(), 440, FOREST, glow='#E9DFC2', top=40, bottom=40, shadow=(5, 25, 15),
-                               shadow_alpha=150), 'bin.jpg', 'jpg', quality=88)
+    # the bin on a cream card (products on light, never green on green), the card on the forest green
+    lit = stage(bin14(), 430, '#F4EEDC', top=34, bottom=34)
+    card = rounded(lit.crop((24 * S, 0, WW - 24 * S, lit.height)), 24 * S, FOREST)
+    hero = Image.new('RGBA', (WW, card.height + 12 * S), rgba(FOREST))
+    hero.alpha_composite(card, (24 * S, 12 * S))
+    pics['hero'] = P.add(hero, 'bin.jpg', 'jpg', quality=88)
     pics['logo_small'] = pics['logo']
     pics.update(section_headers(P, 'anton', 50, '#FFFFFF', dict(fill=gold_fill), over_fg=FOREST,
                                 over_hl=dict(fill=['#C99A2E', '#9C6E12', '#B8862A'])))
@@ -571,8 +603,8 @@ def build_C(P):
     durs = [2600] + [45] * 12 + [200]
     pics['head'] = P.gif(frames, durs, 'headline.gif', CREAM)
     # postcard: the real bins scene, white border, little tilt, a stamp and a postmark
-    sc = art('review:bins-scene.png')
-    photo = sc.crop((0, int(sc.height * 0.36), sc.width, int(sc.height * 0.36) + int(sc.width * 0.72)))
+    sc = v2('bins-yard.png')                     # square; bins fill rows ~14%-94%
+    photo = sc.crop((0, int(sc.height * 0.12), sc.width, int(sc.height * 0.12) + int(sc.width * 0.8)))
     photo = fit_width(photo, 470 * S)
     bw = 14 * S
     card = Image.new('RGBA', (photo.width + 2 * bw, photo.height + 2 * bw + 34 * S), (255, 253, 247, 255))
@@ -599,12 +631,14 @@ def build_C(P):
     pk = fit_width(pickup(), st_w - 30 * S)
     stamp.alpha_composite(pk, ((st_w - pk.width) // 2, 22 * S))
     sd.text((st_w // 2, st_h - 22 * S), 'BARRIE ON', font=font('caprasimo', 13 * S), anchor='ms', fill=rgba(INK))
-    stamp = stamp.rotate(6, resample=Image.BICUBIC, expand=True)
-    hero.alpha_composite(stamp, (WW - stamp.width - 22 * S, 0))
-    # round postmark beside the stamp, on a paper-coloured disc so it reads over the photo
+    # stamp over the trees top-left and postmark on the empty gravel bottom-right:
+    # the bins run from the back right to the front left, so both stay off the decals
+    stamp = stamp.rotate(-6, resample=Image.BICUBIC, expand=True)
+    hero.alpha_composite(stamp, (22 * S, 0))
+    # round postmark, on a paper-coloured disc so it reads over the photo
     pm = Image.new('RGBA', hero.size, (0, 0, 0, 0))
     pd = ImageDraw.Draw(pm)
-    cx, cy, rr = WW - stamp.width - 34 * S, stamp.height - 26 * S, 44 * S
+    cx, cy, rr = WW - 112 * S, 10 * S + card.height - 118 * S, 44 * S
     pd.ellipse((cx - rr, cy - rr, cx + rr, cy + rr), fill=(255, 253, 247, 235), outline=rgba(ORANGE), width=4 * S)
     pd.ellipse((cx - rr + 8 * S, cy - rr + 8 * S, cx + rr - 8 * S, cy + rr - 8 * S), outline=rgba(ORANGE), width=2 * S)
     pd.text((cx, cy - 7 * S), 'BIN', font=font('caprasimo', 19 * S), anchor='mm', fill=rgba(ORANGE))
@@ -709,18 +743,18 @@ def build_E(P):
     frames = [draw_chip(1.0)] + [draw_chip(k / 10) for k in range(0, 11)]
     durs = [2600] + [300] + [40] * 10
     pics['head'] = P.gif(frames, durs, 'headline.gif', '#FFFFFF')
-    truck = fit_width(hino(), 470 * S)
-    hero = Image.new('RGBA', (WW, truck.height + 56 * S), (255, 255, 255, 255))
-    ImageDraw.Draw(hero).rounded_rectangle((24 * S, 0, WW - 24 * S, hero.height - 8 * S), radius=24 * S, fill=rgba('#F2F5F3'))
-    paste_with_shadow(hero, truck, (WW - truck.width) // 2, 22 * S, shadow_alpha=70, colour=(20, 40, 30))
-    pics['hero'] = P.add(hero, 'truck.jpg', 'jpg', quality=88)
+    photo = driveway(552, '#FFFFFF', radius=24)
+    hero = Image.new('RGBA', (WW, photo.height + 8 * S), (255, 255, 255, 255))
+    hero.alpha_composite(photo, (24 * S, 0))
+    pics['hero'] = P.add(hero, 'driveway.jpg', 'jpg', quality=82)
+    pics['time_pic'] = P.add(truck_on_white(420), 'truck.jpg', 'jpg', quality=84)
     pics['logo_small'] = pics['logo']
     pics.update(section_headers(P, 'archivo', 38, INK, dict(fg=GREEN),
                                 words=["What *can’t* go in", "Don’t *overload* it", 'When we *show up*']))
     pics.update(shared(P, T))
     hero_rows = (row(img(pics['logo'], "Jeff's Junk"), '#FFFFFF', '28px 0 0') +
                  row(img(pics['head'], "You're all set. Confirmed."), '#FFFFFF') +
-                 row(img(pics['hero'], "Jeff's Junk truck"), '#FFFFFF'))
+                 row(img(pics['hero'], "A green Jeff's Junk bin on the left side of a driveway"), '#FFFFFF'))
     return page(T, hero_rows, build_body(T, P, pics), "You're all set")
 
 BUILDERS = dict(A=build_A, B=build_B, C=build_C, D=build_D, E=build_E)
