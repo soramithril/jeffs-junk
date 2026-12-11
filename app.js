@@ -7042,6 +7042,27 @@ function _gsBinLine(j){
     + '<span>Pickup <b>'+pick+'</b></span>'
     + '</span>';
 }
+// A client row's second line: any bin on rent right now, then the job count.
+// Same rules as the client profile — cancelled work doesn't count, and "on rent"
+// means a live Bin Rental that has been dropped and not picked up.
+function _gsClientLine(cjobs){
+  var live = cjobs.filter(function(j){ return j.status!=='Cancelled'; });
+  var onRent = live.filter(function(j){ return j.service==='Bin Rental' && j.bin_instatus==='dropped'; });
+  var bins = live.filter(function(j){ return j.service==='Bin Rental'; }).length;
+  var junk = live.filter(function(j){ return j.service==='Junk Removal'; }).length;
+  var furn = live.filter(function(j){ return j.service==='Furniture Pickup'||j.service==='Furniture Delivery'; }).length;
+  var kinds = [bins?bins+(bins===1?' bin':' bins'):'', junk?junk+' junk':'', furn?furn+' furniture':''].filter(Boolean).join(', ');
+  var count = live.length ? '<span><b>'+live.length+(live.length===1?' job':' jobs')+'</b>'+(kinds?' · '+kinds:'')+'</span>' : '<span>No jobs yet</span>';
+  var rent = onRent.map(function(j){
+    var drop = j.bin_dropoff||j.date;
+    return '<span class="pal-bst out">On rent now</span><span>'
+      + (j.bin_bid?'Bin <b>'+escHtml(binLabel(j.bin_bid))+'</b>':'Bin')
+      + (j.bin_size?' · '+escHtml(j.bin_size):'')
+      + (j.address?' at <b>'+escHtml(String(j.address).split(',')[0])+'</b>':'')
+      + (drop?' since '+_gsDay(drop):'')+'</span>';
+  }).join('');
+  return '<span class="pal-bin">'+rent+count+'</span>';
+}
 async function globalSearchLive(q){
   var box = document.getElementById('pal-list');
   if(!box) return;
@@ -7079,19 +7100,31 @@ async function globalSearchLive(q){
           escHtml(bits), '', isBin?_gsBinLine(j):'');
       }).join('');
     }
+    var close = closeSpellingClients(q, cs.map(function(c){ return c.cid; }), 4);
+    // Kelly opened Clients 73 times in a month just to see where a customer's bin is
+    // and how many jobs they've had. Each client row now says both, so the answer is
+    // in the list — one small query for the handful of clients on screen.
+    var listedCids = cs.map(function(c){ return c.cid; }).concat(close.map(function(c){ return c.cid; }));
+    var clientJobsByCid = {};
+    if(listedCids.length){
+      var rcj = await db.from('jobs').select('client_cid,service,status,bin_instatus,bin_size,bin_bid,address,bin_dropoff,date')
+        .in('client_cid', listedCids);
+      if(rcj.error) throw rcj.error;
+      if(q!==_globalSearchQ) return;   // a newer search has started; let it draw the list
+      (rcj.data||[]).forEach(function(j){ (clientJobsByCid[j.client_cid] = clientJobsByCid[j.client_cid] || []).push(j); });
+    }
     var palClientRow = function(c){
       var bits=[c.phone||'', [c.address?(c.address.split(',')[0]):'', c.city].filter(Boolean).join(' ')]
                .filter(Boolean).join(' · ');
       return _palRow('_openClientFromGlobalSearch(\''+c.cid+'\')','client',
         '<b>'+escHtml(c.name||'—')+'</b>'
           +(c.business_name?' <span style="color:var(--accent)">🏢 '+escHtml(c.business_name)+'</span>':''),
-        escHtml(bits), '');
+        escHtml(bits), '', _gsClientLine(clientJobsByCid[c.cid]||[]));
     };
     if(cs.length){
       html += '<div class="pal-group">Clients</div>';
       html += cs.map(palClientRow).join('');
     }
-    var close = closeSpellingClients(q, cs.map(function(c){ return c.cid; }), 4);
     if(close.length){
       html += '<div class="pal-group">Close spellings</div>';
       html += close.map(function(c){
