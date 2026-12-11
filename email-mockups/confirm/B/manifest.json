@@ -1,0 +1,45 @@
+{
+  "subject": "TEST – Bin drop-off confirmation (B)",
+  "attachments": [
+    {
+      "file": "logo.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "headline.gif",
+      "mime": "image/gif"
+    },
+    {
+      "file": "truck.jpg",
+      "mime": "image/jpeg"
+    },
+    {
+      "file": "h_cant.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "h_over.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "h_time.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "bin-4yd.jpg",
+      "mime": "image/jpeg"
+    },
+    {
+      "file": "bin-7yd.jpg",
+      "mime": "image/jpeg"
+    },
+    {
+      "file": "overload.jpg",
+      "mime": "image/jpeg"
+    },
+    {
+      "file": "thumbs.jpg",
+      "mime": "image/jpeg"
+    }
+  ]
+}

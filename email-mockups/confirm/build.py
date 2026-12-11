@@ -1,0 +1,732 @@
+"""Builds the five Jeff's Junk bin drop-off confirmation email mockups (A-E).
+
+Run from anywhere:  python3 email-mockups/confirm/build.py
+Needs: Pillow, git, and the branch origin/review-email-art fetched
+(git fetch origin review-email-art). Writes A/ .. E/ next to this file, each with
+its pictures, email.html (pictures as cid:attN, for sending), preview.html
+(pictures as files, for a browser), email.txt (plain-text version) and
+manifest.json (subject + the attachments in cid order).
+
+Headlines and art are pictures. Names, dates and rules stay live text.
+"""
+import json, math, subprocess, html
+from io import BytesIO
+from pathlib import Path
+from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageChops
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[1]
+FONTS = HERE / 'fonts'
+S = 2                       # pictures are drawn at 2x for sharp phone screens
+W = 600                     # email width in CSS pixels
+WW = W * S
+
+# ---------------------------------------------------------------- the facts
+F = dict(
+    name='Sarah', bin_size='14 yard', drop_day='Monday', drop_date='Dec 14',
+    drop_full='Mon Dec 14', pick_day='Monday', pick_date='Dec 21', pick_full='Mon Dec 21',
+    duration='7 days', address='48 Maple Grove Crescent, Innisfil', side='Left side',
+    phone='705-333-7767',
+)
+NO_LIST = ['Hazardous Waste', 'Medical Waste', 'Tires', 'Propane Tanks', 'Paints, Liquid or Solvents']
+
+# ---------------------------------------------------------------- art + fonts
+def art(src):
+    """'review:NAME' = assets/email/NAME on the review-email-art branch; else a repo path."""
+    if src.startswith('review:'):
+        blob = subprocess.run(['git', '-C', str(REPO), 'show', 'origin/review-email-art:assets/email/' + src[7:]],
+                              capture_output=True, check=True).stdout
+        return Image.open(BytesIO(blob)).convert('RGBA')
+    return Image.open(REPO / src).convert('RGBA')
+
+def trim(im, thresh=12):
+    return im.crop(im.getchannel('A').point(lambda a: 255 if a > thresh else 0).getbbox())
+
+def font(name, px):
+    path = {'anton': FONTS / 'Anton-Regular.ttf', 'bebas': FONTS / 'BebasNeue-Regular.ttf',
+            'archivo': FONTS / 'ArchivoBlack-Regular.ttf', 'caprasimo': FONTS / 'Caprasimo-Regular.ttf',
+            'inter': '/usr/share/fonts/opentype/inter/Inter-Black.otf'}[name]
+    return ImageFont.truetype(str(path), px)
+
+def hexrgb(h):
+    h = h.lstrip('#'); return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+def rgba(h, a=255):
+    return hexrgb(h) + (a,)
+
+def fit_width(im, w):
+    return im.resize((w, round(im.height * w / im.width)), Image.LANCZOS)
+
+def pickup():
+    """The 3D white pickup with the JEFF'S JUNK sign, without the file's own floor shadow
+    (grey and speckly on dark backgrounds): under the body only solid pixels stay."""
+    im = art('assets/tv-truck.png').crop((0, 0, 1250, PICKUP_TYRES))
+    a = im.getchannel('A')
+    floor = a.crop((0, PICKUP_BODY, im.width, im.height)).point(lambda v: 255 if v >= 235 else 0)
+    a.paste(floor, (0, PICKUP_BODY))
+    im.putalpha(a)
+    return trim(im)
+
+def shadow_ellipse(size, box, alpha=110, blur=28):
+    sh = Image.new('L', size, 0)
+    ImageDraw.Draw(sh).ellipse(box, fill=alpha)
+    return sh.filter(ImageFilter.GaussianBlur(blur))
+
+def paste_with_shadow(canvas, obj, x, y, shadow_alpha=110, shadow_h=0.12, colour=(0, 0, 0)):
+    sh_h = int(obj.height * shadow_h)
+    box = (x + obj.width * 0.06, y + obj.height - sh_h * 0.7, x + obj.width * 0.94, y + obj.height + sh_h * 0.5)
+    m = shadow_ellipse(canvas.size, box, shadow_alpha)
+    canvas.paste(Image.new('RGBA', canvas.size, colour + (255,)), (0, 0), m)
+    canvas.alpha_composite(obj, (int(x), int(y)))
+
+# ---------------------------------------------------------------- headlines
+def parse(line):
+    """'YOUR BIN IS *BOOKED!*' -> [('YOUR BIN IS ', False), ('BOOKED!', True)]"""
+    parts, hl = [], False
+    for i, chunk in enumerate(line.split('*')):
+        if chunk:
+            parts.append((chunk, hl))
+        hl = not hl
+    return parts
+
+def headline(lines, fnt, fg, width=WW, align='center', pad=48 * S, gap=1.0, hl=None, bg=None, top=0, bottom=0):
+    """Draws headline lines. hl = dict(fg=, bg=None, pad=, radius=, fill=None, underline=None).
+    Returns (image RGBA, info) where info has 'mask' (L, area of the highlighted word) and
+    'underlines' (list of (x0, x1, y, thickness)) so animations can redraw parts."""
+    hl = hl or {}
+    asc = -fnt.getbbox('H', anchor='ls')[1]          # cap height
+    lh = int(fnt.size * gap)
+    h = top + lh * (len(lines) - 1) + asc + bottom + int(fnt.size * 0.28)
+    im = Image.new('RGBA', (width, h), rgba(bg) if bg else (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    mask = Image.new('L', im.size, 0)
+    md = ImageDraw.Draw(mask)
+    unders = []
+    for i, line in enumerate(lines):
+        segs = parse(line)
+        room = hl.get('pad', 14 * S) if hl.get('bg') else 0      # keeps a box off its neighbours
+        total = sum(fnt.getlength(t) + (2 * room if is_hl else 0) for t, is_hl in segs)
+        x = {'center': (width - total) / 2, 'left': pad}[align]
+        base = top + asc + lh * i
+        for text, is_hl in segs:
+            if is_hl:
+                x += room
+            w = fnt.getlength(text)
+            t_strip = text.strip()
+            lead = fnt.getlength(text[:len(text) - len(text.lstrip())])
+            wx, ww = x + lead, fnt.getlength(t_strip)
+            if is_hl and hl.get('bg'):
+                p = hl.get('pad', 14 * S)
+                box = (wx - p, base - asc - p, wx + ww + p, base + p)
+                d.rounded_rectangle(box, radius=hl.get('radius', 10 * S), fill=rgba(hl['bg']))
+                md.rounded_rectangle(box, radius=hl.get('radius', 10 * S), fill=255)
+            if is_hl and hl.get('underline'):
+                th = hl.get('u_th', 14 * S)
+                unders.append((wx, wx + ww, base + hl.get('u_off', 16 * S), th))
+                d.rounded_rectangle((wx, base + hl.get('u_off', 16 * S), wx + ww, base + hl.get('u_off', 16 * S) + th),
+                                    radius=th // 2, fill=rgba(hl['underline']))
+            colour = hl.get('fg', fg) if is_hl else fg
+            if is_hl and hl.get('fill'):
+                tm = Image.new('L', im.size, 0)
+                ImageDraw.Draw(tm).text((x, base), text, font=fnt, anchor='ls', fill=255)
+                grad = vertical_gradient(im.size, hl['fill'], base - asc, base)
+                im.paste(grad, (0, 0), tm)
+                if not hl.get('bg'):
+                    mask.paste(255, (0, 0), tm)
+            else:
+                d.text((x, base), text, font=fnt, anchor='ls', fill=rgba(colour))
+                if is_hl and not hl.get('bg'):
+                    ImageDraw.Draw(mask).text((x, base), text, font=fnt, anchor='ls', fill=255)
+            x += w + (room if is_hl else 0)
+    return im, {'mask': mask, 'underlines': unders}
+
+def vertical_gradient(size, stops, y0, y1):
+    """stops: list of hex colours spread evenly from y0 to y1."""
+    g = Image.new('RGBA', size)
+    px = g.load()
+    cols = [hexrgb(c) for c in stops]
+    for y in range(size[1]):
+        t = min(max((y - y0) / max(y1 - y0, 1), 0), 1) * (len(cols) - 1)
+        i = min(int(t), len(cols) - 2); f = t - i
+        c = tuple(int(cols[i][k] + (cols[i + 1][k] - cols[i][k]) * f) for k in range(3)) + (255,)
+        for x in range(size[0]):
+            px[x, y] = c
+    return g
+
+# ---------------------------------------------------------------- GIF motion
+def save_gif(frames, durations, path, bg, colors=160):
+    """One shared palette for every frame, so the first frame (the still that Outlook
+    shows) and the moving frames match exactly. The palette entry nearest the background
+    is set to the exact background colour, so the GIF blends into its table cell."""
+    rgb = [f.convert('RGB') for f in frames]
+    strip = Image.new('RGB', (rgb[0].width, rgb[0].height * len(rgb)))
+    for i, f in enumerate(rgb):
+        strip.paste(f, (0, i * f.height))
+    pal = strip.quantize(colors=colors, method=Image.Quantize.MEDIANCUT)
+    target = hexrgb(bg)
+    entries = pal.getpalette()[:colors * 3]
+    for i in range(colors):                      # every near-background shade becomes the exact one
+        if sum((entries[i * 3 + k] - target[k]) ** 2 for k in range(3)) < 150:
+            entries[i * 3:i * 3 + 3] = list(target)
+    pal.putpalette(entries)
+    q = [f.quantize(palette=pal, dither=Image.Dither.NONE) for f in rgb]
+    q[0].save(path, save_all=True, append_images=q[1:], duration=durations, loop=0, optimize=True, disposal=1)
+
+def shine_frames(base, mask, n=12, band=70 * S, colour=(255, 255, 255), strength=150):
+    """Frame 0 is the clean still; then a soft diagonal shine sweeps across the masked area."""
+    bb = mask.getbbox()
+    frames = [base]
+    for k in range(n):
+        cx = bb[0] - band + (bb[2] - bb[0] + 2 * band) * (k + 1) / (n + 1)
+        layer = Image.new('L', base.size, 0)
+        ImageDraw.Draw(layer).polygon([(cx - band / 2, bb[3]), (cx + band / 6, bb[3]),
+                                       (cx + band / 2 + band * 0.6, bb[1]), (cx - band / 6 + band * 0.6, bb[1])],
+                                      fill=strength)
+        layer = ImageChops.multiply(layer.filter(ImageFilter.GaussianBlur(6 * S)), mask)
+        f = base.copy()
+        f.paste(Image.new('RGBA', f.size, colour + (255,)), (0, 0), layer)
+        frames.append(f)
+    frames.append(base)
+    return frames, [2400] + [45] * n + [200]
+
+# ---------------------------------------------------------------- shared pictures
+def logo_pill(width_css=210, border=None):
+    logo = trim(art('assets/jeffs-junk-logo.png'))
+    w = width_css * S
+    h = int(w * 0.44)
+    pad = 6 * S
+    im = Image.new('RGBA', (w + pad * 2, h + pad * 2), (0, 0, 0, 0))
+    sh = Image.new('L', im.size, 0)
+    ImageDraw.Draw(sh).rounded_rectangle((pad, pad + 3 * S, pad + w, pad + h + 3 * S), radius=h // 2, fill=60)
+    im.paste((0, 0, 0, 255), (0, 0), sh.filter(ImageFilter.GaussianBlur(4 * S)))
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle((pad, pad, pad + w, pad + h), radius=h // 2, fill=(255, 255, 255, 255),
+                        outline=rgba(border) if border else None, width=2 * S if border else 0)
+    lg = fit_width(logo, int(w * 0.74))
+    if lg.height > h * 0.8:
+        lg = lg.resize((int(lg.width * h * 0.8 / lg.height), int(h * 0.8)), Image.LANCZOS)
+    im.alpha_composite(lg, (pad + (w - lg.width) // 2, pad + (h - lg.height) // 2))
+    return im
+
+def overload_pic(bg, line_col, label_col, label_font):
+    """The real 14 yard bin with a dashed FILL LINE level with its top edge."""
+    b = trim(art('assets/tv-bin-14.png'))
+    b = fit_width(b, 430 * S)
+    top_pad = 70 * S
+    im = Image.new('RGBA', (W * S, b.height + top_pad + 30 * S), rgba(bg))
+    x = (im.width - b.width) // 2
+    paste_with_shadow(im, b, x, top_pad, shadow_alpha=70, shadow_h=0.08)
+    d = ImageDraw.Draw(im)
+    y = top_pad + 2 * S
+    for sx in range(40 * S, im.width - 40 * S, 26 * S):
+        d.rounded_rectangle((sx, y - 3 * S, sx + 15 * S, y + 3 * S), radius=3 * S, fill=rgba(line_col))
+    f = font(label_font, 26 * S)
+    txt = 'FILL LINE — NOTHING ABOVE THE TOP'
+    d.text((im.width / 2, y - 16 * S), txt, font=f, anchor='ms', fill=rgba(label_col))
+    return im
+
+def small_bin(src, bg, width_css=230):
+    b = fit_width(trim(art(src)), width_css * S)
+    im = Image.new('RGBA', (b.width + 20 * S, b.height + 24 * S), rgba(bg))
+    paste_with_shadow(im, b, 10 * S, 8 * S, shadow_alpha=60, shadow_h=0.08)
+    return im
+
+def thumbs(bg, width_css=140):
+    t = art('review:thumbs-up.png')
+    t = t.crop((0, 0, t.width, int(t.height * 0.78)))
+    t = fit_width(trim(t), width_css * S)
+    im = Image.new('RGBA', t.size, rgba(bg))
+    im.alpha_composite(t)
+    return im
+
+def ticker(text, bg, fg, star_col, height_css=40):
+    """Endless scrolling strip, drawn at 1x to stay light. First frame is a readable still."""
+    f = font('bebas', 28)
+    unit = Image.new('RGBA', (10, 10))
+    pieces = [s.strip() for s in text.split('★') if s.strip()]
+    gapw = 18
+    widths = [f.getlength(p) for p in pieces]
+    starw = f.getlength('★')
+    period = int(sum(widths) + len(pieces) * (starw + 2 * gapw))
+    h = height_css
+    strip = Image.new('RGBA', (period * 3, h), rgba(bg))
+    d = ImageDraw.Draw(strip)
+    x = 0
+    star_font = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 20)
+    while x < strip.width:
+        for p, w in zip(pieces, widths):
+            d.text((x, h / 2 + 10), p, font=f, anchor='ls', fill=rgba(fg))
+            x += w + gapw
+            d.text((x, h / 2 + 1), '★', font=star_font, anchor='lm', fill=rgba(star_col))
+            x += starw + gapw
+    step = 4
+    n = period // step
+    frames = [strip.crop((k * step, 0, k * step + W, h)) for k in range(n)]
+    return frames, [1200] + [50] * (n - 1)
+
+# ---------------------------------------------------------------- HTML pieces
+class Pics:
+    """Saves pictures into the direction's folder and hands out cid numbers in order."""
+    def __init__(self, folder):
+        self.folder, self.items = folder, []
+
+    def add(self, im, name, fmt='png', quality=86):
+        path = self.folder / name
+        if fmt == 'jpg':
+            im.convert('RGB').save(path, quality=quality, optimize=True, progressive=True)
+        elif fmt == 'png':
+            im.save(path, optimize=True)
+        self.items.append({'file': name, 'mime': {'png': 'image/png', 'jpg': 'image/jpeg', 'gif': 'image/gif'}[fmt]})
+        return len(self.items) - 1, im.width // S, im.height // S
+
+    def gif(self, frames, durations, name, bg, colors=160, scale=S):
+        save_gif(frames, durations, self.folder / name, bg, colors)
+        self.items.append({'file': name, 'mime': 'image/gif'})
+        return len(self.items) - 1, frames[0].width // scale, frames[0].height // scale
+
+def img(pic, alt, style=''):
+    idx, w, h = pic
+    return (f'<img src="cid:att{idx}" width="{w}" height="{h}" alt="{html.escape(alt)}" border="0" '
+            f'style="display:block;width:100%;max-width:{w}px;height:auto;margin:0 auto;border:0;{style}">')
+
+def row(inner, bg, pad='0'):
+    return f'<tr><td bgcolor="{bg}" align="center" style="padding:{pad};">{inner}</td></tr>\n'
+
+def esc(s):
+    return html.escape(s)
+
+def build_body(T, P, pics):
+    """Everything under the hero. T = theme colours/fonts, P = picture set."""
+    t = T
+    o = []
+    # greeting
+    o.append(row(f'''<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="padding:30px 32px 8px;font-family:{t['bfont']};color:{t['text']};text-align:{t['talign']};">
+<div style="font-family:{t['hfont']};font-size:30px;line-height:36px;font-weight:900;color:{t['head']};">Hi {esc(F['name'])},</div>
+<div style="font-size:18px;line-height:27px;padding-top:10px;">This is a confirmation that your <b>{esc(F['bin_size'])} bin</b> will be dropped off on <b>{esc(F['drop_full'])}</b>.</div>
+</td></tr></table>''', t['body']))
+    # date tiles
+    def tile(label, day, date):
+        return f'''<td width="48%" valign="top" bgcolor="{t['tile']}" style="border-radius:{t['radius']}px;border:{t['tile_border']};padding:18px 16px 20px;text-align:center;font-family:{t['bfont']};">
+<div style="font-size:13px;line-height:16px;letter-spacing:2px;font-weight:700;color:{t['tile_label']};text-transform:uppercase;">{label}</div>
+<div style="font-size:16px;line-height:22px;font-weight:700;color:{t['tile_sub']};padding-top:8px;">{day}</div>
+<div style="font-family:{t['hfont']};font-size:38px;line-height:44px;font-weight:900;color:{t['tile_value']};">{date}</div></td>'''
+    o.append(row(f'''<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="padding:14px 24px 0;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+{tile(t['drop_label'], F['drop_day'], F['drop_date'])}<td width="4%" style="font-size:0;">&nbsp;</td>{tile(t['pick_label'], F['pick_day'], F['pick_date'])}
+</tr></table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;"><tr>
+<td bgcolor="{t['strip']}" style="border-radius:{t['radius']}px;padding:14px 20px;font-family:{t['bfont']};text-align:center;color:{t['strip_ink']};">
+<span style="font-size:14px;letter-spacing:2px;font-weight:700;text-transform:uppercase;">Rental duration</span>&nbsp;&nbsp;
+<span style="font-family:{t['hfont']};font-size:24px;font-weight:900;">{esc(F['duration'])}</span></td></tr></table>
+</td></tr></table>''', t['body']))
+    # address card
+    o.append(row(f'''<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="padding:14px 24px 30px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td bgcolor="{t['card']}" style="border-radius:{t['radius']}px;border:{t['card_border']};padding:20px 22px;font-family:{t['bfont']};color:{t['text']};">
+<div style="font-size:13px;letter-spacing:2px;font-weight:700;color:{t['label']};text-transform:uppercase;">Delivery address</div>
+<div style="font-size:21px;line-height:28px;font-weight:800;color:{t['head']};padding:4px 0 14px;">{esc(F['address'])}</div>
+<div style="font-size:13px;letter-spacing:2px;font-weight:700;color:{t['label']};text-transform:uppercase;">Where the bin goes</div>
+<div style="padding:8px 0 12px;"><span style="display:inline-block;background-color:{t['pill']};color:{t['pill_ink']};font-size:17px;font-weight:800;padding:7px 16px;border-radius:30px;">{esc(F['side'])} of the driveway</span></div>
+<div style="font-size:16px;line-height:24px;">Please ensure there is adequate space in your driveway ({esc(F['side'].lower())}).</div>
+</td></tr></table></td></tr></table>''', t['body']))
+    # what can't go in
+    o.append(row(img(pics['h_cant'], "What can't go in the bin"), t['sec'], '30px 0 8px'))
+    items = ''.join(f'''<tr><td style="padding:0 0 8px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+<td bgcolor="{t['item']}" style="border-radius:{t['radius']}px;padding:12px 14px;font-family:{t['bfont']};color:{t['item_ink']};">
+<table role="presentation" cellpadding="0" cellspacing="0"><tr><td width="34" height="34" align="center" bgcolor="{t['num']}" style="border-radius:17px;color:{t['num_ink']};font-weight:900;font-size:16px;font-family:{t['bfont']};">{i}</td>
+<td style="padding-left:14px;font-size:19px;line-height:24px;font-family:{t['bfont']};color:{t['item_ink']};"><b style="color:{t['no']};">NO</b> {esc(x)}</td></tr></table>
+</td></tr></table></td></tr>''' for i, x in enumerate(NO_LIST, 1))
+    o.append(row(f'''<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="padding:8px 24px 0;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0">{items}</table></td></tr></table>''', t['sec']))
+    o.append(row(f'''<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="padding:8px 24px 30px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td bgcolor="{t['note']}" style="border-radius:{t['radius']}px;padding:18px 18px 10px;font-family:{t['bfont']};color:{t['note_ink']};text-align:center;">
+<div style="font-size:19px;line-height:27px;"><b>Dirt and/or concrete</b> are acceptable, <b>but</b> require a special bin <b>(4 yard or 7 yard bins only)</b>.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:10px;"><tr>
+<td width="50%" align="center" style="font-family:{t['bfont']};font-size:14px;font-weight:800;letter-spacing:1px;color:{t['note_ink']};">{img(pics['bin4'], '4 yard bin')}4 YARD</td>
+<td width="50%" align="center" style="font-family:{t['bfont']};font-size:14px;font-weight:800;letter-spacing:1px;color:{t['note_ink']};">{img(pics['bin7'], '7 yard bin')}7 YARD</td>
+</tr></table></td></tr></table></td></tr></table>''', t['sec']))
+    # overload
+    o.append(row(img(pics['h_over'], "Don't overload the bin"), t['sec2'], '30px 0 0'))
+    o.append(row(img(pics['overload'], '14 yard bin with the fill line at the top edge'), t['sec2']))
+    o.append(row(f'''<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="padding:6px 32px 34px;font-family:{t['bfont']};color:{t['sec2_ink']};text-align:center;">
+<div style="font-family:{t['hfont']};font-size:24px;line-height:30px;font-weight:900;color:{t['sec2_head']};">Nothing higher than the top of the bin.</div>
+<div style="font-size:17px;line-height:26px;padding-top:10px;">Overloading makes it unsafe to secure the bin and its contents during transportation. If bins are overloaded, our drivers may refuse to pick up any unsafe loads, and you may be subject to additional charges.</div>
+</td></tr></table>''', t['sec2']))
+    # timing
+    o.append(row(img(pics['h_time'], 'When we show up'), t['sec3'], '30px 0 4px'))
+    o.append(row(f'''<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="padding:6px 24px 34px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td bgcolor="{t['time_card']}" style="border-radius:{t['radius']}px;border:{t['card_border']};padding:22px 22px;font-family:{t['bfont']};color:{t['time_ink']};text-align:center;">
+<div style="font-family:{t['hfont']};font-size:44px;line-height:50px;font-weight:900;color:{t['time_big']};">8&nbsp;AM&nbsp;&ndash;&nbsp;8&nbsp;PM</div>
+<div style="font-size:17px;line-height:25px;padding-top:8px;">Drops and pick-ups begin as early as 8 AM and can be as late as 8 PM. We do not give specific times for drops or pick-ups &mdash; bin delivery times are subject to driver availability, traffic and weather.</div>
+<div style="font-size:18px;line-height:26px;font-weight:800;padding-top:12px;color:{t['time_big']};">Please have your bin ready for pick-up as early as 8 AM.</div>
+</td></tr></table></td></tr></table>''', t['sec3']))
+    # questions
+    o.append(row(f'''<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="padding:30px 24px;font-family:{t['bfont']};text-align:center;">
+<div style="font-size:15px;letter-spacing:2px;font-weight:700;text-transform:uppercase;color:{t['call_label']};">Questions? Call the office</div>
+<table role="presentation" align="center" cellpadding="0" cellspacing="0" style="margin:12px auto 0;"><tr><td bgcolor="{t['call_btn']}" style="border-radius:40px;padding:14px 34px;">
+<a href="tel:7053337767" style="font-family:{t['hfont']};font-size:34px;line-height:40px;font-weight:900;color:{t['call_ink']};text-decoration:none;">{F['phone']}</a></td></tr></table>
+</td></tr></table>''', t['call_bg']))
+    # sign-off
+    o.append(row(f'''<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+<td valign="middle" style="padding:26px 10px 26px 32px;font-family:{t['bfont']};color:{t['text']};">
+<div style="font-size:18px;line-height:26px;">Thank you for choosing Jeff&rsquo;s Junk!</div>
+<div style="font-family:{t['hfont']};font-size:24px;line-height:30px;font-weight:900;color:{t['head']};padding-top:6px;">From everyone at Jeff&rsquo;s&nbsp;Junk</div></td>
+<td width="140" valign="bottom" style="padding:16px 20px 0 0;">{img(pics['thumbs'], 'Thumbs up')}</td></tr></table>''', t['body']))
+    # footer
+    o.append(row(f'''<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:26px 24px 30px;font-family:{t['bfont']};color:{t['foot_ink']};font-size:14px;line-height:22px;text-align:center;">
+<div style="width:150px;margin:0 auto 12px;">{img(pics['logo_small'], "Jeff's Junk")}</div>
+<b>Jeff&rsquo;s Junk</b> &middot; Bin rentals and junk removal<br>92 Davidson Street, Unit 2, Barrie, ON<br>
+<span style="color:{t['foot_ink']};">{F['phone']}</span> &middot; <a href="https://jeffsjunk.ca" style="color:{t['foot_link']};text-decoration:underline;">jeffsjunk.ca</a>
+</td></tr></table>''', t['foot']))
+    return ''.join(o)
+
+def page(T, hero_rows, body, title, extra_top='', extra_bottom=''):
+    pre = (f"{F['bin_size'].capitalize()} bin · Drop-off {F['drop_full']} · Pick-up {F['pick_full']} · "
+           f"Rental duration {F['duration']}")
+    return f'''<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light only"><title>{esc(title)}</title></head>
+<body style="margin:0;padding:0;" bgcolor="{T['outer']}">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;">{esc(pre)}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="{T['outer']}"><tr><td align="center" style="padding:0;">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;" bgcolor="{T['body']}">
+{extra_top}{hero_rows}{body}{extra_bottom}</table>
+</td></tr></table></body></html>
+'''
+
+def plain_text():
+    no = '\n'.join(f'{i}. NO {x}' for i, x in enumerate(NO_LIST, 1))
+    return f'''Hi {F['name']},
+
+This is a confirmation that your {F['bin_size']} bin will be dropped off on {F['drop_full']}.
+
+Delivery address: {F['address']}
+Rental duration: {F['duration']}
+Scheduled pick-up: {F['pick_full']}
+
+Please ensure there is adequate space in your driveway ({F['side'].lower()}).
+
+MATERIALS THAT CAN'T GO IN THE BIN
+{no}
+Dirt and/or concrete are acceptable, but require a special bin (4 yard or 7 yard bins only).
+
+DO NOT OVERLOAD THE BIN
+Please don't load material higher than the top of the bin. Overloading makes it unsafe to secure the bin and its contents during transportation. If bins are overloaded, our drivers may refuse to pick up any unsafe loads, and you may be subject to additional charges.
+
+TIMING
+Bin delivery times are subject to driver availability, traffic and weather. We do not give specific times for drops or pick-ups. Drops and pick-ups begin as early as 8 AM and can be as late as 8 PM, so please have your bin ready for pick-up as early as 8 AM.
+
+Questions? Call the office at {F['phone']}.
+
+Thank you for choosing Jeff's Junk!
+From everyone at Jeff's Junk
+
+Jeff's Junk - Bin rentals and junk removal
+92 Davidson Street, Unit 2, Barrie, ON
+jeffsjunk.ca
+'''
+
+# ---------------------------------------------------------------- the five directions
+STACK_BLACK = "'Arial Black','Helvetica Neue',Arial,sans-serif"
+STACK_BODY = "Arial,'Helvetica Neue',Helvetica,sans-serif"
+GREEN, GREEN_DK = '#00853E', '#006B31'
+PICKUP_BODY, PICKUP_TYRES = 600, 700   # rows in assets/tv-truck.png: bottom of the body, under the tyres
+
+def section_headers(P, fnt_name, px, fg, hl, words=None, over_fg=None):
+    """The three section titles. over_fg: title colour for the overload section when it
+    sits on a different colour block from the other two."""
+    words = words or ["WHAT *CAN’T* GO IN", "DON’T *OVERLOAD* IT", 'WHEN WE *SHOW UP*']
+    out = {}
+    for key, text in zip(['h_cant', 'h_over', 'h_time'], words):
+        colour = over_fg if key == 'h_over' and over_fg else fg
+        im, _ = headline([text], font(fnt_name, px * S), colour, hl=hl, top=18 * S, bottom=8 * S)
+        out[key] = P.add(im, key + '.png')
+    return out
+
+def shared(P, T):
+    pics = {}
+    pics['bin4'] = P.add(small_bin('assets/bin-4yd.png', T['note']), 'bin-4yd.jpg', 'jpg')
+    pics['bin7'] = P.add(small_bin('assets/bin-7yd.png', T['note']), 'bin-7yd.jpg', 'jpg')
+    pics['overload'] = P.add(overload_pic(T['sec2'], T['fill_line'], T['fill_label'], T['fill_font']), 'overload.jpg', 'jpg')
+    pics['thumbs'] = P.add(thumbs(T['body']), 'thumbs.jpg', 'jpg')
+    return pics
+
+def base_theme(**kw):
+    t = dict(talign='left', radius=18, bfont=STACK_BODY, hfont=STACK_BLACK,
+             drop_label='Drop-off', pick_label='Pick-up', fill_font='archivo')
+    t.update(kw)
+    return t
+
+# ---- A: bold green, chunky Impact-style
+def build_A(P):
+    T = base_theme(outer='#E6F2EA', body='#FFFFFF', text='#1B2A20', head=GREEN_DK, label=GREEN,
+                   tile=GREEN, tile_border='0', tile_label='#FFE14D', tile_sub='#FFFFFF', tile_value='#FFFFFF',
+                   strip='#FFE14D', strip_ink='#0B3D1E', card='#F1F8F3', card_border='2px solid #CDE8D6',
+                   pill=GREEN, pill_ink='#FFFFFF', sec='#FFFFFF', item='#F1F8F3', item_ink='#1B2A20',
+                   num=GREEN, num_ink='#FFFFFF', no='#D7261E', note='#FFF6C7', note_ink='#3A2E00',
+                   sec2=GREEN, sec2_ink='#FFFFFF', sec2_head='#FFE14D', fill_line='#FFE14D', fill_label='#FFFFFF',
+                   sec3='#FFFFFF', time_card='#F1F8F3', time_ink='#1B2A20', time_big=GREEN_DK,
+                   call_bg='#0B3D1E', call_label='#FFE14D', call_btn='#FFE14D', call_ink='#0B3D1E',
+                   foot='#F1F8F3', foot_ink='#3D5245', foot_link=GREEN, hfont="Impact,'Arial Black',sans-serif")
+    pics = {}
+    pics['logo'] = P.add(logo_pill(), 'logo.png')
+    hl = dict(fg=GREEN_DK, bg='#FFE14D', pad=12 * S, radius=12 * S)
+    base, info = headline(['YOUR BIN IS', '*BOOKED!*'], font('anton', 118 * S), '#FFFFFF', hl=hl, bg=GREEN,
+                          gap=1.12, top=26 * S, bottom=26 * S)
+    frames, durs = shine_frames(base, info['mask'])
+    pics['head'] = P.gif(frames, durs, 'headline.gif', GREEN)
+    truck = fit_width(trim(art('review:truck-green-bin.png')), 540 * S)
+    hero = Image.new('RGBA', (WW, truck.height + 40 * S), rgba(GREEN))
+    paste_with_shadow(hero, truck, (WW - truck.width) // 2, 4 * S, shadow_alpha=120, colour=(0, 40, 18))
+    pics['hero'] = P.add(hero, 'truck.jpg', 'jpg')
+    pics['logo_small'] = pics['logo']
+    pics.update(section_headers(P, 'anton', 52, GREEN_DK, dict(fg=GREEN_DK, bg='#FFE14D', pad=8 * S, radius=8 * S),
+                                over_fg='#FFFFFF'))
+    pics.update(shared(P, T))
+    hero_rows = (row(img(pics['logo'], "Jeff's Junk"), GREEN, '28px 0 0') +
+                 row(img(pics['head'], 'Your bin is booked!'), GREEN) +
+                 row(img(pics['hero'], "Jeff's Junk truck with a green bin"), GREEN))
+    return page(T, hero_rows, build_body(T, P, pics), "Your bin is booked!")
+
+# ---- B: dark with gold
+def build_B(P):
+    GOLD = '#E3B54A'
+    T = base_theme(outer='#08090B', body='#111216', text='#E9E6DE', head='#FFFFFF', label=GOLD,
+                   tile='#1B1C21', tile_border='1px solid #6E5A2A', tile_label=GOLD, tile_sub='#B9B4A8', tile_value='#FFFFFF',
+                   strip='#1B1C21', strip_ink='#F3D98C', card='#1B1C21', card_border='1px solid #3A352A',
+                   pill=GOLD, pill_ink='#16130A', sec='#111216', item='#1B1C21', item_ink='#E9E6DE',
+                   num=GOLD, num_ink='#16130A', no='#F07B6A', note='#24211A', note_ink='#F3E6C2',
+                   sec2='#17181D', sec2_ink='#D9D5CB', sec2_head='#F3D98C', fill_line=GOLD, fill_label='#F3D98C',
+                   sec3='#111216', time_card='#1B1C21', time_ink='#E9E6DE', time_big='#F3D98C',
+                   call_bg='#0B0C0F', call_label=GOLD, call_btn=GOLD, call_ink='#16130A',
+                   foot='#0B0C0F', foot_ink='#9C988E', foot_link='#F3D98C', fill_font='bebas', talign='center')
+    gold_fill = ['#FFF0B8', '#F1C75A', '#C58F22', '#F6D77A']
+    pics = {}
+    pics['logo'] = P.add(logo_pill(), 'logo.png')
+    base, info = headline(['YOUR BIN IS', '*CONFIRMED*'], font('anton', 104 * S), '#FFFFFF',
+                          hl=dict(fill=gold_fill), bg='#111216', gap=1.12, top=26 * S, bottom=10 * S)
+    frames, durs = shine_frames(base, info['mask'], colour=(255, 250, 225), strength=210, band=50 * S)
+    pics['head'] = P.gif(frames, durs, 'headline.gif', '#111216')
+    truck = fit_width(pickup(), 470 * S)
+    hero = Image.new('RGBA', (WW, truck.height + 60 * S), rgba('#111216'))
+    glow = Image.new('L', hero.size, 0)
+    ImageDraw.Draw(glow).ellipse((WW * 0.12, hero.height * 0.12, WW * 0.88, hero.height * 1.02), fill=120)
+    hero.paste(rgba('#5A4718'), (0, 0), glow.filter(ImageFilter.GaussianBlur(70 * S)))
+    d = ImageDraw.Draw(hero)
+    paste_with_shadow(hero, truck, (WW - truck.width) // 2 - 10 * S, 14 * S, shadow_alpha=150, colour=(0, 0, 0))
+    d.line((WW * 0.22, hero.height - 24 * S, WW * 0.78, hero.height - 24 * S), fill=rgba(GOLD, 255), width=2 * S)
+    pics['hero'] = P.add(hero, 'truck.jpg', 'jpg', quality=88)
+    pics['logo_small'] = pics['logo']
+    pics.update(section_headers(P, 'anton', 50, '#FFFFFF', dict(fill=gold_fill)))
+    pics.update(shared(P, T))
+    hero_rows = (row(img(pics['logo'], "Jeff's Junk"), '#111216', '30px 0 0') +
+                 row(img(pics['head'], 'Your bin is confirmed'), '#111216') +
+                 row(img(pics['hero'], "Jeff's Junk truck"), '#111216'))
+    return page(T, hero_rows, build_body(T, P, pics), 'Your bin is confirmed')
+
+# ---- C: friendly cream postcard, rounded retro font
+def build_C(P):
+    CREAM, INK, ORANGE, MUSTARD = '#F6ECD7', '#21573A', '#E0592A', '#F2B234'
+    T = base_theme(outer='#EADFC6', body=CREAM, text='#3B3226', head=INK, label=ORANGE,
+                   tile='#FFFBF2', tile_border=f'2px solid {INK}', tile_label=ORANGE, tile_sub='#6B5E4A', tile_value=INK,
+                   strip=INK, strip_ink='#FFF4DC', card='#FFFBF2', card_border=f'2px solid {INK}',
+                   pill=MUSTARD, pill_ink='#3B2A00', sec=CREAM, item='#FFFBF2', item_ink='#3B3226',
+                   num=ORANGE, num_ink='#FFFFFF', no=ORANGE, note='#FBE3B0', note_ink='#3B2A00',
+                   sec2='#EFE2C4', sec2_ink='#3B3226', sec2_head=INK, fill_line=ORANGE, fill_label=INK,
+                   sec3=CREAM, time_card='#FFFBF2', time_ink='#3B3226', time_big=INK,
+                   call_bg=INK, call_label=MUSTARD, call_btn=MUSTARD, call_ink='#2B2000',
+                   foot='#EADFC6', foot_ink='#5E533F', foot_link=INK, radius=22,
+                   hfont="'Cooper Black','Cooper Std',Georgia,serif", fill_font='caprasimo')
+    pics = {}
+    pics['logo'] = P.add(logo_pill(border='#21573A'), 'logo.png')
+    fnt = font('caprasimo', 84 * S)
+    lines = ['Your bin is', '*on its way!*']
+    words, _ = headline(lines, fnt, INK, hl=dict(fg=ORANGE), gap=1.1, top=24 * S, bottom=30 * S)
+    _, info = headline(lines, fnt, INK, hl=dict(fg=ORANGE, underline=MUSTARD, u_off=12 * S, u_th=12 * S),
+                       gap=1.1, top=24 * S, bottom=30 * S)
+    (x0, x1, y, th), = info['underlines']
+
+    def swash(frac):
+        """Mustard swash under "on its way!", drawn frac of the way across, words on top."""
+        f = Image.new('RGBA', words.size, rgba(CREAM))
+        ImageDraw.Draw(f).rounded_rectangle((x0, y, x0 + max((x1 - x0) * frac, th), y + th), radius=th // 2, fill=rgba(MUSTARD))
+        f.alpha_composite(words)
+        return f
+    frames = [swash(1)] + [swash(k / 12) for k in range(1, 13)] + [swash(1)]
+    durs = [2600] + [45] * 12 + [200]
+    pics['head'] = P.gif(frames, durs, 'headline.gif', CREAM)
+    # postcard: the real bins scene, white border, little tilt, a stamp and a postmark
+    sc = art('review:bins-scene.png')
+    photo = sc.crop((0, int(sc.height * 0.36), sc.width, int(sc.height * 0.36) + int(sc.width * 0.72)))
+    photo = fit_width(photo, 470 * S)
+    bw = 14 * S
+    card = Image.new('RGBA', (photo.width + 2 * bw, photo.height + 2 * bw + 34 * S), (255, 253, 247, 255))
+    card.alpha_composite(photo, (bw, bw))
+    ImageDraw.Draw(card).text((card.width // 2, card.height - 14 * S), 'Greetings from the Jeff’s Junk yard!',
+                              font=font('caprasimo', 20 * S), anchor='ms', fill=rgba(INK))
+    card = card.rotate(-2.2, resample=Image.BICUBIC, expand=True)
+    hero = Image.new('RGBA', (WW, card.height + 50 * S), rgba(CREAM))
+    sh = Image.new('L', hero.size, 0)
+    sh.paste(card.getchannel('A').point(lambda a: 80 if a else 0), ((WW - card.width) // 2 + 6 * S, 20 * S))
+    hero.paste((60, 40, 10, 255), (0, 0), sh.filter(ImageFilter.GaussianBlur(10 * S)))
+    hero.alpha_composite(card, ((WW - card.width) // 2, 10 * S))
+    # stamp
+    st_w, st_h = 120 * S, 140 * S
+    stamp = Image.new('RGBA', (st_w, st_h), (0, 0, 0, 0))
+    sd = ImageDraw.Draw(stamp)
+    sd.rectangle((0, 0, st_w, st_h), fill=(255, 253, 247, 255))
+    r = 6 * S
+    for xx in range(0, st_w + 1, 2 * r + 2 * S):
+        sd.ellipse((xx - r, -r, xx + r, r), fill=(0, 0, 0, 0)); sd.ellipse((xx - r, st_h - r, xx + r, st_h + r), fill=(0, 0, 0, 0))
+    for yy in range(0, st_h + 1, 2 * r + 2 * S):
+        sd.ellipse((-r, yy - r, r, yy + r), fill=(0, 0, 0, 0)); sd.ellipse((st_w - r, yy - r, st_w + r, yy + r), fill=(0, 0, 0, 0))
+    sd.rectangle((12 * S, 12 * S, st_w - 12 * S, st_h - 12 * S), fill=rgba('#DDEFE2'))
+    pk = fit_width(pickup(), st_w - 30 * S)
+    stamp.alpha_composite(pk, ((st_w - pk.width) // 2, 22 * S))
+    sd.text((st_w // 2, st_h - 22 * S), 'BARRIE ON', font=font('caprasimo', 13 * S), anchor='ms', fill=rgba(INK))
+    stamp = stamp.rotate(6, resample=Image.BICUBIC, expand=True)
+    hero.alpha_composite(stamp, (WW - stamp.width - 22 * S, 0))
+    # round postmark beside the stamp, on a paper-coloured disc so it reads over the photo
+    pm = Image.new('RGBA', hero.size, (0, 0, 0, 0))
+    pd = ImageDraw.Draw(pm)
+    cx, cy, rr = WW - stamp.width - 34 * S, stamp.height - 26 * S, 44 * S
+    pd.ellipse((cx - rr, cy - rr, cx + rr, cy + rr), fill=(255, 253, 247, 235), outline=rgba(ORANGE), width=4 * S)
+    pd.ellipse((cx - rr + 8 * S, cy - rr + 8 * S, cx + rr - 8 * S, cy + rr - 8 * S), outline=rgba(ORANGE), width=2 * S)
+    pd.text((cx, cy - 7 * S), 'BIN', font=font('caprasimo', 19 * S), anchor='mm', fill=rgba(ORANGE))
+    pd.text((cx, cy + 14 * S), 'BOOKED', font=font('caprasimo', 13 * S), anchor='mm', fill=rgba(ORANGE))
+    pm = pm.rotate(-8, resample=Image.BICUBIC, center=(cx, cy))
+    hero.alpha_composite(pm)
+    pics['hero'] = P.add(hero, 'postcard.jpg', 'jpg', quality=86)
+    pics['logo_small'] = pics['logo']
+    pics.update(section_headers(P, 'caprasimo', 44, INK, dict(fg=ORANGE),
+                                words=["What *can’t* go in", "Don’t *overload* it", 'When we *show up*']))
+    pics.update(shared(P, T))
+    hero_rows = (row(img(pics['logo'], "Jeff's Junk"), CREAM, '28px 0 0') +
+                 row(img(pics['head'], 'Your bin is on its way!'), CREAM) +
+                 row(img(pics['hero'], "Postcard of green Jeff's Junk bins"), CREAM))
+    return page(T, hero_rows, build_body(T, P, pics), 'Your bin is on its way!')
+
+# ---- D: big show, yellow, ticker and motion
+def build_D(P):
+    Y, K = '#FFD21F', '#111111'
+    T = base_theme(outer='#1A1A1A', body='#FFFFFF', text='#1A1A1A', head=K, label='#8A6D00',
+                   tile=K, tile_border='0', tile_label=Y, tile_sub='#CFCFCF', tile_value='#FFFFFF',
+                   strip=Y, strip_ink=K, card='#FFF8D6', card_border='0',
+                   pill=K, pill_ink=Y, sec='#FFFFFF', item='#F4F4F4', item_ink='#1A1A1A',
+                   num=Y, num_ink=K, no='#D7261E', note='#FFF1A8', note_ink='#2A2200',
+                   sec2=Y, sec2_ink=K, sec2_head=K, fill_line=K, fill_label=K,
+                   sec3='#FFFFFF', time_card=K, time_ink='#FFFFFF', time_big=Y,
+                   call_bg=K, call_label=Y, call_btn=Y, call_ink=K,
+                   foot='#F4F4F4', foot_ink='#555555', foot_link=K, radius=14, fill_font='bebas',
+                   hfont="Impact,'Arial Black',sans-serif", talign='center')
+    pics = {}
+    tf, td = ticker('BIN CONFIRMED ★ JEFF’S JUNK ★ SEE YOU SOON', K, Y, '#FFFFFF')
+    pics['ticker'] = P.gif(tf, td, 'ticker.gif', K, colors=8, scale=1)
+    pics['logo'] = P.add(logo_pill(), 'logo.png')
+    hl = dict(fg=Y, bg=K, pad=12 * S, radius=10 * S)
+    base, info = headline(['BIN DAY IS', '*COMING!*'], font('anton', 122 * S), K, hl=hl, bg=Y, gap=1.12, top=22 * S, bottom=24 * S)
+    frames, durs = shine_frames(base, info['mask'], colour=(255, 236, 120), strength=120)
+    pics['head'] = P.gif(frames, durs, 'headline.gif', Y)
+    truck = fit_width(trim(art('assets/truck-l7-original.png'), 128), 480 * S)
+    hero = Image.new('RGBA', (WW, truck.height + 36 * S), rgba(Y))
+    rays = Image.new('L', hero.size, 0)
+    rd = ImageDraw.Draw(rays)
+    cx, cy = WW / 2, hero.height * 0.55
+    for k in range(18):
+        a0 = k * 2 * math.pi / 18
+        rd.polygon([(cx, cy), (cx + 1400 * S * math.cos(a0), cy + 1400 * S * math.sin(a0)),
+                    (cx + 1400 * S * math.cos(a0 + 0.16), cy + 1400 * S * math.sin(a0 + 0.16))], fill=60)
+    hero.paste(rgba('#FFE466'), (0, 0), rays.filter(ImageFilter.GaussianBlur(3 * S)))
+    paste_with_shadow(hero, truck, (WW - truck.width) // 2, 6 * S, shadow_alpha=110, colour=(90, 70, 0))
+    pics['hero'] = P.add(hero, 'truck.jpg', 'jpg', quality=86)
+    pics['logo_small'] = pics['logo']
+    pics.update(section_headers(P, 'anton', 52, K, dict(fg=Y, bg=K, pad=8 * S, radius=8 * S)))
+    pics.update(shared(P, T))
+    tick = row(img(pics['ticker'], 'Bin confirmed'), K)
+    hero_rows = (row(img(pics['logo'], "Jeff's Junk"), Y, '26px 0 0') +
+                 row(img(pics['head'], 'Bin day is coming!'), Y) +
+                 row(img(pics['hero'], "Jeff's Junk truck"), Y))
+    return page(T, hero_rows, build_body(T, P, pics), 'Bin day is coming!', extra_top=tick, extra_bottom=tick)
+
+# ---- E: clean white with tappable-looking tiles
+def build_E(P):
+    INK = '#14201A'
+    T = base_theme(outer='#EEF1EF', body='#FFFFFF', text='#33403A', head=INK, label='#6B7A72',
+                   tile='#F2F5F3', tile_border='1px solid #E1E7E3', tile_label=GREEN, tile_sub='#6B7A72', tile_value=INK,
+                   strip='#F2F5F3', strip_ink=INK, card='#F2F5F3', card_border='1px solid #E1E7E3',
+                   pill='#DDF1E4', pill_ink=GREEN_DK, sec='#FFFFFF', item='#F2F5F3', item_ink=INK,
+                   num='#FFFFFF', num_ink=GREEN, no='#C8322B', note='#EAF6EE', note_ink='#1F3A2A',
+                   sec2='#FFFFFF', sec2_ink='#33403A', sec2_head=INK, fill_line=GREEN, fill_label=GREEN_DK,
+                   sec3='#FFFFFF', time_card='#F2F5F3', time_ink='#33403A', time_big=INK,
+                   call_bg='#FFFFFF', call_label='#6B7A72', call_btn=GREEN, call_ink='#FFFFFF',
+                   foot='#F2F5F3', foot_ink='#6B7A72', foot_link=GREEN, radius=20,
+                   hfont="'Segoe UI',-apple-system,'Helvetica Neue',Arial,sans-serif")
+    pics = {}
+    pics['logo'] = P.add(logo_pill(border='#E1E7E3'), 'logo.png')
+    fnt = font('archivo', 78 * S)
+    base, info = headline(["You’re", '*all set.*'], fnt, INK, hl=dict(fg=GREEN), bg='#FFFFFF', gap=1.12,
+                          top=20 * S, bottom=26 * S)
+    # a green "Confirmed" chip under the headline, whose tick draws itself in
+    grown = Image.new('RGBA', (WW, base.height + 64 * S), (255, 255, 255, 255))
+    grown.alpha_composite(base)
+    base = grown
+    cf = font('archivo', 22 * S)
+    def draw_chip(progress):
+        f = base.copy()
+        d = ImageDraw.Draw(f)
+        cw, ch = 210 * S, 52 * S
+        x, y = (WW - cw) // 2, f.height - ch - 10 * S
+        d.rounded_rectangle((x, y, x + cw, y + ch), radius=ch // 2, fill=rgba('#DDF1E4'))
+        cx, cy, r = x + 30 * S, y + ch // 2, 17 * S
+        d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=rgba(GREEN))
+        pts = [(cx - 8 * S, cy + 1 * S), (cx - 2 * S, cy + 7 * S), (cx + 9 * S, cy - 6 * S)]
+        seg = [pts[0]]
+        total = 2
+        p = progress * total
+        if p > 0:
+            seg.append(tuple(pts[0][k] + (pts[1][k] - pts[0][k]) * min(p, 1) for k in range(2)))
+        if p > 1:
+            seg.append(tuple(pts[1][k] + (pts[2][k] - pts[1][k]) * (p - 1) for k in range(2)))
+        if len(seg) > 1:
+            d.line(seg, fill=(255, 255, 255, 255), width=4 * S, joint='curve')
+        d.text((x + 56 * S, cy + 1 * S), 'CONFIRMED', font=cf, anchor='lm', fill=rgba(GREEN_DK))
+        return f
+    frames = [draw_chip(1.0)] + [draw_chip(k / 10) for k in range(0, 11)]
+    durs = [2600] + [300] + [40] * 10
+    pics['head'] = P.gif(frames, durs, 'headline.gif', '#FFFFFF')
+    truck = fit_width(trim(art('assets/truck-bin-original.png'), 128), 520 * S)
+    hero = Image.new('RGBA', (WW, truck.height + 56 * S), (255, 255, 255, 255))
+    ImageDraw.Draw(hero).rounded_rectangle((24 * S, 0, WW - 24 * S, hero.height - 8 * S), radius=24 * S, fill=rgba('#F2F5F3'))
+    paste_with_shadow(hero, truck, (WW - truck.width) // 2, 18 * S, shadow_alpha=70, colour=(20, 40, 30))
+    pics['hero'] = P.add(hero, 'truck.jpg', 'jpg', quality=88)
+    pics['logo_small'] = pics['logo']
+    pics.update(section_headers(P, 'archivo', 38, INK, dict(fg=GREEN),
+                                words=["What *can’t* go in", "Don’t *overload* it", 'When we *show up*']))
+    pics.update(shared(P, T))
+    hero_rows = (row(img(pics['logo'], "Jeff's Junk"), '#FFFFFF', '28px 0 0') +
+                 row(img(pics['head'], "You're all set. Confirmed."), '#FFFFFF') +
+                 row(img(pics['hero'], "Jeff's Junk truck"), '#FFFFFF'))
+    return page(T, hero_rows, build_body(T, P, pics), "You're all set")
+
+BUILDERS = dict(A=build_A, B=build_B, C=build_C, D=build_D, E=build_E)
+
+def main():
+    for key, fn in BUILDERS.items():
+        folder = HERE / key
+        folder.mkdir(exist_ok=True)
+        for old in folder.iterdir():
+            old.unlink()
+        P = Pics(folder)
+        doc = fn(P)
+        (folder / 'email.html').write_text(doc, encoding='utf-8')
+        prev = doc
+        for i, it in enumerate(P.items):
+            prev = prev.replace(f'"cid:att{i}"', f'"{it["file"]}"')
+        (folder / 'preview.html').write_text(prev, encoding='utf-8')
+        (folder / 'email.txt').write_text(plain_text(), encoding='utf-8')
+        manifest = {'subject': f'TEST – Bin drop-off confirmation ({key})', 'attachments': P.items}
+        (folder / 'manifest.json').write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding='utf-8')
+        total = sum((folder / it['file']).stat().st_size for it in P.items)
+        print(f'{key}: {len(P.items)} pictures, {total / 1024:.0f} KB, html {len(doc.encode()) / 1024:.0f} KB')
+
+if __name__ == '__main__':
+    main()
