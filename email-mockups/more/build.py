@@ -378,14 +378,13 @@ def flakes(n, seed, period):
 
 def draw_snow(im, fl, t, period, keep_out):
     """Snow at moment t (0 to 1); t = 1 lands exactly on t = 0, so the loop has no jump.
-    Nothing is drawn inside keep_out (the white words), where a flake would look like a smudge."""
-    kx0, ky0, kx1, ky1 = keep_out
+    Nothing is drawn inside the keep_out boxes (logo, white words), where a flake looks like a smudge."""
     d = ImageDraw.Draw(im)
     for x, y, k, sway, ph, star in fl:
         cx = x + sway * math.sin(ph + 2 * math.pi * t)
         cy = (y + t * period) % period
         while cy < im.height + 20 * S:
-            if kx0 < cx < kx1 and ky0 < cy < ky1:
+            if any(x0 < cx < x1 and y0 < cy < y1 for x0, y0, x1, y1 in keep_out):
                 pass
             elif star:
                 for a in range(3):
@@ -396,17 +395,30 @@ def draw_snow(im, fl, t, period, keep_out):
                 d.ellipse((cx - k, cy - k, cx + k, cy + k), fill=(255, 255, 255, 255))
             cy += period
 
+def stacked_logo(width_css):
+    """The new website's logo (truck, Jeff's Junk, "We haul it all") for dark backgrounds: the
+    words go white and the truck keeps its colours."""
+    im = v2('logo-stacked.png')
+    box = (0, 245, im.width, im.height)              # everything under the truck
+    words = im.crop(box)
+    white = Image.new('RGBA', words.size, (255, 255, 255, 255))
+    white.putalpha(words.getchannel('A'))
+    im.paste(white, box)
+    return fit_width(im, width_css * S)
+
 def christmas_header(P):
     """Lights, logo, and the headline on a red ribbon with snow on it, all while it snows (one GIF)."""
-    H, period = 470 * S, 235 * S
+    logo = stacked_logo(300)
+    lx, ly = (WW - logo.width) // 2, 74 * S
+    o = ly + logo.height                             # everything under the logo hangs from here
+    H = o + 310 * S
+    period = H // 2
     top = Image.new('RGBA', (WW, H), (0, 0, 0, 0))   # everything that sits in front of the snow
-    logo = logo_pill(190, border='#D5EADB')
-    lx, ly = (WW - logo.width) // 2, 78 * S
     top.alpha_composite(logo, (lx, ly))
-    top.alpha_composite(spaced('THE HOLIDAY BIN BLITZ', font('archivo', 22 * S), '#FFFFFF', 8 * S), (0, 196 * S))
+    top.alpha_composite(spaced('THE HOLIDAY BIN BLITZ', font('archivo', 22 * S), '#FFFFFF', 8 * S), (0, o + 30 * S))
     d = ImageDraw.Draw(top)
-    d.text((WW / 2, 316 * S), 'KEEP IT THE', font=font('anton', 100 * S), anchor='ms', fill=(255, 255, 255, 255))
-    x0, x1, y0, y1 = 34 * S, WW - 34 * S, 338 * S, 444 * S
+    d.text((WW / 2, o + 154 * S), 'KEEP IT THE', font=font('anton', 100 * S), anchor='ms', fill=(255, 255, 255, 255))
+    x0, x1, y0, y1 = 34 * S, WW - 34 * S, o + 176 * S, o + 282 * S
     for sx, e in ((x0, -1), (x1, 1)):                # folded swallow tails behind the band
         out, inn = sx + e * 30 * S, sx - e * 22 * S
         d.polygon([(inn, y0 + 16 * S), (out, y0 + 16 * S), (out - e * 16 * S, (y0 + y1) / 2 + 16 * S), (out, y1 + 16 * S), (inn, y1 + 16 * S)],
@@ -419,7 +431,7 @@ def christmas_header(P):
     fl, frames, n = flakes(46, 12, period), [], 20
     for i in range(n):
         f = Image.new('RGBA', (WW, H), rgba(GREEN))
-        draw_snow(f, fl, i / n, period, keep_out=(52 * S, 180 * S, WW - 52 * S, 345 * S))
+        draw_snow(f, fl, i / n, period, keep_out=[(lx - 8 * S, ly - 6 * S, WW - lx + 8 * S, o + 8 * S), (52 * S, o + 8 * S, WW - 52 * S, o + 183 * S)])
         string_lights(f, 14 * S, 0 if i < n // 2 else 1)
         f.alpha_composite(top)
         frames.append(f)
@@ -478,7 +490,7 @@ def xmas_head(P, text, name):
     return P.add(headline([text], font('anton', 52 * S), INK_F, hl=hl, bg=CREAM_F, top=18 * S, bottom=14 * S)[0], name)
 
 def build_christmas(P):
-    pics = dict(head=christmas_header(P), logo=P.add(logo_pill(border='#D5EADB'), 'logo.png'))
+    pics = dict(head=christmas_header(P), logo=P.add(stacked_logo(150), 'logo.png'))
     pics['hero'] = P.add(christmas_photo(), 'gift-bin.jpg', 'jpg', quality=84)
     pics['stripe'] = P.add(candy_stripe(), 'stripe.png')
     pics['h_deal'] = xmas_head(P, 'HOW THE *BLITZ* WORKS', 'h_deal.png')
