@@ -14,8 +14,8 @@ ART = HERE.parent / 'confirm' / 'art-v2'
 HAND = 'C:/Windows/Fonts/Inkfree.ttf'
 INK, GREEN = (24, 42, 110), (0, 133, 62)
 
-def write(im, text, x, y, size, seed, ink=INK, tilt=0.0):
-    """One line of handwriting, starting at x on baseline y. Returns where it ended."""
+def write(im, text, x, y, size, seed, ink=INK, tilt=0.0, z=1):
+    """One line of handwriting, starting at x on baseline y. z = zoom, for print. Returns where it ended."""
     r = random.Random(seed)
     f = ImageFont.truetype(HAND, size * 2)
     phase, start = r.uniform(0, 6.28), x
@@ -29,9 +29,9 @@ def write(im, text, x, y, size, seed, ink=INK, tilt=0.0):
         g = g.rotate(r.uniform(-2.6, 2.6), resample=Image.BICUBIC, center=(size * 1.5, size * 2))
         g = g.resize((round(size * 2 * k), round(size * 2 * k)), Image.LANCZOS)
         g = g.point(lambda v, a=r.uniform(0.84, 1.0): int(v * a))
-        base = y + tilt * (x - start) + 1.5 * math.sin((x - start) / 130 + phase) + r.uniform(-1.1, 1.1)
+        base = y + tilt * (x - start) + z * (1.5 * math.sin((x - start) / (130 * z) + phase) + r.uniform(-1.1, 1.1))
         im.paste(Image.new('RGB', g.size, ink), (round(x - size * 0.5 * k), round(base - size * 1.3 * k)), g)
-        x += f.getlength(ch) / 2 * k + r.uniform(-0.5, 0.7)
+        x += f.getlength(ch) / 2 * k + z * r.uniform(-0.5, 0.7)
     return x
 
 def paper(w, h, colour, seed):
@@ -44,23 +44,25 @@ def logo(w):
     im = im.crop(im.getbbox())
     return im.resize((w, round(im.height * w / im.width)), Image.LANCZOS)
 
-def note(name, when, what, hope, seed):
-    W, H = 760, 1010
-    im = paper(W, H, (255, 252, 243), seed)
-    lg = logo(190)
-    im.paste(lg, ((W - lg.width) // 2, 34), lg)
-    y, n = 232, 0
+def note(name, when, what, hope, seed, z=1, blank=False):
+    """blank = plain white behind the ink, for printing on real paper."""
+    W, H = round(760 * z), round(1010 * z)
+    im = Image.new('RGB', (W, H), 'white') if blank else paper(W, H, (255, 252, 243), seed)
+    lg = logo(round(190 * z))
+    im.paste(lg, ((W - lg.width) // 2, round(34 * z)), lg)
+    y, n = 232 * z, 0
     lines = [f'Hi {name},', None, f'You booked {what} with us', f'back in {when}. Thank you!', hope, None,
              'If the junk has crept back in,', "here's 10% off your next one.", 'Just mention this note', 'when you call 705-333-7767.', None,
              'Thanks again,', "The crew at Jeff's Junk", None, "P.S. The air freshener's on us.", "We know what junk smells like!"]
     for ln in lines:
         if ln is None:
-            y += 21; continue
+            y += 21 * z; continue
         n += 1
-        write(im, ln, 70 + random.Random(seed * 50 + n).uniform(-4, 5), y, 39, seed * 100 + n, tilt=random.Random(seed + n).uniform(-0.010, 0.004))
-        y += 49
+        write(im, ln, (70 + random.Random(seed * 50 + n).uniform(-4, 5)) * z, y, round(39 * z), seed * 100 + n,
+              tilt=random.Random(seed + n).uniform(-0.010, 0.004), z=z)
+        y += 49 * z
     d = ImageDraw.Draw(im)
-    d.text((W / 2, H - 27), "Don't want mail from us? Call 705-333-7767 and we'll take you off the list.", font=ImageFont.truetype('C:/Windows/Fonts/arial.ttf', 15), anchor='ms', fill=(120, 124, 118))
+    d.text((W / 2, H - 27 * z), "Don't want mail from us? Call 705-333-7767 and we'll take you off the list.", font=ImageFont.truetype('C:/Windows/Fonts/arial.ttf', round(15 * z)), anchor='ms', fill=(120, 124, 118))
     return im
 
 def envelope():
@@ -113,10 +115,26 @@ def table(w, h):
         d.line((0, y, w, y), fill=(62, 41, 28), width=3)
     return im.filter(ImageFilter.GaussianBlur(0.7))
 
+def print_sheet(people):
+    """Letter paper on its side at 300 dpi, two notes to a sheet: print in colour, cut down the middle."""
+    page = Image.new('RGB', (3300, 2550), 'white')
+    for i, who in enumerate(people):
+        n = note(*who, z=2.1, blank=True)
+        page.paste(n, (i * 1650 + (1650 - n.width) // 2, (2550 - n.height) // 2))
+    ImageDraw.Draw(page).line((1650, 0, 1650, 60), fill=(190, 190, 190), width=2)      # cut marks
+    ImageDraw.Draw(page).line((1650, 2490, 1650, 2550), fill=(190, 190, 190), width=2)
+    return page
+
 if __name__ == '__main__':
     a = note('Dave', 'June 2020', 'a bin', 'We hope the garage stayed clean.', 1)
     b = note('Karen', 'May 2022', 'a junk pick-up', 'We hope the basement stayed clear.', 2)
     a.save(HERE / 'letter-dave.png'); b.save(HERE / 'letter-karen.png')
+    sheets = [print_sheet([('Dave', 'June 2020', 'a bin', 'We hope the garage stayed clean.', 1),
+                           ('Karen', 'May 2022', 'a junk pick-up', 'We hope the basement stayed clear.', 2)]),
+              print_sheet([('Mike', 'August 2021', 'a bin', 'We hope the reno turned out great.', 3),
+                           ('Linda', 'October 2019', 'a bin', 'We hope the garage stayed clean.', 4)])]
+    sheets[0].save(HERE / 'print-test.pdf', save_all=True, append_images=sheets[1:], resolution=300, quality=95)
+    sheets[0].resize((1650, 1275), Image.LANCZOS).save(HERE.parent / 'letter' / 'print-test-page1.png')
     s = table(2060, 1500)
     lay(s, envelope(), 90, 1060, 3)
     lay(s, a, 70, 40, 1.6)
