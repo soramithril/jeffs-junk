@@ -336,93 +336,181 @@ You're getting this because you've rented a bin from us. Unsubscribe: (link)
 XMAS = dict(last_drop='Wed Dec 23', back='Mon Jan 4', offer_ends='Dec 23')
 XMAS_GOOD_FOR = ['Holiday clear-outs', 'Boxes and packaging', 'Year-end renos', 'Moving or right-sizing']
 
-def christmas_lights(H):
-    """A string of lights on green, swooping across the width, with a soft glow round each bulb."""
-    im = Image.new('RGBA', (WW, H), rgba(GREEN))
-    wire = lambda x: 16 * S + 20 * S * math.sin(math.pi * x / (WW / 2)) ** 2
-    d = ImageDraw.Draw(im)
-    d.line([(x, wire(x)) for x in range(0, WW + 1, S)], fill=(14, 40, 26, 255), width=3 * S)
-    cols = ['#E8453C', YELLOW, '#FFFFFF', '#5BB8F0']
-    glow = Image.new('RGBA', im.size, (0, 0, 0, 0))
-    gd = ImageDraw.Draw(glow)
-    bulbs = []
-    for i, x in enumerate(range(30 * S, WW, 56 * S)):
-        y, c = wire(x), cols[i % len(cols)]
-        bulbs.append((x, y, c))
-        gd.ellipse((x - 22 * S, y + 2 * S, x + 22 * S, y + 46 * S), fill=rgba(c)[:3] + (110,))
-    im.alpha_composite(glow.filter(ImageFilter.GaussianBlur(12 * S)))
-    d = ImageDraw.Draw(im)
-    for x, y, c in bulbs:
-        d.rounded_rectangle((x - 5 * S, y - 2 * S, x + 5 * S, y + 8 * S), radius=2 * S, fill=(40, 52, 44, 255))
-        d.ellipse((x - 9 * S, y + 6 * S, x + 9 * S, y + 32 * S), fill=rgba(c))
-        d.ellipse((x - 5 * S, y + 10 * S, x - 1 * S, y + 17 * S), fill=(255, 255, 255, 170))
-    return im
+RED, RED_DK = '#C8102E', '#970B21'
 
-def snow(im, top, bottom, n=70, seed=12):
-    """White snowflakes scattered over the green band (rows top..bottom)."""
+def string_lights(im, y0, lit=0):
+    """A string of lights swooping across the width; bulbs take turns being bright."""
+    wire = lambda x: y0 + 22 * S * math.sin(math.pi * x / (WW / 2)) ** 2
+    d = ImageDraw.Draw(im)
+    d.line([(x, wire(x)) for x in range(0, WW + 1, S)], fill=(10, 46, 28, 255), width=3 * S)
+    cols = [('#FF4B42', '#A5231F'), (YELLOW, '#B8922A'), ('#FFFFFF', '#A9C9B5'), ('#62C4FF', '#2F7CA8')]
+    for i, x in enumerate(range(22 * S, WW, 50 * S)):
+        y, c = wire(x), cols[i % 4][0 if i % 2 == lit else 1]
+        if i % 2 == lit:                             # a flat two-step halo stays light in a GIF
+            for r, mix in ((21, 0.16), (15, 0.3)):
+                g, k = hexrgb(GREEN), hexrgb(c)
+                tint = tuple(int(g[n] + (k[n] - g[n]) * mix) for n in range(3)) + (255,)
+                d.ellipse((x - r * S, y + (18 - r) * S, x + r * S, y + (18 + r) * S), fill=tint)
+        d.rounded_rectangle((x - 5 * S, y - 2 * S, x + 5 * S, y + 8 * S), radius=2 * S, fill=(10, 46, 28, 255))
+        d.ellipse((x - 9 * S, y + 6 * S, x + 9 * S, y + 32 * S), fill=rgba(c))
+
+def snow_cap(width, seed, thick=9):
+    """A lumpy strip of settled snow to lay along a top edge."""
     import random
     r = random.Random(seed)
-    layer = Image.new('RGBA', im.size, (0, 0, 0, 0))
-    d = ImageDraw.Draw(layer)
-    for _ in range(n):
-        x, y = r.uniform(0, WW), r.uniform(top, bottom)
-        if r.random() < 0.18:                        # a six-armed flake now and then
-            k = r.uniform(7, 12) * S
-            for a in range(6):
-                t = a * math.pi / 3
-                d.line((x, y, x + k * math.cos(t), y + k * math.sin(t)), fill=(255, 255, 255, 230), width=2 * S)
-        else:
-            k = r.uniform(1.6, 4.2) * S
-            d.ellipse((x - k, y - k, x + k, y + k), fill=(255, 255, 255, r.randint(150, 235)))
-    # snow only lands on plain green: never on the white card, the bulbs or the truck
-    from PIL import ImageChops
-    on_green = ImageChops.difference(im.convert('RGB'), Image.new('RGB', im.size, rgba(GREEN)[:3])) \
-        .convert('L').point(lambda v: 255 if v < 8 else 0)
-    layer.putalpha(ImageChops.multiply(layer.getchannel('A'), on_green))
-    im.alpha_composite(layer)
+    size = (width, thick * 3 * S)
+    def draw(d, k):
+        base = size[1] * k * 0.55
+        d.rounded_rectangle((0, base - 5 * S * k, width * k, base + 4 * S * k), radius=4 * S * k, fill=(255, 255, 255, 255))
+        x = 0
+        while x < width:
+            w, h = r.uniform(26, 62) * S, r.uniform(0.6, 1.0) * thick * S
+            d.ellipse((x * k, base - h * k, (x + w) * k, base + h * 0.95 * k), fill=(255, 255, 255, 255))
+            x += w * 0.6
+    return supersample(size, draw)
+
+def flakes(n, seed, period):
+    """Flakes as (x, y, size, sway, six-armed?), laid out so the fall repeats every period."""
+    import random
+    r = random.Random(seed)
+    return [(r.uniform(0, WW), r.uniform(0, period), r.uniform(1.5, 4.2) * S, r.uniform(2, 7) * S,
+             r.uniform(0, 6.28), r.random() < 0.22) for _ in range(n)]
+
+def draw_snow(im, fl, t, period, keep_out):
+    """Snow at moment t (0 to 1); t = 1 lands exactly on t = 0, so the loop has no jump.
+    Nothing is drawn inside keep_out (the white words), where a flake would look like a smudge."""
+    kx0, ky0, kx1, ky1 = keep_out
+    d = ImageDraw.Draw(im)
+    for x, y, k, sway, ph, star in fl:
+        cx = x + sway * math.sin(ph + 2 * math.pi * t)
+        cy = (y + t * period) % period
+        while cy < im.height + 20 * S:
+            if kx0 < cx < kx1 and ky0 < cy < ky1:
+                pass
+            elif star:
+                for a in range(3):
+                    q, L = a * math.pi / 3 + ph, k * 2.4
+                    d.line((cx - L * math.cos(q), cy - L * math.sin(q), cx + L * math.cos(q), cy + L * math.sin(q)),
+                           fill=(255, 255, 255, 255), width=max(2, int(0.9 * S)))
+            else:
+                d.ellipse((cx - k, cy - k, cx + k, cy + k), fill=(255, 255, 255, 255))
+            cy += period
+
+def christmas_header(P):
+    """Lights, logo, and the headline on a red ribbon with snow on it, all while it snows (one GIF)."""
+    H, period = 470 * S, 235 * S
+    top = Image.new('RGBA', (WW, H), (0, 0, 0, 0))   # everything that sits in front of the snow
+    logo = logo_pill(190, border='#D5EADB')
+    lx, ly = (WW - logo.width) // 2, 78 * S
+    top.alpha_composite(logo, (lx, ly))
+    top.alpha_composite(spaced('THE HOLIDAY BIN BLITZ', font('archivo', 22 * S), '#FFFFFF', 8 * S), (0, 196 * S))
+    d = ImageDraw.Draw(top)
+    d.text((WW / 2, 316 * S), 'KEEP IT THE', font=font('anton', 100 * S), anchor='ms', fill=(255, 255, 255, 255))
+    x0, x1, y0, y1 = 34 * S, WW - 34 * S, 338 * S, 444 * S
+    for sx, e in ((x0, -1), (x1, 1)):                # folded swallow tails behind the band
+        out, inn = sx + e * 30 * S, sx - e * 22 * S
+        d.polygon([(inn, y0 + 16 * S), (out, y0 + 16 * S), (out - e * 16 * S, (y0 + y1) / 2 + 16 * S), (out, y1 + 16 * S), (inn, y1 + 16 * S)],
+                  fill=rgba(RED_DK))
+        d.polygon([(sx, y1), (inn, y1), (inn, y1 + 16 * S)], fill=(92, 6, 20, 255))
+    d.rectangle((x0, y0, x1, y1), fill=rgba(RED))
+    d.text((WW / 2, y1 - 17 * S), 'WHOLE BREAK', font=font('anton', 88 * S), anchor='ms', fill=(255, 255, 255, 255))
+    cap = snow_cap(x1 - x0 + 6 * S, 4)
+    top.alpha_composite(cap, (x0 - 3 * S, y0 - int(cap.height * 0.62)))
+    fl, frames, n = flakes(46, 12, period), [], 20
+    for i in range(n):
+        f = Image.new('RGBA', (WW, H), rgba(GREEN))
+        draw_snow(f, fl, i / n, period, keep_out=(52 * S, 180 * S, WW - 52 * S, 345 * S))
+        string_lights(f, 14 * S, 0 if i < n // 2 else 1)
+        f.alpha_composite(top)
+        frames.append(f)
+    return P.gif(frames, [120] * n, 'headline.gif', GREEN, colors=64)
+
+def christmas_photo():
+    """The gift-wrapped bin on a snowy driveway, settling into a drift of the next section's colour."""
+    im = fit_width(v2('driveway-christmas.png'), WW)
+    drift = supersample((WW, 46 * S), lambda d, k: d.polygon(
+        [(0, 46 * S * k)] + [(x * k, (24 + 9 * math.sin(x / WW * 5.2 + 0.6) + 5 * math.sin(x / WW * 13)) * S * k) for x in range(0, WW + 1, 4)]
+        + [(WW * k, 46 * S * k)], fill=rgba(CREAM_F)))
+    im.alpha_composite(drift, (0, im.height - drift.height))
     return im
 
-def christmas_hero():
-    """Lights, then the truck card on the green-to-cream split, with snow falling on the green."""
-    lights = christmas_lights(70 * S)
-    card = card_hero()
-    im = Image.new('RGBA', (WW, lights.height + card.height), rgba(GREEN))
-    im.alpha_composite(lights, (0, 0))
-    im.alpha_composite(card, (0, lights.height))
-    return snow(im, 0, lights.height + int(card.height * 0.46))
+def candy_stripe(h=14):
+    """Red and white candy-cane stripes, tiled so both ends match."""
+    def draw(d, k):
+        hh, step = h * S * k, 24 * S * k
+        d.rectangle((0, 0, WW * k, hh), fill=(255, 255, 255, 255))
+        for x in range(-2 * step, WW * k + step, step):
+            d.polygon([(x, hh), (x + step // 2, hh), (x + step // 2 + hh, 0), (x + hh, 0)], fill=rgba(RED))
+    return supersample((WW, h * S), draw)
+
+def snowy_trees():
+    """A line of snow-topped pines on a snowy hill: the cream section above, the green one below."""
+    import random
+    r = random.Random(7)
+    size = (WW, 150 * S)
+    hill = lambda x: (122 + 7 * math.sin(x / W * 7 + 1)) * S
+    trees = sorted(((x + r.uniform(-8, 8), r.uniform(62, 112)) for x in range(6, W, 37)), key=lambda q: -q[1])
+    def draw(d, k):
+        d.rectangle((0, 0, size[0] * k, size[1] * k), fill=rgba(CREAM_F))
+        for n, (x, h) in enumerate(trees):
+            foot, col = hill(x) / S + 6, ('#0E3A24', '#14532F', '#0B4A2A')[n % 3]
+            for lv in range(3):                      # widest branches first, each with snow on top
+                ty, by = foot - h + h * 0.24 * lv, foot - h + h * (0.46 + 0.27 * lv)
+                hw = h * (0.17 + 0.085 * lv)
+                pt = lambda px, py: (px * S * k, py * S * k)
+                d.polygon([pt(x, ty), pt(x + hw, by), pt(x - hw, by)], fill=rgba(col))
+                sw, sy = hw * 0.36, ty + (by - ty) * 0.36
+                d.polygon([pt(x, ty - 1), pt(x + sw, sy), pt(x + sw * 0.45, sy - 3), pt(x, sy + 3), pt(x - sw * 0.5, sy - 3), pt(x - sw, sy)],
+                          fill=(255, 255, 255, 255))
+        for off, col in ((0, '#FFFFFF'), (9 * S, GREEN)):
+            d.polygon([(0, size[1] * k)] + [(x * k, (hill(x / S) + off) * k) for x in range(0, WW + 1, 4)] + [(size[0] * k, size[1] * k)], fill=rgba(col))
+    return supersample(size, draw)
+
+def santa_thumbs(width_css=150):
+    t = v2('thumbs-up-santa.png')
+    t = fit_width(trim(t.crop((0, 0, t.width, int(t.height * 0.86)))), width_css * S)
+    im = Image.new('RGBA', t.size, rgba(CREAM_F))
+    im.alpha_composite(t)
+    return im
+
+def xmas_head(P, text, name):
+    hl = dict(fg=RED, underline=GREEN, u_off=10 * S, u_th=9 * S)
+    return P.add(headline([text], font('anton', 52 * S), INK_F, hl=hl, bg=CREAM_F, top=18 * S, bottom=14 * S)[0], name)
 
 def build_christmas(P):
-    pics = dict(logo=P.add(logo_pill(border='#D5EADB'), 'logo.png'),
-                head=big_head(P, 'THE HOLIDAY BIN BLITZ', ['KEEP IT THE', '*WHOLE BREAK*'], px=130))
-    pics['hero'] = P.add(christmas_hero(), 'truck-lights.jpg', 'jpg', quality=84)
-    pics['h_deal'] = section_head(P, 'HOW THE *BLITZ* WORKS', 'h_deal.png')
-    pics['h_good'] = section_head(P, 'GOOD *FOR*', 'h_good.png')
-    pics['w1'] = P.add(wave(CREAM_F, GREEN), 'wave1.png')
-    pics['h_book'] = green_head(P, 'BOOK BY *DEC 23*', 'h_book.png')
+    pics = dict(head=christmas_header(P), logo=P.add(logo_pill(border='#D5EADB'), 'logo.png'))
+    pics['hero'] = P.add(christmas_photo(), 'gift-bin.jpg', 'jpg', quality=84)
+    pics['stripe'] = P.add(candy_stripe(), 'stripe.png')
+    pics['h_deal'] = xmas_head(P, 'HOW THE *BLITZ* WORKS', 'h_deal.png')
+    pics['h_good'] = xmas_head(P, 'GOOD *FOR*', 'h_good.png')
+    pics['trees'] = P.add(snowy_trees(), 'trees.png')
+    pics['h_book'] = P.add(headline(['BOOK BY *DEC 23*'], font('anton', 56 * S), '#FFFFFF',
+                                    hl=dict(fg='#FFFFFF', bg=RED, pad=10 * S, radius=8 * S), bg=GREEN, top=16 * S, bottom=8 * S)[0], 'h_book.png')
     pics['w2'] = P.add(wave(GREEN, CREAM_F, phase=math.pi), 'wave2.png')
-    pics['thumbs'] = P.add(thumbs(CREAM_F), 'thumbs.jpg', 'jpg')
-    o = [row(img(pics['logo'], "Jeff's Junk"), GREEN, '26px 0 0'),
-         row(img(pics['head'], 'The Holiday Bin Blitz: keep it the whole break'), GREEN),
-         row(img(pics['hero'], "Christmas lights over a Jeff's Junk truck with a green bin"), CREAM_F),
-         cell(f'''<div style="font-family:{STACK_BLACK};font-size:30px;line-height:36px;font-weight:900;color:{INK_F};text-align:center;">Clear it out before the <span style="color:{GREEN};">new year!</span></div>
+    pics['thumbs'] = P.add(santa_thumbs(), 'thumbs.jpg', 'jpg')
+    o = [row(img(pics['head'], "Jeff's Junk. The Holiday Bin Blitz: keep it the whole break"), GREEN),
+         row(img(pics['stripe'], ''), '#FFFFFF'),
+         row(img(pics['hero'], "A green Jeff's Junk bin wrapped in a big red bow on a snowy driveway at Christmas"), CREAM_F),
+         cell(f'''<div style="font-family:{STACK_BLACK};font-size:30px;line-height:36px;font-weight:900;color:{INK_F};text-align:center;">Clear it out before the <span style="color:{RED};">new year!</span></div>
 <div style="font-size:18px;line-height:27px;color:{BODY_INK};text-align:center;padding-top:10px;">We&rsquo;re off from Christmas Eve until <b>{day('Monday, January 4')}</b>. Get a bin dropped off before the break and keep it the whole time we&rsquo;re away. Fill it at your own pace over the holidays, and we&rsquo;ll pick it up when we&rsquo;re back.</div>''', CREAM_F, '18px 32px 24px'),
          row(img(pics['h_deal'], 'How the blitz works'), CREAM_F, '6px 0 4px'),
-         cell(f'''<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td bgcolor="#FFFFFF" style="border-radius:24px;border:2px solid #E7DFCB;padding:18px 8px 16px;">
+         cell(f'''<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td bgcolor="#FFFFFF" style="border-radius:24px;border:3px dashed {RED};padding:20px 8px 18px;">
 {step_cols([('Drop-off', 'By&nbsp;' + day(XMAS['last_drop']), GREEN), ('Keep it', 'All&nbsp;break', GREEN), ('Pick-up', 'From&nbsp;' + day(XMAS['back']), GREEN)])}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:16px 14px 2px;">
-<table role="presentation" cellpadding="0" cellspacing="0"><tr><td bgcolor="{YELLOW}" style="border-radius:30px;padding:10px 22px;font-family:{STACK_BLACK};font-size:21px;line-height:27px;font-weight:900;color:{INK_F};text-align:center;">Up to 3 weeks for the price of&nbsp;1</td></tr></table>
+<table role="presentation" cellpadding="0" cellspacing="0"><tr><td bgcolor="{RED}" style="border-radius:30px;padding:12px 24px;font-family:{STACK_BLACK};font-size:21px;line-height:27px;font-weight:900;color:#FFFFFF;text-align:center;">Up to 3 weeks for the price of&nbsp;1</td></tr></table>
 </td></tr></table></td></tr></table>''', CREAM_F, '6px 24px 10px'),
          cell(f'<div style="font-size:15px;line-height:22px;color:#5E6B60;text-align:center;">Our usual rental is 7 days. Book a drop-off by {day(XMAS["last_drop"])} and the days over the break are on us.</div>', CREAM_F, '4px 40px 26px'),
          row(img(pics['h_good'], 'Good for'), CREAM_F, '6px 0 6px'),
          row(pills(XMAS_GOOD_FOR), CREAM_F, '0 0 6px'),
          cell(f'<div style="font-size:15px;line-height:22px;color:#5E6B60;text-align:center;">Not in any bin: hazardous or medical waste, tires, propane tanks, paints, liquids or solvents.</div>', CREAM_F, '4px 40px 26px'),
-         row(img(pics['w1'], ''), GREEN),
+         row(img(pics['trees'], ''), GREEN),
          row(img(pics['h_book'], 'Book by Dec 23'), GREEN),
          cell(f'''<div style="font-size:18px;line-height:27px;color:#DDF1E4;text-align:center;">The Blitz ends {day(XMAS['offer_ends'])}, our last drop-off day before the break. Call the office to book.</div>
-{call_button('#FFFFFF', GREEN_DK)}
+{call_button('#FFFFFF', RED)}
 <div style="font-size:16px;line-height:24px;color:#DDF1E4;text-align:center;padding-top:14px;">or visit <a href="https://jeffsjunk.ca" style="color:{YELLOW};font-weight:800;text-decoration:underline;">jeffsjunk.ca</a></div>''', GREEN, '4px 32px 20px'),
          row(img(pics['w2'], ''), CREAM_F),
          sign_off(pics['thumbs'], 'Merry Christmas and happy new year!'),
+         row(img(pics['stripe'], ''), '#FFFFFF'),
          footer(pics['logo'], '<br><br><span style="color:#9FC2AB;font-size:12px;line-height:18px;">Office closed Dec 24 to Jan 3. Back Monday, January 4.<br>'
                               'You&rsquo;re getting this because you&rsquo;ve rented a bin from us. '
                               '<a href="#unsubscribe" style="color:#9FC2AB;text-decoration:underline;">Unsubscribe</a></span>')]

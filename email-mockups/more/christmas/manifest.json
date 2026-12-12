@@ -2,16 +2,20 @@
   "subject": "TEST – Holiday Bin Blitz (F look)",
   "attachments": [
     {
-      "file": "logo.png",
-      "mime": "image/png"
-    },
-    {
       "file": "headline.gif",
       "mime": "image/gif"
     },
     {
-      "file": "truck-lights.jpg",
+      "file": "logo.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "gift-bin.jpg",
       "mime": "image/jpeg"
+    },
+    {
+      "file": "stripe.png",
+      "mime": "image/png"
     },
     {
       "file": "h_deal.png",
@@ -22,7 +26,7 @@
       "mime": "image/png"
     },
     {
-      "file": "wave1.png",
+      "file": "trees.png",
       "mime": "image/png"
     },
     {
