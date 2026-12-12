@@ -13,7 +13,7 @@ like the confirmation mockups.
 Facts only: office wording is kept word for word, website lines come from jeffsjunk.ca, reviews are
 real Google reviews. No prices. The sample customer (Sarah, Maple Grove Crescent) is made up.
 """
-import json, math, sys
+import json, math, shutil, sys
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
@@ -148,9 +148,9 @@ def pills(items, mark='&#10003;', mark_bg=GREEN):
 
 def write_email(key, builder):
     folder = OUT / key
-    folder.mkdir(exist_ok=True)
-    for old in folder.iterdir():
-        old.unlink()
+    if folder.exists():
+        shutil.rmtree(folder)                        # send/ goes too: it is out of date once this is rebuilt
+    folder.mkdir()
     P = Pics(folder)
     html_, subject, text = builder(P)
     (folder / 'email.html').write_text(html_, encoding='utf-8')
@@ -166,7 +166,7 @@ def write_email(key, builder):
 
 # ---------------------------------------------------------------- the pick-up reminder
 def build_pickup(P):
-    pics = dict(logo=P.add(logo_pill(border='#D5EADB'), 'logo.png'),
+    pics = dict(logo=P.add(stacked_logo(), 'logo.png'),
                 head=big_head(P, 'YOUR PICK-UP IS', ['*' + FACTS['pick_full'].upper() + '*']))
     pics['hero'] = P.add(card_hero(), 'truck.jpg', 'jpg', quality=84)
     pics['track'] = P.add(tracker(done=2), 'tracker.png')
@@ -214,7 +214,7 @@ jeffsjunk.ca
 
 # ---------------------------------------------------------------- the junk removal confirmation
 def build_junk(P):
-    pics = dict(logo=P.add(logo_pill(border='#D5EADB'), 'logo.png'),
+    pics = dict(logo=P.add(stacked_logo(), 'logo.png'),
                 head=big_head(P, 'YOUR JUNK REMOVAL IS', ['*BOOKED!*']))
     pics['hero'] = P.add(junk_hero(), 'junk.jpg', 'jpg', quality=82)
     pics['h_ready'] = section_head(P, 'GET IT *READY*', 'h_ready.png')
@@ -262,7 +262,7 @@ SIZES = [('assets/bin-14yd.png', '14 YARD', 'Most popular'),
          ('assets/bin-20yd.png', '20 YARD', 'Construction')]
 
 def build_spring(P):
-    pics = dict(logo=P.add(logo_pill(border='#D5EADB'), 'logo.png'),
+    pics = dict(logo=P.add(stacked_logo(), 'logo.png'),
                 head=big_head(P, 'IT’S TIME FOR A', ['*SPRING*', 'CLEAN-UP'], px=140))
     pics['w0'] = P.add(wave(GREEN, CREAM_F), 'wave0.png')
     pics['hero'] = P.add(junk_into_bin(CREAM_F), 'junk-into-bin.jpg', 'jpg', quality=82)
@@ -394,17 +394,6 @@ def draw_snow(im, fl, t, period, keep_out):
             else:
                 d.ellipse((cx - k, cy - k, cx + k, cy + k), fill=(255, 255, 255, 255))
             cy += period
-
-def stacked_logo(width_css):
-    """The new website's logo (truck, Jeff's Junk, "We haul it all") for dark backgrounds: the
-    words go white and the truck keeps its colours."""
-    im = v2('logo-stacked.png')
-    box = (0, 245, im.width, im.height)              # everything under the truck
-    words = im.crop(box)
-    white = Image.new('RGBA', words.size, (255, 255, 255, 255))
-    white.putalpha(words.getchannel('A'))
-    im.paste(white, box)
-    return fit_width(im, width_css * S)
 
 def christmas_header(P):
     """Lights, logo, and the headline on a red ribbon with snow on it, all while it snows (one GIF)."""

@@ -9,7 +9,7 @@ manifest.json (subject + the attachments in cid order).
 
 Headlines and art are pictures. Names, dates and rules stay live text.
 """
-import json, math, subprocess, html
+import json, math, shutil, subprocess, html
 from io import BytesIO
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageChops
@@ -220,6 +220,18 @@ def shine_frames(base, mask, n=12, band=70 * S, colour=(255, 255, 255), strength
     return frames, [2400] + [45] * n + [200]
 
 # ---------------------------------------------------------------- shared pictures
+def stacked_logo(width_css=230, on_dark=True):
+    """The new website's logo (truck, Jeff's Junk, "We haul it all"). On dark backgrounds the
+    words go white and the truck keeps its colours; on light ones nothing is changed."""
+    im = v2('logo-stacked.png')
+    if on_dark:
+        box = (0, 245, im.width, im.height)          # everything under the truck
+        words = im.crop(box)
+        white = Image.new('RGBA', words.size, (255, 255, 255, 255))
+        white.putalpha(words.getchannel('A'))
+        im.paste(white, box)
+    return fit_width(im, width_css * S)
+
 def logo_pill(width_css=210, border=None):
     logo = trim(art('assets/jeffs-junk-logo.png'))
     w = width_css * S
@@ -520,7 +532,7 @@ def build_A(P):
                    call_bg=GREEN, call_label='#FFFFFF', call_btn='#FFFFFF', call_ink=GREEN_DK,
                    foot='#F2F6F3', foot_ink='#3D5245', foot_link=GREEN, hfont="Impact,'Arial Black',sans-serif")
     pics = {}
-    pics['logo'] = P.add(logo_pill(), 'logo.png')
+    pics['logo'] = P.add(stacked_logo(), 'logo.png')
     hl = dict(fg=GREEN_DK, bg=YELLOW, pad=12 * S, radius=12 * S)
     base, info = headline(['YOUR BIN IS', '*BOOKED!*'], font('anton', 112 * S), '#FFFFFF', hl=hl, bg=GREEN,
                           gap=1.12, top=22 * S, bottom=34 * S)
@@ -528,10 +540,10 @@ def build_A(P):
     pics['head'] = P.gif(frames, durs, 'headline.gif', GREEN)
     pics['hero'] = P.add(driveway(600, GREEN), 'driveway.jpg', 'jpg', quality=82)
     pics['time_pic'] = P.add(truck_on_white(440), 'truck.jpg', 'jpg', quality=84)
-    pics['logo_small'] = pics['logo']
+    pics['logo_small'] = P.add(stacked_logo(150, on_dark=False), 'logo-footer.png')
     pics.update(section_headers(P, 'anton', 52, GREEN_DK, dict(fg=GREEN_DK, bg=YELLOW, pad=8 * S, radius=8 * S)))
     pics.update(shared(P, T))
-    hero_rows = (row(img(pics['logo'], "Jeff's Junk"), GREEN, '28px 0 0') +
+    hero_rows = (row(img(pics['logo'], "Jeff's Junk"), GREEN, '28px 0 16px') +
                  row(img(pics['head'], 'Your bin is booked!'), GREEN) +
                  row(img(pics['hero'], "A green Jeff's Junk bin on the left side of a driveway"), GREEN))
     return page(T, hero_rows, build_body(T, P, pics), "Your bin is booked!")
@@ -551,7 +563,7 @@ def build_B(P):
                    sign='#F4EEDC', sign_text='#2B3A2D', sign_head=FOREST)
     gold_fill = ['#FFF0B8', '#F1C75A', '#C58F22', '#F6D77A']
     pics = {}
-    pics['logo'] = P.add(logo_pill(), 'logo.png')
+    pics['logo'] = P.add(stacked_logo(), 'logo.png')
     base, info = headline(['YOUR BIN IS', '*CONFIRMED*'], font('anton', 104 * S), '#FFFFFF',
                           hl=dict(fill=gold_fill), bg=FOREST, gap=1.12, top=24 * S, bottom=6 * S)
     frames, durs = shine_frames(base, info['mask'], colour=(255, 250, 225), strength=210, band=50 * S)
@@ -566,7 +578,7 @@ def build_B(P):
     pics.update(section_headers(P, 'anton', 50, '#FFFFFF', dict(fill=gold_fill), over_fg=FOREST,
                                 over_hl=dict(fill=['#C99A2E', '#9C6E12', '#B8862A'])))
     pics.update(shared(P, T))
-    hero_rows = (row(img(pics['logo'], "Jeff's Junk"), FOREST, '30px 0 0') +
+    hero_rows = (row(img(pics['logo'], "Jeff's Junk"), FOREST, '30px 0 16px') +
                  row(img(pics['head'], 'Your bin is confirmed'), FOREST) +
                  row(img(pics['hero'], "Jeff's Junk 14 yard bin"), FOREST))
     return page(T, hero_rows, build_body(T, P, pics), 'Your bin is confirmed')
@@ -585,7 +597,7 @@ def build_C(P):
                    foot='#EADFC6', foot_ink='#5E533F', foot_link=INK, radius=22,
                    hfont="'Cooper Black','Cooper Std',Georgia,serif", fill_font='caprasimo')
     pics = {}
-    pics['logo'] = P.add(logo_pill(border='#21573A'), 'logo.png')
+    pics['logo'] = P.add(stacked_logo(on_dark=False), 'logo.png')
     fnt = font('caprasimo', 84 * S)
     lines = ['Your bin is', '*on its way!*']
     words, _ = headline(lines, fnt, INK, hl=dict(fg=ORANGE), gap=1.1, top=24 * S, bottom=30 * S)
@@ -650,7 +662,7 @@ def build_C(P):
     pics.update(section_headers(P, 'caprasimo', 44, INK, dict(fg=ORANGE),
                                 words=["What *can’t* go in", "Don’t *overload* it", 'When we *show up*']))
     pics.update(shared(P, T))
-    hero_rows = (row(img(pics['logo'], "Jeff's Junk"), CREAM, '28px 0 0') +
+    hero_rows = (row(img(pics['logo'], "Jeff's Junk"), CREAM, '28px 0 16px') +
                  row(img(pics['head'], 'Your bin is on its way!'), CREAM) +
                  row(img(pics['hero'], "Postcard of green Jeff's Junk bins"), CREAM))
     return page(T, hero_rows, build_body(T, P, pics), 'Your bin is on its way!')
@@ -671,7 +683,7 @@ def build_D(P):
     pics = {}
     tf, td = ticker('BIN CONFIRMED ★ JEFF’S JUNK ★ SEE YOU SOON', GREEN, '#FFFFFF', YELLOW)
     pics['ticker'] = P.gif(tf, td, 'ticker.gif', GREEN, colors=8, scale=1)
-    pics['logo'] = P.add(logo_pill(border='#D5EADB'), 'logo.png')
+    pics['logo'] = P.add(stacked_logo(on_dark=False), 'logo.png')
     hl = dict(fg=INK, bg=YELLOW, pad=12 * S, radius=10 * S)
     base, info = headline(['BIN DAY IS', '*COMING!*'], font('anton', 118 * S), INK, hl=hl, bg='#FFFFFF', gap=1.12,
                           top=20 * S, bottom=26 * S)
@@ -693,7 +705,7 @@ def build_D(P):
     pics.update(section_headers(P, 'anton', 52, INK, dict(fg=INK, bg=YELLOW, pad=8 * S, radius=8 * S)))
     pics.update(shared(P, T))
     tick = row(img(pics['ticker'], 'Bin confirmed'), GREEN)
-    hero_rows = (row(img(pics['logo'], "Jeff's Junk"), '#FFFFFF', '26px 0 0') +
+    hero_rows = (row(img(pics['logo'], "Jeff's Junk"), '#FFFFFF', '26px 0 16px') +
                  row(img(pics['head'], 'Bin day is coming!'), '#FFFFFF') +
                  row(img(pics['hero'], "Jeff's Junk truck"), STAGE))
     return page(T, hero_rows, build_body(T, P, pics), 'Bin day is coming!', extra_top=tick, extra_bottom=tick)
@@ -712,7 +724,7 @@ def build_E(P):
                    foot='#F2F5F3', foot_ink='#6B7A72', foot_link=GREEN, radius=20,
                    hfont="'Segoe UI',-apple-system,'Helvetica Neue',Arial,sans-serif")
     pics = {}
-    pics['logo'] = P.add(logo_pill(border='#E1E7E3'), 'logo.png')
+    pics['logo'] = P.add(stacked_logo(on_dark=False), 'logo.png')
     fnt = font('archivo', 78 * S)
     base, info = headline(["You’re", '*all set.*'], fnt, INK, hl=dict(fg=GREEN), bg='#FFFFFF', gap=1.12,
                           top=20 * S, bottom=26 * S)
@@ -752,7 +764,7 @@ def build_E(P):
     pics.update(section_headers(P, 'archivo', 38, INK, dict(fg=GREEN),
                                 words=["What *can’t* go in", "Don’t *overload* it", 'When we *show up*']))
     pics.update(shared(P, T))
-    hero_rows = (row(img(pics['logo'], "Jeff's Junk"), '#FFFFFF', '28px 0 0') +
+    hero_rows = (row(img(pics['logo'], "Jeff's Junk"), '#FFFFFF', '28px 0 16px') +
                  row(img(pics['head'], "You're all set. Confirmed."), '#FFFFFF') +
                  row(img(pics['hero'], "A green Jeff's Junk bin on the left side of a driveway"), '#FFFFFF'))
     return page(T, hero_rows, build_body(T, P, pics), "You're all set")
@@ -1050,7 +1062,7 @@ def build_F(P):
     T = dict(outer='#E4EFE7', body=CREAM_F)
     hl = dict(fg=GREEN, underline=YELLOW, u_off=10 * S, u_th=11 * S)
     pics = {}
-    pics['logo'] = P.add(logo_pill(border='#D5EADB'), 'logo.png')
+    pics['logo'] = P.add(stacked_logo(), 'logo.png')
     # spaced line + huge headline, one GIF with a shine across BOOKED!
     kick = spaced("YOUR BIN IS", font('archivo', 24 * S), '#DDF1E4', 14 * S, bg=GREEN, pad_y=6 * S)
     word, info = headline(['*BOOKED!*'], font('anton', 150 * S), '#FFFFFF', hl=dict(fg=YELLOW), bg=GREEN, top=4 * S, bottom=0)
@@ -1151,9 +1163,9 @@ BUILDERS = dict(A=build_A, B=build_B, C=build_C, D=build_D, E=build_E, F=build_F
 def main():
     for key, fn in BUILDERS.items():
         folder = HERE / key
-        folder.mkdir(exist_ok=True)
-        for old in folder.iterdir():
-            old.unlink()
+        if folder.exists():
+            shutil.rmtree(folder)                    # send/ goes too: it is out of date once this is rebuilt
+        folder.mkdir()
         P = Pics(folder)
         doc = fn(P)
         (folder / 'email.html').write_text(doc, encoding='utf-8')
