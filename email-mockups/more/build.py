@@ -338,7 +338,7 @@ XMAS_GOOD_FOR = ['Holiday clear-outs', 'Boxes and packaging', 'Year-end renos', 
 
 RED, RED_DK = '#C8102E', '#970B21'
 
-def string_lights(im, y0, lit=0):
+def string_lights(im, y0, lit=0, bg=GREEN):
     """A string of lights swooping across the width; bulbs take turns being bright."""
     wire = lambda x: y0 + 22 * S * math.sin(math.pi * x / (WW / 2)) ** 2
     d = ImageDraw.Draw(im)
@@ -348,7 +348,7 @@ def string_lights(im, y0, lit=0):
         y, c = wire(x), cols[i % 4][0 if i % 2 == lit else 1]
         if i % 2 == lit:                             # a flat two-step halo stays light in a GIF
             for r, mix in ((21, 0.16), (15, 0.3)):
-                g, k = hexrgb(GREEN), hexrgb(c)
+                g, k = hexrgb(bg), hexrgb(c)
                 tint = tuple(int(g[n] + (k[n] - g[n]) * mix) for n in range(3)) + (255,)
                 d.ellipse((x - r * S, y + (18 - r) * S, x + r * S, y + (18 + r) * S), fill=tint)
         d.rounded_rectangle((x - 5 * S, y - 2 * S, x + 5 * S, y + 8 * S), radius=2 * S, fill=(10, 46, 28, 255))
@@ -544,6 +544,301 @@ You're getting this because you've rented a bin from us. Unsubscribe: (link)
     pre = 'Get a bin before Christmas Eve and keep it the whole break. Up to 3 weeks for the price of 1.'
     return doc(pre, ''.join(o), 'The Holiday Bin Blitz'), 'TEST – Holiday Bin Blitz (F look)', text
 
+# ---------------------------------------------------------------- "Ho Ho Haul": the super Christmassy one
+NAVY, GOLD = '#04153A', ['#FFF0B8', '#F2C14E', '#C98A1B']
+PAPER = '#FFF9EA'
+
+def snowy_word(im, text, fnt, y, fill, seed):
+    """A centred word with snow settled on the top of every letter. fill = a colour or gradient stops."""
+    import random
+    r = random.Random(seed)
+    m = Image.new('L', im.size, 0)
+    ImageDraw.Draw(m).text((WW / 2, y), text, font=fnt, anchor='ms', fill=255)
+    stops = fill if isinstance(fill, list) else [fill, fill]
+    im.paste(vertical_gradient(im.size, stops, y - fnt.size * 0.86, y), (0, 0), m)
+    snow, bb = Image.new('L', im.size, 0), m.getbbox()
+    waves = [(r.uniform(0.012, 0.03) / S * 2, r.uniform(0, 6.28)) for _ in range(3)]
+    for x in range(bb[0], bb[2]):                    # what is left of a column after sliding it down = its top edge
+        deep = int((9 + 1.6 * sum(math.sin(x * f + ph) for f, ph in waves)) * S)
+        col = m.crop((x, 0, x + 1, im.height))
+        slid = Image.new('L', col.size, 0)
+        slid.paste(col, (0, deep))
+        snow.paste(ImageChops.subtract(col, slid), (x, 0))
+    snow = ImageChops.offset(snow, 0, -3 * S).filter(ImageFilter.MaxFilter(2 * S + 1)).filter(ImageFilter.GaussianBlur(2.2 * S))
+    im.paste((255, 255, 255, 255), (0, 0), snow.point(lambda v: max(0, min(255, (v - 96) * 4))))
+
+def snowing(P, top, bg, keep_out, colors=64, lights=True):
+    """top (see-through) with snow falling behind it on a flat colour, and the lights taking turns."""
+    period, n = top.height // 2, 20
+    fl, frames = flakes(50, 21, period), []
+    for i in range(n):
+        f = Image.new('RGBA', top.size, rgba(bg))
+        draw_snow(f, fl, i / n, period, keep_out)
+        if lights:
+            string_lights(f, 14 * S, 0 if i < n // 2 else 1, bg)
+        f.alpha_composite(top)
+        frames.append(f)
+    return P.gif(frames, [120] * n, 'headline.gif', bg, colors=colors)
+
+def fade_top(im, colour, h):
+    """Melts the top of a photo into a flat colour, so a header above it has no seam."""
+    g = Image.linear_gradient('L').rotate(180).resize((im.width, h))
+    im.paste(rgba(colour), (0, 0, im.width, h), g)
+    return im
+
+def drift_bottom(im, colour, snow_css=12):
+    """A bank of white snow along the bottom of a photo, then the next section's colour."""
+    H = 58 * S
+    line = lambda x, off: (20 + off + 8 * math.sin(x / WW * 6 + 0.4) + 4 * math.sin(x / WW * 14)) * S
+    def draw(d, k):
+        for off, col in ((0, '#FFFFFF'), (snow_css, colour)):
+            d.polygon([(0, H * k)] + [(x * k, line(x, off) * k) for x in range(0, WW + 1, 4)] + [(WW * k, H * k)], fill=rgba(col))
+    im.alpha_composite(supersample((WW, H), draw), (0, im.height - H))
+    return im
+
+def santa_header(P):
+    top = Image.new('RGBA', (WW, 470 * S), (0, 0, 0, 0))
+    logo = stacked_logo(230)
+    lx = (WW - logo.width) // 2
+    top.alpha_composite(logo, (lx, 72 * S))
+    top.alpha_composite(spaced('SANTA’S GOT A NEW SLEIGH', font('archivo', 19 * S), '#FFE9A8', 6 * S), (0, 240 * S))
+    snowy_word(top, 'HO HO HAUL!', font('anton', 126 * S), 428 * S, ['#FF4A55', '#E01C33', '#B40E25'], 3)
+    return snowing(P, top, NAVY, [(lx - 8 * S, 64 * S, WW - lx + 8 * S, 225 * S), (20 * S, 225 * S, WW - 20 * S, 440 * S)], colors=224)
+
+def ornaments():
+    """Three glass baubles hanging at 100, 300 and 500 css px, over a three-column table of live text."""
+    im = Image.new('RGBA', (WW, 170 * S), rgba(CREAM_F))
+    for n, (cx, drop, dark, light) in enumerate(((100, 62, '#A50E25', '#FF6B74'), (300, 78, '#B67A12', '#FFE08A'), (500, 62, '#00602D', '#4CC480'))):
+        r, x, y = 46, cx * S, (drop + 46) * S
+        ball = Image.new('RGBA', (2 * r * S, 2 * r * S), rgba(dark))
+        glow = Image.new('L', ball.size, 0)
+        ImageDraw.Draw(glow).ellipse((4 * S, 0, 64 * S, 60 * S), fill=255)
+        ball.paste(rgba(light), (0, 0), glow.filter(ImageFilter.GaussianBlur(15 * S)))
+        m = supersample(ball.size, lambda d, k: d.ellipse((0, 0, ball.width * k - 1, ball.height * k - 1), fill=255), mode='L', bg=0)
+        hang = supersample(im.size, lambda d, k: (
+            d.line((x * k, 0, x * k, (drop - 8) * S * k), fill=rgba('#C98A1B'), width=2 * S * k),
+            d.rounded_rectangle(((x - 9 * S) * k, (drop - 10) * S * k, (x + 9 * S) * k, (drop + 5) * S * k), radius=3 * S * k, fill=rgba('#D9A032'))))
+        im.alpha_composite(hang)
+        im.paste(ball, (x - r * S, drop * S), m)
+        d = ImageDraw.Draw(im)
+        d.text((x, y + 17 * S), str(n + 1), font=font('anton', 46 * S), anchor='ms', fill=(255, 255, 255, 255))
+    return im
+
+def deal_pill(bg=RED, ink='#FFFFFF'):
+    return f'''<table role="presentation" align="center" cellpadding="0" cellspacing="0" style="margin:0 auto;"><tr><td bgcolor="{bg}" style="border-radius:30px;padding:12px 24px;font-family:{STACK_BLACK};font-size:21px;line-height:27px;font-weight:900;color:{ink};text-align:center;">Up to 3 weeks for the price of&nbsp;1</td></tr></table>'''
+
+def xmas_footer(logo):
+    return footer(logo, '<br><br><span style="color:#9FC2AB;font-size:12px;line-height:18px;">Office closed Dec 24 to Jan 3. Back Monday, January 4.<br>'
+                        'You&rsquo;re getting this because you&rsquo;ve rented a bin from us. '
+                        '<a href="#unsubscribe" style="color:#9FC2AB;text-decoration:underline;">Unsubscribe</a></span>')
+
+XMAS_FOOT_TEXT = '''Jeff's Junk - Bin rentals and junk removal
+92 Davidson Street, Unit 2, Barrie, ON
+Office closed Dec 24 to Jan 3. Back Monday, January 4.
+
+You're getting this because you've rented a bin from us. Unsubscribe: (link)
+'''
+
+def build_santa(P):
+    pics = dict(head=santa_header(P), logo=P.add(stacked_logo(150), 'logo.png'))
+    pics['hero'] = P.add(drift_bottom(fade_top(fit_width(v2('santa-sleigh.png'), WW), NAVY, 60 * S), RED_DK), 'sleigh.jpg', 'jpg', quality=84)
+    pics['stripe'] = P.add(candy_stripe(), 'stripe.png')
+    pics['h_list'] = xmas_head(P, 'SANTA’S *LIST*', 'h_list.png')
+    pics['h_how'] = xmas_head(P, 'HOW IT *WORKS*', 'h_how.png')
+    pics['balls'] = P.add(ornaments(), 'ornaments.jpg', 'jpg', quality=88)
+    pics['trees'] = P.add(snowy_trees(), 'trees.png')
+    pics['h_book'] = P.add(headline(['BOOK BY *DEC 23*'], font('anton', 56 * S), '#FFFFFF',
+                                    hl=dict(fg='#FFFFFF', bg=RED, pad=10 * S, radius=8 * S), bg=GREEN, top=16 * S, bottom=8 * S)[0], 'h_book.png')
+    pics['w2'] = P.add(wave(GREEN, CREAM_F, phase=math.pi), 'wave2.png')
+    pics['thumbs'] = P.add(santa_thumbs(), 'thumbs.jpg', 'jpg')
+    def list_card(title, note, items, mark, col):
+        lines = ''.join(f'''<tr><td width="26" valign="top" style="font-family:{B};font-size:17px;line-height:24px;font-weight:900;color:{col};padding:5px 0;">{mark}</td>
+<td style="font-family:{B};font-size:16px;line-height:22px;font-weight:700;color:{INK_F};padding:5px 0;">{x}</td></tr>''' for x in items)
+        return f'''<td width="50%" valign="top" style="padding:0 6px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td bgcolor="{col}" align="center" style="border-radius:18px 18px 0 0;padding:12px 6px;font-family:{STACK_BLACK};font-size:20px;line-height:24px;font-weight:900;color:#FFFFFF;">{title}
+<div style="font-family:{B};font-size:13px;line-height:18px;font-weight:700;">{note}</div></td></tr>
+<tr><td bgcolor="#FFFFFF" valign="top" style="border:2px solid {col};border-top:0;border-radius:0 0 18px 18px;padding:10px 12px 14px;"><table role="presentation" cellpadding="0" cellspacing="0">{lines}</table></td></tr></table></td>'''
+    o = [row(img(pics['head'], "Jeff's Junk. Santa's got a new sleigh: Ho Ho Haul!"), NAVY),
+         row(img(pics['hero'], "Santa flying a green Jeff's Junk bin as his sleigh, pulled by reindeer over a snowy town"), RED_DK),
+         cell(f'''<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td bgcolor="{PAPER}" style="border:4px double #C98A1B;border-radius:10px;padding:26px 26px 22px;font-family:Georgia,'Times New Roman',serif;color:#3B2A1A;font-size:19px;line-height:30px;">
+<div style="font-size:25px;line-height:32px;font-weight:700;font-style:italic;color:{RED};padding-bottom:10px;">Dear Simcoe County,</div>
+I&rsquo;ve made my list and checked it twice, and everybody wants the same thing this year: <b>more&nbsp;room.</b><br><br>
+So I called my friends at Jeff&rsquo;s Junk. They&rsquo;ll drop a bin in your driveway before Christmas Eve, and you can keep it the <b>whole break</b>. Fill it between the turkey and the leftovers.
+<div style="font-family:'Brush Script MT','Segoe Script',Georgia,cursive;font-size:38px;line-height:44px;color:{RED};padding-top:14px;">Santa</div>
+<div style="font-size:15px;line-height:22px;font-style:italic;">P.S. The reindeer say hi.</div></td></tr></table>''', RED_DK, '14px 24px 34px'),
+         row(img(pics['stripe'], ''), '#FFFFFF'),
+         row(img(pics['h_how'], 'How it works'), CREAM_F, '18px 0 0'),
+         row(img(pics['balls'], 'Three Christmas ornaments numbered 1, 2 and 3'), CREAM_F),
+         row(step_cols([('Drop-off', 'By&nbsp;' + day(XMAS['last_drop']), RED), ('Keep it', 'All&nbsp;break', '#9A6510'), ('Pick-up', 'From&nbsp;' + day(XMAS['back']), GREEN)]), CREAM_F, '0 0 20px'),
+         row(deal_pill(), CREAM_F, '0 24px 10px'),
+         cell(f'<div style="font-size:15px;line-height:22px;color:#5E6B60;text-align:center;">Our usual rental is 7 days. The days over the break are on us.</div>', CREAM_F, '4px 40px 22px'),
+         row(img(pics['h_list'], "Santa's list"), CREAM_F, '6px 0 6px'),
+         cell(f'''<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>{list_card('The nice list', 'Toss it in', XMAS_GOOD_FOR + ['Yard waste'], '&#10003;', GREEN)}{list_card('The naughty list', 'Not in any bin', [esc(x) for x in NO_LIST], '&#10005;', RED)}</tr></table>''', CREAM_F, '4px 18px 24px'),
+         row(img(pics['trees'], ''), GREEN),
+         row(img(pics['h_book'], 'Book by Dec 23'), GREEN),
+         cell(f'''<div style="font-size:18px;line-height:27px;color:#DDF1E4;text-align:center;">No chimney needed, just a driveway. Call the office and we&rsquo;ll get your bin there before the big guy shows&nbsp;up.</div>
+{call_button('#FFFFFF', RED)}
+<div style="font-size:16px;line-height:24px;color:#DDF1E4;text-align:center;padding-top:14px;">or visit <a href="https://jeffsjunk.ca" style="color:{YELLOW};font-weight:800;text-decoration:underline;">jeffsjunk.ca</a></div>''', GREEN, '4px 32px 20px'),
+         row(img(pics['w2'], ''), CREAM_F),
+         sign_off(pics['thumbs'], 'Merry Christmas to all, and to all a good haul!'),
+         row(img(pics['stripe'], ''), '#FFFFFF'),
+         xmas_footer(pics['logo'])]
+    text = f'''HO HO HAUL! Santa's got a new sleigh.
+
+Dear Simcoe County,
+I've made my list and checked it twice, and everybody wants the same thing this year: more room.
+So I called my friends at Jeff's Junk. They'll drop a bin in your driveway before Christmas Eve, and you can keep it the whole break. Fill it between the turkey and the leftovers.
+- Santa
+P.S. The reindeer say hi.
+
+HOW IT WORKS
+1. Drop-off: by {XMAS['last_drop']}
+2. Keep it: all break
+3. Pick-up: from {XMAS['back']}
+Up to 3 weeks for the price of 1. Our usual rental is 7 days. The days over the break are on us.
+
+THE NICE LIST: {', '.join(XMAS_GOOD_FOR).lower()}, yard waste.
+THE NAUGHTY LIST (not in any bin): {', '.join(NO_LIST).lower()}.
+
+Book by {XMAS['offer_ends']}: call the office at {FACTS['phone']} or visit jeffsjunk.ca
+
+Merry Christmas to all, and to all a good haul!
+From everyone at Jeff's Junk
+
+''' + XMAS_FOOT_TEXT
+    return doc('Santa traded in the sleigh for a bin. Keep yours the whole break.', ''.join(o), 'Ho Ho Haul!'), 'TEST – Ho Ho Haul (super Christmas)', text
+
+# ---------------------------------------------------------------- the snow globe: the classy one
+def globe_gif(P, bg, px=560):
+    """The snow globe with snow really falling inside the glass (drawn at px wide to stay light)."""
+    import random
+    g = v2('snow-globe.png')
+    k = px / g.width
+    still = Image.new('RGBA', g.size, rgba(bg))
+    still.alpha_composite(g)
+    still = still.resize((px, round(g.height * k)), Image.LANCZOS)
+    r, n, y0, y1 = random.Random(5), 16, 40, 960
+    period = (y1 - y0) / 2
+    fl = [(r.uniform(90, 1150), r.uniform(0, period), r.uniform(3.2, 6.5), r.uniform(4, 14), r.uniform(0, 6.28)) for _ in range(34)]
+    decals = [(160, 465, 315, 590), (380, 475, 572, 645), (584, 495, 782, 620)]
+    frames = []
+    for i in range(n):
+        f = still.copy()
+        layer = Image.new('RGBA', f.size, (0, 0, 0, 0))
+        d, t = ImageDraw.Draw(layer), i / n
+        for x, y, s, sway, ph in fl:
+            for rep in (0, 1):
+                cx, cy = x + sway * math.sin(ph + 2 * math.pi * t), y0 + (y + t * period) % period + rep * period
+                if math.hypot(cx - 618, cy - 500) > 490 or any(a - 6 < cx < c + 6 and b - 6 < cy < e + 6 for a, b, c, e in decals):
+                    continue
+                d.ellipse(((cx - s) * k, (cy - s) * k, (cx + s) * k, (cy + s) * k), fill=(255, 255, 255, 235))
+        f.alpha_composite(layer)
+        frames.append(f)
+    return P.gif(frames, [110] * n, 'snow-globe.gif', bg, colors=200, scale=1)
+
+def build_globe(P):
+    bg, serif = '#0E3A24', "Georgia,'Times New Roman',serif"
+    gold = '#F2CE7A'
+    pics = dict(logo=P.add(stacked_logo(210), 'logo.png'))
+    f = ImageFont.truetype('C:/Windows/Fonts/georgiab.ttf', 66 * S)
+    pics['head'] = P.add(headline(['Give yourself', '*more room*'], f, '#FFFFFF', hl=dict(fill=GOLD), bg=bg, top=10 * S, bottom=4 * S, gap=1.12)[0], 'headline.png')
+    pics['globe'] = globe_gif(P, bg)
+    rule = f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td height="1" bgcolor="#C98A1B" style="font-size:0;line-height:1px;">&nbsp;</td></tr></table>'
+    col = lambda a, b: f'''<td width="33%" align="center" valign="top" style="font-family:{serif};padding:18px 4px;"><div style="font-size:15px;line-height:20px;font-style:italic;color:{gold};">{a}</div>
+<div style="font-size:20px;line-height:27px;font-weight:700;color:#FFFFFF;padding-top:3px;">{b}</div></td>'''
+    o = [row(img(pics['logo'], "Jeff's Junk"), bg, '36px 0 18px'),
+         row(img(pics['head'], 'Give yourself more room'), bg),
+         row(img(pics['globe'], "A snow globe with a green Jeff's Junk bin wrapped in a red bow on a snowy driveway"), bg, '6px 20px 0'),
+         cell(f'''<div style="font-family:{serif};font-size:20px;line-height:32px;color:#F3EBD8;text-align:center;">The best present this year might be an empty garage. Have a bin dropped off before Christmas Eve, keep it the whole break, and start the new year with space to&nbsp;breathe.</div>''', bg, '26px 44px 26px'),
+         cell(rule + f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>{col("Dropped off", "By&nbsp;" + day(XMAS["last_drop"]))}{col("Yours for", "The&nbsp;break")}{col("Picked up", "From&nbsp;" + day(XMAS["back"]))}</tr></table>' + rule, bg, '0 32px 26px'),
+         cell(f'''<div style="font-family:{serif};font-size:25px;line-height:34px;font-weight:700;color:{gold};text-align:center;">Up to 3 weeks for the price of&nbsp;1</div>
+<div style="font-family:{serif};font-size:16px;line-height:24px;font-style:italic;color:#CFE0D3;text-align:center;padding-top:4px;">Our usual rental is 7 days. The days over the break are on us.</div>
+<table role="presentation" align="center" cellpadding="0" cellspacing="0" style="margin:24px auto 0;"><tr><td bgcolor="{RED}" style="border-radius:40px;border:2px solid {gold};padding:14px 34px;"><a href="tel:7053337767" style="font-family:{serif};font-size:30px;line-height:36px;font-weight:700;color:#FFFFFF;text-decoration:none;">{FACTS['phone']}</a></td></tr></table>
+<div style="font-family:{serif};font-size:17px;line-height:26px;color:#F3EBD8;text-align:center;padding-top:14px;">Call the office by {day(XMAS['offer_ends'])}, or visit <a href="https://jeffsjunk.ca" style="color:{gold};font-weight:700;text-decoration:underline;">jeffsjunk.ca</a></div>''', bg, '0 32px 40px'),
+         cell(f'''<div style="font-family:{serif};font-size:24px;line-height:34px;font-weight:700;font-style:italic;color:{RED};text-align:center;">Merry Christmas and a happy new year</div>
+<div style="font-family:{serif};font-size:17px;line-height:26px;color:{BODY_INK};text-align:center;padding-top:4px;">From everyone at Jeff&rsquo;s Junk</div>''', CREAM_F, '30px 32px 30px'),
+         xmas_footer(pics['logo'])]
+    text = f'''GIVE YOURSELF MORE ROOM
+
+The best present this year might be an empty garage. Have a bin dropped off before Christmas Eve, keep it the whole break, and start the new year with space to breathe.
+
+Dropped off: by {XMAS['last_drop']}
+Yours for: the break
+Picked up: from {XMAS['back']}
+Up to 3 weeks for the price of 1. Our usual rental is 7 days. The days over the break are on us.
+
+Call the office by {XMAS['offer_ends']}: {FACTS['phone']}, or visit jeffsjunk.ca
+
+Merry Christmas and a happy new year
+From everyone at Jeff's Junk
+
+''' + XMAS_FOOT_TEXT
+    return doc('The best present this year might be an empty garage.', ''.join(o), 'Give yourself more room'), 'TEST – Snow globe (classy Christmas)', text
+
+# ---------------------------------------------------------------- the giveaway (a draft: Jake is still deciding)
+# Free entry gets the same number of entries as booking. Canadian contest lawyers say a free way in
+# has to give the same chance as buying (gowlingwlg.com, "Demystifying contest laws in Canada", 2023).
+GIVE = dict(closes='Sun Dec 20', draw='Mon Dec 21', deliver='Wed Dec 23')
+PRIZES = [('Grand prize', 'A big-screen TV'), ('Second prize', 'A power tool set')]
+
+def build_giveaway(P):
+    bg = '#87000F'
+    top = Image.new('RGBA', (WW, 440 * S), (0, 0, 0, 0))
+    logo = stacked_logo(220)
+    lx = (WW - logo.width) // 2
+    top.alpha_composite(logo, (lx, 70 * S))
+    top.alpha_composite(spaced('THE JEFF’S JUNK CHRISTMAS', font('archivo', 19 * S), '#FFE9A8', 6 * S), (0, 232 * S))
+    snowy_word(top, 'GIVEAWAY', font('anton', 140 * S), 416 * S, GOLD, 8)
+    pics = dict(head=snowing(P, top, bg, [(lx - 8 * S, 64 * S, WW - lx + 8 * S, 220 * S), (20 * S, 220 * S, WW - 20 * S, 430 * S)], colors=224))
+    pics['logo'] = P.add(stacked_logo(150), 'logo.png')
+    pics['hero'] = P.add(drift_bottom(fade_top(fit_width(v2('gift-pile.png'), WW), bg, 46 * S), CREAM_F, 0), 'gifts.jpg', 'jpg', quality=84)
+    pics['stripe'] = P.add(candy_stripe(), 'stripe.png')
+    pics['h_prize'] = xmas_head(P, 'WHAT YOU COULD *WIN*', 'h_prize.png')
+    pics['h_enter'] = xmas_head(P, 'HOW TO *ENTER*', 'h_enter.png')
+    def way(n, unit, title, note, col):
+        return f'''<tr><td style="padding:0 0 12px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td bgcolor="#FFFFFF" style="border-radius:20px;border:2px solid #E7DFCB;padding:14px 16px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+<td width="92" height="78" align="center" bgcolor="{col}" style="border-radius:16px;font-family:{STACK_BLACK};font-size:32px;line-height:34px;font-weight:900;color:#FFFFFF;">{n}<div style="font-family:{B};font-size:12px;line-height:16px;font-weight:800;letter-spacing:1px;">{unit}</div></td>
+<td valign="middle" style="padding-left:16px;font-family:{B};"><div style="font-family:{STACK_BLACK};font-size:20px;line-height:25px;font-weight:900;color:{INK_F};">{title}</div><div style="font-size:15px;line-height:21px;color:#4F5B52;padding-top:2px;">{note}</div></td>
+</tr></table></td></tr></table></td></tr>'''
+    prizes = ''.join(f'''<td width="50%" valign="top" style="padding:0 6px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" bgcolor="#FFFFFF" style="border:3px dashed {RED};border-radius:20px;padding:18px 10px 18px;font-family:{B};">
+<div style="font-size:13px;letter-spacing:2px;font-weight:800;color:{RED};text-transform:uppercase;">{a}</div><div style="font-family:{STACK_BLACK};font-size:21px;line-height:27px;font-weight:900;color:{INK_F};padding-top:5px;">{b}</div></td></tr></table></td>''' for a, b in PRIZES)
+    o = [cell('<div style="font-size:14px;line-height:20px;font-weight:800;color:#3B2A00;text-align:center;">DRAFT FOR JAKE &middot; prizes, entry numbers and rules are not final</div>', YELLOW, '8px 16px'),
+         row(img(pics['head'], "The Jeff's Junk Christmas Giveaway"), bg),
+         row(img(pics['hero'], "A green Jeff's Junk bin with a big red bow, surrounded by wrapped presents"), CREAM_F),
+         cell(f'''<div style="font-family:{STACK_BLACK};font-size:30px;line-height:37px;font-weight:900;color:{INK_F};text-align:center;">Book a bin. <span style="color:{RED};">You could win&nbsp;big.</span></div>
+<div style="font-size:18px;line-height:27px;color:{BODY_INK};text-align:center;padding-top:10px;">Get in by <b>{day(GIVE['closes'])}</b>. We draw the winners on {day(GIVE['draw'])} and bring the prizes to their door on <b>{day(GIVE['deliver'])}</b>, in time for the&nbsp;tree.</div>''', CREAM_F, '14px 32px 22px'),
+         row(img(pics['h_prize'], 'What you could win'), CREAM_F),
+         cell(f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>{prizes}</tr></table>', CREAM_F, '6px 18px 24px'),
+         row(img(pics['h_enter'], 'How to enter'), CREAM_F),
+         cell(f'''<table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+{way('100', 'ENTRIES', 'Book a bin', 'Entered automatically when you book by ' + day(GIVE['closes']) + '.', GREEN)}
+{way('100', 'ENTRIES', 'Enter for free', 'No purchase necessary. Fill in the form at jeffsjunk.ca, once per household.', RED)}
+{way('1', 'ENTRY A DAY', 'Comment on our video', 'On Instagram @jeffsjunkbarrie, once a day until we close.', '#9A6510')}</table>''', CREAM_F, '6px 24px 16px'),
+         row(img(pics['stripe'], ''), '#FFFFFF'),
+         cell(f'''<div style="font-family:{STACK_BLACK};font-size:26px;line-height:33px;font-weight:900;color:#FFFFFF;text-align:center;">Book now, get 100&nbsp;entries</div>
+{call_button('#FFFFFF', RED)}
+<div style="font-size:16px;line-height:24px;color:#DDF1E4;text-align:center;padding-top:14px;">or visit <a href="https://jeffsjunk.ca" style="color:{YELLOW};font-weight:800;text-decoration:underline;">jeffsjunk.ca</a></div>''', GREEN, '28px 32px 30px'),
+         cell(f'''<div style="font-size:13px;line-height:20px;color:#5E6B60;text-align:center;">No purchase necessary. Closes {day(GIVE['closes'])}, 11:59&nbsp;pm ET. Ontario residents, 18+. Two prizes, approximate value $(to fill in) in total. Chances of winning depend on how many entries we get. Winners must correctly answer a math skill-testing question. Not sponsored, endorsed or run by Instagram. Full rules: jeffsjunk.ca/(link).</div>''', CREAM_F, '20px 32px 22px'),
+         xmas_footer(pics['logo'])]
+    text = f'''DRAFT FOR JAKE - prizes, entry numbers and rules are not final
+
+THE JEFF'S JUNK CHRISTMAS GIVEAWAY
+Book a bin. You could win big.
+Get in by {GIVE['closes']}. We draw the winners on {GIVE['draw']} and bring the prizes to their door on {GIVE['deliver']}.
+
+WHAT YOU COULD WIN
+''' + ''.join(f'{a}: {b}\n' for a, b in PRIZES) + f'''
+HOW TO ENTER
+100 entries: book a bin by {GIVE['closes']}
+100 entries: enter for free with the form at jeffsjunk.ca, once per household. No purchase necessary.
+1 entry a day: comment on our video on Instagram @jeffsjunkbarrie
+
+Book: {FACTS['phone']} or jeffsjunk.ca
+
+No purchase necessary. Closes {GIVE['closes']}, 11:59 pm ET. Ontario residents, 18+. Two prizes, approximate value $(to fill in) in total. Chances of winning depend on how many entries we get. Winners must correctly answer a math skill-testing question. Not sponsored, endorsed or run by Instagram. Full rules: jeffsjunk.ca/(link).
+
+''' + XMAS_FOOT_TEXT
+    return doc('Book a bin and get 100 entries. Prizes delivered Dec 23.', ''.join(o), 'Christmas Giveaway'), 'TEST – Christmas Giveaway (draft)', text
+
 # ---------------------------------------------------------------- social posts (1080 x 1080)
 SQ = 1080
 ARIAL_B = 'C:/Windows/Fonts/arialbd.ttf'
@@ -645,7 +940,8 @@ def write_social():
         fn().convert('RGB').save(folder / f'{name}.jpg', quality=90, optimize=True)
         print(f'social/{name}.jpg')
 
-EMAILS = dict(pickup=build_pickup, junk=build_junk, spring=build_spring, christmas=build_christmas)
+EMAILS = dict(pickup=build_pickup, junk=build_junk, spring=build_spring, christmas=build_christmas,
+              santa=build_santa, globe=build_globe, giveaway=build_giveaway)
 
 if __name__ == '__main__':
     # python build.py            -> every email and the social posts

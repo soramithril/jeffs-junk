@@ -1,0 +1,29 @@
+{
+  "subject": "TEST – Christmas Giveaway (draft)",
+  "attachments": [
+    {
+      "file": "headline.gif",
+      "mime": "image/gif"
+    },
+    {
+      "file": "logo.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "gifts.jpg",
+      "mime": "image/jpeg"
+    },
+    {
+      "file": "stripe.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "h_prize.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "h_enter.png",
+      "mime": "image/png"
+    }
+  ]
+}

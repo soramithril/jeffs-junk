@@ -1,0 +1,17 @@
+{
+  "subject": "TEST – Snow globe (classy Christmas)",
+  "attachments": [
+    {
+      "file": "logo.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "headline.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "snow-globe.gif",
+      "mime": "image/gif"
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "subject": "TEST – Ho Ho Haul (super Christmas)",
+  "attachments": [
+    {
+      "file": "headline.gif",
+      "mime": "image/gif"
+    },
+    {
+      "file": "logo.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "sleigh.jpg",
+      "mime": "image/jpeg"
+    },
+    {
+      "file": "stripe.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "h_list.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "h_how.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "ornaments.jpg",
+      "mime": "image/jpeg"
+    },
+    {
+      "file": "trees.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "h_book.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "wave2.png",
+      "mime": "image/png"
+    },
+    {
+      "file": "thumbs.jpg",
+      "mime": "image/jpeg"
+    }
+  ]
+}
