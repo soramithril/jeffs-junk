@@ -73,6 +73,11 @@ def call_button(bg, ink):
     return f'''<table role="presentation" align="center" cellpadding="0" cellspacing="0" style="margin:12px auto 0;"><tr><td bgcolor="{bg}" style="border-radius:40px;padding:14px 34px;">
 <a href="tel:7053337767" style="font-family:{STACK_BLACK};font-size:32px;line-height:38px;font-weight:900;color:{ink};text-decoration:none;">{FACTS['phone']}</a></td></tr></table>'''
 
+def email_button(line, ink='#FFFFFF', face=STACK_BLACK):
+    """Outlined "Book by email" button under the phone number: on a laptop there is nothing to tap-to-call."""
+    return f'''<table role="presentation" align="center" cellpadding="0" cellspacing="0" style="margin:14px auto 0;"><tr><td style="border-radius:40px;border:2px solid {line};padding:10px 28px;">
+<a href="mailto:hello@jeffsjunk.ca?subject=Book%20a%20bin" style="font-family:{face};font-size:19px;line-height:24px;font-weight:900;color:{ink};text-decoration:none;">Book by email</a></td></tr></table>'''
+
 def call_card():
     return cell(f'''<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td bgcolor="#FFFFFF" style="border-radius:26px;border:2px solid #E7DFCB;padding:22px 20px 26px;text-align:center;font-family:{B};">
 <div style="font-size:15px;letter-spacing:2px;font-weight:800;color:{GREEN};text-transform:uppercase;">Questions? Call the office</div>
@@ -92,13 +97,14 @@ def footer(logo, extra=''):
 {FACTS['phone']} &middot; <a href="https://jeffsjunk.ca" style="color:{YELLOW};text-decoration:underline;">jeffsjunk.ca</a>{extra}
 </td></tr></table>''', INK_F)
 
-def doc(pre, body, title):
+def doc(pre, body, title, side='#E4EFE7'):
+    """side = the colour either side of the 600px column on a laptop; phones never show it."""
     return f'''<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light only"><title>{esc(title)}</title></head>
-<body style="margin:0;padding:0;" bgcolor="#E4EFE7">
+<body style="margin:0;padding:0;" bgcolor="{side}">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;">{esc(pre)}</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#E4EFE7"><tr><td align="center" style="padding:0;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="{side}"><tr><td align="center" style="padding:0;">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;" bgcolor="{CREAM_F}">
 {body}</table>
 </td></tr></table></body></html>
@@ -508,6 +514,7 @@ def build_christmas(P):
          row(img(pics['h_book'], 'Book by Dec 23'), GREEN),
          cell(f'''<div style="font-size:18px;line-height:27px;color:#DDF1E4;text-align:center;">The Blitz ends {day(XMAS['offer_ends'])}, our last drop-off day before the break. Call the office to book.</div>
 {call_button('#FFFFFF', RED)}
+{email_button('#FFFFFF')}
 <div style="font-size:16px;line-height:24px;color:#DDF1E4;text-align:center;padding-top:14px;">or visit <a href="https://jeffsjunk.ca" style="color:{YELLOW};font-weight:800;text-decoration:underline;">jeffsjunk.ca</a></div>''', GREEN, '4px 32px 20px'),
          row(img(pics['w2'], ''), CREAM_F),
          sign_off(pics['thumbs'], 'Merry Christmas and happy new year!'),
@@ -530,7 +537,7 @@ Holiday clear-outs, boxes and packaging, year-end renos, moving or right-sizing.
 Not in any bin: hazardous or medical waste, tires, propane tanks, paints, liquids or solvents.
 
 The Blitz ends {XMAS['offer_ends']}, our last drop-off day before the break.
-Book: call the office at {FACTS['phone']} or visit jeffsjunk.ca
+Book: call the office at {FACTS['phone']}, email hello@jeffsjunk.ca or visit jeffsjunk.ca
 
 Merry Christmas and happy new year!
 From everyone at Jeff's Junk
@@ -542,7 +549,7 @@ Office closed Dec 24 to Jan 3. Back Monday, January 4.
 You're getting this because you've rented a bin from us. Unsubscribe: (link)
 '''
     pre = 'Get a bin before Christmas Eve and keep it the whole break. Up to 3 weeks for the price of 1.'
-    return doc(pre, ''.join(o), 'The Holiday Bin Blitz'), 'TEST – Holiday Bin Blitz (F look)', text
+    return doc(pre, ''.join(o), 'The Holiday Bin Blitz', side=INK_F), 'TEST – Holiday Bin Blitz (F look)', text
 
 # ---------------------------------------------------------------- "Ho Ho Haul": the super Christmassy one
 NAVY, GOLD = '#04153A', ['#FFF0B8', '#F2C14E', '#C98A1B']
@@ -677,6 +684,7 @@ So I called my friends at Jeff&rsquo;s Junk. They&rsquo;ll drop a bin in your dr
          row(img(pics['h_book'], 'Book by Dec 23'), GREEN),
          cell(f'''<div style="font-size:18px;line-height:27px;color:#DDF1E4;text-align:center;">No chimney needed, just a driveway. Call the office and we&rsquo;ll get your bin there before the big guy shows&nbsp;up.</div>
 {call_button('#FFFFFF', RED)}
+{email_button('#FFFFFF')}
 <div style="font-size:16px;line-height:24px;color:#DDF1E4;text-align:center;padding-top:14px;">or visit <a href="https://jeffsjunk.ca" style="color:{YELLOW};font-weight:800;text-decoration:underline;">jeffsjunk.ca</a></div>''', GREEN, '4px 32px 20px'),
          row(img(pics['w2'], ''), CREAM_F),
          sign_off(pics['thumbs'], 'Merry Christmas to all, and to all a good haul!'),
@@ -699,13 +707,13 @@ Up to 3 weeks for the price of 1. Our usual rental is 7 days. The days over the 
 THE NICE LIST: {', '.join(XMAS_GOOD_FOR).lower()}, yard waste.
 THE NAUGHTY LIST (not in any bin): {', '.join(NO_LIST).lower()}.
 
-Book by {XMAS['offer_ends']}: call the office at {FACTS['phone']} or visit jeffsjunk.ca
+Book by {XMAS['offer_ends']}: call the office at {FACTS['phone']}, email hello@jeffsjunk.ca or visit jeffsjunk.ca
 
 Merry Christmas to all, and to all a good haul!
 From everyone at Jeff's Junk
 
 ''' + XMAS_FOOT_TEXT
-    return doc('Santa traded in the sleigh for a bin. Keep yours the whole break.', ''.join(o), 'Ho Ho Haul!'), 'TEST – Ho Ho Haul (super Christmas)', text
+    return doc('Santa traded in the sleigh for a bin. Keep yours the whole break.', ''.join(o), 'Ho Ho Haul!', side=NAVY), 'TEST – Ho Ho Haul (super Christmas)', text
 
 # ---------------------------------------------------------------- the snow globe: the classy one
 def globe_gif(P, bg, px=560):
@@ -753,6 +761,7 @@ def build_globe(P):
          cell(f'''<div style="font-family:{serif};font-size:25px;line-height:34px;font-weight:700;color:{gold};text-align:center;">Up to 3 weeks for the price of&nbsp;1</div>
 <div style="font-family:{serif};font-size:16px;line-height:24px;font-style:italic;color:#CFE0D3;text-align:center;padding-top:4px;">Our usual rental is 7 days. The days over the break are on us.</div>
 <table role="presentation" align="center" cellpadding="0" cellspacing="0" style="margin:24px auto 0;"><tr><td bgcolor="{RED}" style="border-radius:40px;border:2px solid {gold};padding:14px 34px;"><a href="tel:7053337767" style="font-family:{serif};font-size:30px;line-height:36px;font-weight:700;color:#FFFFFF;text-decoration:none;">{FACTS['phone']}</a></td></tr></table>
+{email_button(gold, face=serif)}
 <div style="font-family:{serif};font-size:17px;line-height:26px;color:#F3EBD8;text-align:center;padding-top:14px;">Call the office by {day(XMAS['offer_ends'])}, or visit <a href="https://jeffsjunk.ca" style="color:{gold};font-weight:700;text-decoration:underline;">jeffsjunk.ca</a></div>''', bg, '0 32px 40px'),
          cell(f'''<div style="font-family:{serif};font-size:24px;line-height:34px;font-weight:700;font-style:italic;color:{RED};text-align:center;">Merry Christmas and a happy new year</div>
 <div style="font-family:{serif};font-size:17px;line-height:26px;color:{BODY_INK};text-align:center;padding-top:4px;">From everyone at Jeff&rsquo;s Junk</div>''', CREAM_F, '30px 32px 30px'),
@@ -766,13 +775,13 @@ Yours for: the break
 Picked up: from {XMAS['back']}
 Up to 3 weeks for the price of 1. Our usual rental is 7 days. The days over the break are on us.
 
-Call the office by {XMAS['offer_ends']}: {FACTS['phone']}, or visit jeffsjunk.ca
+Call the office by {XMAS['offer_ends']}: {FACTS['phone']}, email hello@jeffsjunk.ca or visit jeffsjunk.ca
 
 Merry Christmas and a happy new year
 From everyone at Jeff's Junk
 
 ''' + XMAS_FOOT_TEXT
-    return doc('The best present this year might be an empty garage.', ''.join(o), 'Give yourself more room'), 'TEST – Snow globe (classy Christmas)', text
+    return doc('The best present this year might be an empty garage.', ''.join(o), 'Give yourself more room', side='#0A2C1B'), 'TEST – Snow globe (classy Christmas)', text
 
 # ---------------------------------------------------------------- the giveaway (a draft: Jake is still deciding)
 # Two ways in, Jake's numbers (Dec 11): booking a bin = 100 entries, each Instagram comment = 1.
@@ -817,6 +826,7 @@ def build_giveaway(P):
          row(img(pics['stripe'], ''), '#FFFFFF'),
          cell(f'''<div style="font-family:{STACK_BLACK};font-size:26px;line-height:33px;font-weight:900;color:#FFFFFF;text-align:center;">Book now, get 100&nbsp;entries</div>
 {call_button('#FFFFFF', RED)}
+{email_button('#FFFFFF')}
 <div style="font-size:16px;line-height:24px;color:#DDF1E4;text-align:center;padding-top:14px;">or visit <a href="https://jeffsjunk.ca" style="color:{YELLOW};font-weight:800;text-decoration:underline;">jeffsjunk.ca</a></div>''', GREEN, '28px 32px 30px'),
          cell(f'''<div style="font-size:13px;line-height:20px;color:#5E6B60;text-align:center;">No purchase necessary. Closes {day(GIVE['closes'])}, 11:59&nbsp;pm ET. Ontario residents, 18+. Two prizes, approximate value $(to fill in) in total. Chances of winning depend on how many entries we get. Winners must correctly answer a math skill-testing question. Not sponsored, endorsed or run by Instagram. Full rules: jeffsjunk.ca/(link).</div>''', CREAM_F, '20px 32px 22px'),
          xmas_footer(pics['logo'])]
@@ -833,12 +843,12 @@ HOW TO ENTER
 1 entry: comment on our video on Instagram @jeffsjunkbarrie. It's free, and every comment is another entry.
 Do both for more chances to win.
 
-Book: {FACTS['phone']} or jeffsjunk.ca
+Book: {FACTS['phone']}, hello@jeffsjunk.ca or jeffsjunk.ca
 
 No purchase necessary. Closes {GIVE['closes']}, 11:59 pm ET. Ontario residents, 18+. Two prizes, approximate value $(to fill in) in total. Chances of winning depend on how many entries we get. Winners must correctly answer a math skill-testing question. Not sponsored, endorsed or run by Instagram. Full rules: jeffsjunk.ca/(link).
 
 ''' + XMAS_FOOT_TEXT
-    return doc('Book a bin and get 100 entries. Prizes delivered Dec 23.', ''.join(o), 'Christmas Giveaway'), 'TEST – Christmas Giveaway (draft)', text
+    return doc('Book a bin and get 100 entries. Prizes delivered Dec 23.', ''.join(o), 'Christmas Giveaway', side='#5E000B'), 'TEST – Christmas Giveaway (draft)', text
 
 # ---------------------------------------------------------------- social posts (1080 x 1080)
 SQ = 1080
