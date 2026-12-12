@@ -775,7 +775,8 @@ From everyone at Jeff's Junk
     return doc('The best present this year might be an empty garage.', ''.join(o), 'Give yourself more room'), 'TEST – Snow globe (classy Christmas)', text
 
 # ---------------------------------------------------------------- the giveaway (a draft: Jake is still deciding)
-# Free entry gets the same number of entries as booking. Canadian contest lawyers say a free way in
+# Two ways in (Jake): book a bin, or comment on Instagram. The comment is the free way, so it gets the
+# same number of entries as booking. Canadian contest lawyers say a free way in
 # has to give the same chance as buying (gowlingwlg.com, "Demystifying contest laws in Canada", 2023).
 GIVE = dict(closes='Sun Dec 20', draw='Mon Dec 21', deliver='Wed Dec 23')
 PRIZES = [('Grand prize', 'A big-screen TV'), ('Second prize', 'A power tool set')]
@@ -811,8 +812,8 @@ def build_giveaway(P):
          row(img(pics['h_enter'], 'How to enter'), CREAM_F),
          cell(f'''<table role="presentation" width="100%" cellpadding="0" cellspacing="0">
 {way('100', 'ENTRIES', 'Book a bin', 'Entered automatically when you book by ' + day(GIVE['closes']) + '.', GREEN)}
-{way('100', 'ENTRIES', 'Enter for free', 'No purchase necessary. Fill in the form at jeffsjunk.ca, once per household.', RED)}
-{way('1', 'ENTRY A DAY', 'Comment on our video', 'On Instagram @jeffsjunkbarrie, once a day until we close.', '#9A6510')}</table>''', CREAM_F, '6px 24px 16px'),
+{way('100', 'ENTRIES', 'Comment on our video', 'On Instagram @jeffsjunkbarrie. It&rsquo;s free, and one comment per person counts.', RED)}</table>
+<div style="font-family:{STACK_BLACK};font-size:19px;line-height:26px;font-weight:900;color:{INK_F};text-align:center;padding-top:4px;">Do both and get 200&nbsp;entries</div>''', CREAM_F, '6px 24px 16px'),
          row(img(pics['stripe'], ''), '#FFFFFF'),
          cell(f'''<div style="font-family:{STACK_BLACK};font-size:26px;line-height:33px;font-weight:900;color:#FFFFFF;text-align:center;">Book now, get 100&nbsp;entries</div>
 {call_button('#FFFFFF', RED)}
@@ -829,8 +830,8 @@ WHAT YOU COULD WIN
 ''' + ''.join(f'{a}: {b}\n' for a, b in PRIZES) + f'''
 HOW TO ENTER
 100 entries: book a bin by {GIVE['closes']}
-100 entries: enter for free with the form at jeffsjunk.ca, once per household. No purchase necessary.
-1 entry a day: comment on our video on Instagram @jeffsjunkbarrie
+100 entries: comment on our video on Instagram @jeffsjunkbarrie. It's free, and one comment per person counts.
+Do both and get 200 entries.
 
 Book: {FACTS['phone']} or jeffsjunk.ca
 
