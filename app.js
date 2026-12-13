@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '811';
+var APP_VERSION = '812';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -18625,8 +18625,11 @@ async function printBinRental(jobId) {
     }
     var _cl = clients.find(function(c){ return c.cid === j.clientId; });
     if (_cl && _cl.billable) {
-      drawText('BILLABLE ACCOUNT — NO PRE-AUTHORIZATION, INVOICED AFTER THE JOB', 55, 240, { bold: true, size: 11 });
+      drawText('BILLABLE ACCOUNT — NO PRE-AUTHORIZATION, INVOICED AFTER THE JOB', 55, 245, { bold: true, size: 11 });
     }
+
+    // Job number on every sheet, and the matching label on a swap's four (app-swap-sheet.js).
+    stampJobAndSwap(page, font, fontBold, j, await swapSheetInfo(j, binNum));
 
     // ── RIGHT COLUMN: Bin Info ──
     drawText(binNum, 395, 70);          // Bin #
