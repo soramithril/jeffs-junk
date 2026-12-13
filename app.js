@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '810';
+var APP_VERSION = '811';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -3448,14 +3448,15 @@ async function refreshDashBinStats(){
 // Sends nothing. Only sets the flag, which drops the job out of this list and out
 // of the morning brief, and puts a stamp where the Email button was so the next
 // person can see it was a decision rather than an oversight.
+// Two cards call this: "Needs to be emailed" (its rows are always in memory) and
+// "Entered Today" (its own query, so the job may not be). Either way both redraw.
 function markNoEmail(jobId){
   var j = jobs.find(function(x){ return x.id===jobId; });
-  if(!j) throw new Error('markNoEmail: job '+jobId+' not in memory');
-  j.noEmail = true;                       // local first so the list redraws immediately
-  renderNeedsYou();
+  if(j){ j.noEmail = true; renderNeedsYou(); }   // local first so the list redraws immediately
   patchJob(jobId, {noEmail:true}).then(function(r){
-    if(r.error){ j.noEmail=false; renderNeedsYou(); return; }   // patchJob already toasted
-    toast('Marked — no confirmation email needed for '+(j.name||jobId));
+    if(r.error){ if(j){ j.noEmail=false; renderNeedsYou(); } return; }   // patchJob already toasted
+    renderTodayBookings();
+    toast('Marked — no confirmation email needed'+(j&&j.name?' for '+j.name:''));
   });
 }
 
@@ -3474,10 +3475,12 @@ function needsEmailJobs(){
     if(j.status==='Cancelled' || j.service==='Extra Jobs') return false;
     if(j.service==='Bin Rental' && j.binInstatus==='pickedup') return false;
     var d=_needsEmailDate(j);
-    // Due within the next 7 days (or already due). noEmail jobs are a deliberate decision,
-    // not an outstanding task — a swap-out, or a customer taking two bins in a day. A
-    // customer marked "never needs a confirmation" has answered this for good.
-    return d && d<=sevenOut && !(j.emailSent||j.emailConfirmed||j.noEmail) && !_jjNoConfirmClient(j.clientId);
+    // Today through the next 7 days. Once the job's day has gone by, the confirmation's
+    // moment has gone with it — a junk quote visited yesterday or a removal already done
+    // doesn't need a "we're booked for…" email (Jake, 2026-12-10). noEmail jobs are a
+    // deliberate decision, not an outstanding task — a swap-out, or a customer taking two
+    // bins in a day. A customer marked "never needs a confirmation" has answered this for good.
+    return d && d>=today && d<=sevenOut && !(j.emailSent||j.emailConfirmed||j.noEmail) && !_jjNoConfirmClient(j.clientId);
   });
 }
 // Each service keeps its own date column; fall back to the plain date like the day list does.
@@ -3505,7 +3508,7 @@ function renderNeedsYou(){
   var items=needsEmailJobs().map(function(j){ return {j:j,kind:'email'}; });
   var doneToday=active.filter(function(j){
     var dropD=_needsEmailDate(j);
-    return dropD && dropD<=sevenOut && (j.emailSent||j.emailConfirmed);
+    return dropD && dropD>=today && dropD<=sevenOut && (j.emailSent||j.emailConfirmed);
   }).length;
   // Quotes visited in the last two weeks that are due a call (app-quote-followup.js).
   // They share this card rather than having their own, so the dashboard has one list
@@ -3542,8 +3545,15 @@ function renderNeedsYou(){
     var daysUntil=dropD2?Math.round((new Date(dropD2+'T12:00:00').getTime()-new Date(today+'T12:00:00').getTime())/86400000):null;
     var whenTxt=daysUntil==null?'':daysUntil<=0?'today':daysUntil===1?'tomorrow':(daysUntil+' days');
     var nameHtml='<span class="ny-name">'+escHtml(j.name)+'</span>';
-    var titleHtml='<span class="ny-t-desk">'+nameHtml+' — send confirmation email</span>'
-      +'<span class="ny-t-phone">Send email · '+nameHtml+' · '+svcShort+(whenTxt?' · '+whenTxt:'')+'</span>';
+    // No address on the booking: say so, rather than offer a Send button that opens an
+    // empty To box (Jake, 2026-12-10). The way out is adding one, or "No email needed".
+    var noAddr=!jobEmail(j);
+    var titleHtml=noAddr
+      ? '<span class="ny-t-desk">'+nameHtml+' — no email on file</span>'
+        +'<span class="ny-t-phone">No email on file · '+nameHtml+' · '+svcShort+(whenTxt?' · '+whenTxt:'')+'</span>'
+      : '<span class="ny-t-desk">'+nameHtml+' — send confirmation email</span>'
+        +'<span class="ny-t-phone">Send email · '+nameHtml+' · '+svcShort+(whenTxt?' · '+whenTxt:'')+'</span>';
+    if(noAddr) szClean=(szClean?szClean+' · ':'')+'call them, or add one to the booking';
     var cdChip='';
     if(dropD2 && daysUntil!=null){
       // Orange = needs doing soon; everything further out is plain grey. Due today is not
@@ -3553,7 +3563,9 @@ function renderNeedsYou(){
       var cdTxt=daysUntil<=0?(isBinJob?'out today':'today'):daysUntil===1?(isBinJob?'out tomorrow':'tomorrow'):(new Date(dropD2+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'})+' · '+daysUntil+'d');
       cdChip='<span style="display:inline-flex;align-items:center;gap:5px;flex:none;font-size:12px;font-weight:800;color:'+cdc.fg+';background:'+cdc.bg+';border-radius:8px;padding:6px 11px;white-space:nowrap">'+cdTxt+'</span>';
     }
-    var action='<button class="djj-btn green" onclick="event.stopPropagation();openEmailModal(\''+j.id+'\')" style="font-size:13px;padding:9px 18px;border-radius:9px">'+(isSwapDrop(j)?'Send swap-out email':'Send email')+'</button>'
+    var action=(noAddr
+        ? '<button onclick="event.stopPropagation();openEdit(\''+j.id+'\')" style="flex:none;background:var(--surface);border:1.5px solid var(--border);color:var(--text);font-family:inherit;font-size:13px;font-weight:700;padding:8px 13px;border-radius:9px;cursor:pointer;white-space:nowrap">Add email</button>'
+        : '<button class="djj-btn green" onclick="event.stopPropagation();openEmailModal(\''+j.id+'\')" style="font-size:13px;padding:9px 18px;border-radius:9px">'+(isSwapDrop(j)?'Send swap-out email':'Send email')+'</button>')
       +'<button title="This one doesn\'t need a confirmation email — for example a customer taking more than one bin today" onclick="event.stopPropagation();markNoEmail(\''+j.id+'\')" style="flex:none;background:var(--surface);border:1.5px solid var(--border);color:var(--muted);font-family:inherit;font-size:13px;font-weight:700;padding:8px 13px;border-radius:9px;cursor:pointer;white-space:nowrap">No email needed</button>';
     return '<div class="ny-row" data-nyk="'+j.id+':email" style="display:flex;align-items:center;gap:14px;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:13px 16px;margin-bottom:7px">'
       +'<div style="flex:1;min-width:0"><div class="ny-title" style="font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+titleHtml+'</div><div class="ny-meta" style="font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+szClean+'</div></div>'
@@ -7042,6 +7054,27 @@ function _gsBinLine(j){
     + '<span>Pickup <b>'+pick+'</b></span>'
     + '</span>';
 }
+// A client row's second line: any bin on rent right now, then the job count.
+// Same rules as the client profile — cancelled work doesn't count, and "on rent"
+// means a live Bin Rental that has been dropped and not picked up.
+function _gsClientLine(cjobs){
+  var live = cjobs.filter(function(j){ return j.status!=='Cancelled'; });
+  var onRent = live.filter(function(j){ return j.service==='Bin Rental' && j.bin_instatus==='dropped'; });
+  var bins = live.filter(function(j){ return j.service==='Bin Rental'; }).length;
+  var junk = live.filter(function(j){ return j.service==='Junk Removal'; }).length;
+  var furn = live.filter(function(j){ return j.service==='Furniture Pickup'||j.service==='Furniture Delivery'; }).length;
+  var kinds = [bins?bins+(bins===1?' bin':' bins'):'', junk?junk+' junk':'', furn?furn+' furniture':''].filter(Boolean).join(', ');
+  var count = live.length ? '<span><b>'+live.length+(live.length===1?' job':' jobs')+'</b>'+(kinds?' · '+kinds:'')+'</span>' : '<span>No jobs yet</span>';
+  var rent = onRent.map(function(j){
+    var drop = j.bin_dropoff||j.date;
+    return '<span class="pal-bst out">On rent now</span><span>'
+      + (j.bin_bid?'Bin <b>'+escHtml(binLabel(j.bin_bid))+'</b>':'Bin')
+      + (j.bin_size?' · '+escHtml(j.bin_size):'')
+      + (j.address?' at <b>'+escHtml(String(j.address).split(',')[0])+'</b>':'')
+      + (drop?' since '+_gsDay(drop):'')+'</span>';
+  }).join('');
+  return '<span class="pal-bin">'+rent+count+'</span>';
+}
 async function globalSearchLive(q){
   var box = document.getElementById('pal-list');
   if(!box) return;
@@ -7079,19 +7112,31 @@ async function globalSearchLive(q){
           escHtml(bits), '', isBin?_gsBinLine(j):'');
       }).join('');
     }
+    var close = closeSpellingClients(q, cs.map(function(c){ return c.cid; }), 4);
+    // Kelly opened Clients 73 times in a month just to see where a customer's bin is
+    // and how many jobs they've had. Each client row now says both, so the answer is
+    // in the list — one small query for the handful of clients on screen.
+    var listedCids = cs.map(function(c){ return c.cid; }).concat(close.map(function(c){ return c.cid; }));
+    var clientJobsByCid = {};
+    if(listedCids.length){
+      var rcj = await db.from('jobs').select('client_cid,service,status,bin_instatus,bin_size,bin_bid,address,bin_dropoff,date')
+        .in('client_cid', listedCids);
+      if(rcj.error) throw rcj.error;
+      if(q!==_globalSearchQ) return;   // a newer search has started; let it draw the list
+      (rcj.data||[]).forEach(function(j){ (clientJobsByCid[j.client_cid] = clientJobsByCid[j.client_cid] || []).push(j); });
+    }
     var palClientRow = function(c){
       var bits=[c.phone||'', [c.address?(c.address.split(',')[0]):'', c.city].filter(Boolean).join(' ')]
                .filter(Boolean).join(' · ');
       return _palRow('_openClientFromGlobalSearch(\''+c.cid+'\')','client',
         '<b>'+escHtml(c.name||'—')+'</b>'
           +(c.business_name?' <span style="color:var(--accent)">🏢 '+escHtml(c.business_name)+'</span>':''),
-        escHtml(bits), '');
+        escHtml(bits), '', _gsClientLine(clientJobsByCid[c.cid]||[]));
     };
     if(cs.length){
       html += '<div class="pal-group">Clients</div>';
       html += cs.map(palClientRow).join('');
     }
-    var close = closeSpellingClients(q, cs.map(function(c){ return c.cid; }), 4);
     if(close.length){
       html += '<div class="pal-group">Close spellings</div>';
       html += close.map(function(c){
