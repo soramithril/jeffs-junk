@@ -16,6 +16,7 @@
 
   var H = null;            // {db, user, mount, onChange}
   var quoter = false;
+  var loaded = false;
   var rows_ = [];          // open requests, oldest first
   var mine = {};           // request id -> my price row
   var push = null;         // 'on' | 'off' | 'na'
@@ -38,7 +39,7 @@
     var q = await H.db.rpc('is_photo_quoter');
     if(q.error) throw q.error;
     quoter = q.data===true;
-    if(!quoter){ rows_ = []; mine = {}; return; }
+    if(!quoter){ rows_ = []; mine = {}; loaded = true; return; }
     var r = await H.db.from('photo_quotes').select('*').is('done_at', null).order('created_at', {ascending:true}).limit(50);
     if(r.error) throw r.error;
     var p = await H.db.from('photo_quote_prices').select('*').eq('quoter_id', H.user.id).in('request_id', r.data.map(function(x){ return x.id; }));
@@ -46,9 +47,11 @@
     rows_ = r.data;
     mine = {};
     p.data.forEach(function(x){ mine[x.request_id] = x; });
+    loaded = true;
   }
+  // Resolves to whether it worked.
   function refresh(){
-    load().then(function(){ H.onChange(); }, function(e){ console.error('Needs quoting load failed:', e); });
+    return load().then(function(){ H.onChange(); return true; }, function(e){ console.error('Needs quoting load failed:', e); return false; });
   }
 
   // ── what the host draws on its own screens ──
@@ -59,12 +62,14 @@
     return Math.round(m/1440)+' d';
   }
   function count(){ return quoter ? waiting().length : 0; }
+  function ready(){ return loaded; }
+  function quoting(){ return quoter; }
   // Big photo tiles, swiped sideways (the home screen).
   function tiles(){
     if(!quoter) return '';
     return waiting().map(function(q){
       var n = q.photos.length;
-      return '<button type="button" class="pqp-tile" style="background-image:url(\''+esc(thumb(q.photos[0],400))+'\')" onclick="PQPhone.open('+q.id+')">'+
+      return '<button type="button" class="pqp-tile" data-id="'+q.id+'" style="background-image:url(\''+esc(thumb(q.photos[0],400))+'\')" onclick="PQPhone.open('+q.id+',this)">'+
           '<span class="pqp-n">'+n+' photo'+(n!==1?'s':'')+'</span><span class="pqp-w">'+ago(q.created_at)+'</span>'+
           '<span class="pqp-t"><b>'+esc(q.customer_name)+'</b><small>'+esc([q.city, 'from '+q.created_by_name].filter(Boolean).join(' · '))+'</small></span>'+
         '</button>';
@@ -75,7 +80,7 @@
     if(!quoter) return '';
     return rows_.map(function(q){
       var n = q.photos.length, m = mine[q.id];
-      return '<button type="button" class="pqp-row" onclick="PQPhone.open('+q.id+')">'+
+      return '<button type="button" class="pqp-row" data-id="'+q.id+'" onclick="PQPhone.open('+q.id+',this.firstElementChild)">'+
           '<span class="pqp-thumb" style="background-image:url(\''+esc(thumb(q.photos[0],160))+'\')"></span>'+
           '<span class="pqp-row-txt"><b>'+esc(q.customer_name)+'</b><small>'+esc([q.city, n+' photo'+(n!==1?'s':''), 'from '+q.created_by_name].filter(Boolean).join(' · '))+'</small></span>'+
           (m ? '<span class="pqp-mine">'+range(m)+'</span>' : '<span class="pqp-go">Price</span>')+
@@ -90,9 +95,10 @@
 
   // ── the panel ──
   function close(){
-    if(panel){ panel.remove(); panel = null; }
-    openId = null;
+    var p = panel, id = openId, q = rows_.filter(function(x){ return x.id===id; })[0];
+    panel = null; openId = null;
     H.onChange();
+    PhoneMotion.photoOut(p, document.querySelector('.pqp-tile[data-id="'+id+'"],.pqp-row[data-id="'+id+'"] .pqp-thumb'), q && thumb(q.photos[0],400));
   }
   function show(html){
     if(!panel){
@@ -123,7 +129,10 @@
   }
   function paintPrice(){
     var v = priceNow();
-    if(!typing) document.getElementById('pqp-num').textContent = v.toLocaleString('en-CA');
+    if(!typing){
+      PhoneMotion.roll(document.getElementById('pqp-num'), v.toLocaleString('en-CA'));
+      PhoneMotion.swell(document.getElementById('pqp-ruler'), TICK);
+    }
     document.getElementById('pqp-send').textContent = v ? 'Send '+money(v) : 'Send price';
   }
   function rulerTo(v, smooth){
@@ -145,7 +154,8 @@
     if(!ranged) document.getElementById('pqp-hi').value = '';
   }
 
-  function open(id){
+  // from = the photo that was tapped, which grows into the panel's.
+  function open(id, from){
     openId = id;
     var q = find(id), m = mine[q.id], n = q.photos.length;
     var where = [q.address, q.city].filter(Boolean).join(', ');
@@ -186,6 +196,7 @@
     // A price that is off the ruler (over $2,500, or not a $25 step) opens typed.
     if(startAt > MAX || startAt < MIN || startAt % STEP){ rulerTo(START, false); setTyping(true, startAt); }
     else { rulerTo(startAt, false); paintPrice(); }
+    if(from) PhoneMotion.photoIn(from, panel, thumb(q.photos[0],400));
   }
 
   async function send(){
@@ -199,33 +210,52 @@
     if(hi !== null && !(hi >= lo)){ err.textContent = 'The high price must be at least the low one.'; return; }
     var btn = document.getElementById('pqp-send');
     btn.disabled = true; btn.textContent = 'Sending…'; err.textContent = '';
+    PhoneMotion.sending(btn);
+    var p = panel, first = !mine[q.id];
     var fields = { price: lo, price_high: hi, note: note };
     var r = mine[q.id]
       ? await H.db.from('photo_quote_prices').update(fields).eq('id', mine[q.id].id).select().single()
       : await H.db.from('photo_quote_prices').insert(Object.assign({ request_id: q.id }, fields)).select().single();
-    if(r.error){ err.textContent = 'Not sent: '+r.error.message; btn.disabled = false; paintPrice(); return; }
+    if(r.error){
+      PhoneMotion.notSent(btn);
+      err.textContent = 'Not sent: '+r.error.message; btn.disabled = false;
+      if(panel===p) paintPrice();
+      return;
+    }
     mine[q.id] = r.data;
-    await reveal(q);
+    if(first && !waiting().length) PhoneMotion.allPriced();
+    var others = loadOthers(q);
+    if(panel===p) await PhoneMotion.sent(btn, money(lo));
+    // Went back while it was sending: the price is in, so leave the screen they are on alone.
+    if(panel!==p){ H.onChange(); return; }
+    await reveal(q, others);
   }
-
-  // Once your price is in: everyone's prices so far, and what the AI made of the photos.
-  async function reveal(q){
-    show(head(q)+'<div class="pqp-hint">Loading the others…</div>');
-    var res = await Promise.all([
+  function loadOthers(q){
+    return Promise.all([
       H.db.from('photo_quote_prices').select('*').eq('request_id', q.id).order('created_at'),
       H.db.from('photo_quote_ai').select('*').eq('request_id', q.id).maybeSingle()
     ]);
+  }
+
+  // Once your price is in: everyone's prices so far, and what the AI made of the photos.
+  async function reveal(q, others){
+    show(head(q)+'<div class="pqp-hint">Loading the others…</div>');
+    var p = panel, res = await others;
+    if(panel!==p) return;
     if(res[0].error || res[1].error){ show(head(q)+'<div class="pqp-err">Couldn\'t load the others: '+esc((res[0].error||res[1].error).message)+'</div>'); return; }
+    var name = function(p){ return p.quoter_id===H.user.id ? 'You' : esc(p.quoter_name); };
     var prices = res[0].data.map(function(p){
-      var me = p.quoter_id===H.user.id;
-      return '<div class="pqp-p'+(me?' me':'')+'"><span>'+(me?'You':esc(p.quoter_name))+'</span><b>'+range(p)+'</b>'+(p.note?'<small>'+esc(p.note)+'</small>':'')+'</div>';
+      return '<div class="pqp-card'+(p.quoter_id===H.user.id?' me':'')+'"><div class="bk"><img src="'+PhoneMotion.mascot('truck-r')+'" alt=""></div>'+
+        '<div class="fr"><span>'+name(p)+'</span><b'+(p.price_high?' class="sm"':'')+'>'+range(p)+'</b></div></div>';
     }).join('');
+    var notes = res[0].data.filter(function(p){ return p.note; }).map(function(p){ return '<div class="pqp-pn"><b>'+name(p)+'</b> '+esc(p.note)+'</div>'; }).join('');
     show(head(q)+
       '<div class="pqp-done">✓ Your price is in</div>'+
-      '<div class="pqp-box"><div class="pqp-box-h">Prices so far</div>'+prices+'</div>'+
+      '<div class="pqp-box-h">Prices so far</div><div class="pqp-cards">'+prices+'</div>'+(notes ? '<div class="pqp-box">'+notes+'</div>' : '')+
       aiHTML(res[1].data)+
       '<button type="button" class="pqp-plain" onclick="PQPhone.open('+q.id+')">Change my price</button>'+
       '<button type="button" class="pqp-send" onclick="PQPhone.close()">Done</button>');
+    PhoneMotion.reveal(panel);
   }
 
   function aiHTML(a){
@@ -236,6 +266,7 @@
     else {
       body = '<div class="pqp-ai-sum">'+esc(a.summary)+'</div>'+
         '<div class="pqp-ai-size">About '+Math.round(a.total_ft3/800*100)+'% of a truck · '+Math.round(a.total_ft3)+' ft³</div>'+
+        '<div class="pqp-ai-bar"><i style="width:'+Math.min(100, a.total_ft3/8)+'%"></i></div>'+
         (a.flags && a.flags.length ? '<div class="pqp-flags">'+a.flags.map(function(f){ return '<span>'+esc(f)+'</span>'; }).join('')+'</div>' : '')+
         (a.price != null
           ? '<div class="pqp-ai-price">Suggests '+range(a)+' <small>from '+a.based_on+' past requests</small></div>'
@@ -338,13 +369,13 @@
     '.pqp-type{display:none;width:200px;text-align:center;font:700 44px Geist,sans-serif;letter-spacing:-.04em;border:none;border-bottom:2px solid #30d158;border-radius:0;background:transparent;color:#101814;padding:0}'+
     '.pqp-dial.typing .pqp-out,.pqp-dial.typing .pqp-step,.pqp-dial.typing .pqp-rwrap{display:none}.pqp-dial.typing .pqp-type{display:block}'+
     '.pqp-rwrap{position:relative}'+
-    '.pqp-rwrap::before{content:"";position:absolute;left:50%;top:0;width:3px;height:30px;margin-left:-1.5px;border-radius:2px;background:#30d158;z-index:2}'+
+    '.pqp-rwrap::before{content:"";position:absolute;left:50%;top:-3px;width:3px;height:50px;margin-left:-1.5px;border-radius:2px;background:#30d158;z-index:2}'+
     '.pqp-rwrap::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,#fff,transparent 22%,transparent 78%,#fff)}'+
-    '.pqp-ruler{display:flex;align-items:flex-start;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;height:46px}.pqp-ruler::-webkit-scrollbar{display:none}'+
+    '.pqp-ruler{display:flex;align-items:flex-start;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;height:68px}.pqp-ruler::-webkit-scrollbar{display:none}'+
     '.pqp-ruler i{flex:none;width:12px;height:12px;scroll-snap-align:center;position:relative}'+
-    '.pqp-ruler i::before{content:"";position:absolute;left:5.5px;top:0;width:1px;height:12px;background:#c5cdc8}'+
+    '.pqp-ruler i::before{content:"";position:absolute;left:5.5px;top:0;width:1px;height:12px;background:#c5cdc8;transform:scaleY(var(--g,1));transform-origin:0 0}'+
     '.pqp-ruler i.h::before{height:22px;background:#8d9892;width:1.5px}'+
-    '.pqp-ruler i.h::after{content:attr(data-v);position:absolute;top:27px;left:50%;transform:translateX(-50%);font:500 10px "Geist Mono",ui-monospace,monospace;color:#74807a}'+
+    '.pqp-ruler i.h::after{content:attr(data-v);position:absolute;top:50px;left:50%;transform:translateX(-50%);font:500 10px "Geist Mono",ui-monospace,monospace;color:#74807a}'+
     '.pqp-pad{flex:none;width:calc(50% - 6px)}'+
     '.pqp-links{display:flex;justify-content:space-between;padding:0 16px}'+
     '.pqp-links button{border:none;background:none;font:600 13px Geist,sans-serif;color:#0f7a36;cursor:pointer;padding:4px 0}'+
@@ -364,15 +395,20 @@
     '.pqp-box-h{font-size:17px;font-weight:700;letter-spacing:-.02em}'+
     '.pqp-plain{border:none;border-radius:16px;padding:14px 0;font:700 15px Geist,sans-serif;color:#101814;background:#fff;cursor:pointer}'+
     '.pqp-done{font-size:15px;font-weight:700;color:#0f7a36;background:#e3f8ea;border-radius:14px;padding:11px 14px}'+
-    '.pqp-p{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:8px 0;border-top:1px solid #eef1ee}'+
-    '.pqp-p:first-of-type{border-top:none}.pqp-p span{font-weight:700;min-width:52px}.pqp-p b{font-size:20px;color:#0f7a36;letter-spacing:-.02em}'+
-    '.pqp-p small{flex-basis:100%;font-size:13px;color:#74807a}.pqp-p.me span{color:#0f7a36}'+
+    '.pqp-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:10px;perspective:900px}'+
+    '.pqp-card{height:132px;position:relative;transform-style:preserve-3d}'+
+    '.pqp-card>*{position:absolute;inset:0;border-radius:18px;-webkit-backface-visibility:hidden;backface-visibility:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;background:#fff;box-shadow:0 6px 16px rgba(16,24,20,.09)}'+
+    '.pqp-card .bk{background:linear-gradient(160deg,#0f3d24,#1d7a45);transform:rotateY(180deg)}.pqp-card .bk img{width:78%;max-width:130px}'+
+    '.pqp-card span{font-weight:700;font-size:14px}.pqp-card b{font-size:25px;letter-spacing:-.03em;color:#0f7a36}.pqp-card b.sm{font-size:16px}'+
+    '.pqp-card.me .fr{background:#101814;color:#fff}.pqp-card.me b{color:#30d158}'+
+    '.pqp-pn{font-size:14px;line-height:1.4}'+
+    '.pqp-ai-bar{height:12px;border-radius:9px;background:#dfe4f7;overflow:hidden}.pqp-ai-bar i{display:block;height:100%;border-radius:9px;background:#4152b3;transform-origin:0 0}'+
     '.pqp-ai{background:#f4f6ff}'+
     '.pqp-ai-sum{font-size:15px;line-height:1.45}.pqp-ai-size{font-size:13px;font-weight:700;color:#4152b3}'+
     '.pqp-flags{display:flex;flex-wrap:wrap;gap:6px}.pqp-flags span{font-size:12px;font-weight:700;padding:4px 9px;border-radius:99px;background:#fff7ed;color:#9a3412;border:1px solid #fdba74}'+
     '.pqp-ai-price{font-size:18px;font-weight:800;color:#4152b3}.pqp-ai-price small{font-size:12px;font-weight:600;color:#7c84a8}';
   document.head.appendChild(css);
 
-  window.PQPhone = { init:init, count:count, tiles:tiles, rows:rows, alertsRow:alertsRow, refresh:refresh, open:open, close:close, send:send,
+  window.PQPhone = { init:init, ready:ready, quoting:quoting, count:count, tiles:tiles, rows:rows, alertsRow:alertsRow, refresh:refresh, open:open, close:close, send:send,
     nudge:nudge, paint:paintPrice, toggleType:toggleType, toggleRange:toggleRange, enablePush:enablePush };
 })();

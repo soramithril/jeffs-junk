@@ -1812,6 +1812,7 @@
     // same four outcomes, without this page around them.
     async phoneRows(){ return (await load()) ? todayRows(true) : null; },
     phoneLog: logOutcome,
+    phoneDone(){ return { done: calledToday().length, goal: TODAY_SIZE }; },   // the same count as the ring
     // The number beside Prospects in the menu: follow-ups whose day has come.
     async badge(){
       var el = document.getElementById('nav-prospects-badge');
