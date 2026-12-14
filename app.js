@@ -18629,6 +18629,12 @@ async function printBinRental(jobId) {
     }
 
     // ── RIGHT COLUMN: Bin Info ──
+    // Job #: the same number on the Office and Driver copies, so the two can be matched up
+    // later (Jake, 2026-12-14). The template has no such line, so it is drawn one row above
+    // Bin # with a rule like the others, in the Copy line's bold so it is easy to spot.
+    drawText('Job #:', 360, 53, { bold: true, size: 11 });
+    drawText(j.id, 397, 51, { bold: true, size: 14 });
+    page.drawLine({ start: { x: 394, y: H - 54 }, end: { x: 594, y: H - 54 }, thickness: 0.5, color: black });
     drawText(binNum, 395, 70);          // Bin #
     // Swap Out #: the bin this drop replaces. Its own bin would just repeat Bin #, so
     // the pickup half of a swap leaves the blank alone.
@@ -18653,6 +18659,13 @@ async function printBinRental(jobId) {
       drawText('DEPOSIT' + (j.depositPaid ? ' (PAID)' : ''), 130, 392);
       drawText('$' + deposit.toFixed(2), 530, 392);
     }
+
+    // ICE MELT: the empty row under the template's WOOD USED, centred in the same column so
+    // the crew can write beside it whether ice melter was put down (Jake, 2026-12-14).
+    page.drawText('ICE MELT', {
+      x: 65.6 - font.widthOfTextAtSize('ICE MELT', 10) / 2, y: H - 495.5,
+      size: 10, font: font, color: PDFLib.rgb(0.2, 0.2, 0.2)
+    });
 
     // ── PAYMENT TYPE ──
     drawText(j.payMethod || '', 130, 596);
