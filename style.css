@@ -4114,6 +4114,11 @@ input[type=number],time,.timestamp{font-variant-numeric:tabular-nums;}
   #assign-crew-modal .ac-stop{padding:2px 8px}
   #assign-crew-modal .ac-stop b{line-height:16px}
 }
+@media (max-width:1250px){
+  #assign-crew-modal .ac-col-stops + .ac-col-crew{flex-basis:264px}
+  #assign-crew-modal .ac-group{grid-template-columns:repeat(auto-fill,minmax(148px,1fr))}
+  #assign-crew-modal .ac-crew{grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}
+}
 @media (max-width:1000px){
   #assign-crew-modal{padding:0}
   #assign-crew-modal .ac-box{padding:14px 14px 0}
