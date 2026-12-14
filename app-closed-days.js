@@ -81,7 +81,9 @@ function askClosedDay(bad, back, go){
   document.getElementById('closed-day-go').textContent = go;
   return new Promise(function(resolve){
     _closedDayResolver = resolve;
-    document.getElementById('closed-day-modal').classList.add('open');
+    var m = document.getElementById('closed-day-modal');
+    document.body.appendChild(m);   // last in the page: Escape and Back act on the last open pop-up
+    m.classList.add('open');
   });
 }
 
