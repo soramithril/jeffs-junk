@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '815';
+var APP_VERSION = '816';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -18802,18 +18802,12 @@ async function printBinRental(jobId) {
 
     // Generate and open
     await _addOfficeDriverCopies(pdfDoc, font, { x: 395, y: 90 }, null, fontBold);
-    // After the copies are made, so the money lands on page 1 (Office) and never on the
-    // Driver copy (Jake, 2026-12-14).
-    await _startupData;   // the price list
-    var quote = binJobQuote(j, binSize);
-    if (!quote.err) _drawBinTotals(pdfDoc.getPages()[0], font, quote);
     var filledBytes = await pdfDoc.save();
     var blob = new Blob([filledBytes], { type: 'application/pdf' });
     var url = URL.createObjectURL(blob);
     w.location = url;
 
-    toast('Both copies are in this one file (Office / Driver) - set your printer to 1 copy.'
-      + (quote.err ? ' Totals left blank: ' + BIN_NO_TOTAL_WHY[quote.err] + '.' : ''));
+    toast('Both copies are in this one file (Office / Driver) - set your printer to 1 copy.');
   } catch (err) {
     console.error('PDF generation error:', err);
     w.close();
@@ -18862,25 +18856,6 @@ function _drawBinSizeTag(page, fontBold, size) {
   page.drawRectangle({ x: x + 1, y: y + 1, width: w - 2, height: h - 2, color: solid ? black : white, borderColor: black, borderWidth: 2 });
   page.drawText(text, { x: x + (w - fontBold.widthOfTextAtSize(text, textSize)) / 2, y: y + (h - textSize * 0.718) / 2,
     size: textSize, font: fontBold, color: solid ? white : black });
-}
-
-// What the customer was quoted, in the sheet's money column: rental, one tonne with the
-// 15% tariff (a 4 or 7 yard has neither), then Subtotal / HST / TOTAL.
-function _drawBinTotals(page, font, q) {
-  var black = PDFLib.rgb(0, 0, 0);
-  function money(n, yFromTop) {
-    var t = _bpsMoney(n);
-    page.drawText(t, { x: 585 - font.widthOfTextAtSize(t, 10), y: 792 - yFromTop, size: 10, font: font, color: black });
-  }
-  var hst = Math.round(q.subtotal * HST_RATE * 100) / 100;
-  money(q.rental, 296);
-  if (q.perTonne > 0) {
-    page.drawText('1 tonne + ' + DUMP_TARIFF_RATE * 100 + '% tariff', { x: 393, y: 792 - 326, size: 10, font: font, color: black });
-    money(q.perTonne + q.tariff, 326);
-  }
-  money(q.subtotal, 667);
-  money(hst, 701);
-  money(q.subtotal + hst, 734);
 }
 
 // ── Office + Driver copies ──
@@ -21061,37 +21036,15 @@ function _bpsMoney(n){ return '$'+Number(n).toFixed(2); }
 // numbers on screen that disagree about the same job, on a phone call, out loud.
 // Returns {err:...} for each way the sheet can come up empty so callers can word it.
 function binSheetQuote(){
-  return _binQuote(
-    (document.getElementById('f-city').value||'').trim() || extractCity(document.getElementById('f-addr').value||'',''),
-    document.getElementById('f-bsize').value,
-    binDurationDays(document.getElementById('f-bdur').value),
-    (document.getElementById('f-material-type')||{}).value||'');
-}
-
-// The same quote for a booked job, for the Office copy of the printed sheet. Plenty of jobs
-// are booked with no rental length; their dates stand in for it. A 14 yard out under a week
-// could be the 3 day or the 7 day price, and only the length says which, so it is not priced.
-function binJobQuote(j, size){
-  var booked=binDurationDays(j.binDuration);
-  var days=booked || (j.binDropoff && j.binPickup && !j.binWillCall
-    ? Math.round((new Date(j.binPickup)-new Date(j.binDropoff))/86400000) : 0);
-  var q=_binQuote((j.city||'').trim(), size, days, j.materialType);
-  if(!q.err && !booked && days<7 && ourPricesV2[q.area].bins[size+' 3 day']!=null) return {err:'need-length'};
-  return q;
-}
-var BIN_NO_TOTAL_WHY = {
-  'need-town-size':'the job has no town or bin size',
-  'need-length':'pick 3 or 7 days on the job first',
-  'no-area':'the town is not on the price list',
-  'no-key':'no price for this size, or dirt / concrete is not picked',
-  'no-rate':'the price list has no price for this size'
-};
-
-function _binQuote(city, size, days, material){
+  var city=(document.getElementById('f-city').value||'').trim()
+        || extractCity(document.getElementById('f-addr').value||'','');
+  var size=document.getElementById('f-bsize').value;
   if(!city || !size) return {err:'need-town-size', city:city, size:size};
   var area=_priceAreaForCity(city);
   if(!area) return {err:'no-area', city:city, size:size};
   var ap=ourPricesV2[area]||{}, bins=ap.bins||{};
+  var days=binDurationDays(document.getElementById('f-bdur').value);
+  var material=(document.getElementById('f-material-type')||{}).value||'';
   var key=_binPriceKey(bins, size, days, material);
   if(!key) return {err:'no-key', area:area, size:size};
   var rental=parseFloat(bins[key]);
