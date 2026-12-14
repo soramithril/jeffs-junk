@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '811';
+var APP_VERSION = '812';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -6554,9 +6554,9 @@ function renderJobs(){
     document.getElementById('jobs-furn-count').textContent=fr.length+' job'+(fr.length!==1?'s':'');
     document.getElementById('jobs-landscaping-count').textContent=lr.length+' job'+(lr.length!==1?'s':'');
     document.getElementById('jobs-bin-tbody').innerHTML=br.length?br.map(makeJobRowNoSvc).join(''):emptyJobRow(8);
-    document.getElementById('jobs-junk-tbody').innerHTML=jr.length?jr.map(makeJobRowNoSvc).join(''):emptyJobRow(7);
-    document.getElementById('jobs-quote-tbody').innerHTML=qr.length?qr.map(makeJobRowNoSvc).join(''):emptyJobRow(7);
-    document.getElementById('jobs-furn-tbody').innerHTML=fr.length?fr.map(makeJobRowWithSvc).join(''):emptyJobRow(8);
+    document.getElementById('jobs-junk-tbody').innerHTML=jr.length?jr.map(makeJobRowNoSvc).join(''):emptyJobRow(8);
+    document.getElementById('jobs-quote-tbody').innerHTML=qr.length?qr.map(makeJobRowNoSvc).join(''):emptyJobRow(8);
+    document.getElementById('jobs-furn-tbody').innerHTML=fr.length?fr.map(makeJobRowWithSvc).join(''):emptyJobRow(9);
     document.getElementById('jobs-landscaping-tbody').innerHTML=lr.length?lr.map(makeLandscapingRow).join(''):emptyJobRow(7);
   } else if(showingCancelled){
     document.getElementById('jobs-cat-view').style.display='block';document.getElementById('jobs-single-view').style.display='none';
