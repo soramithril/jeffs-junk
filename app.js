@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '816';
+var APP_VERSION = '817';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -1876,7 +1876,9 @@ async function loadRestData() {
     db.from('email_presets').select('*'),
     db.from('furniture_prices').select('*'),
     db.from('quote_correspondence').select('*').order('sent_at',{ascending:false}),
-    db.from('referral_sources').select('name').order('name')
+    db.from('referral_sources').select('name').order('name'),
+    // Read again before every save (app-closed-days.js), so a miss here costs nothing.
+    refreshClosedDays().catch(function(e){ console.warn('Closed days background load error:', e); })
   ]);
   var rComps = r[1], rPrices = r[2], rPresets = r[3], rFurn = r[4], rQuotes = r[5], rRef = r[6];
   clients = r[0];
@@ -10649,6 +10651,7 @@ function openM(id){document.getElementById(id).classList.add('open');document.bo
       // A question a save is waiting on is answered on the way out, the same answer Escape
       // gives — only hiding it left Save stuck on "Saving…" until the page was reloaded.
       if(top.id==='bin-avail-warning-modal' && _binAvailWarningResolver) resolveBinAvailWarning(false);
+      if(top.id==='closed-day-modal' && _closedDayResolver) resolveClosedDay(false);
       if(top.id==='name-mismatch-modal' && _nameMismatchResolver) _resolveNameMismatch('back');
       if(top.id==='same-name-modal' && _sameNameAsk) _resolveSameName('back');
       top.classList.remove('open');
@@ -10668,6 +10671,9 @@ document.addEventListener('keydown',function(e){
       var last=openModals[openModals.length-1];
       if(last.id==='bin-avail-warning-modal' && _binAvailWarningResolver){
         resolveBinAvailWarning(false); return;
+      }
+      if(last.id==='closed-day-modal' && _closedDayResolver){
+        resolveClosedDay(false); return;
       }
       // Escape on an "are you sure?" dialog means no. Without these it only hid the
       // box and left the cancel/delete waiting forever, so nothing happened and
@@ -10806,6 +10812,7 @@ function toggleBin(){
     setTimeout(function(){initBinPicker('','');},50);
   }
   renderBinPriceScript();
+  renderClosedNotes();
 }
 // ── Extra Jobs: our own shop, or a customer? ────────────────────────────────
 // Some Extra Jobs are work for our own shop with no customer at all. The flag is
@@ -11814,7 +11821,9 @@ function binDurationDays(txt){
 // the customer two free days. Longer rentals keep the plain Sunday rule - a 7 day
 // rental is the same day the next week, so Sunday is one of its seven days rather
 // than a day off the end.
-function _binPickupAfter(dropStr, days){
+// A closed or drop-offs only day is stepped over last (app-closed-days.js).
+function _binPickupAfter(dropStr, days){ return skipClosedPickup(_binPickupPlain(dropStr, days)); }
+function _binPickupPlain(dropStr, days){
   var d=new Date(dropStr+'T12:00:00');
   d.setDate(d.getDate()+days);
   if(days>=2 && days<=4 && d.getDay()===6) d.setDate(d.getDate()+2);
@@ -12366,6 +12375,15 @@ async function saveJob(e){
   if(document.querySelector('.photo-thumb-uploading')){
     toast('⏳ Wait for photos to finish uploading before saving','error');
     _setSaveJobLock(false); return;
+  }
+
+  // Closed and drop-offs only days (app-closed-days.js). A maybe is on no day yet; it is
+  // asked when the customer says yes.
+  if(!isMaybe){
+    var _cdPrev = editId ? jobs.find(function(x){return x.id===editId;}) : null;
+    var _cdLegs = closedDayLegs(svc, {drop:document.getElementById('f-bdrop').value, pick:document.getElementById('f-bpick').value, day:visibleDate});
+    var _cdBefore = _cdPrev ? closedDayLegs(_cdPrev.service, {drop:_cdPrev.binDropoff, pick:_cdPrev.binPickup, day:_cdPrev.fbDate||_cdPrev.junkDate}) : [];
+    if(!await closedDayOk(_cdLegs, _cdBefore)){ _setSaveJobLock(false); return; }
   }
 
   // Vehicle availability warning (skip when there's no date to check, e.g. undated landscaping)
@@ -13074,6 +13092,7 @@ async function confirmReopenJob(){
   var pick = isBin ? document.getElementById('reopen-pickup').value : '';
   if(pick && pick < d){ err.textContent = 'Pickup can\'t be before the drop-off.'; err.style.display='block'; return; }
   err.style.display='none';
+  if(!await closedDayOk(closedDayLegs(j.service, {drop:d, pick:pick, day:d}))) return;
 
   // Status and dates go in one update — a half-applied reopen is what caused the
   // invisible jobs in the first place. The list views read `date`, so it is always set.
@@ -13886,6 +13905,8 @@ async function _doSwapOutBin(){
   var userEmail=currentUser?currentUser.email:'Unknown';
   var userName=(currentUser&&currentUser.displayName)?currentUser.displayName:userEmail.split('@')[0];
   if(newPickup && newPickup<swapDate){ toast('⚠ The new bin can\'t be picked up before the swap date.','error'); return; }
+  // The old bin comes back on the swap date, so a swap can't go on a drop-offs only day.
+  if(!await closedDayOk([{day:swapDate, what:'swap-out'}].concat(closedDayLegs('Bin Rental', {pick:newPickup})))) return;
   closeM('swap-out-modal');
 
   // A swap is two writes that only make sense together. The old rental used to be closed off
@@ -14024,7 +14045,7 @@ async function extendBin(jobId, days){
   var j=jobs.find(function(x){return x.id===jobId;});if(!j)return;
   var cur=j.binPickup?new Date(j.binPickup+'T12:00:00'):new Date();
   cur.setDate(cur.getDate()+days);
-  await _applyBinExtension(j,_avoidSundayPickup(cur.toISOString().split('T')[0]));
+  await _applyBinExtension(j,skipClosedPickup(_avoidSundayPickup(cur.toISOString().split('T')[0])));
 }
 async function extendBinToDate(jobId){
   var inp=document.getElementById('extend-date-'+jobId);if(!inp||!inp.value)return;
@@ -14035,6 +14056,7 @@ async function extendBinToDate(jobId){
 // customer, so the extra days face the same check a new booking does.
 async function _applyBinExtension(j, newPickup){
   var from=j.binPickup||todayStr();
+  if(!await closedDayOk(closedDayLegs('Bin Rental', {pick:newPickup}), closedDayLegs('Bin Rental', {pick:j.binPickup}))) return;
   if(newPickup>from){
     var s=new Date(from+'T12:00:00');s.setDate(s.getDate()+1);
     var r=checkBinWindow(j.binSize,s.toISOString().split('T')[0],newPickup,j.id);
@@ -14073,6 +14095,9 @@ async function saveRelocate(e){
   var moveDate=document.getElementById('reloc-move-date').value;
   var pickupDate=document.getElementById('reloc-pickup-date').value;
   if(!addr){toast('⚠ Enter a new address.','error');return;}
+  // Moving a bin picks it up at the old address, so the move counts as a pickup day too.
+  if(!await closedDayOk([{day:moveDate, what:'move'}].concat(closedDayLegs('Bin Rental', {pick:pickupDate})),
+                        [{day:j.binDropoff, what:'move'}].concat(closedDayLegs('Bin Rental', {pick:j.binPickup})))) return;
   j.address=addr;j.city=city;
   if(moveDate)j.binDropoff=moveDate;
   if(pickupDate)j.binPickup=pickupDate;
@@ -14133,6 +14158,7 @@ async function saveBinPickupDate(e){
   var nd=document.getElementById('bpd-date').value;
   var nt=document.getElementById('bpd-time').value;
   if(!nd){toast('⚠ Pick a date.','error');return;}
+  if(!await closedDayOk(closedDayLegs('Bin Rental', {pick:nd}), closedDayLegs('Bin Rental', {pick:j.binPickup}))) return;
   var dateMoved=nd!==j.binPickup;
   var patch={binPickup:nd,binPickupTime:nt};
   if(dateMoved&&j.confirmed){j.confirmed=false;patch.confirmed=false;}
@@ -14306,6 +14332,7 @@ async function scheduleNextSwap(id){
   var nextDateStr=nextDate.toISOString().split('T')[0];
   var intervalLabel={'weekly':'1 week','biweekly':'2 weeks','3weeks':'3 weeks','monthly':'1 month'}[j.recurInterval]||'2 weeks';
   if(!confirm('Schedule next swap for '+fd(nextDateStr)+' ('+intervalLabel+' from current pickup date)?\n\nThis will create a new Bin Rental job for '+j.name+' at the same address.'))return;
+  if(!await closedDayOk([{day:nextDateStr, what:'swap-out'}])) return;
   var newId=await nextIdFromDb('Bin Rental');
   var swapJob={
     id:newId,service:'Bin Rental',status:'',name:j.name,phone:j.phone||'',
@@ -14424,6 +14451,14 @@ async function bookRecurringRun(job){
   var toBook = dates.filter(function(d){ return !taken[d]; });
   if(!toBook.length){ toast('Every visit in this run is already booked.'); return; }
 
+  // A run books itself, so a closed day in it is asked about: skipped unless told otherwise.
+  await refreshClosedDays();
+  var offLegs = toBook.map(function(d){ return closedDayLegs(job.service, {day:d})[0]; }).filter(_cdStopped);
+  if(offLegs.length && !await askClosedDay(offLegs, 'Skip ' + (offLegs.length===1?'that visit':'those visits'), 'Book anyway')){
+    toBook = toBook.filter(function(d){ return !closedDays[d]; });
+    if(!toBook.length){ toast('No repeat visits booked: the only ones left were on closed days.'); return; }
+  }
+
   var label = RECUR_LABEL[job.recurInterval];
   for(var i=0;i<toBook.length;i++){
     var visit = toBook[i];
@@ -14455,6 +14490,7 @@ async function scheduleNextRecurringJob(id){
   var nextDateStr=recurAddDays(baseDate,intervalDays);
   var intervalLabel=RECUR_LABEL[j.recurInterval]||'2 weeks';
   if(!confirm('Schedule next '+j.service+' for '+fd(nextDateStr)+' ('+intervalLabel+' after the last booked visit)?\n\nThis will create a new job for '+j.name+' at the same address.'))return;
+  if(!await closedDayOk(closedDayLegs(j.service, {day:nextDateStr}))) return;
   var newId=await nextIdFromDb(j.service);
   var newJob={
     id:newId,service:j.service,status:'',name:j.name,phone:j.phone||'',
@@ -18245,6 +18281,7 @@ function checkBinWindow(size, dropStr, pickStr, exceptJobId){
 
 // Update the small badge under each size button with live availability for the chosen date
 function renderBinSizeAvailability(){
+  renderClosedNotes();   // the length buttons set the pickup date without firing an event
   var dropEl=document.getElementById('f-bdrop');
   var svc=document.getElementById('f-svc');
   var badges=document.querySelectorAll('.bsz-avail-badge');

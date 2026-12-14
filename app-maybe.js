@@ -190,6 +190,7 @@ async function confirmMaybeYes(){
   err.style.display='none';
 
   // The same warnings a new booking gets, now that it will take a truck and a bin.
+  if(!(await closedDayOk(closedDayLegs(j.service, {drop:d, pick:pick, day:d})))) return;
   var avail=checkVehicleAvailability(j.service,d);
   if(!avail.ok && !confirm(avail.msg)) return;
   if(isBin && j.binSize){

@@ -1,0 +1,42 @@
+/* Closed days (app-closed-days.js). Red = can't book that day, grey = just so you know. */
+
+/* ── Note on the booking form ── */
+.cd-note{display:flex;flex-direction:column;gap:2px;margin:0 0 12px;padding:10px 14px;border-radius:10px;
+  background:var(--surface2);border:1px solid var(--border);font-size:13.5px;color:var(--text)}
+.cd-note b{font-size:14px}
+.cd-note span{color:var(--muted)}
+.cd-note.cd-stop{background:#dc2626;border-color:#b91c1c;color:#fff;padding:13px 16px}
+.cd-note.cd-stop b{font-size:16px}
+.cd-note.cd-stop span{color:#fff}
+#cd-note-junk .cd-note,#cd-note-fb .cd-note{margin:10px 0 0}
+
+/* ── The question when saving. Above every form that can ask it. ── */
+#closed-day-modal{z-index:775}
+#closed-day-lines{display:flex;flex-direction:column;gap:8px;font-size:15px;line-height:1.5;color:var(--text);margin-bottom:20px}
+.cd-btns{display:flex;gap:8px;flex-wrap:wrap}
+.cd-btns .btn{flex:1;justify-content:center}
+.cd-btns .btn-primary{flex:2}
+
+/* ── The list ── */
+.cd-add{display:grid;grid-template-columns:170px 1fr auto;gap:10px;align-items:end;margin-bottom:6px}
+.cd-add .form-group{margin:0}
+.cd-kinds{display:flex;gap:8px;margin-bottom:12px}
+.cd-kind{flex:1;padding:11px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface);
+  font-family:inherit;font-size:14px;font-weight:700;color:var(--text);cursor:pointer;text-align:left}
+.cd-kind small{display:block;margin-top:2px;font-size:12px;font-weight:500;color:var(--muted)}
+.cd-kind.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:color-mix(in oklab,var(--accent) 8%,var(--surface))}
+.cd-err{min-height:18px;font-size:13px;font-weight:600;color:var(--bad);margin-bottom:8px}
+.cd-row{padding:11px 0;border-top:1px solid var(--border)}
+.cd-row-main{display:flex;align-items:center;gap:10px}
+.cd-row-day{font-size:15px;font-weight:700;color:var(--text);min-width:140px}
+.cd-row-why{flex:1;min-width:0;font-size:13px;color:var(--muted)}
+.cd-badge{font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.cd-badge.cd-closed{background:var(--bad-soft);color:var(--bad-ink)}
+.cd-badge.cd-drops{background:rgba(217,119,6,.14);color:#92400e}
+.cd-row-booked{margin-top:6px;font-size:13px;color:var(--bad-ink)}
+.cd-row-booked a{color:inherit;font-weight:700}
+.cd-empty{padding:16px 0;border-top:1px solid var(--border);font-size:14px;color:var(--muted)}
+@media (max-width:600px){
+  .cd-add{grid-template-columns:1fr}
+  .cd-row-main{flex-wrap:wrap}
+}

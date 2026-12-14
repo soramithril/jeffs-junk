@@ -37,6 +37,7 @@
 <link rel="stylesheet" href="app-snow.css?v=763">
 <link rel="stylesheet" href="app-layout.css?v=799">
 <link rel="stylesheet" href="app-maybe.css?v=798">
+<link rel="stylesheet" href="app-closed-days.css?v=817">
 <link rel="stylesheet" href="app-snowtimes.css?v=779">
 <link rel="stylesheet" href="app-season.css?v=781">
 <link rel="stylesheet" href="icons.css?v=373">
@@ -582,6 +583,7 @@
   <div class="page-header">
     <div><div class="page-title">All Jobs</div><div class="page-sub">Manage all service orders</div></div>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <button class="btn btn-ghost" onclick="openClosedDays()" title="Days we don't book, or only book drop-offs">Closed Days</button>
       <button class="btn btn-ghost" data-tour="jobs-email-presets" onclick="go('emailtemplates')">⚙️ Email Templates</button>
     </div>
   </div>
@@ -1947,6 +1949,39 @@
   </div>
 </div>
 
+<!-- Closed days: the list the office keeps (app-closed-days.js), opened from All Jobs -->
+<div class="modal-overlay" id="closed-days-modal" onclick="if(event.target===this)closeM('closed-days-modal')">
+  <div class="modal modal-md" style="--modal-w:min(94vw,660px)">
+    <div class="modal-header">
+      <div class="modal-title">Closed Days</div>
+      <button class="modal-close" onclick="closeM('closed-days-modal')">&#x2715;</button>
+    </div>
+    <div class="cd-kinds">
+      <button type="button" class="cd-kind" data-kind="closed" onclick="setClosedKind('closed')">Closed<small>Nothing is booked that day</small></button>
+      <button type="button" class="cd-kind" data-kind="drops" onclick="setClosedKind('drops')">Drop-offs only<small>No pickups, junk or furniture</small></button>
+    </div>
+    <div class="cd-add">
+      <div class="form-group"><label for="cd-day">Date</label><input id="cd-day" type="date"></div>
+      <div class="form-group"><label for="cd-why">Reason (optional)</label><input id="cd-why" type="text" maxlength="60" placeholder="Family Day"></div>
+      <button type="button" class="btn btn-primary" onclick="addClosedDay()">Add day</button>
+    </div>
+    <div class="cd-err" id="cd-err" role="alert"></div>
+    <div id="cd-list"></div>
+  </div>
+</div>
+
+<!-- Saving a job onto a closed day asks first (app-closed-days.js) -->
+<div class="modal-overlay" id="closed-day-modal" onclick="if(event.target===this)resolveClosedDay(false)">
+  <div class="modal modal-sm" style="--modal-w:min(92vw,470px)">
+    <div class="modal-header"><div class="modal-title" id="closed-day-title"></div></div>
+    <div id="closed-day-lines"></div>
+    <div class="cd-btns">
+      <button type="button" class="btn btn-primary" id="closed-day-back" onclick="resolveClosedDay(false)"></button>
+      <button type="button" class="btn btn-ghost" id="closed-day-go" onclick="resolveClosedDay(true)"></button>
+    </div>
+  </div>
+</div>
+
 <!-- ═══════════ JOB MODAL ═══════════ -->
 <div class="modal-overlay fullpage" id="job-modal">
   <div class="modal">
@@ -2149,6 +2184,7 @@
             <button type="button" id="f-bwillcall-btn" onclick="toggleWillCallForm()" class="btn willcall-btn">📞 Will call — no pickup date</button>
           </div>
         </div>
+        <div id="cd-note-bin" role="status"></div>
 
         <!-- Live load: drop, wait while it's filled, haul it away on the same visit.
              Ticking it makes the pickup date the drop-off date and locks the field. -->
@@ -2214,6 +2250,7 @@
           <div class="form-group"><label id="junk-date-label">Job Date <span class="req-mark">required</span></label><input id="f-junk-date" type="date"><div class="field-error-msg" id="err-f-junk-date">Job Date is missing.</div></div>
           <div class="form-group"><label id="junk-time-label">Job Time</label><div style="display:flex;gap:6px"><input id="f-junk-time" type="time" style="flex:1"><button type="button" id="f-junk-time-any" class="anytime-btn" onclick="toggleAnytime('f-junk-time',this)">🕐 Anytime</button></div></div>
         </div>
+        <div id="cd-note-junk" role="status"></div>
         <div id="quote-amount-wrap" style="display:none;margin-top:10px">
           <div class="form-group"><label>💰 Quoted Amount</label><input id="f-quote-amount" type="number" step="0.01" min="0" placeholder="0.00"></div>
         </div>
@@ -2267,6 +2304,7 @@
           <div class="form-group"><label id="fb-date-label">Delivery Date <span class="req-mark">required</span></label><input id="f-fb-date" type="date"><div class="field-error-msg" id="err-f-fb-date">Date is missing.</div></div>
           <div class="form-group"><label id="fb-time-label">Delivery Time</label><input id="f-fb-time" type="time"></div>
         </div>
+        <div id="cd-note-fb" role="status"></div>
         <div id="fb-duration-wrap" style="margin-top:10px">
           <div class="form-group"><label>⏱️ Estimated Duration</label>
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
@@ -3240,8 +3278,9 @@
 <script src="jwg-stamp.js?v=466"></script>
 <script src="app-fun.js?v=706"></script>
 <script src="app-icons-3d.js?v=788"></script>
-<script src="app.js?v=816"></script>
-<script src="app-maybe.js?v=798"></script>
+<script src="app.js?v=817"></script>
+<script src="app-maybe.js?v=817"></script>
+<script src="app-closed-days.js?v=817"></script>
 <script>
   /* In season only, see JJ_SEASON in the head. document.write keeps them running right
      here, after app.js and jwg-stamp.js, which both files rely on. */
