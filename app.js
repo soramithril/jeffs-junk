@@ -10111,8 +10111,8 @@ async function openAssignCrewPicker(jobId, leg){
   var html='<div class="ac-head">'
     +(leg ? tjCatGuy('bin', leg==='dropoff'?'↓':'↑') : '')
     +'<div><div class="ac-title">'+title+'</div><div class="ac-sub">'+sub+'</div></div></div>';
-  html+=_assignAlsoHTML(j, leg);
-  html+='<div class="ac-sec"><b>'+(leg?'Driver':'Crew')+'</b><span id="ac-hint">'+(leg?_assignAlsoHint():'Tap everyone who’s going')+'</span></div>';
+  html+='<div class="ac-main">'+_assignAlsoHTML(j, leg);
+  html+='<div class="ac-col-crew"><div class="ac-sec"><b>'+(leg?'Driver':'Crew')+'</b><span id="ac-hint">'+(leg?_assignAlsoHint():'Tap everyone who’s going')+'</span></div>';
   if(!crewMembers.length){
     html+='<div class="ac-none">No employees yet. Add one below.</div>';
   } else {
@@ -10134,6 +10134,7 @@ async function openAssignCrewPicker(jobId, leg){
     });
     html+='</div>';
   }
+  html+='</div></div>';
   // Inline add-employee row, and the one green button
   html+='<div class="ac-foot">'
     +'<input id="picker-new-crew-name" type="text" placeholder="New employee name" onkeydown="if(event.key===\'Enter\')addCrewFromPicker()">'
@@ -10203,19 +10204,19 @@ function _assignAlsoHTML(j, leg){
   function group(which, heading){
     var mine = legs.filter(function(l){ return l.leg===which; });
     if(!mine.length) return '';
-    return '<div class="ac-group"><div class="ac-group-hd">'+heading+'</div>'+mine.map(function(l){
+    return '<div class="ac-group-hd">'+heading+' <b>'+mine.length+'</b></div><div class="ac-group">'+mine.map(function(l){
       var k = l.j.id+':'+l.leg;
-      var where = [l.j.city, l.j.binSize].filter(Boolean).join(' · ');
-      return '<label class="ac-stop">'
+      var where = [l.j.binSize, l.j.city].filter(Boolean).join(' · ');
+      return '<label class="ac-stop" title="'+escHtml((l.j.name||l.j.id)+' · '+where)+'">'
         +'<input type="checkbox" '+(_assignAlso[k]?'checked ':'')+'onchange="_assignAlsoTick(\''+k+'\',this.checked)">'
-        +'<span class="ac-stop-txt"><b>'+escHtml(l.j.name||l.j.id)+'</b><small>'+escHtml(where)+'</small></span>'
+        +'<span class="ac-stop-txt"><b>'+escHtml(l.j.name||l.j.id)+'</b><span class="ac-stop-where"><small>'+escHtml(where)+'</small>'
         +(_assignKevinOnly(l)?'<span class="ac-kevin">Kevin only</span>':'')
-        +'</label>';
+        +'</span></span></label>';
     }).join('')+'</div>';
   }
-  return '<div class="ac-sec"><b>Same driver for other stops?</b><span>These have no driver yet</span>'
+  return '<div class="ac-col-stops"><div class="ac-sec"><b>Same driver for other stops?</b><span>These have no driver yet</span>'
     +'<button type="button" class="ac-all" onclick="_assignAlsoAll(\''+j.id+'\',\''+leg+'\','+(!allOn)+')">'+(allOn?'Untick all':'Tick all')+'</button></div>'
-    +'<div class="ac-stops">'+group('dropoff','Drop-offs')+group('pickup','Pickups')+'</div>';
+    +'<div class="ac-stops">'+group('dropoff','Drop-offs')+group('pickup','Pickups')+'</div></div>';
 }
 function _assignDay(day){
   return day ? new Date(day+'T12:00:00').toLocaleDateString('en-CA',{weekday:'short',month:'short',day:'numeric'}) : '';
