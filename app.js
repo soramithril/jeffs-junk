@@ -11675,6 +11675,7 @@ function selectMaterial(val, btn){
   btn.style.background='rgba(34,197,94,.12)';
   btn.style.color='var(--accent)';
   document.getElementById('f-material-type').value=val;
+  renderBinPriceScript();
 }
 function showMaterialType(){
   var sz=document.getElementById('f-bsize').value;
@@ -18563,6 +18564,18 @@ async function printBinRental(jobId) {
       });
     }
 
+    // A row the template does not have, drawn to match the ones it does: T1_1 is the
+    // template's own label font (the one "Bin #:" and "Size:" are set in).
+    function drawLabel(text, x, yFromTop) {
+      var hex = text.split('').map(function(c) { return c.charCodeAt(0).toString(16); }).join('');
+      page.pushOperators(PDFLib.pushGraphicsState(), PDFLib.beginText(), PDFLib.setFillingCmykColor(0, 0, 0, 1),
+        PDFLib.setFontAndSize('T1_1', 10), PDFLib.moveText(x, H - yFromTop),
+        PDFLib.showText(PDFLib.PDFHexString.of(hex)), PDFLib.endText(), PDFLib.popGraphicsState());
+    }
+    function drawRule(x1, x2, yFromTop) {
+      page.drawLine({ start: { x: x1, y: H - yFromTop }, end: { x: x2, y: H - yFromTop }, thickness: 0.25, color: black });
+    }
+
     // Look up full client data — job-level email takes priority over client email
     var email = (j.emails && j.emails.length) ? j.emails[0] : '';
     var clientPhones = [];
@@ -18612,16 +18625,19 @@ async function printBinRental(jobId) {
 
     // PO number, and whether this is a billable account (Jake, 2026-08-24).
     // The template has no printed labels for either, so both label and value are drawn.
-    // Booked by sits directly under "Swap Out #:" in the right-hand reference column —
-    // that label is at y=193 from the top, so one line below it is 213 — and the PO goes
-    // on the same line after it. The line below that is taken by the billable banner,
-    // which runs to x=452 at y=240. That banner goes in the clear band between the e-mail
-    // line and the DESCRIPTION table header (y=264), the only full-width gap on the page.
-    var poX = _stampBookedBy(page, font, fontBold, j, 360, 213);
+    // Booked By is one more row under "Swap Out #:", in the same lettering and on the same
+    // kind of line as the printed rows (Jake, 2026-12-14), with the PO after it. The billable
+    // banner runs to x=452 at y=240, in the clear band between the e-mail line and the
+    // DESCRIPTION table header (y=264).
+    var bookedBy = _bookedByText(j);
+    drawLabel('Booked By:', 360, 213.4);
+    drawText(bookedBy, 418, 210);
+    var poX = 418 + font.widthOfTextAtSize(bookedBy, 10) + 14;
+    drawRule(413, j.poNumber ? poX - 4 : 594, 213.4);
     if (j.poNumber) {
-      if (poX > 360) poX += 14;
-      drawText('PO #:', poX, 213, { bold: true });
-      drawText(j.poNumber, poX + fontBold.widthOfTextAtSize('PO #: ', 10), 213);
+      drawLabel('PO #:', poX, 213.4);
+      drawText(j.poNumber, poX + 32, 210);
+      drawRule(poX + 28, 594, 213.4);
     }
     var _cl = clients.find(function(c){ return c.cid === j.clientId; });
     if (_cl && _cl.billable) {
@@ -18630,17 +18646,18 @@ async function printBinRental(jobId) {
 
     // ── RIGHT COLUMN: Bin Info ──
     // Job #: the same number on the Office and Driver copies, so the two can be matched up
-    // later (Jake, 2026-12-14). The template has no such line, so it is drawn one row above
-    // Bin # with a rule like the others, in the Copy line's bold so it is easy to spot.
-    drawText('Job #:', 360, 53, { bold: true, size: 11 });
-    drawText(j.id, 397, 51, { bold: true, size: 14 });
-    page.drawLine({ start: { x: 394, y: H - 54 }, end: { x: 594, y: H - 54 }, thickness: 0.5, color: black });
+    // later (Jake, 2026-12-14). The template has no such row, so it is drawn one row above
+    // Bin # to match the printed ones.
+    drawLabel('Job #:', 360, 53.4);
+    drawText(j.id, 395, 50);
+    drawRule(390, 594, 53.4);
     drawText(binNum, 395, 70);          // Bin #
     // Swap Out #: the bin this drop replaces. Its own bin would just repeat Bin #, so
     // the pickup half of a swap leaves the blank alone.
     var swapOutNo = _swapOutBinNo(j);
     if (swapOutNo && swapOutNo !== String(binNum)) drawText(swapOutNo, 422, 190, { bold: true });
     drawText(binSize, 390, 110);        // Size
+    _drawBinSizeTag(page, fontBold, binSize);
     drawText(_fmtDate(j.binDropoff) + (j.binDropoff && j.binDropoffTime ? ' ' + _fmtTime(j.binDropoffTime) : ''), 440, 130);  // Drop Off Date + time
     // A will-call goes to the truck with WILL CALL where the date would be, so the crew
     // is not left reading a blank line and guessing whether one was simply forgotten.
@@ -18701,12 +18718,18 @@ async function printBinRental(jobId) {
 
     // Generate and open
     await _addOfficeDriverCopies(pdfDoc, font, { x: 395, y: 90 }, null, fontBold);
+    // After the copies are made, so the money lands on page 1 (Office) and never on the
+    // Driver copy (Jake, 2026-12-14).
+    await _startupData;   // the price list
+    var quote = binJobQuote(j, binSize);
+    if (!quote.err) _drawBinTotals(pdfDoc.getPages()[0], font, quote);
     var filledBytes = await pdfDoc.save();
     var blob = new Blob([filledBytes], { type: 'application/pdf' });
     var url = URL.createObjectURL(blob);
     w.location = url;
 
-    toast('Both copies are in this one file (Office / Driver) - set your printer to 1 copy.');
+    toast('Both copies are in this one file (Office / Driver) - set your printer to 1 copy.'
+      + (quote.err ? ' Totals left blank: ' + BIN_NO_TOTAL_WHY[quote.err] + '.' : ''));
   } catch (err) {
     console.error('PDF generation error:', err);
     w.close();
@@ -18741,6 +18764,39 @@ function _stampBookedBy(page, font, fontBold, j, x, yFromTop){
   page.drawText('BOOKED BY:', { x: x, y: 792 - yFromTop, size: 10, font: fontBold, color: black });
   page.drawText(t, { x: x + labelW, y: 792 - yFromTop, size: 10, font: font, color: black });
   return x + labelW + font.widthOfTextAtSize(t, 10);
+}
+
+// The bin size again, big enough to read across the yard. These print in black and white
+// and the office was going over the size with a highlighter (Jake, 2026-12-14), so a 20 yard
+// is white on a black block and every other size is black on white: the two big bins look
+// different before anyone reads the number.
+function _drawBinSizeTag(page, fontBold, size) {
+  if (!size) return;
+  var x = 470, y = 545, w = 124, h = 28, textSize = 21;
+  var solid = size === '20 yard', text = size.toUpperCase();
+  var black = PDFLib.rgb(0, 0, 0), white = PDFLib.rgb(1, 1, 1);
+  page.drawRectangle({ x: x + 1, y: y + 1, width: w - 2, height: h - 2, color: solid ? black : white, borderColor: black, borderWidth: 2 });
+  page.drawText(text, { x: x + (w - fontBold.widthOfTextAtSize(text, textSize)) / 2, y: y + (h - textSize * 0.718) / 2,
+    size: textSize, font: fontBold, color: solid ? white : black });
+}
+
+// What the customer was quoted, in the sheet's money column: rental, one tonne with the
+// 15% tariff (a 4 or 7 yard has neither), then Subtotal / HST / TOTAL.
+function _drawBinTotals(page, font, q) {
+  var black = PDFLib.rgb(0, 0, 0);
+  function money(n, yFromTop) {
+    var t = _bpsMoney(n);
+    page.drawText(t, { x: 585 - font.widthOfTextAtSize(t, 10), y: 792 - yFromTop, size: 10, font: font, color: black });
+  }
+  var hst = Math.round(q.subtotal * HST_RATE * 100) / 100;
+  money(q.rental, 296);
+  if (q.perTonne > 0) {
+    page.drawText('1 tonne + ' + DUMP_TARIFF_RATE * 100 + '% tariff', { x: 393, y: 792 - 326, size: 10, font: font, color: black });
+    money(q.perTonne + q.tariff, 326);
+  }
+  money(q.subtotal, 667);
+  money(hst, 701);
+  money(q.subtotal + hst, 734);
 }
 
 // ── Office + Driver copies ──
@@ -20907,6 +20963,7 @@ var LB_PER_TONNE = 2204.62;   // HST_RATE lives in furniture-pricing.js
 // material; 14 and 20 yard have a 3-day rate and a monthly one.
 function _binPriceKey(bins, size, days, material){
   if(!size || !bins) return null;
+  material=String(material||'').toLowerCase();   // jobs say "Dirt", the sheet says "4 yard dirt"
   if(material && bins[size+' '+material]!=null) return size+' '+material;
   if(days>=30 && bins['monthly '+size]!=null) return 'monthly '+size;
   if(days && days<=3 && bins[size+' 3 day']!=null) return size+' 3 day';
@@ -20920,15 +20977,37 @@ function _bpsMoney(n){ return '$'+Number(n).toFixed(2); }
 // numbers on screen that disagree about the same job, on a phone call, out loud.
 // Returns {err:...} for each way the sheet can come up empty so callers can word it.
 function binSheetQuote(){
-  var city=(document.getElementById('f-city').value||'').trim()
-        || extractCity(document.getElementById('f-addr').value||'','');
-  var size=document.getElementById('f-bsize').value;
+  return _binQuote(
+    (document.getElementById('f-city').value||'').trim() || extractCity(document.getElementById('f-addr').value||'',''),
+    document.getElementById('f-bsize').value,
+    binDurationDays(document.getElementById('f-bdur').value),
+    (document.getElementById('f-material-type')||{}).value||'');
+}
+
+// The same quote for a booked job, for the Office copy of the printed sheet. Plenty of jobs
+// are booked with no rental length; their dates stand in for it. A 14 yard out under a week
+// could be the 3 day or the 7 day price, and only the length says which, so it is not priced.
+function binJobQuote(j, size){
+  var booked=binDurationDays(j.binDuration);
+  var days=booked || (j.binDropoff && j.binPickup && !j.binWillCall
+    ? Math.round((new Date(j.binPickup)-new Date(j.binDropoff))/86400000) : 0);
+  var q=_binQuote((j.city||'').trim(), size, days, j.materialType);
+  if(!q.err && !booked && days<7 && ourPricesV2[q.area].bins[size+' 3 day']!=null) return {err:'need-length'};
+  return q;
+}
+var BIN_NO_TOTAL_WHY = {
+  'need-town-size':'the job has no town or bin size',
+  'need-length':'pick 3 or 7 days on the job first',
+  'no-area':'the town is not on the price list',
+  'no-key':'no price for this size, or dirt / concrete is not picked',
+  'no-rate':'the price list has no price for this size'
+};
+
+function _binQuote(city, size, days, material){
   if(!city || !size) return {err:'need-town-size', city:city, size:size};
   var area=_priceAreaForCity(city);
   if(!area) return {err:'no-area', city:city, size:size};
   var ap=ourPricesV2[area]||{}, bins=ap.bins||{};
-  var days=binDurationDays(document.getElementById('f-bdur').value);
-  var material=(document.getElementById('f-material-type')||{}).value||'';
   var key=_binPriceKey(bins, size, days, material);
   if(!key) return {err:'no-key', area:area, size:size};
   var rental=parseFloat(bins[key]);
