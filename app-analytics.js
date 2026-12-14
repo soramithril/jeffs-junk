@@ -24,7 +24,7 @@ var _anaInitDone = false;
 // Service display config — colors follow the app-wide service tokens
 // (junk yellow, furniture purple/orange). Bins stay in the green family.
 var ANA_SVC = [
-  {key:'Bin Rental',        label:'Bin Rentals',        color:'var(--green-b2)'},
+  {key:'Bin Rental',        label:'Bin Rentals',        color:'var(--accent)'},
   {key:'Junk Removal',      label:'Junk Removal',       color:'var(--c-junk)'},
   {key:'Furniture Pickup',  label:'Furniture Pickups',  color:'var(--c-furn)'},
   {key:'Furniture Delivery',label:'Furniture Deliveries',color:'var(--c-furn-del)'}
@@ -518,7 +518,7 @@ function _renderAnalyticsWithJobs(dates,aJobs,bJobs){
     var maxT=Math.max.apply(null,buckets.totals)||1;
     var many=buckets.n>16;
     var segCfg=[
-      {key:'Bin Rental',color:'var(--green-b2)'},
+      {key:'Bin Rental',color:'var(--accent)'},
       {key:'Junk Removal',color:'var(--c-junk)'},
       {key:'Furniture Pickup',color:'var(--c-furn)'},
       {key:'Furniture Delivery',color:'var(--c-furn-del)'}
@@ -658,12 +658,12 @@ function _renderAnalyticsWithJobs(dates,aJobs,bJobs){
       var newPct=Math.round(newC/totC*100), retPct=100-newPct;
       custEl.innerHTML=
         '<div class="ana-split-bar">'
-          +(newC?'<div style="width:'+Math.max(newPct,3)+'%;background:var(--green-b1)" title="New: '+newC+'"></div>':'')
-          +(retC?'<div style="width:'+Math.max(retPct,3)+'%;background:var(--green-b3)" title="Returning: '+retC+'"></div>':'')
+          +(newC?'<div style="width:'+Math.max(newPct,3)+'%;background:var(--green-s1)" title="New: '+newC+'"></div>':'')
+          +(retC?'<div style="width:'+Math.max(retPct,3)+'%;background:var(--green-s3)" title="Returning: '+retC+'"></div>':'')
         +'</div>'
         +'<div class="ana-split-legend">'
-          +'<div class="ana-split-item"><span class="ana-chip-dot" style="background:var(--green-b1)"></span><span>🆕 New — first-ever booking</span><strong>'+anaFmtInt(newC)+' <span class="ana-note">('+newPct+'%)</span></strong></div>'
-          +'<div class="ana-split-item"><span class="ana-chip-dot" style="background:var(--green-b3)"></span><span>🔁 Returning — booked before</span><strong>'+anaFmtInt(retC)+' <span class="ana-note">('+retPct+'%)</span></strong></div>'
+          +'<div class="ana-split-item"><span class="ana-chip-dot" style="background:var(--green-s1)"></span><span>🆕 New — first-ever booking</span><strong>'+anaFmtInt(newC)+' <span class="ana-note">('+newPct+'%)</span></strong></div>'
+          +'<div class="ana-split-item"><span class="ana-chip-dot" style="background:var(--green-s3)"></span><span>🔁 Returning — booked before</span><strong>'+anaFmtInt(retC)+' <span class="ana-note">('+retPct+'%)</span></strong></div>'
         +'</div>'
         +'<div class="ana-note" style="margin-top:10px">New customers brought '+anaFmtInt(newJobs)+' job'+(newJobs!==1?'s':'')+' · returning brought '+anaFmtInt(retJobs)
         +(multi?' · '+anaFmtInt(multi)+' customer'+(multi!==1?'s':'')+' booked 2+ times this period':'')+'</div>'
@@ -745,13 +745,13 @@ function _renderAnalyticsWithJobs(dates,aJobs,bJobs){
         +'<span style="font-size:13px;font-weight:700;color:var(--text);">'+yr+'</span>'
         +'<span style="font-size:11px;color:var(--muted);">'+d.total.toLocaleString()+' jobs</span></div>'
         +'<div style="height:20px;border-radius:6px;overflow:hidden;display:flex;gap:1px;">'
-        +(binPct?'<div style="width:'+binPct+'%;background:var(--green-b2);display:flex;align-items:center;justify-content:center;"><span style="font-size:10px;font-weight:700;color:#fff;">'+binPct+'%</span></div>':'')
+        +(binPct?'<div style="width:'+binPct+'%;background:var(--accent);display:flex;align-items:center;justify-content:center;"><span style="font-size:10px;font-weight:700;color:#fff;">'+binPct+'%</span></div>':'')
         +(junkPct?'<div style="width:'+junkPct+'%;background:var(--c-junk);display:flex;align-items:center;justify-content:center;"><span style="font-size:10px;font-weight:700;color:#fff;">'+junkPct+'%</span></div>':'')
         +(otherPct>2?'<div style="width:'+otherPct+'%;background:#94a3b8;display:flex;align-items:center;justify-content:center;"><span style="font-size:10px;font-weight:700;color:#fff;">'+otherPct+'%</span></div>':'')
         +'</div></div>';
     }).join('')
     +'<div style="display:flex;gap:16px;margin-top:8px;flex-wrap:wrap;">'
-    +'<span class="ana-legend-item"><span class="ana-chip-dot" style="background:var(--green-b2)"></span>Bin Rental</span>'
+    +'<span class="ana-legend-item"><span class="ana-chip-dot" style="background:var(--accent)"></span>Bin Rental</span>'
     +'<span class="ana-legend-item"><span class="ana-chip-dot" style="background:var(--c-junk)"></span>Junk Removal</span>'
     +'<span class="ana-legend-item"><span class="ana-chip-dot" style="background:#94a3b8"></span>Other</span>'
     +'</div>';
@@ -785,7 +785,7 @@ function _renderAnalyticsWithJobs(dates,aJobs,bJobs){
         +'<span style="font-size:13px;font-weight:700;color:var(--text);">'+r.sz+'</span>'
         +'<span style="font-size:11px;color:var(--muted);">'+(r.fleet?rateStr+' rentals/bin/mo &nbsp;·&nbsp; ':'')+r.rentals.toLocaleString()+' rentals &nbsp;·&nbsp; '+r.fleet+' bins</span></div>'
         +'<div style="height:18px;background:var(--surface2);border-radius:6px;overflow:hidden;">'
-        +'<div style="height:100%;width:'+pct+'%;background:'+(sizeRamp[r.sz]||'var(--green-b2)')+';border-radius:6px;transition:width .6s ease;display:flex;align-items:center;padding-left:8px;">'
+        +'<div style="height:100%;width:'+pct+'%;background:'+(sizeRamp[r.sz]||'var(--accent)')+';border-radius:6px;transition:width .6s ease;display:flex;align-items:center;padding-left:8px;">'
         +(pct>18?'<span style="font-size:10px;font-weight:700;color:#fff;">'+rateStr+'x</span>':'')
         +'</div></div></div>';
     }).join('');
