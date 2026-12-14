@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '794';
+var APP_VERSION = '813';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -74,7 +74,7 @@ var JOB_KEY_MAP = {confirmed:'confirmed', emailSent:'email_sent', emailConfirmed
   recurring:'recurring', recurInterval:'recur_interval', materialType:'material_type',
   toolsNeeded:'tools_needed', swapCount:'swap_count', deposit:'deposit',
   depositPaid:'deposit_paid', editedBy:'edited_by', editedByEmail:'edited_by_email',
-  clientId:'client_cid', assignedCrewIds:'assigned_crew_ids', binWillCall:'bin_will_call',
+  clientId:'client_cid', assignedCrewIds:'assigned_crew_ids', binWillCall:'bin_will_call', wantedDate:'wanted_date',
   binLiveLoad:'bin_live_load',
   dropoffCrewId:'dropoff_crew_id', pickupCrewId:'pickup_crew_id', truckSize:'truck_size',
   poNumber:'po_number'};
@@ -330,6 +330,25 @@ function emptyStateHTML(icon, title, text){
     +'<div class="empty-state-title">'+title+'</div>'
     +'<div class="empty-state-text">'+text+'</div>'
     +'</div>';
+}
+
+// One of Jeff's Junk's little guys (the website mascots, assets/mascots). Only for
+// good-news moments — an empty list, a finished day — never as a row or button icon:
+// below ~80px their faces turn to mush, and on every row they'd be noise (v800).
+var MASCOT_SIZE = {junk:[237,240], bin:[399,240], truck:[392,240], 'truck-r':[392,240], couch:[285,240], computer:[240,240], dirt:[234,240]};
+function mascotHTML(name, height){
+  var sz = MASCOT_SIZE[name];
+  if(!sz) throw new Error('mascotHTML: no little guy called ' + name);
+  return '<img class="jj-mascot" src="assets/mascots/'+name+'.webp" alt="" draggable="false"'
+    +' width="'+Math.round(sz[0]*height/sz[1])+'" height="'+height+'">';
+}
+// The little guy on each Today's jobs group heading (v803): bin on drop-offs and pickups,
+// junk box, computer on quotes, couch on furniture, dirt pile on extra jobs. The two bin
+// groups share one guy, so each gets a small arrow (v807): down = set down, up = lifted away.
+function tjCatGuy(name, arrow){
+  var img = mascotHTML(name, 46);
+  if(!arrow) return img;
+  return '<span class="tj-guy-arrow">'+img+'<span class="tj-arrow" aria-hidden="true">'+arrow+'</span></span>';
 }
 
 // ── Skeleton loading helpers (Dribbble v18) ──
@@ -1021,7 +1040,7 @@ var sizeOrder = {'4 yard':0,'7 yard':1,'14 yard':2,'20 yard':3};
 // photo upload adds to its list — without them Job details said "Photos (0)" and an upload
 // wiped the job's other photos (fixed 2026-10-27). Edit (openEdit) does its own fresh select('*').
 // Partial jobs in memory must only be saved via patchJob(), never saveSingleJob.
-var JOB_LIST_COLS = 'job_id,service,status,name,names,phone,phones,emails,address,city,date,time,price,quoted_amount,est_duration_min,paid,notes,items,referral,confirmed,email_sent,no_email,bin_size,bin_duration,bin_dropoff,bin_dropoff_time,bin_pickup,bin_pickup_time,bin_instatus,bin_side,bin_bid,bin_live_load,bin_will_call,deposit,deposit_paid,etransfer_refund_sent,created_at,updated_at,created_by,edited_by,created_by_email,edited_by_email,pay_method,recurring,recur_interval,material_type,tools_needed,email_confirmed,swap_count,business_name,fb_date,fb_time,junk_date,junk_time,completed_by_vehicle,client_cid,assigned_crew_ids,dropoff_crew_id,pickup_crew_id,job_name,crew_size,tasks,po_number,completed,completed_at,truck_size,review_ask,review_asked_at,photos,internal_notes';
+var JOB_LIST_COLS = 'job_id,service,status,name,names,phone,phones,emails,address,city,date,time,price,quoted_amount,est_duration_min,paid,notes,items,referral,confirmed,email_sent,no_email,bin_size,bin_duration,bin_dropoff,bin_dropoff_time,bin_pickup,bin_pickup_time,bin_instatus,bin_side,bin_bid,bin_live_load,bin_will_call,wanted_date,deposit,deposit_paid,etransfer_refund_sent,created_at,updated_at,created_by,edited_by,created_by_email,edited_by_email,pay_method,recurring,recur_interval,material_type,tools_needed,email_confirmed,swap_count,business_name,fb_date,fb_time,junk_date,junk_time,completed_by_vehicle,client_cid,assigned_crew_ids,dropoff_crew_id,pickup_crew_id,job_name,crew_size,tasks,po_number,completed,completed_at,truck_size,review_ask,review_asked_at,photos,internal_notes';
 // Client columns. addresses MUST stay in this list: dbToClient falls back to deriving it from the
 // address text when it's absent, and any save writes that derivation back over the real list.
 var CLIENT_LIST_COLS ='cid,name,business_name,names,phone,phones,email,emails,address,addresses,city,referral,notes,internal_notes,photos,created_at,blacklisted,contractor,contact_person,playbook,billing_note,no_confirmation_needed,billable';
@@ -1064,6 +1083,7 @@ function dbToJob(r) {
     binSide:    r.bin_side   || '',
     binBid:     r.bin_bid    || '',
     binWillCall:r.bin_will_call || false,
+    wantedDate:r.wanted_date || '',
     binLiveLoad:r.bin_live_load || false,
     clientId:   r.client_cid || '',
     deposit:    r.deposit != null ? String(r.deposit) : '',
@@ -1244,6 +1264,7 @@ function jobToDb(j) {
     bin_side:    j.binSide     || '',
     bin_bid:     j.binBid      || '',
     bin_will_call: j.binWillCall || false,
+    wanted_date: j.wantedDate || null,
     bin_live_load: j.binLiveLoad || false,
     client_cid:  j.clientId    || '',
     deposit:     j.deposit !== '' && j.deposit != null ? parseFloat(j.deposit) : null,
@@ -1959,17 +1980,17 @@ async function loadJobsPage(page) {
     query = query.eq('completed', true);
   } else if (svcF === 'Cancelled') {
     query = query.eq('status', 'Cancelled');
-  } else if (svcF === 'Postponed') {
-    query = query.eq('status', 'Postponed');
+  } else if (svcF === 'Postponed' || svcF === 'Maybe') {
+    query = query.eq('status', svcF);
   } else if (svcF === 'Recurring') {
     query = query.eq('recurring', true);
   } else if (svcF && svcF !== 'all') {
     query = query.eq('service', svcF);
   }
-  // 4A: the "Active" Show mode hides completed + postponed jobs server-side
+  // 4A: the "Active" Show mode hides completed, postponed and maybe jobs server-side
   // (every job's status is a non-null string, so neq is safe here)
   if (jobShowF === 'active') {
-    query = query.eq('completed', false).neq('status', 'Postponed');
+    query = query.eq('completed', false).neq('status', 'Postponed').neq('status', 'Maybe');
   }
   // Apply status filter
   if (jobStatusF && jobStatusF !== 'all') {
@@ -2143,7 +2164,7 @@ async function aiJobSearch(){
   if(plan.item) query = query.ilike('items', '%' + plan.item + '%');
   if(plan.status === 'Cancelled' || plan.status === 'Postponed') query = query.eq('status', plan.status);
   else if(plan.status === 'Completed') query = query.eq('completed', true);
-  else if(plan.status === 'active') query = query.neq('status', 'Cancelled').neq('status', 'Postponed').eq('completed', false);
+  else if(plan.status === 'active') query = query.neq('status', 'Cancelled').neq('status', 'Postponed').neq('status', 'Maybe').eq('completed', false);
   // Dates: a job matches if ANY of its dates falls in the range — same rule as the
   // jobs page date filter. Only ISO dates from the plan are trusted into the query.
   var dOk = /^\d{4}-\d{2}-\d{2}$/;
@@ -3150,7 +3171,7 @@ function binSideLabel(side){
   var t=s.split(' ').map(function(w){return w.charAt(0).toUpperCase()+w.slice(1);}).join(' ');
   return (s==='left'||s==='right') ? t+' Side' : t;
 }
-function stb(s){if(s==='Cancelled')return '<span class="badge badge-cancelled">⚪ Cancelled</span>';if(s==='Postponed')return '<span class="badge badge-postponed">⏸ Postponed</span>';return '';}
+function stb(s){if(s==='Cancelled')return '<span class="badge badge-cancelled">⚪ Cancelled</span>';if(s==='Postponed')return '<span class="badge badge-postponed">⏸ Postponed</span>';if(s==='Maybe')return '<span class="badge badge-maybe">Maybe</span>';return '';}
 function sb(s){var cls={'Bin Rental':'svc-bin','Junk Removal':'svc-junk','Junk Quote':'svc-quote','Furniture Pickup':'svc-furn','Furniture Delivery':'svc-furn-del','Extra Jobs':'svc-landscaping'};return '<span class="service-badge '+(cls[s]||'')+'">'+s+'</span>';}
 function jid(id,svc){return '<span class="'+jobIdCls(id,svc)+'">'+id+'</span>';}
 
@@ -3178,16 +3199,13 @@ function setDashJobCountBadge(n){
   if(n>0){ el.textContent=n+' JOB'+(n===1?'':'S'); el.style.display='inline-flex'; }
   else { el.style.display='none'; }
 }
-// One flashy, color-coded count pill for the Today's Jobs subheader. Optional
-// onclick makes it an action chip (cursor + click handler).
-function dashCountChip(rgbCsv, color, icon, count, label, onclick){
+// One count pill for the Today's Jobs subheader. All the same quiet grey (v799,
+// Jake: "too many colours"): the job types keep their colour on the row stripes
+// below, so the pills don't repeat it. Optional onclick makes it an action chip.
+function dashCountChip(count, label, onclick){
   var click = onclick ? ' onclick="'+onclick+'"' : '';
-  var cursor = onclick ? 'cursor:pointer;' : '';
-  return '<span'+click+' style="'+cursor+'display:inline-flex;align-items:center;gap:5px;padding:4px 11px;border-radius:99px;'
-    +'background:rgba('+rgbCsv+',.12);border:1px solid rgba('+rgbCsv+',.4);color:'+color+';'
-    +'font-size:12px;line-height:1.4;white-space:nowrap">'
-    +icon+'<strong style="font-family:\'Bebas Neue\',sans-serif;font-size:16px;letter-spacing:.5px">'+count+'</strong>'
-    +'<span style="font-weight:600;opacity:.9">'+label+'</span></span>';
+  return '<span class="dash-count-chip'+(onclick?' act':'')+'"'+click+'>'
+    +'<strong>'+count+'</strong><span>'+label+'</span></span>';
 }
 // Builds the full chip row. Shared by both render paths so today + picked-date match.
 // calls = jobs needing a confirmation call (that day); emails = jobs whose email
@@ -3195,14 +3213,14 @@ function dashCountChip(rgbCsv, color, icon, count, label, onclick){
 function dashCountChipsHTML(c){
   var jump = "document.getElementById('card-today-jobs').scrollIntoView({behavior:'smooth',block:'start'})";
   var chips=[];
-  if(c.dropoffs)     chips.push(dashCountChip('8,145,178','#0891b2',iconTile('binDrop',{size:22}),c.dropoffs,'drop'+(c.dropoffs!==1?'s':'')));
-  if(c.pickups)      chips.push(dashCountChip('236,72,153','#ec4899',iconTile('binPickup',{size:22}),c.pickups,'pickup'+(c.pickups!==1?'s':'')));
-  if(c.junkRemovals) chips.push(dashCountChip('234,179,8','#a16207',iconTile('junk',{size:22,color:'yellow'}),c.junkRemovals,'junk'));
-  if(c.junkQuotes)   chips.push(dashCountChip('13,110,253','#0d6efd',iconTile('junkQuote',{size:22}),c.junkQuotes,'quote'+(c.junkQuotes!==1?'s':'')));
-  if(c.landscaping)  chips.push(dashCountChip('101,163,13','#65a30d',iconTile('landscaping',{size:22}),c.landscaping,'landscaping'));
-  if(c.furniture)    chips.push(dashCountChip('139,92,246','#8b5cf6',iconTile('furniture',{size:22}),c.furniture,'furniture'));
-  if(c.calls)        chips.push(dashCountChip('230,126,34','var(--warn)',iconTile('call',{size:22}),c.calls,'to call',jump));
-  if(c.emails)       chips.push(dashCountChip('20,184,166','#0d9488',iconTile('email',{size:22}),c.emails,'to email',jump));
+  if(c.dropoffs)     chips.push(dashCountChip(c.dropoffs,'drop'+(c.dropoffs!==1?'s':'')));
+  if(c.pickups)      chips.push(dashCountChip(c.pickups,'pickup'+(c.pickups!==1?'s':'')));
+  if(c.junkRemovals) chips.push(dashCountChip(c.junkRemovals,'junk'));
+  if(c.junkQuotes)   chips.push(dashCountChip(c.junkQuotes,'quote'+(c.junkQuotes!==1?'s':'')));
+  if(c.landscaping)  chips.push(dashCountChip(c.landscaping,'landscaping'));
+  if(c.furniture)    chips.push(dashCountChip(c.furniture,'furniture'));
+  if(c.calls)        chips.push(dashCountChip(c.calls,'to call',jump));
+  if(c.emails)       chips.push(dashCountChip(c.emails,'to email',jump));
   return chips.length
     ? '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:5px">'+chips.join('')+'</div>'
     : '<span style="color:var(--muted)">Nothing booked</span>';
@@ -3388,7 +3406,7 @@ async function refreshDashBinStats(){
       +odPill
       // Size sits in the corner rather than in the column, so the card gets
       // shorter by a whole line without the photo giving up any of its 180px.
-      +'<div style="position:absolute;top:7px;right:10px;z-index:1;font-family:\'Bebas Neue\',sans-serif;font-size:21px;letter-spacing:1px;line-height:1;color:var(--accent-warm)">'+s.replace(/\s*yard/i,' yd')+'</div>'
+      +'<div style="position:absolute;top:7px;right:10px;z-index:1;font-family:\'Bebas Neue\',sans-serif;font-size:21px;letter-spacing:1px;line-height:1;color:var(--text)">'+s.replace(/\s*yard/i,' yd')+'</div>'
       +'<img src="assets/'+imgKey+'.png?v=608" alt="'+s+' bin" style="position:relative;width:100%;max-width:320px;height:auto;margin-bottom:4px'+(isFull?';opacity:.35;filter:grayscale(.4)':'')+'">'
       +'<div style="position:relative;margin-top:8px;line-height:1"><span data-bincount="'+inY+'" data-binsize="'+s+'" style="font-family:\'Bebas Neue\',sans-serif;font-size:40px;color:'+numColor+'">'+(_binCountLast[s]==null?0:_binCountLast[s])+'</span></div>'
       +'<div style="position:relative;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;white-space:nowrap;color:'+(isLow?'var(--warn-ink)':'var(--muted)')+';margin-top:5px">'+(isFull?'all out':(isLow?'of '+tot+' — low':'of '+tot))+'</div>'
@@ -3430,14 +3448,15 @@ async function refreshDashBinStats(){
 // Sends nothing. Only sets the flag, which drops the job out of this list and out
 // of the morning brief, and puts a stamp where the Email button was so the next
 // person can see it was a decision rather than an oversight.
+// Two cards call this: "Needs to be emailed" (its rows are always in memory) and
+// "Entered Today" (its own query, so the job may not be). Either way both redraw.
 function markNoEmail(jobId){
   var j = jobs.find(function(x){ return x.id===jobId; });
-  if(!j) throw new Error('markNoEmail: job '+jobId+' not in memory');
-  j.noEmail = true;                       // local first so the list redraws immediately
-  renderNeedsYou();
+  if(j){ j.noEmail = true; renderNeedsYou(); }   // local first so the list redraws immediately
   patchJob(jobId, {noEmail:true}).then(function(r){
-    if(r.error){ j.noEmail=false; renderNeedsYou(); return; }   // patchJob already toasted
-    toast('Marked — no confirmation email needed for '+(j.name||jobId));
+    if(r.error){ if(j){ j.noEmail=false; renderNeedsYou(); } return; }   // patchJob already toasted
+    renderTodayBookings();
+    toast('Marked — no confirmation email needed'+(j&&j.name?' for '+j.name:''));
   });
 }
 
@@ -3456,10 +3475,12 @@ function needsEmailJobs(){
     if(j.status==='Cancelled' || j.service==='Extra Jobs') return false;
     if(j.service==='Bin Rental' && j.binInstatus==='pickedup') return false;
     var d=_needsEmailDate(j);
-    // Due within the next 7 days (or already due). noEmail jobs are a deliberate decision,
-    // not an outstanding task — a swap-out, or a customer taking two bins in a day. A
-    // customer marked "never needs a confirmation" has answered this for good.
-    return d && d<=sevenOut && !(j.emailSent||j.emailConfirmed||j.noEmail) && !_jjNoConfirmClient(j.clientId);
+    // Today through the next 7 days. Once the job's day has gone by, the confirmation's
+    // moment has gone with it — a junk quote visited yesterday or a removal already done
+    // doesn't need a "we're booked for…" email (Jake, 2026-12-10). noEmail jobs are a
+    // deliberate decision, not an outstanding task — a swap-out, or a customer taking two
+    // bins in a day. A customer marked "never needs a confirmation" has answered this for good.
+    return d && d>=today && d<=sevenOut && !(j.emailSent||j.emailConfirmed||j.noEmail) && !_jjNoConfirmClient(j.clientId);
   });
 }
 // Each service keeps its own date column; fall back to the plain date like the day list does.
@@ -3487,7 +3508,7 @@ function renderNeedsYou(){
   var items=needsEmailJobs().map(function(j){ return {j:j,kind:'email'}; });
   var doneToday=active.filter(function(j){
     var dropD=_needsEmailDate(j);
-    return dropD && dropD<=sevenOut && (j.emailSent||j.emailConfirmed);
+    return dropD && dropD>=today && dropD<=sevenOut && (j.emailSent||j.emailConfirmed);
   }).length;
   // Quotes visited in the last two weeks that are due a call (app-quote-followup.js).
   // They share this card rather than having their own, so the dashboard has one list
@@ -3502,7 +3523,7 @@ function renderNeedsYou(){
   var _flipSnap = window.JJMotion && JJMotion.snapRows ? JJMotion.snapRows(el) : null;
   if(!items.length && !quotes.length){
     el.innerHTML='<div class="chart-card" style="display:flex;align-items:center;gap:16px;padding:18px 20px;border-left:4px solid var(--accent-hero);background:linear-gradient(135deg,rgba(34,197,94,.14),var(--surface) 70%)">'
-      +'<span style="width:6px;height:38px;border-radius:99px;background:var(--accent-hero);flex:none"></span>'
+      +mascotHTML('junk',84)
       +'<div><div style="font-size:16px;font-weight:800;color:var(--accent-hover)">All caught up</div>'
       +'<div style="font-size:13px;color:var(--muted)">Every confirmation email is sent, and every recent quote has had a call.</div></div>'
     +'</div>';
@@ -3510,9 +3531,6 @@ function renderNeedsYou(){
   }
   var rowsHtml=items.map(function(it){
     var j=it.j;
-    // Line icon from JWGIcons, not emoji — the same set the sidebar uses, so the row
-    // reads as one visual language.
-    var icon=lineIcon('email',17,'#2563eb');
     // The name used to sit at the END of this string inside a single-line
     // ellipsis, so on a phone the row read "Send confirmation email — " and the
     // customer was gone. Name first at both widths, and the phone gets its own
@@ -3527,19 +3545,29 @@ function renderNeedsYou(){
     var daysUntil=dropD2?Math.round((new Date(dropD2+'T12:00:00').getTime()-new Date(today+'T12:00:00').getTime())/86400000):null;
     var whenTxt=daysUntil==null?'':daysUntil<=0?'today':daysUntil===1?'tomorrow':(daysUntil+' days');
     var nameHtml='<span class="ny-name">'+escHtml(j.name)+'</span>';
-    var titleHtml='<span class="ny-t-desk">'+nameHtml+' — send confirmation email</span>'
-      +'<span class="ny-t-phone">Send email · '+nameHtml+' · '+svcShort+(whenTxt?' · '+whenTxt:'')+'</span>';
+    // No address on the booking: say so, rather than offer a Send button that opens an
+    // empty To box (Jake, 2026-12-10). The way out is adding one, or "No email needed".
+    var noAddr=!jobEmail(j);
+    var titleHtml=noAddr
+      ? '<span class="ny-t-desk">'+nameHtml+' — no email on file</span>'
+        +'<span class="ny-t-phone">No email on file · '+nameHtml+' · '+svcShort+(whenTxt?' · '+whenTxt:'')+'</span>'
+      : '<span class="ny-t-desk">'+nameHtml+' — send confirmation email</span>'
+        +'<span class="ny-t-phone">Send email · '+nameHtml+' · '+svcShort+(whenTxt?' · '+whenTxt:'')+'</span>';
+    if(noAddr) szClean=(szClean?szClean+' · ':'')+'call them, or add one to the booking';
     var cdChip='';
     if(dropD2 && daysUntil!=null){
-      var cdc=daysUntil<=0?{bg:'#fdecee',fg:'var(--bad)'}:daysUntil===1?{bg:'#fff2e6',fg:'#c2410c'}:daysUntil<=3?{bg:'#fffbeb',fg:'var(--warn-ink)'}:{bg:'#f0fdf4',fg:'#16a34a'};
+      // Orange = needs doing soon; everything further out is plain grey. Due today is not
+      // late, so it is never red (v799: red on the dashboard means late, nothing else).
+      var cdc=daysUntil<=1?{bg:'#fff4ec',fg:'#c2410c'}:{bg:'#f1f3f2',fg:'var(--muted)'};
       var isBinJob=j.service==='Bin Rental';
       var cdTxt=daysUntil<=0?(isBinJob?'out today':'today'):daysUntil===1?(isBinJob?'out tomorrow':'tomorrow'):(new Date(dropD2+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'})+' · '+daysUntil+'d');
-      cdChip='<span style="display:inline-flex;align-items:center;gap:5px;flex:none;font-size:12px;font-weight:800;color:'+cdc.fg+';background:'+cdc.bg+';border-radius:8px;padding:6px 11px;white-space:nowrap">'+lineIcon('schedule',12,cdc.fg)+cdTxt+'</span>';
+      cdChip='<span style="display:inline-flex;align-items:center;gap:5px;flex:none;font-size:12px;font-weight:800;color:'+cdc.fg+';background:'+cdc.bg+';border-radius:8px;padding:6px 11px;white-space:nowrap">'+cdTxt+'</span>';
     }
-    var action='<button class="djj-btn green" onclick="event.stopPropagation();openEmailModal(\''+j.id+'\')" style="font-size:13px;padding:9px 18px;border-radius:9px">'+(isSwapDrop(j)?'Send swap-out email':'Send email')+'</button>'
+    var action=(noAddr
+        ? '<button onclick="event.stopPropagation();openEdit(\''+j.id+'\')" style="flex:none;background:var(--surface);border:1.5px solid var(--border);color:var(--text);font-family:inherit;font-size:13px;font-weight:700;padding:8px 13px;border-radius:9px;cursor:pointer;white-space:nowrap">Add email</button>'
+        : '<button class="djj-btn green" onclick="event.stopPropagation();openEmailModal(\''+j.id+'\')" style="font-size:13px;padding:9px 18px;border-radius:9px">'+(isSwapDrop(j)?'Send swap-out email':'Send email')+'</button>')
       +'<button title="This one doesn\'t need a confirmation email — for example a customer taking more than one bin today" onclick="event.stopPropagation();markNoEmail(\''+j.id+'\')" style="flex:none;background:var(--surface);border:1.5px solid var(--border);color:var(--muted);font-family:inherit;font-size:13px;font-weight:700;padding:8px 13px;border-radius:9px;cursor:pointer;white-space:nowrap">No email needed</button>';
-    return '<div class="ny-row" data-nyk="'+j.id+':email" style="display:flex;align-items:center;gap:14px;background:#f9fbfd;border:1px solid var(--border);border-left:3px solid #2563eb;border-radius:12px;padding:13px 16px;margin-bottom:7px">'
-      +'<span style="flex:none;width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:17px;background:#eaf2ff">'+icon+'</span>'
+    return '<div class="ny-row" data-nyk="'+j.id+':email" style="display:flex;align-items:center;gap:14px;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:13px 16px;margin-bottom:7px">'
       +'<div style="flex:1;min-width:0"><div class="ny-title" style="font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+titleHtml+'</div><div class="ny-meta" style="font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+szClean+'</div></div>'
       +cdChip
       +'<div class="ny-actions">'+action+'</div>'
@@ -4199,7 +4227,7 @@ async function refreshDashJobs(){
   if(card) card.className = 'chart-card urgency-neutral';
 
   // Render job rows — column-aligned grid layout
-  function makeCat(title,color,list,isPickup,icon,anchorId,mOrder){
+  function makeCat(title,list,isPickup,icon,anchorId,mOrder){
     if(!list.length) return '';
     var showConfirm = isPickup || title.indexOf('Furniture')>=0;
     list = list.slice().sort(function(a,b){
@@ -4213,12 +4241,10 @@ async function refreshDashJobs(){
       if(ta && !tb) return -1; if(!ta && tb) return 1;
       if(ta && tb) return ta.localeCompare(tb); return 0;
     });
-    // --tjc carries the section's service colour so the desktop rule under the
-    // header can draw in it. Everything else about the header is unchanged; its
-    // layout moved to .tj-cat-hd in style.css so the desktop block can retune the
-    // padding without an inline style beating it.
-    return '<div class="tj-cat" id="'+anchorId+'" data-mo="'+mOrder+'" style="--tjc:'+color+'">'
-      +'<div class="tj-cat-hd" style="color:'+svcInk(color)+'">'+(icon||'')+'<span>'+title+'</span><span style="font-family:Inter,sans-serif;font-size:11px;font-weight:700;background:rgba(0,0,0,.06);border-radius:10px;padding:1px 8px">'+list.length+'</span></div>'
+    // No group colour (v805): the little guy on the heading says which group it
+    // is, so the heading rule and row edges stay grey like the rest of the page.
+    return '<div class="tj-cat" id="'+anchorId+'" data-mo="'+mOrder+'">'
+      +'<div class="tj-cat-hd">'+(icon||'')+'<span>'+title+'</span><span style="font-family:Inter,sans-serif;font-size:11px;font-weight:700;background:rgba(0,0,0,.06);border-radius:10px;padding:1px 8px">'+list.length+'</span></div>'
       +list.map(function(j){
         var cfm=j.confirmed, isBin=j.service==='Bin Rental';
         // A live load only ever shows on the drop-off side (one truck visit), so its
@@ -4228,13 +4254,11 @@ async function refreshDashJobs(){
                : (j.service==='Furniture Delivery'||j.service==='Furniture Pickup') ? j.fbTime
                : (j.service==='Junk Removal'||j.service==='Junk Quote'||j.service==='Extra Jobs') ? j.junkTime : '';
         var timeStr = st ? ft(st) : '';
-        var timeCell = timeStr ? '<span class="tjr2-time" style="color:'+svcInk(color)+'">'+timeStr+'</span>' : '';
-        var _cc=_cityColor(j.city);
-        var cityChip = (j.city&&_cc) ? '<span class="djj-city" style="background:'+_cc.bg+';color:'+_cc.fg+'">'+escHtml(j.city)+'</span>' : '';
+        var timeCell = timeStr ? '<span class="tjr2-time">'+timeStr+'</span>' : '';
+        var cityChip = j.city ? '<span class="djj-city">'+escHtml(j.city)+'</span>' : '';
         var bizChip  = j.businessName ? '<span class="djj-biz" style="display:inline-flex;align-items:center;gap:4px">'+lineIcon('clients',11)+escHtml(j.businessName)+'</span>' : '';
-        var rgbCsv = _hexOrRgbToRgbCsv(color) || '34,197,94';
         var durStr = (j.service==='Junk Removal'||j.service==='Extra Jobs'||j.service==='Furniture Delivery'||j.service==='Furniture Pickup') ? fmtDur(j.estDurationMin) : '';
-        var durChip = durStr ? '<span style="font-size:10px;font-weight:700;color:'+svcInk(color)+';background:rgba('+rgbCsv+',.10);border:1px solid '+color+';border-radius:5px;padding:1px 6px;white-space:nowrap;flex-shrink:0;letter-spacing:0.3px">⏱ '+durStr+'</span>' : '';
+        var durChip = durStr ? '<span class="djj-dur">⏱ '+durStr+'</span>' : '';
         // Landscaping: surface the job name + crew so jobs are distinguishable without tapping in.
         var landChip = '';
         if(j.service==='Extra Jobs'){
@@ -4253,25 +4277,24 @@ async function refreshDashJobs(){
           // not the norm, so it only appears once someone has set it on the booking —
           // otherwise every pickup would carry a chip that says nothing. Tap to change.
           if(isPickLeg && j.truckSize){
-            var tcol = j.truckSize==='BIG' ? '#8b5cf6' : '#0ea5e9';
-            binBadge += '<span class="tjr2-bin assigned" title="Tap to change or clear" style="cursor:pointer;color:'+tcol+';border-color:'+tcol+'" onclick="cycleTruckSize(\''+j.id+'\',event)">🚚 '+j.truckSize+'</span>';
+            binBadge += '<span class="tjr2-bin assigned" title="Tap to change or clear" style="cursor:pointer" onclick="cycleTruckSize(\''+j.id+'\',event)">🚚 '+j.truckSize+'</span>';
           }
         }
         var btns='';
         // Nothing to assign on a live load — the bin stays on the truck.
-        if(isBin && !isPickup && !j.binBid && !j.binLiveLoad) btns+='<button class="djj-btn assign" onclick="openAssignBinPicker(\''+j.id+'\');event.stopPropagation()">'+lineIcon('binDrop',14)+' Assign</button>';
+        if(isBin && !isPickup && !j.binBid && !j.binLiveLoad) btns+='<button class="djj-btn assign" onclick="openAssignBinPicker(\''+j.id+'\');event.stopPropagation()">Assign</button>';
         if(isBin && isPickLeg){ btns+=(j.binInstatus==='pickedup')
           ? '<button class="djj-btn done" title="Click to undo" onclick="markDropped(\''+j.id+'\');event.stopPropagation()">✓ Picked up</button>'
           : '<button class="djj-btn pickup" onclick="markPickedUp(\''+j.id+'\',event);event.stopPropagation()">→ Pick up</button>'; }
         if(!cfm && ((isBin&&isPickLeg)||j.service==='Furniture Pickup'||j.service==='Furniture Delivery'))
-          btns+='<button class="djj-btn confirm" onclick="confirmJob(\''+j.id+'\',event);event.stopPropagation()">'+lineIcon('call',14)+' Confirm</button>';
+          btns+='<button class="djj-btn confirm" onclick="confirmJob(\''+j.id+'\',event);event.stopPropagation()">Confirm</button>';
         if(j.service!=='Extra Jobs') btns+=(j.emailSent||j.emailConfirmed)
           ? '<button class="djj-btn done" title="Email sent — view/resend" onclick="event.stopPropagation();openEmailModal(\''+j.id+'\')">✓ Sent</button>'
-          : '<button class="djj-btn email" title="Send email" onclick="event.stopPropagation();openEmailModal(\''+j.id+'\')">'+lineIcon('email',14)+' Email</button>';
+          : '<button class="djj-btn email" title="Send email" onclick="event.stopPropagation();openEmailModal(\''+j.id+'\')">Email</button>';
         // Print straight from the row — the morning's paperwork without opening each job.
-        btns+='<button class="djj-btn" title="Print the work order for this job" onclick="printJobForm(\''+j.id+'\',event)">'+lineIcon('print',14)+'</button>';
+        btns+='<button class="djj-btn print" title="Print the work order for this job" onclick="printJobForm(\''+j.id+'\',event)">'+lineIcon('print',14)+'</button>';
         var crewLeg = isBin ? (isPickup?'pickup':'dropoff') : null;
-        return '<div class="tjr2'+(timeStr?' fixed':'')+'" style="--tjr-c:'+color+'" onclick="openDetail(\''+j.id+'\')">'
+        return '<div class="tjr2'+(timeStr?' fixed':'')+'" onclick="openDetail(\''+j.id+'\')">'
           +'<div style="display:flex;flex:none;align-items:center">'+jobCrewAvatarsHTML(j,crewLeg)+'</div>'+timeCell
           +'<div class="djj-main"><div style="display:flex;align-items:center;gap:8px;min-width:0"><span class="djj-name">'+escHtml(j.name)+'</span>'+(j.binLiveLoad?liveLoadBadge():'')+cityChip+bizChip+durChip+landChip+'</div>'+(addr?'<div class="djj-sub">'+escHtml(addr)+'</div>':'')+'</div>'
           +'<div class="tjr2-binslot">'+binBadge+'</div>'
@@ -4286,12 +4309,12 @@ async function refreshDashJobs(){
   // below the taller side. tjFlow() emits nothing when both sides are empty, so
   // an empty day still falls through to the empty state below.
   var html = tjFlow(
-    makeCat('Bin Drop-offs','#0891b2',dayDropoffs,false,iconTile('binDrop',{size:24}),'dcat-dropoffs',1)
-    + makeCat('Junk Removals','#eab308',junkRemovals,false,iconTile('junk',{size:24,color:'yellow'}),'dcat-junk',3)
-    + makeCat('Junk Quotes','#0d6efd',junkQuotes,false,iconTile('junkQuote',{size:24}),'dcat-quotes',4),
-    makeCat('Bin Pickups','#ec4899',dayPickups,true,iconTile('binPickup',{size:24}),'dcat-pickups',2)
-    + makeCat('Furniture Pickups','#8b5cf6',furnPickups,false,iconTile('furniture',{size:24}),'dcat-furniture',5)
-    + makeCat('Extra Jobs','#65a30d',landscaping,false,iconTile('landscaping',{size:24}),'dcat-extra',6));
+    makeCat('Bin Drop-offs',dayDropoffs,false,tjCatGuy('bin','↓'),'dcat-dropoffs',1)
+    + makeCat('Junk Removals',junkRemovals,false,tjCatGuy('junk'),'dcat-junk',3)
+    + makeCat('Junk Quotes',junkQuotes,false,tjCatGuy('computer'),'dcat-quotes',4),
+    makeCat('Bin Pickups',dayPickups,true,tjCatGuy('bin','↑'),'dcat-pickups',2)
+    + makeCat('Furniture Pickups',furnPickups,false,tjCatGuy('couch'),'dcat-furniture',5)
+    + makeCat('Extra Jobs',landscaping,false,tjCatGuy('dirt'),'dcat-extra',6));
 
   // A newer click already went out while this one was fetching — its answer is the
   // one that belongs on screen, so drop this instead of overwriting the right day.
@@ -4307,7 +4330,8 @@ async function refreshDashJobs(){
   });
 
   document.getElementById('dash-today-jobs').innerHTML = html
-    || '<div style="color:var(--muted);font-size:13px;padding:12px;text-align:center">No jobs on this date</div>';
+    || emptyStateHTML(mascotHTML('truck',110),'No jobs on this date','Nothing booked for this day. Pick another day with the arrows.');
+  renderDayRoad(dateS);
   renderFbCollect(dateS);   // Furniture Bank Toronto collection line / next-date chip (app-fbcollect.js)
 }
 var dragJobId=null; // week-strip chip being dragged
@@ -4904,7 +4928,7 @@ async function renderDash(bg){
   if(todayCard) todayCard.className = 'chart-card urgency-neutral';
 
   // ── TODAY'S JOBS — full detail, actionable rows ───────────
-  function makeTodayCat(title,color,list,isPickup,icon,anchorId,mOrder){
+  function makeTodayCat(title,list,isPickup,icon,anchorId,mOrder){
     if(!list.length) return '';
     var showConfirm = isPickup || title.indexOf('Furniture')>=0;
     list = list.slice().sort(function(a,b){
@@ -4918,12 +4942,10 @@ async function renderDash(bg){
       if(ta && !tb) return -1; if(!ta && tb) return 1;
       if(ta && tb) return ta.localeCompare(tb); return 0;
     });
-    // --tjc carries the section's service colour so the desktop rule under the
-    // header can draw in it. Everything else about the header is unchanged; its
-    // layout moved to .tj-cat-hd in style.css so the desktop block can retune the
-    // padding without an inline style beating it.
-    return '<div class="tj-cat" id="'+anchorId+'" data-mo="'+mOrder+'" style="--tjc:'+color+'">'
-      +'<div class="tj-cat-hd" style="color:'+svcInk(color)+'">'+(icon||'')+'<span>'+title+'</span><span style="font-family:Inter,sans-serif;font-size:11px;font-weight:700;background:rgba(0,0,0,.06);border-radius:10px;padding:1px 8px">'+list.length+'</span></div>'
+    // No group colour (v805): the little guy on the heading says which group it
+    // is, so the heading rule and row edges stay grey like the rest of the page.
+    return '<div class="tj-cat" id="'+anchorId+'" data-mo="'+mOrder+'">'
+      +'<div class="tj-cat-hd">'+(icon||'')+'<span>'+title+'</span><span style="font-family:Inter,sans-serif;font-size:11px;font-weight:700;background:rgba(0,0,0,.06);border-radius:10px;padding:1px 8px">'+list.length+'</span></div>'
       +list.map(function(j){
         var cfm=j.confirmed, isBin=j.service==='Bin Rental';
         // A live load only ever shows on the drop-off side (one truck visit), so its
@@ -4933,13 +4955,11 @@ async function renderDash(bg){
                : (j.service==='Furniture Delivery'||j.service==='Furniture Pickup') ? j.fbTime
                : (j.service==='Junk Removal'||j.service==='Junk Quote'||j.service==='Extra Jobs') ? j.junkTime : '';
         var timeStr = st ? ft(st) : '';
-        var timeCell = timeStr ? '<span class="tjr2-time" style="color:'+svcInk(color)+'">'+timeStr+'</span>' : '';
-        var _cc=_cityColor(j.city);
-        var cityChip = (j.city&&_cc) ? '<span class="djj-city" style="background:'+_cc.bg+';color:'+_cc.fg+'">'+escHtml(j.city)+'</span>' : '';
+        var timeCell = timeStr ? '<span class="tjr2-time">'+timeStr+'</span>' : '';
+        var cityChip = j.city ? '<span class="djj-city">'+escHtml(j.city)+'</span>' : '';
         var bizChip  = j.businessName ? '<span class="djj-biz" style="display:inline-flex;align-items:center;gap:4px">'+lineIcon('clients',11)+escHtml(j.businessName)+'</span>' : '';
-        var rgbCsv = _hexOrRgbToRgbCsv(color) || '34,197,94';
         var durStr = (j.service==='Junk Removal'||j.service==='Extra Jobs'||j.service==='Furniture Delivery'||j.service==='Furniture Pickup') ? fmtDur(j.estDurationMin) : '';
-        var durChip = durStr ? '<span style="font-size:10px;font-weight:700;color:'+svcInk(color)+';background:rgba('+rgbCsv+',.10);border:1px solid '+color+';border-radius:5px;padding:1px 6px;white-space:nowrap;flex-shrink:0;letter-spacing:0.3px">⏱ '+durStr+'</span>' : '';
+        var durChip = durStr ? '<span class="djj-dur">⏱ '+durStr+'</span>' : '';
         // Landscaping: surface the job name + crew so jobs are distinguishable without tapping in.
         var landChip = '';
         if(j.service==='Extra Jobs'){
@@ -4958,25 +4978,24 @@ async function renderDash(bg){
           // not the norm, so it only appears once someone has set it on the booking —
           // otherwise every pickup would carry a chip that says nothing. Tap to change.
           if(isPickLeg && j.truckSize){
-            var tcol = j.truckSize==='BIG' ? '#8b5cf6' : '#0ea5e9';
-            binBadge += '<span class="tjr2-bin assigned" title="Tap to change or clear" style="cursor:pointer;color:'+tcol+';border-color:'+tcol+'" onclick="cycleTruckSize(\''+j.id+'\',event)">🚚 '+j.truckSize+'</span>';
+            binBadge += '<span class="tjr2-bin assigned" title="Tap to change or clear" style="cursor:pointer" onclick="cycleTruckSize(\''+j.id+'\',event)">🚚 '+j.truckSize+'</span>';
           }
         }
         var btns='';
         // Nothing to assign on a live load — the bin stays on the truck.
-        if(isBin && !isPickup && !j.binBid && !j.binLiveLoad) btns+='<button class="djj-btn assign" onclick="openAssignBinPicker(\''+j.id+'\');event.stopPropagation()">'+lineIcon('binDrop',14)+' Assign</button>';
+        if(isBin && !isPickup && !j.binBid && !j.binLiveLoad) btns+='<button class="djj-btn assign" onclick="openAssignBinPicker(\''+j.id+'\');event.stopPropagation()">Assign</button>';
         if(isBin && isPickLeg){ btns+=(j.binInstatus==='pickedup')
           ? '<button class="djj-btn done" title="Click to undo" onclick="markDropped(\''+j.id+'\');event.stopPropagation()">✓ Picked up</button>'
           : '<button class="djj-btn pickup" onclick="markPickedUp(\''+j.id+'\',event);event.stopPropagation()">→ Pick up</button>'; }
         if(!cfm && ((isBin&&isPickLeg)||j.service==='Furniture Pickup'||j.service==='Furniture Delivery'))
-          btns+='<button class="djj-btn confirm" onclick="confirmJob(\''+j.id+'\',event);event.stopPropagation()">'+lineIcon('call',14)+' Confirm</button>';
+          btns+='<button class="djj-btn confirm" onclick="confirmJob(\''+j.id+'\',event);event.stopPropagation()">Confirm</button>';
         if(j.service!=='Extra Jobs') btns+=(j.emailSent||j.emailConfirmed)
           ? '<button class="djj-btn done" title="Email sent — view/resend" onclick="event.stopPropagation();openEmailModal(\''+j.id+'\')">✓ Sent</button>'
-          : '<button class="djj-btn email" title="Send email" onclick="event.stopPropagation();openEmailModal(\''+j.id+'\')">'+lineIcon('email',14)+' Email</button>';
+          : '<button class="djj-btn email" title="Send email" onclick="event.stopPropagation();openEmailModal(\''+j.id+'\')">Email</button>';
         // Print straight from the row — the morning's paperwork without opening each job.
-        btns+='<button class="djj-btn" title="Print the work order for this job" onclick="printJobForm(\''+j.id+'\',event)">'+lineIcon('print',14)+'</button>';
+        btns+='<button class="djj-btn print" title="Print the work order for this job" onclick="printJobForm(\''+j.id+'\',event)">'+lineIcon('print',14)+'</button>';
         var crewLeg = isBin ? (isPickup?'pickup':'dropoff') : null;
-        return '<div class="tjr2'+(timeStr?' fixed':'')+'" style="--tjr-c:'+color+'" onclick="openDetail(\''+j.id+'\')">'
+        return '<div class="tjr2'+(timeStr?' fixed':'')+'" onclick="openDetail(\''+j.id+'\')">'
           +'<div style="display:flex;flex:none;align-items:center">'+jobCrewAvatarsHTML(j,crewLeg)+'</div>'+timeCell
           +'<div class="djj-main"><div style="display:flex;align-items:center;gap:8px;min-width:0"><span class="djj-name">'+escHtml(j.name)+'</span>'+(j.binLiveLoad?liveLoadBadge():'')+cityChip+bizChip+durChip+landChip+'</div>'+(addr?'<div class="djj-sub">'+escHtml(addr)+'</div>':'')+'</div>'
           +'<div class="tjr2-binslot">'+binBadge+'</div>'
@@ -4987,12 +5006,12 @@ async function renderDash(bg){
   // The same two columns as refreshDashJobs, in the same order. Both paths must
   // match or the layout would jump when the date picker moves off today.
   var todayHtml = tjFlow(
-    makeTodayCat('Bin Drop-offs','#0891b2',todayBinDropoffs,false,iconTile('binDrop',{size:24}),'dcat-dropoffs',1)
-    + makeTodayCat('Junk Removals','#eab308',todayJunkRemovals,false,iconTile('junk',{size:24,color:'yellow'}),'dcat-junk',3)
-    + makeTodayCat('Junk Quotes','#0d6efd',todayJunkQuotes,false,iconTile('junkQuote',{size:24}),'dcat-quotes',4),
-    makeTodayCat('Bin Pickups','#ec4899',todayBinPickups,true,iconTile('binPickup',{size:24}),'dcat-pickups',2)
-    + makeTodayCat('Furniture Pickups','#8b5cf6',todayFurnPickups,false,iconTile('furniture',{size:24}),'dcat-furniture',5)
-    + makeTodayCat('Extra Jobs','#65a30d',todayLandscaping,false,iconTile('landscaping',{size:24}),'dcat-extra',6));
+    makeTodayCat('Bin Drop-offs',todayBinDropoffs,false,tjCatGuy('bin','↓'),'dcat-dropoffs',1)
+    + makeTodayCat('Junk Removals',todayJunkRemovals,false,tjCatGuy('junk'),'dcat-junk',3)
+    + makeTodayCat('Junk Quotes',todayJunkQuotes,false,tjCatGuy('computer'),'dcat-quotes',4),
+    makeTodayCat('Bin Pickups',todayBinPickups,true,tjCatGuy('bin','↑'),'dcat-pickups',2)
+    + makeTodayCat('Furniture Pickups',todayFurnPickups,false,tjCatGuy('couch'),'dcat-furniture',5)
+    + makeTodayCat('Extra Jobs',todayLandscaping,false,tjCatGuy('dirt'),'dcat-extra',6));
 
   if(typeof mSetDaySummary==='function') mSetDaySummary({
     dropoffs: todayBinDropoffs.length, pickups: todayBinPickups.length,
@@ -5001,7 +5020,8 @@ async function renderDash(bg){
     calls: unconfirmedToday, emails: emailsToday
   });
   document.getElementById('dash-today-jobs').innerHTML = todayHtml
-    ||emptyStateHTML('📅','No Jobs Today','Nothing scheduled. Hit "+ New Job" to add one.');
+    ||emptyStateHTML(mascotHTML('truck',110),'No Jobs Today','Nothing scheduled. Hit "+ New Job" to add one.');
+  renderDayRoad(todayS);
   renderFbCollect(todayS);   // Furniture Bank Toronto collection line / next-date chip (app-fbcollect.js)
 
   renderWillCallCard();
@@ -5018,6 +5038,7 @@ async function renderDash(bg){
   renderWeekCal();
   renderDashBinsOut();
   renderPossibleJobs();
+  renderMaybeJobs();   // the Maybe folder (app-maybe.js)
 
   // If the user has the picker on a non-today date (e.g. assigning crew to
   // tomorrow's jobs), the dash-today-jobs panel was just overwritten with
@@ -5041,7 +5062,7 @@ var _possibleJobs = [];
 async function renderPossibleJobs(){
   var card=document.getElementById('card-possible-jobs');
   if(!card) return;
-  var r=await db.from('jobs').select('*').eq('service','Extra Jobs').is('junk_date',null).is('date',null).neq('status','Cancelled');
+  var r=await db.from('jobs').select('*').eq('service','Extra Jobs').is('junk_date',null).is('date',null).neq('status','Cancelled').neq('status','Maybe');
   var list=(r.data||[]).map(dbToJob).filter(function(j){return !j.completed;});
   list.forEach(function(j){ if(!jobs.find(function(x){return x.id===j.id;})) jobs.push(j); });
   list.sort(function(a,b){ return (a.createdAt||'').localeCompare(b.createdAt||''); });
@@ -5110,7 +5131,7 @@ function renderPossibleJobsList(){
 // Dedicated page for the landscaping division: Possible (undated) / Scheduled (dated)
 // / Completed, each as cards. Mark Completed, Reopen, Print, and Schedule live here.
 async function renderLandscapingPage(){
-  var r = await db.from('jobs').select('*').eq('service','Extra Jobs').neq('status','Cancelled');
+  var r = await db.from('jobs').select('*').eq('service','Extra Jobs').neq('status','Cancelled').neq('status','Maybe');
   var list = (r.data||[]).map(dbToJob);
   list.forEach(function(j){ if(!jobs.find(function(x){return x.id===j.id;})) jobs.push(j); });
   var possible  = list.filter(function(j){ return !j.completed && !j.junkDate && !j.date; });
@@ -5214,13 +5235,13 @@ async function renderWillCallCard(){
   var listEl=document.getElementById('dash-will-call-list');
   var countEl=document.getElementById('dash-will-call-count');
   if(!listEl)return;
-  var r=await db.from('jobs').select('*').eq('service','Bin Rental').eq('bin_will_call',true).neq('bin_instatus','pickedup').neq('status','Cancelled').order('bin_pickup');
+  var r=await db.from('jobs').select('*').eq('service','Bin Rental').eq('bin_will_call',true).neq('bin_instatus','pickedup').neq('status','Cancelled').neq('status','Maybe').order('bin_pickup');
   var wcJobs=(r.data||[]).map(dbToJob);
   // Merge into local jobs array so action buttons (openDetail, etc.) work
   wcJobs.forEach(function(j){ if(!jobs.find(function(x){return x.id===j.id;})) jobs.push(j); });
   if(countEl) countEl.textContent = "Contractors call us when the bin's ready · no set pickup date";
   if(!wcJobs.length){
-    listEl.innerHTML='<div style="grid-column:1/-1;padding:18px 20px;font-size:13px;color:var(--muted);font-style:italic">No jobs waiting on a customer call.</div>';
+    listEl.innerHTML='<div style="grid-column:1/-1">'+emptyStateHTML(mascotHTML('couch',96),'No one waiting on a call','No will-call bins are out right now.')+'</div>';
     return;
   }
   var rows=wcJobs.map(function(j){
@@ -5237,8 +5258,8 @@ async function renderWillCallCard(){
     var bizChip=j.businessName?'<span class="djj-biz" style="display:inline-flex;align-items:center;gap:4px">'+lineIcon('clients',11)+_esc(j.businessName)+'</span>':'';
     var phoneBtn=j.phone?'<a href="tel:'+_esc(j.phone)+'" class="djj-btn call" onclick="event.stopPropagation()" style="text-decoration:none">'+lineIcon('call',13)+' '+_esc(j.phone)+'</a>':'';
     var schedBtn='<button class="djj-btn green" onclick="scheduleWillCallPickup(\''+j.id+'\',event);event.stopPropagation()">📅 Schedule</button>';
-    return '<div class="djj-row" style="--djj-c:var(--warn)" onclick="openDetail(\''+j.id+'\')">'
-      +'<span style="flex:none;width:30px;height:30px;border-radius:8px;background:#f3f0fb;color:#7c3aed;display:flex;align-items:center;justify-content:center">'+lineIcon('clients',15,'#7c3aed')+'</span>'
+    return '<div class="djj-row" onclick="openDetail(\''+j.id+'\')">'
+      +'<span style="flex:none;width:30px;height:30px;border-radius:8px;background:#f1f3f2;display:flex;align-items:center;justify-content:center">'+lineIcon('clients',15,'var(--muted)')+'</span>'
       +'<div class="djj-main"><div style="display:flex;align-items:center;gap:8px;min-width:0"><span class="djj-name">'+_esc(j.name)+'</span>'+bizChip+'</div>'+(detail?'<div class="djj-sub">'+detail+'</div>':'')+'</div>'
       +daysPill
       +phoneBtn
@@ -5287,9 +5308,9 @@ async function renderDashBinsOut(){
   var nAttn=droppedJobs.filter(function(j){return j._attn;}).length;
   el.setAttribute('data-attn', nAttn);
   var sub=document.getElementById('dash-bins-out-sub');
-  if(sub) sub.innerHTML = nOut+' out · grouped by size'+(nAttn?' · <span style="color:var(--bad);font-weight:700;display:inline-flex;align-items:center;gap:4px">'+lineIcon('damage',12,'var(--bad)')+nAttn+' need attention</span>':'');
+  if(sub) sub.innerHTML = nOut+' out · grouped by size'+(nAttn?' · <span style="color:var(--bad);font-weight:700;display:inline-flex;align-items:center;gap:4px">'+nAttn+' need attention</span>':'');
   if(!nOut){
-    el.innerHTML=emptyStateHTML('<span style="color:var(--accent)">'+_svgIcon('home',40)+'</span>','All Bins Home','Every bin is back in the yard. Ready for the next job.');
+    el.innerHTML=emptyStateHTML(mascotHTML('bin',110),'All Bins Home','Every bin is back in the yard. Ready for the next job.');
     return;
   }
   // Overdue / long-out bins are the only actionable thing in here, so they come
@@ -5311,10 +5332,12 @@ async function renderDashBinsOut(){
   var sizeKeys=Object.keys(grouped).sort(function(a,b){return (sizeOrder.indexOf(a)===-1?99:sizeOrder.indexOf(a))-(sizeOrder.indexOf(b)===-1?99:sizeOrder.indexOf(b));});
   function binRow(j){
     var attn=j._attn, hasBin=!!j.binBid;
+    // Red is for late only (v799): past its pickup date, or a will-call with no pickup
+    // booked. A bin that's simply been out a week stays in this list, but in plain ink.
+    var late=attn && (j._overdue || (j.binWillCall && !j.binPickup));
     var bidTxt=hasBin?('#'+_esc(j.binBid)):'no bin';
-    var bidColor=attn?'var(--bad)':(hasBin?'#9aa39b':'#0d6efd');
-    var cc=(typeof _cityColor==='function')?_cityColor(j.city):null;
-    var cityChip=(j.city&&cc)?'<span class="djj-city" style="background:'+cc.bg+';color:'+cc.fg+'">'+_esc(j.city)+'</span>':'';
+    var bidColor=late?'var(--bad)':(!hasBin?'var(--accent-warm)':(attn?'var(--text)':'#9aa39b'));
+    var cityChip=j.city?'<span class="djj-city">'+_esc(j.city)+'</span>':'';
     var bizChip=j.businessName?'<span class="djj-biz" style="display:inline-flex;align-items:center;gap:4px">'+lineIcon('clients',11)+_esc(j.businessName)+'</span>':'';
     var addr=j.address?_esc(j.address.split(',')[0]):'';
     // "Overdue by 3 days" and "overdue by 65 days" used to read identically here, which
@@ -5323,7 +5346,7 @@ async function renderDashBinsOut(){
     // status nobody updated, so it says so — and it says whether a bin is even attached,
     // because that was the giveaway: of 51 bins out, his was the only one without one.
     var subLine = attn
-      ? lineIcon('damage',12,'currentColor')+' '+(j._overdue
+      ? (j._overdue
           ? (j._overdueDays>=14
               ? 'overdue '+j._overdueDays+' days — was this actually picked up?'
                 + (j.binBid?'':' · no bin assigned')
@@ -5335,11 +5358,11 @@ async function renderDashBinsOut(){
       : [addr,(j.binWillCall?'will call':(j.binPickup?'pickup '+fd(j.binPickup):''))].filter(Boolean).join(' · ');
     var daysPill='<span class="djj-days'+(j._days>=14?' over':'')+'">out '+j._days+' day'+(j._days===1?'':'s')+'</span>';
     var phoneBtn=j.phone?'<a href="tel:'+_esc(j.phone)+'" class="djj-btn call" onclick="event.stopPropagation()" style="text-decoration:none;display:inline-flex;align-items:center;gap:5px">'+lineIcon('call',13)+_esc(j.phone)+'</a>':'';
-    var dateBtn='<button class="djj-btn" onclick="openBinPickup(\''+j.id+'\',event)" title="Change pickup date">'+lineIcon('calendar',13)+' '+(binPickupLabel(j)||'Set pickup')+'</button>';
-    var callBtn=attn?'<button class="djj-btn danger" onclick="event.stopPropagation();'+(j.phone?('window.location.href=\''+'tel:'+_esc(j.phone)+'\''):('openDetail(\''+j.id+'\')'))+'">'+lineIcon('call',14)+' Call customer</button>':'';
-    return '<div class="djj-row'+(attn?' attn':'')+'" onclick="openDetail(\''+j.id+'\')">'
+    var dateBtn='<button class="djj-btn" onclick="openBinPickup(\''+j.id+'\',event)" title="Change pickup date">'+(binPickupLabel(j)||'Set pickup')+'</button>';
+    var callBtn=attn?'<button class="djj-btn" onclick="event.stopPropagation();'+(j.phone?('window.location.href=\''+'tel:'+_esc(j.phone)+'\''):('openDetail(\''+j.id+'\')'))+'">Call customer</button>':'';
+    return '<div class="djj-row'+(late?' attn':'')+'" onclick="openDetail(\''+j.id+'\')">'
       +'<span style="flex:none;font-family:\'Bebas Neue\',sans-serif;font-size:15px;letter-spacing:.5px;color:'+bidColor+';width:46px">'+bidTxt+'</span>'
-      +'<div class="djj-main"><div style="display:flex;align-items:center;gap:8px;min-width:0"><span class="djj-name">'+_esc(j.name)+'</span>'+cityChip+bizChip+'</div><div class="djj-sub'+(attn?' attn':'')+'">'+subLine+'</div></div>'
+      +'<div class="djj-main"><div style="display:flex;align-items:center;gap:8px;min-width:0"><span class="djj-name">'+_esc(j.name)+'</span>'+cityChip+bizChip+'</div><div class="djj-sub'+(late?' attn':'')+'">'+subLine+'</div></div>'
       +daysPill
       +dateBtn
       +phoneBtn
@@ -5349,7 +5372,7 @@ async function renderDashBinsOut(){
   var html='';
   if(attn.length){
     html+='<div class="djj-section-h" style="color:var(--bad);display:flex;align-items:center;gap:7px">'
-      +lineIcon('damage',13,'var(--bad)')+'NEEDS ATTENTION'
+      +'NEEDS ATTENTION'
       +'<span style="font-family:Inter,sans-serif;font-size:11px;font-weight:700;color:var(--bad)">· '+attn.length+'</span></div>'
       +attn.map(binRow).join('');
   }
@@ -5469,6 +5492,7 @@ function _applyJobFilters(){
   else if (jobShowF === 'Recurring') svcF = 'Recurring';
   else if (jobShowF === 'Completed') svcF = 'Completed';
   else if (jobShowF === 'Postponed') svcF = 'Postponed';
+  else if (jobShowF === 'Maybe')     svcF = 'Maybe';
   else                               svcF = jobSvcF;   // 'active': 'all' = grouped view, or one service
 
   // Bin-drop filter only makes sense for bin rows
@@ -5783,7 +5807,7 @@ function cycleBinDrop(id,e){
 function emailHtml(id, sent){
   if(sent)
     return '<button class="btn btn-sm" data-action="emailunsent" data-jid="'+id+'" style="font-size:13px;padding:8px 14px;background:rgba(13,110,253,.15);border:1px solid rgba(13,110,253,.4);color:#0d6efd;white-space:nowrap">'+lineIcon('email',13)+' Sent</button>';
-  return '<button class="btn btn-ghost btn-sm" data-action="emailsent" data-jid="'+id+'" style="font-size:13px;padding:8px 14px;border-color:rgba(13,110,253,.3);color:#0d6efd;white-space:nowrap">'+lineIcon('email',14)+' Email</button>';
+  return '<button class="btn btn-ghost btn-sm" data-action="emailsent" data-jid="'+id+'" style="font-size:13px;padding:8px 14px;border-color:rgba(13,110,253,.3);color:#0d6efd;white-space:nowrap">Email</button>';
 }
 /* The address written on THIS booking — never the client's. See openEmailModal. */
 function jobEmail(j){return (j.emails&&j.emails[0])?j.emails[0]:'';}
@@ -6218,6 +6242,89 @@ var LiveMap = (function(){
  * Never writes anything — Live Jobs is fully isolated.
  */
 
+// Today's bin stops and whether each is done. Live Jobs and the dashboard's day road
+// (renderDayRoad) both read this, so the two can never count "done" differently (v803).
+function todayBinJobs(today){
+  return jobs.filter(function(j){
+    return j.service==='Bin Rental' && j.status!=='Cancelled'
+      && (j.binDropoff===today || j.binPickup===today);
+  });
+}
+// Today's geofence notifications — visual cross-off only, no DB writes
+async function loadTodayGeoNotifs(today){
+  var geoNotifs={dropped:new Set(),pickedup:new Set()};
+  try {
+    var rNotif = await db.from('geofence_notifications').select('job_id,status')
+      .gte('created_at', today+'T00:00:00')
+      .lt('created_at', today+'T23:59:59.999');
+    (rNotif.data||[]).forEach(function(x){ if(geoNotifs[x.status]) geoNotifs[x.status].add(x.job_id); });
+  } catch(e) { console.warn('geofence notif load error:', e); }
+  return geoNotifs;
+}
+// One leg per bin stop, with its base status: complete, onsite, issue or notstarted.
+function buildTodayBinLegs(todayJobs, geoNotifs, today){
+  // One row per bin LEG. On a swap day the drop leg owns the live Geotab
+  // signal until it completes, then the pickup leg does.
+  var legs=[];
+  todayJobs.forEach(function(j){
+    var dropToday=j.binDropoff===today, pickToday=j.binPickup===today;
+    var geoPicked=geoNotifs.pickedup.has(j.id);
+    var dropDone=j.binInstatus==='pickedup'||geoPicked||geoNotifs.dropped.has(j.id);
+    // Both legs on one job on one day is a ONE-DAY RENTAL, not a swap-out. It used to
+    // be labelled 'swap', which was never right: a real swap-out is two separate jobs
+    // (_doSwapOutBin pickup-dates the old one and creates a new drop), so neither of
+    // them ever has both legs itself. Since the drop-off day started counting as day 1
+    // the 1 Day preset produces exactly this shape, which is what made it worth fixing.
+    // A live load is same-day too, and keeps its own badge below.
+    var isOneDay=dropToday&&pickToday&&!j.binLiveLoad;
+    if(dropToday) legs.push({j:j,leg:'dropoff',time:j.binDropoffTime||'',crewId:j.dropoffCrewId,oneDay:isOneDay,liveOwner:!dropDone||!pickToday});
+    if(pickToday) legs.push({j:j,leg:'pickup',time:j.binPickupTime||'',crewId:j.pickupCrewId,oneDay:isOneDay,liveOwner:!dropToday||dropDone});
+  });
+  legs.forEach(function(l){
+    var j=l.j, geoPicked=geoNotifs.pickedup.has(j.id);
+    var complete=(l.leg==='pickup')
+      ?(j.binInstatus==='pickedup'||geoPicked)
+      :(j.binInstatus==='pickedup'||geoPicked||geoNotifs.dropped.has(j.id));
+    var live=LiveMap.getLiveStatus(j.id);
+    if(!complete && l.liveOwner && live==='done') complete=true;
+    if(complete){ l.status='complete'; return; }
+    if(l.liveOwner && live==='onsite'){
+      var mins=LiveMap.getOnSiteMinutes(j.id);
+      l.status=(mins!=null && mins>=LiveMap.getOvertimeMin())?'issue':'onsite';
+      return;
+    }
+    l.status='notstarted';
+  });
+  return legs;
+}
+
+// The day road on the dashboard (v803): the truck guy drives from the left to "back
+// at the yard" as today's bin stops get done. Bins only: junk and furniture jobs are
+// never ticked off in the app (0 of 59 in the 30 days before 2026-12-10), so they
+// would hold the truck back all day. Shown only when the dashboard is on today.
+var _dayRoadTicket=0;
+async function renderDayRoad(dateS){
+  var el=document.getElementById('dash-day-road');
+  var my=++_dayRoadTicket;
+  var today=todayStr();
+  if(dateS!==today){ el.innerHTML=''; return; }
+  var legs=buildTodayBinLegs(todayBinJobs(today), await loadTodayGeoNotifs(today), today);
+  if(my!==_dayRoadTicket) return;   // a newer render is on its way
+  if(!legs.length){ el.innerHTML=''; return; }
+  var done=legs.filter(function(l){ return l.status==='complete'; }).length;
+  var total=legs.length, pct=Math.round(done/total*100);
+  var sz=MASCOT_SIZE['truck-r'], h=54, w=Math.round(sz[0]*h/sz[1]);
+  var label = done===total
+    ? '<b>All '+total+' bin stops done!</b>'
+    : '<b>'+done+' of '+total+'</b> bin stops done today';
+  el.innerHTML='<div class="dday-road">'
+    +'<div class="dday-top"><span>'+label+'</span><span class="dday-end">back at the yard</span></div>'
+    +'<div class="dday-track" role="progressbar" aria-label="Bin stops done today" aria-valuemin="0" aria-valuemax="'+total+'" aria-valuenow="'+done+'">'
+      +'<div class="dday-fill" style="width:'+pct+'%"></div><span class="dday-yard"></span>'
+      +'<div class="dday-truck" style="left:calc('+pct+'% - '+(w*pct/100)+'px)">'+mascotHTML('truck-r',h)+'</div>'
+    +'</div></div>';
+}
+
 async function renderLiveJobs(){
   // Kick off the Geotab visual layer. Idempotent — safe to call on every render.
   try { LiveMap.start(); } catch(e){ console.warn('LiveMap.start:', e); }
@@ -6237,19 +6344,8 @@ async function renderLiveJobs(){
       if(idx>=0) jobs[idx]=fresh; else jobs.push(fresh);
     });});
   } catch(e){ console.warn('live jobs refresh:', e); }
-  var todayJobs=jobs.filter(function(j){
-    return j.service==='Bin Rental' && j.status!=='Cancelled'
-      && (j.binDropoff===today || j.binPickup===today);
-  });
-
-  // Today's geofence notifications — visual cross-off only, no DB writes
-  var geoNotifs={dropped:new Set(),pickedup:new Set()};
-  try {
-    var rNotif = await db.from('geofence_notifications').select('job_id,status')
-      .gte('created_at', today+'T00:00:00')
-      .lt('created_at', today+'T23:59:59.999');
-    (rNotif.data||[]).forEach(function(x){ if(geoNotifs[x.status]) geoNotifs[x.status].add(x.job_id); });
-  } catch(e) { console.warn('geofence notif load error:', e); }
+  var todayJobs=todayBinJobs(today);
+  var geoNotifs=await loadTodayGeoNotifs(today);
 
   // Which of today's jobs actually got a map pin this morning. The 6 am sync
   // skips any address it cannot geocode and only says so in a log nobody reads,
@@ -6268,40 +6364,8 @@ async function renderLiveJobs(){
     } catch(e) { console.warn('geofence zone load error:', e); }
   }
 
-  // One row per bin LEG. On a swap day the drop leg owns the live Geotab
-  // signal until it completes, then the pickup leg does.
-  var legs=[];
-  todayJobs.forEach(function(j){
-    var dropToday=j.binDropoff===today, pickToday=j.binPickup===today;
-    var geoPicked=geoNotifs.pickedup.has(j.id);
-    var dropDone=j.binInstatus==='pickedup'||geoPicked||geoNotifs.dropped.has(j.id);
-    // Both legs on one job on one day is a ONE-DAY RENTAL, not a swap-out. It used to
-    // be labelled 'swap', which was never right: a real swap-out is two separate jobs
-    // (_doSwapOutBin pickup-dates the old one and creates a new drop), so neither of
-    // them ever has both legs itself. Since the drop-off day started counting as day 1
-    // the 1 Day preset produces exactly this shape, which is what made it worth fixing.
-    // A live load is same-day too, and keeps its own badge below.
-    var isOneDay=dropToday&&pickToday&&!j.binLiveLoad;
-    if(dropToday) legs.push({j:j,leg:'dropoff',time:j.binDropoffTime||'',crewId:j.dropoffCrewId,oneDay:isOneDay,liveOwner:!dropDone||!pickToday});
-    if(pickToday) legs.push({j:j,leg:'pickup',time:j.binPickupTime||'',crewId:j.pickupCrewId,oneDay:isOneDay,liveOwner:!dropToday||dropDone});
-  });
-
   // Base status per leg (the En Route upgrade happens after grouping below)
-  legs.forEach(function(l){
-    var j=l.j, geoPicked=geoNotifs.pickedup.has(j.id);
-    var complete=(l.leg==='pickup')
-      ?(j.binInstatus==='pickedup'||geoPicked)
-      :(j.binInstatus==='pickedup'||geoPicked||geoNotifs.dropped.has(j.id));
-    var live=LiveMap.getLiveStatus(j.id);
-    if(!complete && l.liveOwner && live==='done') complete=true;
-    if(complete){ l.status='complete'; return; }
-    if(l.liveOwner && live==='onsite'){
-      var mins=LiveMap.getOnSiteMinutes(j.id);
-      l.status=(mins!=null && mins>=LiveMap.getOvertimeMin())?'issue':'onsite';
-      return;
-    }
-    l.status='notstarted';
-  });
+  var legs=buildTodayBinLegs(todayJobs, geoNotifs, today);
 
   // Drivers whose truck is moving right now (device name → vehicle → crew)
   var drivingCrew=new Set();
@@ -6490,9 +6554,9 @@ function renderJobs(){
     document.getElementById('jobs-furn-count').textContent=fr.length+' job'+(fr.length!==1?'s':'');
     document.getElementById('jobs-landscaping-count').textContent=lr.length+' job'+(lr.length!==1?'s':'');
     document.getElementById('jobs-bin-tbody').innerHTML=br.length?br.map(makeJobRowNoSvc).join(''):emptyJobRow(8);
-    document.getElementById('jobs-junk-tbody').innerHTML=jr.length?jr.map(makeJobRowNoSvc).join(''):emptyJobRow(7);
-    document.getElementById('jobs-quote-tbody').innerHTML=qr.length?qr.map(makeJobRowNoSvc).join(''):emptyJobRow(7);
-    document.getElementById('jobs-furn-tbody').innerHTML=fr.length?fr.map(makeJobRowWithSvc).join(''):emptyJobRow(8);
+    document.getElementById('jobs-junk-tbody').innerHTML=jr.length?jr.map(makeJobRowNoSvc).join(''):emptyJobRow(8);
+    document.getElementById('jobs-quote-tbody').innerHTML=qr.length?qr.map(makeJobRowNoSvc).join(''):emptyJobRow(8);
+    document.getElementById('jobs-furn-tbody').innerHTML=fr.length?fr.map(makeJobRowWithSvc).join(''):emptyJobRow(9);
     document.getElementById('jobs-landscaping-tbody').innerHTML=lr.length?lr.map(makeLandscapingRow).join(''):emptyJobRow(7);
   } else if(showingCancelled){
     document.getElementById('jobs-cat-view').style.display='block';document.getElementById('jobs-single-view').style.display='none';
@@ -6511,12 +6575,12 @@ function renderJobs(){
     document.getElementById('jobs-cancelled-junk-tbody').innerHTML=crJunk.length?crJunk.map(makeCancelledRow).join(''):emptyJobRow(5);
     document.getElementById('jobs-cancelled-quote-tbody').innerHTML=crQuote.length?crQuote.map(makeCancelledRow).join(''):emptyJobRow(5);
     document.getElementById('jobs-cancelled-furn-tbody').innerHTML=crFurn.length?crFurn.map(makeCancelledRowWithSvc).join(''):emptyJobRow(6);
-  } else if(svcF==='Postponed'){
+  } else if(svcF==='Postponed'||svcF==='Maybe'){
     if(cancelledSection) cancelledSection.style.display='none';
     ['jobs-bin-count','jobs-junk-count','jobs-quote-count','jobs-furn-count','jobs-landscaping-count'].forEach(function(id){var el=document.getElementById(id);if(el)el.closest('.cat-section').style.display='block';});
     document.getElementById('jobs-cat-view').style.display='none';document.getElementById('jobs-single-view').style.display='block';
-    // No date filter — postponed jobs have their dates cleared until reopened
-    var pfilt=all.filter(function(j){return j.status==='Postponed'&&m(j);});
+    // No date filter — postponed and maybe jobs have no schedule dates
+    var pfilt=all.filter(function(j){return j.status===svcF&&m(j);});
     document.getElementById('jobs-tbody').innerHTML=pfilt.length?pfilt.map(makeJobRowWithSvc).join(''):emptyJobRow(8);
   } else if(svcF==='Recurring'){
     if(cancelledSection) cancelledSection.style.display='none';
@@ -6990,6 +7054,27 @@ function _gsBinLine(j){
     + '<span>Pickup <b>'+pick+'</b></span>'
     + '</span>';
 }
+// A client row's second line: any bin on rent right now, then the job count.
+// Same rules as the client profile — cancelled work doesn't count, and "on rent"
+// means a live Bin Rental that has been dropped and not picked up.
+function _gsClientLine(cjobs){
+  var live = cjobs.filter(function(j){ return j.status!=='Cancelled'; });
+  var onRent = live.filter(function(j){ return j.service==='Bin Rental' && j.bin_instatus==='dropped'; });
+  var bins = live.filter(function(j){ return j.service==='Bin Rental'; }).length;
+  var junk = live.filter(function(j){ return j.service==='Junk Removal'; }).length;
+  var furn = live.filter(function(j){ return j.service==='Furniture Pickup'||j.service==='Furniture Delivery'; }).length;
+  var kinds = [bins?bins+(bins===1?' bin':' bins'):'', junk?junk+' junk':'', furn?furn+' furniture':''].filter(Boolean).join(', ');
+  var count = live.length ? '<span><b>'+live.length+(live.length===1?' job':' jobs')+'</b>'+(kinds?' · '+kinds:'')+'</span>' : '<span>No jobs yet</span>';
+  var rent = onRent.map(function(j){
+    var drop = j.bin_dropoff||j.date;
+    return '<span class="pal-bst out">On rent now</span><span>'
+      + (j.bin_bid?'Bin <b>'+escHtml(binLabel(j.bin_bid))+'</b>':'Bin')
+      + (j.bin_size?' · '+escHtml(j.bin_size):'')
+      + (j.address?' at <b>'+escHtml(String(j.address).split(',')[0])+'</b>':'')
+      + (drop?' since '+_gsDay(drop):'')+'</span>';
+  }).join('');
+  return '<span class="pal-bin">'+rent+count+'</span>';
+}
 async function globalSearchLive(q){
   var box = document.getElementById('pal-list');
   if(!box) return;
@@ -7027,19 +7112,31 @@ async function globalSearchLive(q){
           escHtml(bits), '', isBin?_gsBinLine(j):'');
       }).join('');
     }
+    var close = closeSpellingClients(q, cs.map(function(c){ return c.cid; }), 4);
+    // Kelly opened Clients 73 times in a month just to see where a customer's bin is
+    // and how many jobs they've had. Each client row now says both, so the answer is
+    // in the list — one small query for the handful of clients on screen.
+    var listedCids = cs.map(function(c){ return c.cid; }).concat(close.map(function(c){ return c.cid; }));
+    var clientJobsByCid = {};
+    if(listedCids.length){
+      var rcj = await db.from('jobs').select('client_cid,service,status,bin_instatus,bin_size,bin_bid,address,bin_dropoff,date')
+        .in('client_cid', listedCids);
+      if(rcj.error) throw rcj.error;
+      if(q!==_globalSearchQ) return;   // a newer search has started; let it draw the list
+      (rcj.data||[]).forEach(function(j){ (clientJobsByCid[j.client_cid] = clientJobsByCid[j.client_cid] || []).push(j); });
+    }
     var palClientRow = function(c){
       var bits=[c.phone||'', [c.address?(c.address.split(',')[0]):'', c.city].filter(Boolean).join(' ')]
                .filter(Boolean).join(' · ');
       return _palRow('_openClientFromGlobalSearch(\''+c.cid+'\')','client',
         '<b>'+escHtml(c.name||'—')+'</b>'
           +(c.business_name?' <span style="color:var(--accent)">🏢 '+escHtml(c.business_name)+'</span>':''),
-        escHtml(bits), '');
+        escHtml(bits), '', _gsClientLine(clientJobsByCid[c.cid]||[]));
     };
     if(cs.length){
       html += '<div class="pal-group">Clients</div>';
       html += cs.map(palClientRow).join('');
     }
-    var close = closeSpellingClients(q, cs.map(function(c){ return c.cid; }), 4);
     if(close.length){
       html += '<div class="pal-group">Close spellings</div>';
       html += close.map(function(c){
@@ -11400,6 +11497,7 @@ function newJob(){
   _resetJobModalScroll();
   document.getElementById('modal-ttl').textContent='New Job';document.getElementById('save-btn').textContent='Save Job';
   setFormSvc('');document.getElementById('f-status').value='';
+  setMaybeForm(false);
   document.getElementById('f-names-wrap').innerHTML=_jobNameRow('');
   document.getElementById('f-phones-wrap').innerHTML=_jobPhoneRow('','','cell');
   document.getElementById('f-emails-wrap').innerHTML=_jobEmailRow('');
@@ -11725,6 +11823,17 @@ function binPickupLabel(j){
   return j.binPickup ? fd(j.binPickup) : '';
 }
 
+// The rental length a drop-off and a pickup date make, worded the way the duration
+// buttons word it (setBinDuration). Days between the two, drop day not counted — the
+// same rule _binPickupAfter books with, so Mon -> Thu is "3 days". '' when either date
+// is missing or the pickup is not after the drop (a live load has no rental period).
+function binDurationFromDates(drop, pick){
+  if(!drop || !pick) return '';
+  var days = Math.round((new Date(pick+'T12:00:00') - new Date(drop+'T12:00:00')) / 86400000);
+  if(days < 1) return '';
+  return days===30 ? '1 month' : days===1 ? '1 day' : days+' days';
+}
+
 function fmtDur(min){
   var m=parseInt(min,10);
   if(!m||m<=0) return '';
@@ -11781,6 +11890,21 @@ function setBinDuration(days){
   // pickup date off the drop-off date. Live load is the last writer either way.
   syncLiveLoadForm();
   renderBinSizeAvailability();
+  renderBinPriceScript();
+}
+// A pickup date picked by hand decides the rental length, so the Duration box follows
+// it (Jake, 2026-12-10). Not while a duration button is on: the button chose the length
+// and placed the pickup itself, weekend roll included, so a Wednesday 3-day that comes
+// back on Monday stays "3 days" rather than turning into five.
+function syncBinDurationFromDates(byHand){
+  if(window._binPresetDays && !byHand) return;
+  var dur=binDurationFromDates(document.getElementById('f-bdrop').value, document.getElementById('f-bpick').value);
+  if(!dur) return;   // a date missing, or a live load: the box is left as it is
+  document.getElementById('f-bdur').value=dur;
+  if(window._binPresetDays && window._binPresetDays!==binDurationDays(dur)){
+    window._binPresetDays=null;
+    document.querySelectorAll('.bin-quick-dur').forEach(function(b){b.classList.remove('active');});
+  }
   renderBinPriceScript();
 }
 function applyBinPresetDuration(){
@@ -12057,6 +12181,10 @@ async function openEdit(id){
     if(jRecOpts){jRecOpts.style.display=(j.recurring?'block':'none');}
     var jRecInt=document.getElementById('f-junk-recur-interval');
     if(jRecInt&&j.recurInterval){jRecInt.value=j.recurInterval;}
+    // A maybe has no schedule dates; the day the customer asked for is in wantedDate.
+    // It goes in the service's own date box, so unticking Maybe and saving books it then.
+    setMaybeForm(j.status==='Maybe');
+    if(j.status==='Maybe' && j.wantedDate) document.getElementById(_maybeDateFieldId(j.service)).value=j.wantedDate;
     _formPhotos = (j.photos || []).slice();
     _renderFormPhotos();
     document.getElementById('job-modal').classList.add('open');
@@ -12144,6 +12272,8 @@ async function saveJob(e){
   // landscaping job with no main date falls back to today (the date column is
   // secondary — junkDate carries the real schedule).
   var landscapeNoDate = (svc==='Extra Jobs') && !!((document.getElementById('f-landscape-nodate')||{}).checked);
+  // A maybe waits on the customer: no date needed, it holds nothing, it warns about nothing.
+  var isMaybe = document.getElementById('f-maybe').checked;
   if(landscapeNoDate) date='';
   else if(svc==='Extra Jobs' && !date) date=todayStr();
 
@@ -12176,12 +12306,12 @@ async function saveJob(e){
   if(!svc)      { showErr('f-svc');      errs.push('Service type is required — choose Bin Rental, Junk Removal, etc.'); if(!firstErrField) firstErrField='f-svc'; }
   if(!names.length && svc!=='Extra Jobs')  { showErr('f-names');     errs.push('At least one contact name is required.'); if(!firstErrField) firstErrField='f-names-wrap'; }
   if(dateField && !landscapeNoDate){
-    if(!visibleDate){
+    if(!visibleDate && !isMaybe){
       showErr(dateField.id);
       errs.push(dateField.label+' is missing — every job needs a date so it lands on the right day.');
       if(!firstErrField) firstErrField=dateField.id;
     }
-  } else if(!date && !landscapeNoDate) { showErr('f-date'); errs.push('Date is required.'); if(!firstErrField) firstErrField='f-date'; }
+  } else if(!date && !landscapeNoDate && !isMaybe) { showErr('f-date'); errs.push('Date is required.'); if(!firstErrField) firstErrField='f-date'; }
   // Extra Jobs are JWG's own work — nobody phoned in off an ad, so there is no source
   // to record and demanding one just taught people to pick a junk answer.
   if(!referral && !editId && svc!=='Extra Jobs') { showErr('f-referral'); errs.push('Referral source is required.'); if(!firstErrField) firstErrField='f-referral'; }
@@ -12197,7 +12327,11 @@ async function saveJob(e){
     // A bin with no pickup date and no Will call is never due, so nothing ever asks about
     // it: on 2026-11-17, 19 of the 41 bins out were like that, the oldest 127 days.
     var _wcOn=document.getElementById('f-bwillcall').checked, _llOn=document.getElementById('f-liveload').checked;
-    if(!document.getElementById('f-bpick').value && !_wcOn && !_llOn && document.getElementById('f-binstatus').value!=='pickedup'){
+    // A maybe holds no bin, so one already at the customer's can't be one.
+    if(isMaybe && document.getElementById('f-binstatus').value){
+      errs.push('This bin has already gone out, so it can\'t be a maybe. Untick Maybe, or cancel the job instead.'); if(!firstErrField) firstErrField='f-maybe-wrap';
+    }
+    if(!isMaybe && !document.getElementById('f-bpick').value && !_wcOn && !_llOn && document.getElementById('f-binstatus').value!=='pickedup'){
       showErr('f-bpick'); errs.push('Pick-up date is missing — choose a date, or press Will call if the customer will phone when the bin is ready.'); if(!firstErrField) firstErrField='f-bpick';
     }
   }
@@ -12219,14 +12353,14 @@ async function saveJob(e){
   }
 
   // Vehicle availability warning (skip when there's no date to check, e.g. undated landscaping)
-  if(!editId && date){
+  if(!editId && date && !isMaybe){
     var avail=checkVehicleAvailability(svc,date);
     if(!avail.ok&&!confirm(avail.msg)){_setSaveJobLock(false);return;}
   }
 
   // Bin availability warning (overbooking prevention). Judged on the drop-off →
   // pickup window, because the bin is unavailable to anyone else for all of it.
-  if(svc==='Bin Rental'){
+  if(svc==='Bin Rental' && !isMaybe){
     var _bsize=document.getElementById('f-bsize').value;
     var _bdrop=document.getElementById('f-bdrop').value;
     if(_bsize&&_bdrop){
@@ -12311,7 +12445,8 @@ async function saveJob(e){
   var job = {
     id:        editId || await nextIdFromDb(svc),
     service:   svc,
-    status:    document.getElementById('f-status').value,
+    // Unticking Maybe on a maybe is the customer saying yes: it becomes a normal booking.
+    status:    isMaybe ? 'Maybe' : (document.getElementById('f-status').value==='Maybe' ? '' : document.getElementById('f-status').value),
     name:      name,
     names:     names,
     phones:    phones,
@@ -12477,7 +12612,7 @@ async function saveJob(e){
     }
     // Guard against double-dropping: if this bin is still dropped on another live
     // job, warn before marking it out here.
-    if(job.binInstatus === 'dropped' && pickedBid){
+    if(job.binInstatus === 'dropped' && pickedBid && !isMaybe){
       var _otherDrop = binDroppedElsewhere(pickedBid, editId);
       if(_otherDrop && _otherDrop!==handoffJob){
         var _bnS=(binItems.find(function(b){return b.bid===pickedBid;})||{num:pickedBid}).num;
@@ -12492,6 +12627,20 @@ async function saveJob(e){
     if(job.binInstatus === 'pickedup' && pickedBin){
       binWrites.push([pickedBin.bid,{status:'in'}]);
     }
+  }
+
+  // A maybe holds nothing (Jake, 2026-12-10): the date they asked for is kept in
+  // wantedDate and every schedule date is cleared, so no date-driven screen, count or
+  // bin check can see it. Times, duration and size stay for when they say yes. A bin
+  // picked on the form is let go: only the "back in the yard" writes survive.
+  if(isMaybe){
+    job.wantedDate = visibleDate || '';
+    job.date=''; job.junkDate=''; job.fbDate=''; job.binDropoff=''; job.binPickup='';
+    job.binBid=''; job.binInstatus='';
+    handoffJob = null;
+    binWrites = binWrites.filter(function(w){ return w[1].status==='in'; });
+  } else {
+    job.wantedDate = '';
   }
 
   // Auto-create client record if none selected
@@ -12592,7 +12741,7 @@ async function saveJob(e){
   // the moment a job becomes recurring — a new booking, or the box ticked on an
   // existing job. On a plain re-save the run is already booked; re-running it would
   // stack a second run on top. Read before the memory swap below overwrites the old job.
-  var startRun = svc==='Junk Removal' && job.recurring
+  var startRun = svc==='Junk Removal' && job.recurring && !isMaybe
               && !(editId && (jobs.find(function(x){return x.id===editId;})||{}).recurring);
 
   // editId and the on-screen job list stay untouched until the DB write confirms, so a
@@ -12669,13 +12818,16 @@ async function saveJob(e){
       if(idx >= 0) jobs[idx] = job; else jobs.push(job);
     } else {
       jobs.push(job);
-      if(_convertFromQuoteId){ quoteMarkBooked(_convertFromQuoteId, job.id); _convertFromQuoteId = null; }
+      // A maybe is not booked yet, so the quote stays open for its follow-up.
+      if(_convertFromQuoteId && !isMaybe) quoteMarkBooked(_convertFromQuoteId, job.id);
+      _convertFromQuoteId = null;
     }
     editId = null;
     _clientStatsCache = null;
     /* A new booking gets the page stamp instead of a toast \u2014 never both.
-       An edit has no stamp, so it keeps its toast. */
-    if(wasEdit) toast('\u2705 ' + job.id + ' updated!');
+       An edit has no stamp, so it keeps its toast. A maybe isn't booked: no stamp. */
+    if(isMaybe) toast('Saved as a maybe \u2014 it\'s in the Maybe folder on the dashboard.');
+    else if(wasEdit) toast('\u2705 ' + job.id + ' updated!');
     else _stampBookedOnDetail = job.id;
     if(startRun){
       try { await bookRecurringRun(job); }
@@ -12691,6 +12843,7 @@ async function saveJob(e){
   closeM('job-modal');
   loadJobsPage(jobsPage);
   if(typeof renderPossibleJobs==='function') renderPossibleJobs();
+  renderMaybeJobs();
   // Always reopen the saved job as detail so user can review/print immediately
   setTimeout(function(){ openDetail(savedJobId); },400);
 
@@ -13054,6 +13207,22 @@ async function openDetail(id, returnCid){
 
     +'</div><div class="det-actions">'
 
+    // A maybe gets its yes/no bar in place of the booking actions: nothing to email,
+    // confirm, drop or pick up until the customer says yes (app-maybe.js).
+    +(j.status==='Maybe' ? maybeDetailActions(j) : (''
+
+    // ── Pickup date bar (bins) ── It was one small button among fifteen and hard to
+    // find (Jake, 2026-12-10), so the date sits at the top with its own Change button.
+    +(j.service==='Bin Rental'?(function(){
+      var val=j.binPickup?fd(j.binPickup)+(j.binPickupTime?' · '+ft(j.binPickupTime):''):(j.binWillCall?'Not set · waiting on call':'Not set');
+      return '<button type="button" onclick="openBinPickup(\''+j.id+'\')" style="display:flex;align-items:center;gap:12px;width:100%;margin-bottom:14px;padding:12px 14px;border-radius:12px;border:1.5px solid rgba(8,145,178,.55);background:rgba(8,145,178,.08);cursor:pointer;font-family:inherit;text-align:left">'
+        +'<span style="color:#0891b2;flex:none">'+lineIcon('calendar',24,'#0891b2')+'</span>'
+        +'<span style="flex:1;min-width:0"><span style="display:block;font-size:12px;color:#0e7490">Pickup date'+(j.binDuration?' · '+_esc(j.binDuration):'')+'</span>'
+        +'<span style="display:block;font-size:18px;font-weight:800;color:var(--text)">'+_esc(val)+'</span></span>'
+        +'<span style="flex:none;background:#0891b2;color:#fff;border-radius:9px;padding:9px 16px;font-size:14px;font-weight:700">Change</span>'
+      +'</button>';
+    }()):'')
+
     // ── Group 1: Actions ──
     +'<div class="det-action-group"><div class="det-group-label">Actions</div><div class="det-btn-grid">'
     +'<button class="btn btn-primary det-full" onclick="openEdit(\''+j.id+'\')" style="padding:14px 20px;font-size:15px;justify-content:center">'+lineIcon('edit',14)+' Edit Job</button>'
@@ -13063,7 +13232,6 @@ async function openDetail(id, returnCid){
     +reviewBtnHtml(j)
     +(window.reviewTextBtnHtml?reviewTextBtnHtml(j):'')
     +(j.service==='Bin Rental'?'<button class="btn btn-ghost" onclick="printBinRental(\''+j.id+'\')" style="justify-content:center;border-color:var(--border-strong);color:var(--text-secondary)">'+lineIcon('print',14)+' Print Form</button>':'')
-    +(j.service==='Bin Rental'?'<button class="btn btn-ghost" onclick="openBinPickup(\''+j.id+'\')" style="justify-content:center;border-color:rgba(8,145,178,.4);color:#0891b2">'+lineIcon('calendar',14)+' Change Pickup</button>':'')
     +(j.service==='Junk Removal'?'<button class="btn btn-ghost" onclick="printJunkRemoval(\''+j.id+'\')" style="justify-content:center;border-color:var(--border-strong);color:var(--text-secondary)">'+lineIcon('print',14)+' Print Form</button>':'')
     +(j.service==='Junk Quote'?'<button class="btn btn-ghost" onclick="printJunkQuote(\''+j.id+'\')" style="justify-content:center;border-color:var(--border-strong);color:var(--text-secondary)">'+lineIcon('print',14)+' Print Form</button>':'')
     +(j.service==='Junk Quote'?'<button class="btn btn-ghost" onclick="openQuoteInvite(\''+j.id+'\')" style="justify-content:center;border-color:rgba(13,110,253,.4);color:#0d6efd">📅 Calendar Invite</button>':'')
@@ -13104,7 +13272,10 @@ async function openDetail(id, returnCid){
       if(j.service==='Bin Rental'&&!j.binBid) btns.push('<button class="btn btn-ghost" onclick="openLinkBinFromJob(\''+j.id+'\')" style="justify-content:center;border-color:rgba(13,110,253,.4);color:#0d6efd">🔗 Link a Bin</button>');
       if(j.service==='Bin Rental'){
         var wcIcon='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px;vertical-align:-2px"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>';
-        if(j.binWillCall) btns.push('<button class="btn btn-ghost" onclick="toggleWillCall(\''+j.id+'\',event)" style="justify-content:center;border-color:rgba(217,119,6,.5);color:var(--warn);background:rgba(217,119,6,.08);font-weight:700">'+wcIcon+'Waiting on Call · Clear</button>');
+        if(j.binWillCall){
+          btns.push('<button class="btn btn-ghost" onclick="toggleWillCall(\''+j.id+'\',event)" style="justify-content:center;border-color:rgba(217,119,6,.5);color:var(--warn);background:rgba(217,119,6,.08);font-weight:700">'+wcIcon+'Waiting on Call · Clear</button>');
+          btns.push('<button class="btn btn-primary det-full" onclick="openBinPickup(\''+j.id+'\')" style="justify-content:center;font-weight:700">'+lineIcon('calendar',14)+' Customer called · Schedule pickup</button>');
+        }
         else            btns.push('<button class="btn btn-ghost" onclick="toggleWillCall(\''+j.id+'\',event)" style="justify-content:center;border-color:rgba(217,119,6,.4);color:var(--warn)">'+wcIcon+'Mark Waiting on Call</button>');
       }
       if(j.recurring && j.service==='Junk Removal'){
@@ -13113,6 +13284,7 @@ async function openDetail(id, returnCid){
       var sectionLabel=j.service==='Bin Rental'?'Bin Actions':'Job Actions';
       return btns.length ? '<div class="det-action-group"><div class="det-group-label">'+sectionLabel+'</div><div class="det-btn-grid">'+btns.join('')+'</div></div>' : '';
     }())
+    ))
 
     // ── Group 4: Danger Zone ──
     +'<div class="det-danger-box"><div class="det-action-group" style="gap:10px"><div class="det-group-label">Danger Zone</div><div class="det-btn-grid">'
@@ -13636,8 +13808,14 @@ function swapOutBin(id){
         +'<input type="date" id="swap-new-pickup" data-days="'+swapDays+'" value="'+(swapDays?_binPickupAfter(today,swapDays):'')+'" oninput="this.dataset.touched=1" style="width:100%;padding:9px 11px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);font-size:14px">'
         +'<div style="font-size:12px;color:var(--muted);margin-top:5px">'
           +(swapDays?'Worked out from the '+_esc(j.binDuration)+' rental. Change it if the customer wants it longer or shorter.'
-                    :'This booking has no rental length, so choose the date. Leave it empty if the customer will call.')
+                    :'This booking has no rental length, so choose the date, or tick Customer will call.')
         +'</div>'
+        // Will call, same as on the booking form: no date, and the new bin shows under
+        // Waiting on a call until the customer rings (Jake, 2026-12-10).
+        +'<label style="display:flex;align-items:center;gap:9px;margin-top:9px;padding:9px 11px;border:1px solid var(--border);border-radius:8px;cursor:pointer;background:var(--surface2);font-weight:700">'
+          +'<input type="checkbox" id="swap-will-call" onchange="_swapWillCallChanged()"'+(j.binWillCall?' checked':'')+' style="margin:0;width:16px;height:16px">'
+          +'Customer will call'
+        +'</label>'
       +'</div>'
       // Which bin is going OUT, chosen here rather than left blank and assigned in a
       // second trip through another screen — and it lets the note name both bins.
@@ -13660,6 +13838,7 @@ function swapOutBin(id){
       +'<button class="btn btn-primary" onclick="_doSwapOutBin()">Confirm Swap</button>'
     +'</div>'
   +'</div>';
+  _swapWillCallChanged();
   modal.classList.add('open');
 }
 
@@ -13670,6 +13849,13 @@ function _swapDateChanged(){
   if(!days || pk.dataset.touched) return;
   pk.value=_binPickupAfter(document.getElementById('swap-out-date').value||todayStr(), days);
 }
+// Will call means no pickup date: the date box greys out while it is ticked.
+function _swapWillCallChanged(){
+  var on=document.getElementById('swap-will-call').checked;
+  var pk=document.getElementById('swap-new-pickup');
+  pk.disabled=on;
+  pk.style.opacity=on?'.4':'';
+}
 
 async function _doSwapOutBin(){
   var pickEl=document.querySelector('#swap-out-modal input[name="swap-bin-pick"]:checked')
@@ -13679,7 +13865,10 @@ async function _doSwapOutBin(){
   var oldJob=jobs.find(function(x){return x.id===pickEl.value;});
   if(!oldJob){toast('Job not found','error');return;}
   var swapDate=dateEl.value||todayStr();
-  var newPickup=document.getElementById('swap-new-pickup').value;
+  var willCall=document.getElementById('swap-will-call').checked;
+  var newPickup=willCall?'':document.getElementById('swap-new-pickup').value;
+  var userEmail=currentUser?currentUser.email:'Unknown';
+  var userName=(currentUser&&currentUser.displayName)?currentUser.displayName:userEmail.split('@')[0];
   if(newPickup && newPickup<swapDate){ toast('⚠ The new bin can\'t be picked up before the swap date.','error'); return; }
   closeM('swap-out-modal');
 
@@ -13701,9 +13890,13 @@ async function _doSwapOutBin(){
     return b?(b.num||b.bid):bid;
   }
   var goingNo=binNo(oldJob.binBid), comingNo=binNo(newBid);
-  var swapLine='SWAP: bin '+(goingNo||'?')+' is being PICKED UP'
-    + (comingNo ? ', bin '+comingNo+' is being DROPPED' : ', replacement bin not chosen yet')
-    + ' on '+fd(swapDate)+'.';
+  // Worded the way the office types it by hand, so both read the same at a glance:
+  // "SWAP OUT 20-09 - drop 20-05 on Dec 12". _swapOutBinNo() reads the number back.
+  // Plain characters only: the bin sheet prints the notes in the PDF's built-in
+  // Helvetica, which throws on an arrow and the sheet would not print at all.
+  var swapLine='SWAP OUT '+(goingNo||'?')
+    + (comingNo ? ' - drop '+comingNo : ' - replacement bin not chosen yet')
+    + ' on '+fd(swapDate);
   // Carry the old notes across, minus any previous swap line — that is how a stale bin
   // number rides down a chain of swaps and ends up describing the wrong bin entirely.
   function stripSwapLines(txt){
@@ -13746,7 +13939,11 @@ async function _doSwapOutBin(){
     deposit:'', depositPaid:false, payMethod:oldJob.payMethod,
     recurring:oldJob.recurring, recurInterval:oldJob.recurInterval,
     materialType:oldJob.materialType, toolsNeeded:oldJob.toolsNeeded,
-    emailConfirmed:false, swapCount:0
+    emailConfirmed:false, swapCount:0,
+    binWillCall:willCall,
+    // Who pressed Confirm Swap. Without it the job pop-up had no "Created by" and the
+    // printed bin sheet no BOOKED BY (Jake, 2026-12-10).
+    createdBy:userName, createdByEmail:userEmail
   };
   var resNew=await db.from('jobs').insert(jobToDb(newJob));
   if(resNew.error){
@@ -13889,6 +14086,7 @@ function openBinPickup(jobId,e){
   document.getElementById('bpd-date').value=j.binPickup||'';
   document.getElementById('bpd-time').value=j.binPickupTime||'';
   _syncTimeChips(document.getElementById('bpd-time'));
+  bpdShowDuration();
   openM('binpickup-modal');
 }
 function bpdBump(days){
@@ -13896,6 +14094,22 @@ function bpdBump(days){
   var d=new Date((el.value||todayStr())+'T12:00:00');
   d.setDate(d.getDate()+days);
   el.value=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  bpdShowDuration();
+}
+// The rental length the picked date makes, shown before Save so it can be read out to
+// the customer. The drop-off is the bin's drop-off date, or the booking date when the
+// job has none of its own (the same fallback the Bins Out list counts days from).
+function _bpdDrop(j){ return j.binDropoff||j.date||''; }
+function bpdShowDuration(){
+  var j=jobs.find(function(x){return x.id===_bpdJobId;});
+  var el=document.getElementById('bpd-dur');
+  if(!j) throw new Error('bpdShowDuration: no job '+_bpdJobId);
+  var drop=_bpdDrop(j), pick=document.getElementById('bpd-date').value;
+  var dur=binDurationFromDates(drop,pick);
+  if(!dur){ el.style.display='none'; return; }
+  el.style.display='flex';
+  el.innerHTML='<span style="font-size:20px">⏱</span><div><div style="font-size:15px;font-weight:800">Duration: '+_esc(dur)+'</div>'
+    +'<div style="font-size:12px;color:var(--muted)">Drop '+_esc(fd(drop))+' → pick '+_esc(fd(pick))+'</div></div>';
 }
 async function saveBinPickupDate(e){
   if(e)e.preventDefault();
@@ -13907,6 +14121,8 @@ async function saveBinPickupDate(e){
   var patch={binPickup:nd,binPickupTime:nt};
   if(dateMoved&&j.confirmed){j.confirmed=false;patch.confirmed=false;}
   if(j.binWillCall){j.binWillCall=false;patch.binWillCall=false;}
+  var dur=binDurationFromDates(_bpdDrop(j),nd);
+  if(dur&&dur!==j.binDuration){j.binDuration=dur;patch.binDuration=dur;}
   j.binPickup=nd;j.binPickupTime=nt;
   // Await the write — same rule as relocate: never close the modal over a save
   // the database never received.
@@ -14577,20 +14793,11 @@ function syncLiveLoadForm(){
     _liveLoadPrevPickup=null;
   }
 }
+// The customer rang in. Same calendar popup as Change Pickup, which already clears
+// waiting-on-call and fills in the rental length on save. (It used to ask for the
+// date typed out as YYYY-MM-DD in a browser prompt box.)
 function scheduleWillCallPickup(id,e){
-  if(e)e.stopPropagation();
-  var j=jobs.find(function(jj){return jj.id===id;});
-  if(!j)return;
-  var current=j.binPickup||'';
-  var d=prompt('Pickup date (YYYY-MM-DD):',current);
-  if(!d)return;
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(d.trim())){toast('⚠ Date must be YYYY-MM-DD','error');return;}
-  d=d.trim();
-  j.binPickup=d;
-  j.binWillCall=false;
-  patchJob(id,{binPickup:d,binWillCall:false});
-  toast('Pickup scheduled for '+fd(d));
-  refresh();
+  openBinPickup(id,e);
 }
 /* A toast you can take back. The mail app never tells us whether you actually
    pressed send — mailto is a one-way handoff — so the "sent" mark lands
@@ -14707,17 +14914,63 @@ function _saveDiedMessage(reason) {
 // straight in. Supabase also re-reads that token when the tab regains focus, which is a
 // second door into the same room.
 //
-// So there is no flag now and no condition. A page load NEVER signs anyone in. A session
-// still sitting in storage is somebody's OLD session, not permission to enter: it gets
-// thrown away and the sign-in screen comes up. doLogin() is the only door.
-// The cost is real and intended — a refresh mid-shift means typing the password again.
+// So there is no flag. A session sitting in storage is not, by itself, permission to
+// enter: it is somebody's OLD session, and it gets thrown away and the sign-in screen
+// comes up. doLogin() is the only door — with ONE exception (Jake, 2026-12-10, so the
+// office can book in one tab with the price page open in another):
+//
+// A new tab may come straight in when another dashboard tab in this same browser is
+// signed in RIGHT NOW. It asks on a channel only this site's open tabs can hear, and a
+// tab answers only if it is signed in, fully let in, and not sitting behind the 4:15
+// "Still …?" lock. A closed browser has no open tabs, so a session left behind by one
+// still lets nobody in — the hole above stays shut. Before this, opening a second tab
+// threw the shared session away and signed the first tab out with it.
+// A refresh with no other tab open still means typing the password again.
+var _signedInTabs = new BroadcastChannel('jj-signed-in-tabs');
+_signedInTabs.onmessage = function(ev) {
+  if (!(ev.data && ev.data.ask)) return;
+  if (!currentUser || !appLoaded || document.getElementById('desk-lock')) return;
+  _signedInTabs.postMessage({ here: true, email: currentUser.email });
+};
+
+// Resolves true if an open, signed-in tab for this email answers within 400 ms.
+function _askForSignedInTab(email) {
+  return new Promise(function(resolve) {
+    var timer = setTimeout(function() {
+      _signedInTabs.removeEventListener('message', onReply);
+      resolve(false);
+    }, 400);
+    function onReply(ev) {
+      if (!(ev.data && ev.data.here && ev.data.email === email)) return;
+      clearTimeout(timer);
+      _signedInTabs.removeEventListener('message', onReply);
+      resolve(true);
+    }
+    _signedInTabs.addEventListener('message', onReply);
+    _signedInTabs.postMessage({ ask: true });
+  });
+}
+
 db.auth.getSession().then(function(r) {
-  if (!(r.data && r.data.session)) return;
-  // scope:'local' refuses the session on THIS device only. That is the whole intent —
-  // it is not a security revocation — and because it makes no network call it cannot
-  // still be in flight a moment later and clear the session a real sign-in just made.
-  return db.auth.signOut({ scope: 'local' });
-}).then(_showLoginScreen).catch(function(e) {
+  var session = r.data && r.data.session;
+  if (!session) return _showLoginScreen();
+  return _askForSignedInTab(session.user.email).then(function(vouched) {
+    if (vouched) {
+      // Joining, not signing in: no JJLoginArt.advance() — the artwork moves on only
+      // when someone actually types their password.
+      currentUser = session.user;
+      return onLoginSuccess().then(function() {
+        // onLoginSuccess keeps its own errors and writes them into the sign-in screen's
+        // message line; that screen is still hidden here, so put it up.
+        if (!appLoaded) _showLoginScreen();
+      });
+    }
+    // scope:'local' refuses the session on THIS device only. That is the whole intent —
+    // it is not a security revocation — and because it makes no network call it cannot
+    // still be in flight a moment later and clear the session a real sign-in just made.
+    return db.auth.signOut({ scope: 'local' }).then(_showLoginScreen);
+  });
+}).catch(function(e) {
   // Whatever went wrong, the sign-in screen is the safe place to land. Failing to
   // reach Supabase must never mean failing to show a way in.
   console.warn('Boot session check failed:', e);
@@ -15624,6 +15877,14 @@ function isSwapDrop(j) {
   return j.service === 'Bin Rental' && j.status !== 'Cancelled'
     && j.binInstatus !== 'dropped' && j.binInstatus !== 'pickedup'
     && /^\s*SWAP\b/im.test(j.notes || '');
+}
+
+/* The number of the bin going away, read from the swap line in the notes. It understands
+   the Swap Out button's line ("SWAP OUT 20-09 - drop 20-05", and the older "SWAP: bin
+   20-09 is being PICKED UP") and the office's own "SWAP OUT 20-09". '' when there is none. */
+function _swapOutBinNo(j) {
+  var m = /^\s*SWAP(?:\s*OUT)?\b[:\s-]*(?:bin\s+)?([0-9A-Z]{1,4}-[0-9A-Z]{1,4})\b/im.exec(j.notes || '');
+  return m ? m[1].toUpperCase() : '';
 }
 
 function guessPresetKey(j) {
@@ -18438,6 +18699,10 @@ async function printBinRental(jobId) {
 
     // ── RIGHT COLUMN: Bin Info ──
     drawText(binNum, 395, 70);          // Bin #
+    // Swap Out #: the bin this drop replaces. Its own bin would just repeat Bin #, so
+    // the pickup half of a swap leaves the blank alone.
+    var swapOutNo = _swapOutBinNo(j);
+    if (swapOutNo && swapOutNo !== String(binNum)) drawText(swapOutNo, 422, 190, { bold: true });
     drawText(binSize, 390, 110);        // Size
     drawText(_fmtDate(j.binDropoff) + (j.binDropoff && j.binDropoffTime ? ' ' + _fmtTime(j.binDropoffTime) : ''), 440, 130);  // Drop Off Date + time
     // A will-call goes to the truck with WILL CALL where the date would be, so the crew
@@ -19813,9 +20078,12 @@ function _pvCell(r, sz, aq, tq){
   if(!(base>0)) return '<td class="pv-cell pv-empty">—</td>';
   var allIn = pvCalcAllIn(base, sz, r.tonne);
   var sel = (r.area===_pvSel.area && r.town===_pvSel.town && sz===_pvSel.size);
+  // The before-tax line is the all-in less the HST, dump fee and tariff included. It used
+  // to print the bin price alone under that label, which on a 14 or 20 yard left out the
+  // dump fee, so it never matched the all-in above it.
   return '<td class="pv-cell pv-g-'+(PV_SIZE_GROUP[sz]||'week')+(sel?' pv-selected':'')+'" onclick="pvPick(\''+aq+'\',\''+tq+'\',\''+sz+'\')">'
     + '<div class="pv-c-allin">'+pvFmtC(allIn)+'</div>'
-    + '<div class="pv-c-base">'+pvFmtC(base)+' before tax</div>'
+    + '<div class="pv-c-base">'+pvFmtC(allIn/1.13)+' before tax</div>'
     + '</td>';
 }
 
@@ -19955,6 +20223,7 @@ function renderPricingRail(){
   html += '<div class="pv-rail-line"><span class="lbl">Bin price</span><span class="val">$'+base.toFixed(2)+'</span></div>';
   if(hasDump) html += '<div class="pv-rail-line"><span class="lbl">+ Dump fee (1 tonne included)</span><span class="val">$'+dump.toFixed(2)+'</span></div>'
                    +  '<div class="pv-rail-line"><span class="lbl">+ Dump tariff ('+(DUMP_TARIFF_RATE*100)+'% of dump fee)</span><span class="val">$'+tariff.toFixed(2)+'</span></div>';
+  html += '<div class="pv-rail-line" style="border-top:1px solid var(--border);margin-top:4px;padding-top:8px;font-weight:800"><span class="lbl">Total before tax</span><span class="val">$'+(base+dump+tariff).toFixed(2)+'</span></div>';
   html += '<div class="pv-rail-line"><span class="lbl">+ HST (13%)</span><span class="val">$'+hst.toFixed(2)+'</span></div>';
   html += '<div class="pv-rail-total"><div class="lbl">All-in price</div><div class="val">$'+total.toFixed(2)+'</div></div>';
   // The deposit, off the same rules the booking form uses — binDepositFor() is the one
@@ -20856,8 +21125,9 @@ function renderBinPriceScript(){
       : q.flatRate
         ? '<div class="bps-row"><span>Dump fee</span><b>none &mdash; flat rate</b></div>'
         : '<div class="bps-note">No per-tonne rate on the sheet for '+escHtml(area)+'.</div>')
-    +'<div class="bps-row"><span>HST 13%</span><b>'+_bpsMoney(total-subtotal)+'</b></div>'
-    +'<div class="bps-row bps-total"><span>Price</span><b>'+_bpsMoney(total)+'</b></div>'
+    +'<div class="bps-row" style="border-top:1px solid var(--border);padding-top:6px;font-weight:800"><span>Total before tax</span><b>'+_bpsMoney(subtotal)+'</b></div>'
+    +'<div class="bps-row"><span>+ HST 13%</span><b>'+_bpsMoney(total-subtotal)+'</b></div>'
+    +'<div class="bps-row bps-total"><span>All-in price</span><b>'+_bpsMoney(total)+'</b></div>'
     +(perTonne>0
       ? '<div class="bps-over">'
         +'<div class="bps-over-h">⚖️ If the load goes over 1 tonne</div>'

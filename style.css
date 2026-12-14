@@ -1738,6 +1738,10 @@ body.startup-loading .gs-hint::after{content:'Loading clients…';font-size:13px
 .empty-state-icon{width:64px;height:64px;margin:0 auto 16px;background:var(--accent-light);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:28px;}
 .empty-state-title{font-family:'Bebas Neue',sans-serif;font-size:22px;letter-spacing:1px;color:var(--text);margin-bottom:4px;}
 .empty-state-text{font-size:13px;color:var(--muted);max-width:280px;margin:0 auto;line-height:1.5;}
+/* A little guy (mascotHTML) stands on his own: no green circle behind him (v800). */
+.jj-mascot{flex:none;display:block;max-width:100%;height:auto;user-select:none;filter:drop-shadow(0 6px 8px rgba(0,0,0,.12))}
+.empty-state-icon:has(.jj-mascot){width:auto;height:auto;background:none;border-radius:0;margin-bottom:10px}
+.empty-state-icon .jj-mascot{margin:0 auto}
 
 /* ── JOB FORM SECTIONS ── */
 .job-form-section-label{
@@ -2535,23 +2539,31 @@ body.startup-loading .gs-hint::after{content:'Loading clients…';font-size:13px
 .djj-btn.email:hover{background:#eef2ff;border-color:#c7d2fe;color:#4338ca}
 .djj-btn.call:hover{background:#f0fdf4;border-color:#bbe6cc;color:#16a34a}
 .djj-btn.done{color:var(--ok-ink);background:var(--ok-soft);border-color:transparent;cursor:default}
-.djj-btn.pickup{color:#fff;background:#db2777;border-color:#db2777}
-.djj-btn.pickup:hover{filter:brightness(1.05)}
+/* Pick up is the row's main button, so it wears the main-button green like .green (v799 —
+   it was hot pink, the loudest thing on the dashboard). */
+.djj-btn.pickup{color:#052e16;background:var(--accent-hero);border-color:transparent}
 .djj-btn.danger{color:var(--bad-ink);background:var(--bad-soft);border-color:rgba(220,38,38,.25)}
 .djj-btn.green{color:#052e16;background:var(--accent-hero);border-color:transparent}
-/* chips */
-.djj-city{flex:none;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;padding:3px 8px;border-radius:5px;white-space:nowrap}
-.djj-biz{flex:none;font-size:10px;font-weight:700;color:#7c3aed;background:#f3f0fb;border-radius:5px;padding:2px 6px;white-space:nowrap}
+/* chips — plain grey. Town, business and time-estimate tags label a job; they don't
+   signal anything, so they carry no colour (v799). Colour on the dashboard means:
+   green done / main button, orange needs doing, red late. */
+.djj-city{flex:none;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;padding:3px 8px;border-radius:5px;white-space:nowrap;color:var(--n11);background:var(--n3)}
+.djj-biz{flex:none;font-size:10px;font-weight:700;color:var(--n11);background:var(--n3);border-radius:5px;padding:2px 6px;white-space:nowrap}
+.djj-dur{flex:none;font-size:10px;font-weight:700;color:var(--n11);background:var(--n3);border-radius:5px;padding:2px 6px;white-space:nowrap;letter-spacing:.3px}
+.dash-count-chip{display:inline-flex;align-items:center;gap:5px;padding:4px 11px;border-radius:99px;background:var(--n3);color:var(--n11);font-size:12px;line-height:1.4;white-space:nowrap}
+.dash-count-chip.act{cursor:pointer}
+.dash-count-chip strong{font-family:'Bebas Neue',sans-serif;font-size:16px;letter-spacing:.5px;color:var(--text)}
+.dash-count-chip span{font-weight:600}
 .djj-days{flex:none;font-size:11px;font-weight:600;padding:3px 9px;border-radius:99px;white-space:nowrap;background:var(--n3);color:var(--n11);font-variant-numeric:tabular-nums}
 .djj-days.over{background:var(--bad-soft);color:var(--bad-ink)}
 /* generic redesigned list row */
 .djj-row{display:flex;align-items:center;gap:9px;padding:9px 12px;margin:0 10px 6px;border:1px solid #eef0ed;border-left:3px solid var(--djj-c,#cdd5ce);border-radius:8px;background:#fff;transition:background .12s,box-shadow .12s}
 .djj-row:hover{box-shadow:0 2px 10px rgba(0,0,0,.06)}
-.djj-row.attn{border-color:#f5c6cb;border-left-color:var(--bad);background:#fff7f7}
+.djj-row.attn{border-left-color:var(--bad)}
 .djj-main{flex:1;min-width:0}
 .djj-name{font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .djj-sub{font-size:12px;color:var(--n11);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.djj-sub.attn{color:#c2410c;font-weight:600}
+.djj-sub.attn{color:var(--bad-ink);font-weight:600}
 .djj-section-h{font-family:'Bebas Neue',sans-serif;font-size:17px;letter-spacing:1px;padding:9px 12px 4px}
 
 /* Today's Jobs rows */
@@ -2561,7 +2573,7 @@ body.startup-loading .gs-hint::after{content:'Loading clients…';font-size:13px
 .tjr2-time{font-family:'Bebas Neue',sans-serif;font-size:15px;line-height:1;flex:none}
 .tjr2-binslot{flex:none;width:132px;display:flex;justify-content:flex-end}
 .tjr2-bin{flex:none;font-size:11px;font-weight:700;border-radius:6px;padding:4px 9px;white-space:nowrap}
-.tjr2-bin.assigned{background:var(--ok-soft);color:var(--ok-ink);border:1px solid transparent;font-family:'JetBrains Mono','SFMono-Regular',ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.tjr2-bin.assigned{background:var(--n3);color:var(--text);border:1px solid transparent;font-family:'JetBrains Mono','SFMono-Regular',ui-monospace,monospace;font-variant-numeric:tabular-nums}
 .tjr2-bin.unassigned{background:var(--warn-soft);color:var(--warn-ink);border:1px dashed rgba(217,119,6,.45)}
 .tjr2-actions{display:flex;gap:6px;flex:none;align-items:center;justify-content:flex-end;min-width:200px}
 @media(max-width:720px){.tjr2{flex-wrap:wrap}.tjr2-binslot{width:auto}.tjr2-actions{min-width:0;width:100%;justify-content:flex-start}}
@@ -2597,6 +2609,24 @@ body.startup-loading .gs-hint::after{content:'Loading clients…';font-size:13px
    rules reproduce exactly what was inline, which is what the phone keeps. */
 .tj-cat{margin-bottom:4px}
 .tj-cat-hd{display:flex;align-items:center;gap:8px;font-family:'Bebas Neue',sans-serif;font-size:20px;letter-spacing:1.5px;padding:8px 14px 4px}
+.tj-cat-hd .jj-mascot{margin:-6px 2px -4px -4px}
+/* Bin drop-offs and pickups share the bin guy; a small dark arrow tells them apart (v807) */
+.tj-guy-arrow{position:relative;flex:none;margin:-6px 2px -4px -4px}
+.tj-cat-hd .tj-guy-arrow .jj-mascot{margin:0}
+.tj-arrow{position:absolute;right:-6px;bottom:-2px;width:22px;height:22px;border-radius:50%;background:#1f2a24;color:#fff;font:800 14px/22px Inter,sans-serif;text-align:center;letter-spacing:0;box-shadow:0 0 0 2px var(--surface,#fff)}
+/* The print button is the one job-row button with no word, so it keeps its icon, in grey (v805) */
+.djj-btn.print img{filter:grayscale(1) opacity(.7)}
+/* The day road under the green Today's jobs bar (renderDayRoad, v803) */
+.dday-road{padding:12px 20px 4px}
+.dday-top{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--muted)}
+.dday-top b{color:var(--text);font-size:14px}
+.dday-track{position:relative;height:66px}
+.dday-track::before,.dday-fill{content:"";position:absolute;left:0;bottom:6px;height:10px;border-radius:99px}
+.dday-track::before{right:0;background:var(--n3)}
+.dday-fill{background:var(--accent-hero);transition:width .8s ease}
+.dday-yard{position:absolute;right:0;bottom:2px;width:18px;height:18px;border-radius:50%;background:var(--surface);border:3px solid var(--border-strong);box-sizing:border-box}
+.dday-truck{position:absolute;bottom:9px;z-index:1;transition:left .8s ease}
+@media (prefers-reduced-motion:reduce){.dday-fill,.dday-truck{transition:none}}
 
 /* ── LEDGER LISTS (v632, desktop only) ───────────────────────────────────────
    A card per row meant 40 borders and 40 shadows down a busy day, and the eye

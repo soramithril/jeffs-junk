@@ -16,8 +16,8 @@
     }
   } catch (e) {}
 </script>
-<link rel="icon" type="image/png" href="assets/app-icon-192.png">
-<link rel="apple-touch-icon" href="assets/app-icon-180.png">
+<link rel="icon" type="image/png" href="assets/phone-app-icon-192.png">
+<link rel="apple-touch-icon" href="assets/phone-app-icon-180.png">
 <!-- Its own manifest (2026-11-26): iPhones only allow phone alerts for a Home Screen app
      with one, and this app's Home Screen icon must open jeff.html, not the dashboard. -->
 <link rel="manifest" href="jeff-manifest.json">
@@ -33,13 +33,11 @@ html,body{margin:0}
 body{background:radial-gradient(1200px 760px at 50% -8%,#eef1f3,#e0e4e7);font-family:Geist,'Inter',system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased;color:#17223a}
 a{color:#16a34a;text-decoration:none}
 a:hover{color:#15803d}
-@keyframes screenIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
 @keyframes toastIn{from{opacity:0;transform:translate(-50%,14px)}to{opacity:1;transform:translate(-50%,0)}}
 @keyframes jspin{to{transform:rotate(360deg)}}
 .jspin{width:38px;height:38px;border-radius:50%;border:3px solid #e7eae8;border-top-color:#16a34a;animation:jspin .8s linear infinite}
-.jscreen{animation:screenIn .26s ease both}
 .jscroll::-webkit-scrollbar{width:0;height:0;display:none}
-.jscroll{scrollbar-width:none;-ms-overflow-style:none;overscroll-behavior:contain}
+.jscroll{scrollbar-width:none;-ms-overflow-style:none;overscroll-behavior:none}
 .pa{transition:transform .12s ease;-webkit-tap-highlight-color:transparent}
 .pa:active{transform:scale(.96)}
 /* Home screen: today's quotes are the reason Jeff opens this app, so they get a card
@@ -60,18 +58,29 @@ a:hover{color:#15803d}
 .wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:40px 20px}
 .phone{position:relative;width:426px;height:898px;border-radius:56px;background:linear-gradient(150deg,#15171b,#000);padding:12px;box-shadow:0 50px 100px rgba(0,0,0,.32),0 6px 20px rgba(0,0,0,.2)}
 .glass{position:relative;width:100%;height:100%;border-radius:46px;overflow:hidden;background:#eef1ee}
-@media (max-width:466px){
+#turn{display:none}
+/* A real phone, upright or sideways: no pretend frame. Pinned to the screen's edges, not
+   100vh: a Home Screen app on iPhone measures 100vh too tall and hides the tab bar's bottom. */
+@media (max-width:466px),(max-height:500px) and (pointer:coarse){
   html,body{overflow:hidden;height:100%}
-  .wrap{padding:0}
-  .phone{width:100vw;height:100vh;border-radius:0;padding:0;box-shadow:none}
+  .wrap{min-height:0;padding:0}
+  .phone{position:fixed;inset:0;width:auto;height:auto;border-radius:0;padding:0;box-shadow:none}
   .glass{border-radius:0}
+}
+/* iPhones won't let a web app lock itself upright, so sideways just says to turn it back. */
+@media (min-width:467px) and (max-height:500px) and (pointer:coarse){
+  #turn{display:flex;position:fixed;inset:0;z-index:999;align-items:center;justify-content:center;gap:24px;background:linear-gradient(#0b2416,#1d6b3e);color:#fff;font-size:22px;font-weight:700;letter-spacing:-.02em}
+  #turn img{width:150px;height:auto}
 }
 /* ── The one phone app (2026-11-27): Jeff and Josh open the same app. A forest header,
    a sheet that rides up over it, and a frosted tab bar along the bottom. ── */
 .screenpad{padding-bottom:calc(env(safe-area-inset-bottom, 0px) + 108px)!important}
 [data-act="goHome"]{display:none!important}
 .hx{flex:1 0 auto;display:flex;flex-direction:column;background:#f2f4f2;color:#101814}
-.hero{background:radial-gradient(120% 90% at 85% -10%,#1f6a3d 0%,transparent 55%),linear-gradient(165deg,#0b2416,#14472a 60%,#071a10);color:#fff;padding:calc(env(safe-area-inset-top, 0px) + 26px) 20px 42px}
+.hero{position:relative;overflow:hidden;background:linear-gradient(#0c2e1b,#1a5f38 38%,#5d9a52 62%,#f3b562 88%);color:#fff;padding:calc(env(safe-area-inset-top, 0px) + 26px) 20px 166px}
+.hero.noon{background:linear-gradient(#115c33,#2f9457 45%,#9bd3a0 85%)}
+.hero.eve{background:linear-gradient(#05130b,#0b2a19 50%,#19492d 90%)}
+.hero>*:not(.scene){position:relative;z-index:1}
 .hero .dt{font:500 10.5px 'Geist Mono',ui-monospace,monospace;letter-spacing:.16em;text-transform:uppercase;color:#7fe0a2}
 .hero .hi{font-size:28px;font-weight:700;letter-spacing:-.03em;margin-top:3px;display:flex;justify-content:space-between;align-items:center;gap:10px}
 .av{flex:none;width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.2);font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;letter-spacing:0}
@@ -79,11 +88,11 @@ a:hover{color:#15803d}
 .stats{display:flex;margin-top:16px}
 .stats div{flex:1}.stats div+div{border-left:1px solid rgba(255,255,255,.14);padding-left:14px}
 .stats b{font-size:28px;font-weight:600;letter-spacing:-.03em;display:block;line-height:1}
-.stats span{font-size:11px;color:#a8cbb6}
-.sheet{flex:1;margin-top:-22px;background:#f2f4f2;border-radius:26px 26px 0 0;padding:18px 0 0;display:flex;flex-direction:column;gap:13px}
+.stats span{font-size:11px;color:#cfe8d8}
+.sheet{flex:1;position:relative;margin-top:-22px;background:#f2f4f2;border-radius:26px 26px 0 0;padding:18px 0 0;display:flex;flex-direction:column;gap:13px}
 .lbl{display:flex;justify-content:space-between;align-items:baseline;padding:0 20px;font-size:18px;font-weight:700;letter-spacing:-.02em}
 .lbl small{font-size:12.5px;font-weight:600;color:#0f7a36}
-.reel{display:flex;gap:10px;padding:0 16px 4px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none}.reel::-webkit-scrollbar{display:none}
+.reel{display:flex;gap:10px;padding:0 16px 4px;overflow-x:auto;scroll-snap-type:x proximity;scroll-padding:0 16px;scrollbar-width:none}.reel::-webkit-scrollbar{display:none}
 .nx{margin:0 16px;background:#101814;color:#fff;border-radius:22px;padding:15px;display:flex;flex-direction:column;gap:12px;box-shadow:0 10px 22px rgba(16,24,20,.2)}
 .nx .top{display:flex;align-items:center;gap:13px}
 .nx .tm{flex:none;font-size:27px;font-weight:600;letter-spacing:-.04em;color:#30d158;line-height:1}
@@ -104,9 +113,15 @@ a:hover{color:#15803d}
 .vrow .st{flex:none;font-size:13px;font-weight:700;color:#0f7a36}
 .sec{padding:4px 20px 0;font:600 10.5px 'Geist Mono',ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase;color:#74807a}
 .emptyx{margin:0 16px;background:#fff;border-radius:20px;padding:26px 18px;text-align:center;color:#74807a;font-size:14px}
-.round{margin:0 16px;border-radius:20px;padding:15px 17px;color:#fff;background:radial-gradient(120% 120% at 90% 0%,#1f6a3d,transparent 60%),linear-gradient(160deg,#0b2416,#14472a)}
+.allpriced{padding:14px 18px 16px}.allpriced b{display:block;color:#101814;font-size:17px}.allpriced img{height:104px;display:block;margin:0 auto 4px}
+.round{margin:0 16px;overflow:hidden;border-radius:20px;padding:15px 17px;color:#fff;background:radial-gradient(120% 120% at 90% 0%,#1f6a3d,transparent 60%),linear-gradient(160deg,#0b2416,#14472a)}
 .round b{font-size:20px;letter-spacing:-.02em;display:block}.round span{font-size:12.5px;color:#a8cbb6}
-.door{margin:0 16px;background:#fff;border-radius:20px;padding:13px 15px;display:flex;flex-direction:column;gap:4px}
+.dayroad{background:linear-gradient(160deg,#0b2416,#17512f);color:#fff;border-radius:20px;padding:12px 18px 10px;font-weight:700;font-size:15px;overflow:hidden}
+.bay{position:relative;height:196px;margin:8px -18px 0;overflow:hidden;cursor:pointer}
+.bay img{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none;user-select:none}
+.beam{position:absolute;right:calc(100% - var(--x));top:calc(var(--y) - 46px);width:118px;height:92px;z-index:1;transform:rotate(var(--r));transform-origin:100% 50%;background:linear-gradient(270deg,rgba(255,236,170,.95),rgba(255,236,170,.1));clip-path:polygon(100% 42%,0 0,0 100%,100% 58%);opacity:0;pointer-events:none}
+.life{display:block;height:6px;border-radius:9px;background:rgba(255,255,255,.1);margin-top:7px;overflow:hidden}.life i{display:block;height:100%;border-radius:9px;transform-origin:0 0}
+.door{position:relative;margin:0 16px;background:#fff;border-radius:20px;padding:13px 15px;display:flex;flex-direction:column;gap:4px}
 .door .k{font:600 9.5px 'Geist Mono',ui-monospace,monospace;letter-spacing:.1em;text-transform:uppercase}
 .door b{font-size:16px;letter-spacing:-.01em}.door .sb{font-size:12.5px;color:#74807a}
 .door q{quotes:none;font-size:13px;font-style:italic;line-height:1.4;margin-top:2px}
@@ -116,8 +131,9 @@ a:hover{color:#15803d}
 .door .acts .go{background:#101814;color:#fff}
 #tabs{position:absolute;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom, 0px) + 12px);z-index:60;display:flex;background:rgba(255,255,255,.74);-webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6);border:1px solid rgba(255,255,255,.8);border-radius:30px;padding:6px;box-shadow:0 10px 28px rgba(16,24,20,.18)}
 #tabs:empty{display:none}
-#tabs div{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10px;font-weight:600;color:#74807a;padding:7px 0 6px;border-radius:24px;position:relative;cursor:pointer;-webkit-tap-highlight-color:transparent}
-#tabs .on{background:#101814;color:#fff}
+#tabs div{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10px;font-weight:600;color:#74807a;padding:7px 0 6px;border-radius:24px;position:relative;z-index:1;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#tabs .on{color:#fff}
+#tabs .blob{position:absolute;top:6px;bottom:6px;background:#101814;border-radius:24px}
 #tabs svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #tabs em{position:absolute;top:2px;left:calc(50% + 6px);font:600 9.5px 'Geist Mono',ui-monospace,monospace;font-style:normal;background:#ff9f0a;color:#231500;border-radius:99px;padding:0 5px}
 #sheet:empty{display:none}
@@ -129,9 +145,11 @@ a:hover{color:#15803d}
 </style>
 </head>
 <body>
+<div id="turn"><img src="assets/mascots/truck.webp" alt="">Turn your phone upright</div>
 <div class="wrap">
   <div class="phone">
     <div class="glass">
+      <div id="pull"></div>
       <div class="jscroll" id="scroll" style="position:absolute;inset:0;overflow-y:auto;display:flex;flex-direction:column">
         <div id="screen" style="flex:1 0 auto;display:flex;flex-direction:column"></div>
       </div>
@@ -140,6 +158,7 @@ a:hover{color:#15803d}
       <div id="sheet"></div>
       <div id="toast"></div>
       <div id="busy"></div>
+      <div id="fx"></div>
     </div>
   </div>
 </div>
@@ -148,11 +167,12 @@ a:hover{color:#15803d}
 <input id="jeff-date-input" type="date" style="position:fixed;opacity:0;pointer-events:none;width:1px;height:1px">
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0"></script>
-<script src="pq-phone.js?v=777"></script>
+<script src="pq-phone.js?v=810"></script>
+<script src="phone-motion.js?v=810"></script>
 <!-- The dashboard's own Prospects code: the Prospects tab shows its Today list and logs
      through it, so the phone and the dashboard can never rank or log differently. -->
 <script src="app-permit-leads.js?v=785"></script>
-<script src="app-prospects.js?v=785"></script>
+<script src="app-prospects.js?v=810"></script>
 <script>
 (function(){
   "use strict";
@@ -165,11 +185,13 @@ a:hover{color:#15803d}
 
   var state = {
     screen:'home', dayOffset:0, truckIdx:0, angle:0, filter:'all',
-    toast:'', busy:'', fleet:null, fleetErr:false, jobs:null, syncedAt:'',
+    toast:'', busy:'', fleet:null, fleetErr:false, jobs:null, geo:null, syncedAt:'',
     authChecked:false, authed:false, me:null, crewId:null,
     pros:null, prosErr:false, logFor:null   // Prospects tab: the round, and the door being logged
   };
   var lastScreen = null;
+  // What the trucks on the roads and in the bay last showed, so each only moves for news.
+  var lastTruck = null, roadAt = null, hiddenAt = 0;
   var toastTimer = null, feedTimer = null, pendingJob = null;
   // Photos that uploaded fine but whose attach-to-job step failed, kept so the
   // retry only has to re-run that last quick step rather than re-shoot everything.
@@ -272,10 +294,19 @@ a:hover{color:#15803d}
   // Pulls the real fleet from Supabase (vehicles + odometer + maintenance + today's
   // driver) plus live Geotab position, and builds one model per truck. Non-fleet
   // (leaderboard-only personal) trucks are excluded, matching the desktop fleet views.
-  function loadAll(){ loadFleet(); loadJobs(); loadPros(); }
+  function loadAll(){ return Promise.all([loadFleet(), loadJobs(), loadPros()]); }
+  // Pulling the screen down. Resolves to the words to show.
+  function refreshAll(){
+    var before = PQPhone.count();
+    return Promise.all([PQPhone.refresh(), loadAll()]).then(function(r){
+      if(!r[0] || state.jobsErr) return 'Couldn\'t reach the office';
+      var n = PQPhone.count() - before;
+      return n > 0 ? n+' new to price' : 'All up to date';
+    });
+  }
 
   function loadFleet(){
-    Promise.all([
+    return Promise.all([
       db.from('vehicles').select('vid,name,type,color,notes,sticker_month,sticker_year,oil_date,oil_km,oil_interval,vehicle_status,leaderboard_only,geotab_device_id').eq('leaderboard_only',false).order('created_at'),
       db.from('vehicle_odometers').select('vid,odometer_km'),
       db.from('maintenance_schedules').select('vid,maintenance_type,next_due_km,status'),
@@ -344,9 +375,19 @@ a:hover{color:#15803d}
   // One query covers both The Day and Photos: every non-cancelled job with any of its
   // date fields on/after a few days ago. We bucket it into per-day "stops" client-side.
   function loadJobs(){
-    var since = ymd(dateFromOffset(-3));
-    db.from('jobs')
-      .select('job_id,service,status,name,city,address,time,date,bin_dropoff,bin_pickup,bin_dropoff_time,bin_pickup_time,junk_date,junk_time,fb_date,fb_time,photos,bin_size,assigned_crew_ids,quote_bins')
+    var since = ymd(dateFromOffset(-3)), T = todayISO();
+    // Today's bin stops the trucks have already been to, read the way the dashboard's day
+    // road reads them (loadTodayGeoNotifs in app.js), so both show the same number done.
+    var geo = db.from('geofence_notifications').select('job_id,status')
+      .gte('created_at', T+'T00:00:00').lt('created_at', T+'T23:59:59.999')
+      .then(function(r){
+        if(r.error){ console.error('bin stops done:', r.error); return; }
+        var g = { dropped:{}, pickedup:{} };
+        r.data.forEach(function(x){ if(g[x.status]) g[x.status][x.job_id] = true; });
+        setState({ geo:g });
+      });
+    var jobs = db.from('jobs')
+      .select('job_id,service,status,bin_instatus,name,city,address,time,date,bin_dropoff,bin_pickup,bin_dropoff_time,bin_pickup_time,junk_date,junk_time,fb_date,fb_time,photos,bin_size,assigned_crew_ids,quote_bins')
       .neq('status','Cancelled')
       .or('date.gte.'+since+',bin_dropoff.gte.'+since+',bin_pickup.gte.'+since+',junk_date.gte.'+since+',fb_date.gte.'+since)
       .limit(1500)
@@ -360,6 +401,18 @@ a:hover{color:#15803d}
         setState({ jobs: r.data||[], jobsErr:false });
       })
       .catch(function(){ setState({ jobsErr:true }); });
+    return Promise.all([geo, jobs]);
+  }
+  // Today's bin stops, how many and how many done: the same count as buildTodayBinLegs in app.js.
+  function binStops(){
+    var T = todayISO(), total = 0, done = 0;
+    state.jobs.forEach(function(j){
+      if(j.service!=='Bin Rental') return;
+      var picked = j.bin_instatus==='pickedup' || !!state.geo.pickedup[j.job_id];
+      if(j.bin_dropoff===T){ total++; if(picked || state.geo.dropped[j.job_id]) done++; }
+      if(j.bin_pickup===T){ total++; if(picked) done++; }
+    });
+    return { total:total, done:done };
   }
 
   function svcColor(s){ s=s||''; if(/quote/i.test(s)) return '#0d6efd'; if(/junk/i.test(s)) return '#eab308'; if(/land/i.test(s)) return '#65a30d'; if(/furniture/i.test(s)) return '#8b5cf6'; if(/bin/i.test(s)) return '#0891b2'; return '#5b6472'; }
@@ -410,10 +463,18 @@ a:hover{color:#15803d}
   // ---------- actions ----------
   function nav(sc){ state.toast=''; renderToast(); setState({screen:sc}); }
   function openAlert(){ var t=TRUCKS(); var i=-1; for(var k=0;k<t.length;k++){ if(t[k].alerts && t[k].alerts.length){ i=k; break; } } state.toast=''; renderToast(); setState({screen:'trucks', truckIdx: i<0?0:i, angle:0}); }
-  function prevDay(){ setState({dayOffset: state.dayOffset-1}); }
-  function nextDay(){ setState({dayOffset: state.dayOffset+1}); }
+  function goDay(off){
+    if(off===state.dayOffset) return;
+    var dir = off>state.dayOffset ? 1 : -1;
+    PhoneMotion.dayOut(dir);
+    roadAt = null;
+    setState({dayOffset:off});
+    PhoneMotion.dayIn(dir);
+  }
+  function prevDay(){ goDay(state.dayOffset-1); }
+  function nextDay(){ goDay(state.dayOffset+1); }
   function openDate(){ var el=document.getElementById('jeff-date-input'); if(!el) return; el.value=ymd(dateFromOffset(state.dayOffset)); try{ if(el.showPicker) el.showPicker(); else el.click(); }catch(e){ el.click(); } }
-  function onDate(e){ var v=e.target.value; if(!v) return; var d=new Date(v+'T12:00:00'); var off=Math.round((d - dateFromOffset(0))/86400000); setState({dayOffset:off}); }
+  function onDate(e){ var v=e.target.value; if(!v) return; var d=new Date(v+'T12:00:00'); var off=Math.round((d - dateFromOffset(0))/86400000); goDay(off); }
   function setFilter(f){ setState({filter:f}); }
   async function retryPhotoSave(){
     if(!_pendingPhotoSave) { setBusy(''); return; }
@@ -438,8 +499,8 @@ a:hover{color:#15803d}
   }
 
   function pickTruck(i){ setState({truckIdx: parseInt(i,10)||0, angle:0}); }
-  function setAngle(i){ setState({angle: parseInt(i,10)||0}); }
-  function nextAngle(){ var f=TRUCKS(); var t=f[Math.min(state.truckIdx, f.length-1)]; var n=(t&&t.imgs&&t.imgs.length)?t.imgs.length:1; setState({angle:(state.angle+1)%n}); }
+  function setAngle(i){ PhoneMotion.turn(function(){ setState({angle: parseInt(i,10)||0}); }); }
+  function nextAngle(){ var f=TRUCKS(); setAngle((state.angle+1) % f[Math.min(state.truckIdx, f.length-1)].imgs.length); }
 
   // A photo can take a while on a truck's signal. Hold the screen with something obvious
   // and centred until it's actually saved — a toast that fades after 2 seconds reads as
@@ -507,7 +568,7 @@ a:hover{color:#15803d}
     addPhoto:function(arg){ addPhoto(arg); },
     goQuotes:function(){ nav('quotes'); }, goPhotos:function(){ state.filter='all'; nav('photos'); },
     tab:function(arg){ nav(arg); },
-    logOpen:function(arg){ state.logFor=findPro(arg); renderSheet(); }, logClose:function(){ state.logFor=null; renderSheet(); }, logPick:logPick,
+    logOpen:function(arg){ state.logFor=findPro(arg); renderSheet(); if(state.logFor) PhoneMotion.sheetIn(); }, logClose:logClose, logPick:logPick,
     retryPros:function(){ showToast('🔄 Trying again…'); loadPros(); },
     openVisit:function(id){ location.href='quotes.html?from=jeff&q='+encodeURIComponent(id); },
     delPhoto:delPhoto,
@@ -539,15 +600,20 @@ a:hover{color:#15803d}
   }
   function mapsUrl(addr){ return 'https://www.google.com/maps?q='+encodeURIComponent(addr); }
 
-  function homeHTML(){
+  // The three numbers in the home header: [value, label], '·' until it is loaded.
+  function homeStats(){
     var loaded = state.jobs!==null, T=todayISO();
     var today = loaded ? dayStops(T) : [];
     var visits = loaded ? myVisits().filter(function(v){ return v.day===T; }) : [];
-    var toPrice = PQPhone.count();
     var num = function(v){ return loaded ? v : '·'; };
-    var stats = hasProspects()
-      ? [[num(visits.length),'your visits'],[toPrice,'to price'],[state.pros?state.pros.length:'·','doors to knock']]
+    return hasProspects()
+      ? [[num(visits.length),'your visits'],[PQPhone.ready()?PQPhone.count():'·','to price'],[state.pros?state.pros.length:'·','doors to knock']]
       : [[num(today.length),'stops today'],[num(today.filter(function(s){return s.label==='Drop';}).length),'bin drops'],[num(today.filter(function(s){return s.label==='Pick';}).length),'pickups']];
+  }
+  function homeHTML(){
+    var loaded = state.jobs!==null, T=todayISO();
+    var visits = loaded ? myVisits().filter(function(v){ return v.day===T; }) : [];
+    var toPrice = PQPhone.count(), stats = homeStats();
     var h=new Date().getHours(), hello = h<12?'Morning':h<17?'Afternoon':'Evening';
     var who = state.me && state.me.name ? state.me.name : '';
     var showDash = isJake || who==='Jake';
@@ -566,12 +632,13 @@ a:hover{color:#15803d}
       : '';
 
     return '<div class="hx screenpad" style="padding:0">'+
-      '<div class="hero"><div class="dt">'+esc(new Date().toLocaleDateString('en-US',{weekday:'short', month:'short', day:'numeric'}))+'</div>'+
+      '<div class="hero '+(h<12?'':h<17?'noon':'eve')+'">'+PhoneMotion.scene(h<12?'':h<17?'noon':'eve')+'<div class="dt">'+esc(new Date().toLocaleDateString('en-US',{weekday:'short', month:'short', day:'numeric'}))+'</div>'+
         '<div class="hi"><span>'+hello+(who?', '+esc(who):'')+'</span><span class="av">'+esc(who.charAt(0))+'</span></div>'+
         (showDash?'<span class="dash pa" data-act="goDash">⇄ Full dashboard</span>':'')+
         '<div class="stats">'+stats.map(function(x){ return '<div><b>'+x[0]+'</b><span>'+x[1]+'</span></div>'; }).join('')+'</div></div>'+
       '<div class="sheet">'+
-        (toPrice ? '<div class="lbl">Needs your price <small>'+toPrice+' waiting</small></div><div class="reel">'+PQPhone.tiles()+'</div>' : '')+
+        (toPrice ? '<div class="lbl">Needs your price <small>'+toPrice+' waiting</small></div><div class="reel">'+PQPhone.tiles()+'</div>'
+          : PQPhone.ready() && PQPhone.quoting() ? '<div class="lbl">Needs your price</div><div class="emptyx allpriced"><img src="'+PhoneMotion.mascot('couch')+'" alt=""><b>All priced</b>Nothing is waiting on you.</div>' : '')+
         '<div class="lbl">Next up</div>'+nextCard+
         truckRow+
         '<div class="wrapx">'+PQPhone.alertsRow()+'</div>'+
@@ -611,7 +678,7 @@ a:hover{color:#15803d}
   // permits, then the best businesses nobody has called — one card per door.
   function loadPros(){
     if(!hasProspects()) return;
-    JJProspects.phoneRows().then(function(rows){
+    return JJProspects.phoneRows().then(function(rows){
       if(rows===null){ setState({ prosErr:true }); return; }
       setState({ pros:rows, prosErr:false });
     });
@@ -619,13 +686,14 @@ a:hover{color:#15803d}
   function prospectsHTML(){
     var body;
     if(state.pros===null) body = '<div class="emptyx'+(state.prosErr?' pa" data-act="retryPros">Couldn\'t load the round. Tap to try again.':'">Loading the round…')+'</div>';
-    else if(!state.pros.length) body = '<div class="emptyx">Nothing on the round right now.</div>';
+    else if(!state.pros.length) body = '<div class="emptyx allpriced"><img src="'+PhoneMotion.mascot('shop')+'" alt=""><b>Round done</b>Every door on the list is logged.</div>';
     else {
+      var did = JJProspects.phoneDone();
       var due = state.pros.filter(function(r){ return r.pill && r.pill[0]==='Follow-up due'; }).length;
-      body = '<div class="round"><b>Today\'s round</b><span>'+state.pros.length+' door'+(state.pros.length!==1?'s':'')+(due?' · '+due+' follow-up'+(due!==1?'s':'')+' due':'')+'</span></div>'+
+      body = '<div class="round"><b>Today\'s round</b><span>'+state.pros.length+' door'+(state.pros.length!==1?'s':'')+(due?' · '+due+' follow-up'+(due!==1?'s':'')+' due':'')+' · '+did.done+' logged today</span>'+PhoneMotion.road(did.done, did.goal, true)+'</div>'+
         state.pros.map(function(r){
           var tel = String(r.phone||'').replace(/[^0-9+]/g,'');
-          return '<div class="door">'+
+          return '<div class="door" data-key="'+r.src+'|'+esc(r.id)+'">'+
             (r.pill?'<span class="k" style="color:'+(r.pill[0]==='Follow-up due'?'#b36b00':r.src==='l'?'#0a84ff':'#0f7a36')+'">'+esc(r.pill[0])+'</span>':'<span class="k" style="color:#74807a">'+(r.src==='l'?'Permit':'Business')+'</span>')+
             '<b>'+esc(r.name)+'</b><span class="sb">'+esc(r.sub)+'</span>'+
             (r.opener?'<q>“'+esc(r.opener)+'”</q>':'')+
@@ -651,13 +719,32 @@ a:hover{color:#15803d}
       o('booked','Booked a bin','go')+o('callback','Come back in a week')+o('noanswer','Nobody in · try tomorrow')+o('no','Not interested')+
       '<div class="o x pa" data-act="logClose">Cancel</div></div>';
   }
+  async function logClose(){ state.logFor=null; await PhoneMotion.sheetOut(); renderSheet(); }
+  var STAMP = { booked:['Booked','#0f7a36'], callback:['Next week','#a85f00'], noanswer:['Tomorrow','#0a6fd8'], no:['No thanks','#66716b'] };
   async function logPick(out){
     var r=state.logFor; if(!r) return;
-    state.logFor=null; renderSheet();
-    setBusy('Saving…','');
-    var ok = await JJProspects.phoneLog(r.src, r.id, out);
-    setBusy('');
-    if(ok) loadPros();
+    state.logFor=null;
+    PhoneMotion.hold();
+    var was = null, ok = false;
+    try {
+      var saved = JJProspects.phoneLog(r.src, r.id, out);
+      await PhoneMotion.sheetOut();
+      renderSheet();
+      setBusy('Saving…','');
+      ok = await saved;
+      setBusy('');
+      // Stamped only once it is really in the log.
+      if(ok){
+        var said = state.toast;
+        if(out==='booked'){ await PhoneMotion.booked(r.name); showToast(said); }
+        was = await PhoneMotion.stampOff(document.querySelector('.door[data-key="'+r.src+'|'+r.id+'"]'), STAMP[out][0], STAMP[out][1]);
+        state.pros = state.pros.filter(function(x){ return x!==r; });
+      }
+    } finally { setBusy(''); PhoneMotion.release(); }
+    if(!ok) return;
+    render();
+    PhoneMotion.closeUp(was);
+    loadPros();
   }
 
   var TAB_ICON = {
@@ -667,15 +754,21 @@ a:hover{color:#15803d}
     jobs:'<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>',
     trucks:'<path d="M2 7h11v9H2zM13 10h5l3 3v3h-8z"/><circle cx="7" cy="18" r="1.800"/><circle cx="17" cy="18" r="1.800"/>'
   };
+  function tabList(){
+    var tabs=[['home','Today'],['quotes','Quotes']];
+    if(hasProspects()) tabs.push(['prospects','Prospects']);
+    return tabs.concat([['jobs','The Day'],['trucks','Trucks']]);
+  }
+  function tabOf(viewKey){
+    var on = viewKey==='photos' ? 'quotes' : viewKey;
+    return tabList().findIndex(function(t){ return t[0]===on; });
+  }
   function renderTabs(viewKey){
     var el=document.getElementById('tabs');
     if(viewKey==='splash'){ el.innerHTML=''; return; }
-    var on = viewKey==='photos' ? 'quotes' : viewKey;
-    var tabs=[['home','Today'],['quotes','Quotes']];
-    if(hasProspects()) tabs.push(['prospects','Prospects']);
-    tabs.push(['jobs','The Day'],['trucks','Trucks']);
+    var on = viewKey==='photos' ? 'quotes' : viewKey, tabs=tabList(), w='(100% - 12px) / '+tabs.length;
     var n=PQPhone.count();
-    el.innerHTML=tabs.map(function(t){
+    el.innerHTML='<span class="blob" style="width:calc('+w+');left:calc(6px + '+w+' * '+tabOf(viewKey)+')"></span>'+tabs.map(function(t){
       return '<div data-act="tab" data-arg="'+t[0]+'"'+(t[0]===on?' class="on"':'')+'><svg viewBox="0 0 24 24">'+TAB_ICON[t[0]]+'</svg>'+t[1]+(t[0]==='quotes'&&n?'<em>'+n+'</em>':'')+'</div>';
     }).join('');
   }
@@ -690,6 +783,7 @@ a:hover{color:#15803d}
     var arr = loaded ? dayStops(D) : [];
     var nDrops = arr.filter(function(s){return s.label==='Drop';}).length;
     var nPicks = arr.filter(function(s){return s.label==='Pick';}).length;
+    var dn = loaded ? ' class="daynum"' : '';
 
     var stops;
     if(!loaded){
@@ -702,7 +796,7 @@ a:hover{color:#15803d}
         // truncating, and the whole stop opens directions — he used to have to read
         // a cut-off address and retype it into maps.
         var maps = s.addr ? 'https://www.google.com/maps?q='+encodeURIComponent(s.addr) : '';
-        return '<div style="display:flex;align-items:center;gap:13px;background:#fff;border:1px solid #e7eae8;border-radius:18px;padding:13px 15px;box-shadow:0 4px 12px rgba(20,40,25,.04)">'+
+        return '<div class="stop" style="display:flex;align-items:center;gap:13px;background:#fff;border:1px solid #e7eae8;border-radius:18px;padding:13px 15px;box-shadow:0 4px 12px rgba(20,40,25,.04)">'+
           '<div style="width:9px;height:50px;border-radius:6px;background:'+s.color+';flex-shrink:0"></div>'+
           '<div style="flex:1;min-width:0">'+
             '<div style="font-weight:800;font-size:16px;color:#17223a">'+esc(s.label)+(s.binSize?' · '+esc(s.binSize):'')+(s.hasPhotos?'<span style="font-size:12px"> 📷</span>':'')+'</div>'+
@@ -729,6 +823,8 @@ a:hover{color:#15803d}
         '<div style="font-size:14px;color:#98a0aa;margin-top:2px">No stops on this day.</div>'+
       '</div>';
     }
+    var bins = state.dayOffset===0 && loaded && state.geo ? binStops() : { total:0 }, dayRoad = '';
+    if(bins.total) dayRoad = '<div class="dayroad">'+(bins.done===bins.total ? 'All '+bins.total+' bin stops done!' : bins.done+' of '+bins.total+' bin stops done')+PhoneMotion.road(bins.done, bins.total)+'</div>';
     return '<div class="screenpad" style="flex:1 0 auto;background:linear-gradient(180deg,#f7f9f7,#edf1ee);padding:calc(env(safe-area-inset-top, 0px) + 22px) 18px calc(env(safe-area-inset-bottom, 0px) + 24px);display:flex;flex-direction:column;gap:14px">'+
       '<div style="display:flex;align-items:center;gap:12px">'+
         '<div class="pa" data-act="goHome" style="width:44px;height:44px;border-radius:50%;background:#fff;border:1px solid #e7eae8;display:flex;align-items:center;justify-content:center;font-size:22px;color:#5b6472;box-shadow:0 4px 12px rgba(20,40,25,.05);cursor:pointer">‹</div>'+
@@ -739,16 +835,17 @@ a:hover{color:#15803d}
       '<div style="background:#fff;border:1px solid #e7eae8;border-radius:22px;padding:14px 12px;box-shadow:0 6px 16px rgba(20,40,25,.05)">'+
         '<div style="display:flex;align-items:center;justify-content:space-between">'+
           '<div class="pa" data-act="onPrev" style="width:44px;height:44px;border-radius:50%;background:#f1f4f2;display:flex;align-items:center;justify-content:center;font-size:22px;color:#5b6472;cursor:pointer">‹</div>'+
-          '<div data-act="onPick" style="text-align:center;cursor:pointer"><div style="font-family:Geist,sans-serif;font-weight:700;letter-spacing:-.03em;font-size:34px;letter-spacing:1px;color:#16a34a;line-height:.9">'+esc(lab)+'</div><div style="font-size:13px;font-weight:600;color:#5b6472;margin-top:3px">'+esc(dateStr)+'</div></div>'+
+          '<div class="daylab" data-act="onPick" style="text-align:center;cursor:pointer"><div style="font-family:Geist,sans-serif;font-weight:700;letter-spacing:-.03em;font-size:34px;letter-spacing:1px;color:#16a34a;line-height:.9">'+esc(lab)+'</div><div style="font-size:13px;font-weight:600;color:#5b6472;margin-top:3px">'+esc(dateStr)+'</div></div>'+
           '<div class="pa" data-act="onNext" style="width:44px;height:44px;border-radius:50%;background:#f1f4f2;display:flex;align-items:center;justify-content:center;font-size:22px;color:#5b6472;cursor:pointer">›</div>'+
         '</div>'+
         '<div style="text-align:center;font-size:11px;color:#aab1b9;margin-top:8px;letter-spacing:.4px">‹ › to change day, or 📅 to jump to any date</div>'+
       '</div>'+
 
+      dayRoad+
       '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px">'+
-        '<div style="background:#ecfdf3;border:1px solid #c9ecd6;border-radius:16px;padding:11px 8px;text-align:center"><div style="font-family:Geist,sans-serif;font-weight:700;letter-spacing:-.03em;font-size:38px;line-height:.8;color:#16a34a">'+(loaded?arr.length:'·')+'</div><div style="font-size:10px;font-weight:800;letter-spacing:.5px;color:#15803d;text-transform:uppercase;margin-top:4px">Stops</div></div>'+
-        '<div style="background:#ecfbff;border:1px solid #bce6f2;border-radius:16px;padding:11px 8px;text-align:center"><div style="font-family:Geist,sans-serif;font-weight:700;letter-spacing:-.03em;font-size:38px;line-height:.8;color:#0e7490">'+(loaded?nDrops:'·')+'</div><div style="font-size:10px;font-weight:800;letter-spacing:.5px;color:#0e7490;text-transform:uppercase;margin-top:4px">Drops</div></div>'+
-        '<div style="background:#fdeef5;border:1px solid #f3cadd;border-radius:16px;padding:11px 8px;text-align:center"><div style="font-family:Geist,sans-serif;font-weight:700;letter-spacing:-.03em;font-size:38px;line-height:.8;color:#be185d">'+(loaded?nPicks:'·')+'</div><div style="font-size:10px;font-weight:800;letter-spacing:.5px;color:#be185d;text-transform:uppercase;margin-top:4px">Picks</div></div>'+
+        '<div style="background:#ecfdf3;border:1px solid #c9ecd6;border-radius:16px;padding:11px 8px;text-align:center"><div style="font-family:Geist,sans-serif;font-weight:700;letter-spacing:-.03em;font-size:38px;line-height:.8;color:#16a34a"'+dn+'>'+(loaded?arr.length:'·')+'</div><div style="font-size:10px;font-weight:800;letter-spacing:.5px;color:#15803d;text-transform:uppercase;margin-top:4px">Stops</div></div>'+
+        '<div style="background:#ecfbff;border:1px solid #bce6f2;border-radius:16px;padding:11px 8px;text-align:center"><div style="font-family:Geist,sans-serif;font-weight:700;letter-spacing:-.03em;font-size:38px;line-height:.8;color:#0e7490"'+dn+'>'+(loaded?nDrops:'·')+'</div><div style="font-size:10px;font-weight:800;letter-spacing:.5px;color:#0e7490;text-transform:uppercase;margin-top:4px">Drops</div></div>'+
+        '<div style="background:#fdeef5;border:1px solid #f3cadd;border-radius:16px;padding:11px 8px;text-align:center"><div style="font-family:Geist,sans-serif;font-weight:700;letter-spacing:-.03em;font-size:38px;line-height:.8;color:#be185d"'+dn+'>'+(loaded?nPicks:'·')+'</div><div style="font-size:10px;font-weight:800;letter-spacing:.5px;color:#be185d;text-transform:uppercase;margin-top:4px">Picks</div></div>'+
       '</div>'+
 
       stops+
@@ -860,17 +957,19 @@ a:hover{color:#15803d}
       // Switch between the three angles (tap the photo or a dot). Photos have their own
       // dark background, so they blend into the hero with no extra drop-shadow.
       var ang = Math.min(state.angle||0, t.imgs.length-1);
-      var imgEl = '<div class="pa" data-act="nextAngle" style="height:196px;margin:8px -18px 0;cursor:pointer"><img src="'+t.imgs[ang]+'" alt="" draggable="false" style="width:100%;height:100%;object-fit:contain;pointer-events:none;user-select:none"></div>';
+      // The beam sits on the headlight of each truck's first picture.
+      var beam = /l7/.test(t.imgs[0]) ? '--x:34%;--y:63%;--r:-28deg' : '--x:18.5%;--y:56%;--r:0deg';
+      var imgEl = '<div class="bay" data-act="nextAngle"><span class="beam" style="'+beam+'"></span><img src="'+t.imgs[ang]+'" alt="" draggable="false"></div>';
       var dots = t.imgs.length>1 ? ('<div style="display:flex;justify-content:center;gap:8px;margin-top:2px">'+
           t.imgs.map(function(_,i){ var on=i===ang; return '<div class="pa" data-act="setAngle" data-arg="'+i+'" style="width:'+(on?'20px':'8px')+';height:8px;border-radius:999px;cursor:pointer;background:'+(on?'#22c55e':'rgba(255,255,255,.25)')+';transition:width .2s"></div>'; }).join('')+
         '</div>') : '';
       hero = imgEl+dots;
     } else {
-      hero = '<div style="height:150px;display:flex;align-items:center;justify-content:center;margin:10px 0 0"><div style="width:118px;height:118px;border-radius:28px;background:linear-gradient(160deg,'+t.color+',rgba(0,0,0,.35));display:flex;align-items:center;justify-content:center;font-size:58px;box-shadow:0 16px 30px rgba(0,0,0,.4)">🚐</div></div>';
+      hero = '<div class="bay" style="height:160px;display:flex;align-items:center;justify-content:center;cursor:default"><div style="width:118px;height:118px;border-radius:28px;background:linear-gradient(160deg,'+t.color+',rgba(0,0,0,.35));display:flex;align-items:center;justify-content:center;font-size:58px;box-shadow:0 16px 30px rgba(0,0,0,.4)">🚐</div></div>';
     }
 
-    var odoBlock = '<div style="text-align:center;margin-top:2px">'+
-        '<div style="font-family:Geist,sans-serif;font-weight:700;letter-spacing:-.03em;font-size:52px;line-height:.9;color:#fff;letter-spacing:1px">'+(t.odoKm!=null?Number(t.odoKm).toLocaleString():'—')+'</div>'+
+    var odoBlock = '<div style="text-align:center;margin-top:12px">'+
+        '<div style="font-family:Geist,sans-serif;font-weight:700;letter-spacing:-.03em;font-size:52px;line-height:.9;color:#fff;letter-spacing:1px" class="odo">'+(t.odoKm!=null?Number(t.odoKm).toLocaleString():'—')+'</div>'+
         '<div style="font-size:11px;font-weight:700;color:#8b9299;letter-spacing:1.5px;margin-top:1px">KM ON THE CLOCK</div>'+
       '</div>';
 
@@ -892,16 +991,18 @@ a:hover{color:#15803d}
         '<div style="flex:1"><div style="font-size:13px;color:#8b9299">Today\'s driver</div><div style="font-size:15px;color:#e6e9ec;font-weight:700;margin-top:1px">'+esc(t.driver)+'</div></div>'+
       '</div>') : '';
 
+    // How much of the oil change's 180 days, or the sticker's year, is left.
+    var life = function(left, colour){ return isNaN(left) ? '' : '<span class="life"><i style="width:'+Math.max(4, Math.min(100, left*100))+'%;background:'+colour+'"></i></span>'; };
     var oilC = STC[t.oil.state]||STC.muted, stC = STC[t.sticker.state]||STC.muted;
     var oilStk = '<div style="display:flex;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);border-radius:20px;padding:15px 0;margin-top:11px">'+
         '<div style="flex:1;display:flex;align-items:center;gap:11px;padding:0 15px">'+
           '<span style="font-size:19px">🛢️</span>'+
-          '<div><div style="font-size:12px;color:'+oilC+';font-weight:700;text-transform:uppercase;letter-spacing:.3px">'+esc(t.oil.head)+'</div><div style="font-size:13px;color:#e6e9ec;font-weight:600;margin-top:2px">'+esc(t.oil.sub)+'</div></div>'+
+          '<div style="flex:1;min-width:0"><div style="font-size:12px;color:'+oilC+';font-weight:700;text-transform:uppercase;letter-spacing:.3px">'+esc(t.oil.head)+'</div><div style="font-size:13px;color:#e6e9ec;font-weight:600;margin-top:2px">'+esc(t.oil.sub)+'</div>'+life(1-t.oil.days/180, oilC)+'</div>'+
         '</div>'+
         '<div style="width:1px;background:rgba(255,255,255,.1)"></div>'+
         '<div style="flex:1;display:flex;align-items:center;gap:11px;padding:0 15px">'+
           '<span style="font-size:19px">📋</span>'+
-          '<div><div style="font-size:12px;color:'+stC+';font-weight:700;text-transform:uppercase;letter-spacing:.3px">'+esc(t.sticker.head)+'</div><div style="font-size:13px;color:#e6e9ec;font-weight:600;margin-top:2px">'+esc(t.sticker.sub)+'</div></div>'+
+          '<div style="flex:1;min-width:0"><div style="font-size:12px;color:'+stC+';font-weight:700;text-transform:uppercase;letter-spacing:.3px">'+esc(t.sticker.head)+'</div><div style="font-size:13px;color:#e6e9ec;font-weight:600;margin-top:2px">'+esc(t.sticker.sub)+'</div>'+life(t.sticker.days/365, stC)+'</div>'+
         '</div>'+
       '</div>';
 
@@ -949,6 +1050,7 @@ a:hover{color:#15803d}
   }
 
   function render(){
+    if(PhoneMotion.holding()) return;
     var scroll = document.getElementById('scroll');
     var screen = document.getElementById('screen');
     // Reuse the dashboard's login: show a splash until we have a session (no session
@@ -969,19 +1071,47 @@ a:hover{color:#15803d}
     scroll.style.overflowY = isStatic ? 'hidden' : 'auto';
     var keepScroll = (changed || isStatic) ? 0 : scroll.scrollTop;
     screen.innerHTML = html;
-    var inner = screen.firstElementChild;
-    if(inner && changed && html.indexOf('jscreen')<0) inner.className += ' jscreen';
     scroll.scrollTop = keepScroll;
+    var from = lastScreen;
     lastScreen = viewKey;
 
     renderTabs(viewKey);
     renderSheet();
     renderToast();
     renderBusy();
+    if(viewKey!=='splash') animate(viewKey, from);
+  }
+  // What the redraw that just happened should set in motion.
+  function animate(viewKey, from){
+    PhoneMotion.resume();
+    if(from!==viewKey){
+      roadAt = null;
+      if(from!=='splash' && from!==null){
+        var a = tabOf(from), b = tabOf(viewKey);
+        if(a!==b) PhoneMotion.tabs(a, b, tabList().length);
+        PhoneMotion.slide(b>a || viewKey==='photos' ? 1 : -1);
+      }
+    }
+    if(viewKey==='home') PhoneMotion.home({ stats:homeStats(), price:PQPhone.ready(), jobs:state.jobs!==null });
+    // The little truck on the road: in from the left when the screen opens, on from where
+    // it was when another stop is done.
+    var road = document.querySelector('.road');
+    if(road){
+      var done = +road.getAttribute('aria-valuenow'), goal = +road.getAttribute('aria-valuemax');
+      PhoneMotion.drive('.road', roadAt, done, goal);
+      roadAt = done;
+    }
+    var t = viewKey==='trucks' ? TRUCKS()[Math.min(state.truckIdx, TRUCKS().length-1)] : null;
+    if(t && t.vid!==lastTruck) PhoneMotion.truckIn(t.odoKm);
+    lastTruck = t ? t.vid : null;
   }
 
   // ---------- wiring ----------
+  PhoneMotion.onRedraw(render);
+  PhoneMotion.pullToRefresh({ scroll:document.getElementById('scroll'), ready:function(){ return state.authed; }, refresh:refreshAll });
   document.querySelector('.glass').addEventListener('click', function(e){
+    // A stamp or a booking is playing: the tap finishes it.
+    if(PhoneMotion.holding()){ e.preventDefault(); PhoneMotion.skip(); return; }
     var t = e.target.closest('[data-act]');
     if(!t) return;
     var fn = ACTS[t.getAttribute('data-act')];
@@ -1026,7 +1156,13 @@ a:hover{color:#15803d}
   }
   // Phones freeze timers while the screen is off — reload once when the app comes back
   // into view so Jeff never looks at stale data between the 20-min ticks.
-  document.addEventListener('visibilitychange', function(){ if(!document.hidden && state.authed) loadAll(); });
+  // After an hour away the home screen opens afresh, sunrise and all.
+  document.addEventListener('visibilitychange', function(){
+    if(document.hidden){ hiddenAt = Date.now(); return; }
+    if(!state.authed) return;
+    if(Date.now() - hiddenAt > 3600000){ PhoneMotion.reopen(); render(); }
+    loadAll();
+  });
 
   db.auth.getSession().then(function(r){
     var sess = r.data && r.data.session;

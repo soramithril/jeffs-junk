@@ -62,10 +62,8 @@ html.jj-xmas #home-hello-sub::after{
 /* ── HO HO HO: holly ink for the booking stamp (app-christmas.js) ── */
 .jwg-stamp.holly{--ink:#c81e2b}
 
-/* ── the snowman in an empty list: "All caught up" (old dashboard and the new layouts)
-   and an empty Live Jobs ── */
-html.jj-xmas #dash-needs-you > .chart-card:not(:has(.ny-row)) > span:first-child{display:none}
-html.jj-xmas #dash-needs-you > .chart-card:not(:has(.ny-row))::before,
+/* ── the snowman in an empty list: an empty Live Jobs and the home layouts' all-clear.
+   The dashboard's "All caught up" has its own little guy since v800, so no snowman there. ── */
 html.jj-xmas .lj-empty::before,
 html.jj-xmas .home-allclear::before{
   content:"";flex:none;display:block;width:40px;height:50px;transform-origin:50% 100%;animation:xmSway 4s ease-in-out infinite;

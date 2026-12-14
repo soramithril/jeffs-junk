@@ -10,9 +10,6 @@ const DAYS=["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunda
 const WEEKDAYS=["Monday","Tuesday","Wednesday","Thursday","Friday"];
 const WEEKEND=["Saturday","Sunday"];
 
-// Work hours – default 7am–5pm
-let WH=JSON.parse(localStorage.getItem("ss_wh")||"null")||{start:7,end:17};
-
 // ── APP SETTINGS (Supabase-backed) ──
 async function saveSetting(key,value){
   localStorage.setItem("ss_"+key,JSON.stringify(value));
@@ -29,8 +26,6 @@ async function loadSettings(){
           // Only override if remote has custom tasks (more than defaults or different labels)
           tasks=t;localStorage.setItem("ss_tasks",JSON.stringify(t));
         }
-      } else if(row.key==="wh"){
-        WH=row.value;localStorage.setItem("ss_wh",JSON.stringify(WH));
       } else if(row.key==="crew_groups"){
         localStorage.setItem("ss_crew_groups",JSON.stringify(row.value));
       } else if(row.key==="emp_order"){
@@ -40,24 +35,22 @@ async function loadSettings(){
   }catch(e){console.warn("Settings load failed:",e);}
 }
 
-function saveWH(){localStorage.setItem("ss_wh",JSON.stringify(WH));saveSetting("wh",WH);}
-
 function fmtHour(h,m=0){const ap=h<12?"AM":"PM",hh=h===0?12:h>12?h-12:h;return m===0?`${hh}${ap}`:`${hh}:${String(m).padStart(2,"0")}${ap}`;}
 function fmtKey(k){if(!k)return"";const[h,m]=k.split(":").map(Number);return fmtHour(h,m);}
 function fmtRange(s,e){return s&&e?`${fmtKey(s)}–${fmtKey(e)}`:""}
 
+// Every half hour of the day. The list used to stop at the "Day hours" setting (7 AM–7 PM),
+// so nobody could be booked early or late; the crews work around the clock now (Jake,
+// 2026-12-10). An end at or before the start is an overnight shift — see shiftSpan().
 function buildTimeOpts(sel){
   let h="";
-  for(let hr=WH.start;hr<WH.end;hr++){
+  for(let hr=0;hr<24;hr++){
     const k0=`${hr}:00`,k30=`${hr}:30`;
     h+=`<option value="${k0}"${sel===k0?" selected":""}>${fmtHour(hr,0)}</option>`;
     h+=`<option value="${k30}"${sel===k30?" selected":""}>${fmtHour(hr,30)}</option>`;
   }
-  const ke=`${WH.end}:00`;
-  h+=`<option value="${ke}"${sel===ke?" selected":""}>${fmtHour(WH.end,0)}</option>`;
   return h;
 }
-function buildHourOpts(sel){let h="";for(let i=0;i<24;i++)h+=`<option value="${i}"${sel===i?" selected":""}>${fmtHour(i,0)}</option>`;return h;}
 
 // Tasks — jobs and time away share ONE list (Jake, 2026-10-20). An away:true type (Day off,
 // Sick, No work, Vacation, Office closed, Personal, Appointment) is grey and striped, counts
@@ -152,12 +145,19 @@ function migrateSched(s){
   return out;
 }
 function toHrs(k){const[h,m]=k.split(":").map(Number);return h+(m||0)/60;}
+// How long a shift runs. An end at or before the start means it runs past midnight
+// (10 PM–6 AM is 8 hours; 7 AM–7 AM is a full 24), and all of it counts on the day it
+// starts (Jake, 2026-12-10: "we now work 24 hours sometimes overnight").
+function shiftSpan(s,e){const d=toHrs(e)-toHrs(s);return d>0?d:d+24;}
+function isOvernight(s,e){return toHrs(e)<=toHrs(s);}
 // Time away counts no hours, timed or not (Jake: vacation and office closed are not paid).
-function shiftHours(sh){return shiftIsAway(sh)||!sh.start||!sh.end?0:toHrs(sh.end)-toHrs(sh.start);}
+function shiftHours(sh){return shiftIsAway(sh)||!sh.start||!sh.end?0:shiftSpan(sh.start,sh.end);}
 function dayHours(day){return(day&&day.shifts||[]).reduce((t,sh)=>t+shiftHours(sh),0);}
 function countH(s){if(!s)return 0;return Math.round(DAYS.reduce((t,d)=>t+dayHours(s[d]),0)*10)/10;}
 function hShort(k){const[h,m]=k.split(":").map(Number);const hh=h>12?h-12:(h===0?12:h);return m?`${hh}:${String(m).padStart(2,"0")}`:`${hh}`;}
-function rangeShort(s,e){return s&&e?`${hShort(s)}–${hShort(e)}`:"";}
+// "7–4" is enough for a day shift; an overnight one keeps its AM/PM ("10PM–6AM"), or it
+// would read as 10 in the morning to 6 at night.
+function rangeShort(s,e){if(!s||!e)return"";return isOvernight(s,e)?fmtRange(s,e):`${hShort(s)}–${hShort(e)}`;}
 
 // ── TYPE ICONS ── one plain glyph per job or away type: white on the job's colour, grey for away.
 const GLYPH={
@@ -572,25 +572,6 @@ function playSplitReveal(cb){
 // ── SETTINGS.JS ──────────────────────────────────────────
 // Part of JWG Staff Scheduler
 
-function openWHSettings(){
-  const h=`<div class="modal-title">Work Hours</div>
-  <div class="modal-sub">Set the day range for the schedule. Shifts are shown within this time window.</div>
-  <div class="wh-form">
-    <div class="wh-field"><label>Day Start</label><select id="wh_start">${buildHourOpts(WH.start)}</select></div>
-    <div class="wh-field"><label>Day End</label><select id="wh_end">${buildHourOpts(WH.end)}</select></div>
-  </div>
-  <div class="info-box">Currently <strong>${fmtHour(WH.start,0)}</strong> to <strong>${fmtHour(WH.end,0)}</strong> — ${WH.end-WH.start}-hour window</div>
-  <div style="display:flex;justify-content:space-between;align-items:center">
-    <button class="modal-cancel" onclick="JWG.closeModal()">Cancel</button>
-    <button class="modal-done" onclick="JWG.applyWH()">Apply</button>
-  </div>`;
-  openModal(h,"360px");
-}
-function applyWH(){
-  const s=+document.getElementById("wh_start").value,e=+document.getElementById("wh_end").value;
-  if(e<=s){toast("End must be after start","error");return;}
-  WH={start:s,end:e};saveWH();closeModal();render();toast("Work hours updated");
-}
 
 // ── TASK MANAGER ──
 function openTaskMgr(){openModal(buildTMHtml(),"480px");}
@@ -685,9 +666,10 @@ function tmAdd(){const n=document.getElementById("nname"),c=document.getElementB
 // ── OVERLAP CHECK ──
 function shiftsOverlap(a,b){
   if(!a.start||!a.end||!b.start||!b.end)return false;
-  const[as2,am]=a.start.split(":").map(Number),[ae,aem]=a.end.split(":").map(Number);
-  const[bs,bm]=b.start.split(":").map(Number),[be,bem]=b.end.split(":").map(Number);
-  return(as2+am/60)<(be+bem/60)&&(ae+aem/60)>(bs+bm/60);
+  // Measured from the start of the day, so an overnight shift runs on past 24.
+  const as2=toHrs(a.start),ae=as2+shiftSpan(a.start,a.end);
+  const bs=toHrs(b.start),be=bs+shiftSpan(b.start,b.end);
+  return as2<be&&ae>bs;
 }
 function hasOverlap(shifts,newShift,skipIdx){
   return shifts.some((sh,i)=>i!==skipIdx&&shiftsOverlap(newShift,sh));
@@ -737,7 +719,7 @@ function lastHoursFor(empId,taskId){
 function nextHours(shifts){
   const timed=shifts.filter(sh=>sh.start&&sh.end);
   if(!timed.length)return HOUR_PRESETS[0];
-  const last=timed[timed.length-1].end,e=Math.min(toHrs(last)+2,23);
+  const last=timed[timed.length-1].end,e=(toHrs(last)+2)%24;
   return[last,`${Math.floor(e)}:${e%1?"30":"00"}`];
 }
 function edJob(id){
@@ -762,7 +744,6 @@ function edAway(id){
 function edHrs(s,e){
   const shifts=[...edDay().shifts],cur=_ed.idx>=0?shifts[_ed.idx]:null;
   if(!cur){toast("Pick a job first, then its hours","error");return;}
-  if(toHrs(e)<=toHrs(s)){toast("End time must be after start","error");return;}
   const next={...cur,start:s,end:e};
   if(hasOverlap(shifts,next,_ed.idx)){toast("Those hours overlap another entry on this day","error");return;}
   shifts[_ed.idx]=next;_ed.custom=false;
@@ -894,7 +875,7 @@ function openMultiAssign(){
 
 function renderMultiAssign(){
   const tm=TM();
-  const defStart=`${WH.start}:00`,defEnd=`${WH.end}:00`;
+  const[defStart,defEnd]=HOUR_PRESETS[0];
   // Preserve any time the user has already selected before re-rendering
   const curStart=document.getElementById("ma_start");
   const curEnd=document.getElementById("ma_end");
@@ -1032,10 +1013,6 @@ async function applyMultiAssign(){
   // anyone away that day rather than writing over their vacation.
   const awayPick=_ma.tasks.every(isAwayTask);
   if(!awayPick&&_ma.tasks.some(isAwayTask)){toast("Pick jobs or time away, not both","error");return;}
-  if(s&&e){
-    const[sh,sm]=s.split(":").map(Number),[eh,em]=e.split(":").map(Number);
-    if((eh+em/60)<=(sh+sm/60)){toast("End time must be after start","error");return;}
-  }
   // A bulk write across people and days deserves a beat, the same as Clear does.
   const _tmA=TM();
   const _taskStr=_ma.tasks.map(id=>_tmA[id]?.label||id).join(" + ");
@@ -1288,7 +1265,6 @@ function buildSched(){
         <button onclick="JWG.openMultiAssign()">➕ Assign shifts to several people</button>
         <button onclick="JWG.openMultiClear()">🗑 Clear shifts</button>
         <button onclick="JWG.openTaskMgr()">🏷️ Job types &amp; time away</button>
-        <button onclick="JWG.openWHSettings()">⏰ Day hours ${fmtHour(WH.start,0)}–${fmtHour(WH.end,0)}</button>
       </div></details>
     </div></div>
   </div>
@@ -3431,9 +3407,6 @@ function initRealtime(){
       if(row.key==="tasks"&&Array.isArray(row.value)){
         tasks=row.value;localStorage.setItem("ss_tasks",JSON.stringify(tasks));
         if(!isModalOpen()&&(S.tab==="schedule"))refreshGrid();
-      }else if(row.key==="wh"){
-        WH=row.value;localStorage.setItem("ss_wh",JSON.stringify(WH));
-        if(!isModalOpen()&&S.tab==="schedule")refreshGrid();
       }else if(row.key==="crew_groups"){
         localStorage.setItem("ss_crew_groups",JSON.stringify(row.value));
         if(!isModalOpen()&&!sitePlanOpen())render();
@@ -3544,5 +3517,5 @@ function renderJwgScheduler(){
 window.renderJwgScheduler=renderJwgScheduler;
 // The Team page (app-team.js) calls these when someone is removed there.
 window.JWGRoster={forwardSummary:rosterForwardSummary,clearForward:rosterClearForward};
-window.JWG={addSummerServiceType:addSummerServiceType,addWinterServiceType:addWinterServiceType,adjustWinterSalt:adjustWinterSalt,applyMultiAssign:applyMultiAssign,applyMultiClear:applyMultiClear,applyWH:applyWH,clDelete:clDelete,clOpenEdit:clOpenEdit,clSaveEdit:clSaveEdit,clOpenPerson:clOpenPerson,clSetTab:clSetTab,clSetSearch:clSetSearch,clToggleFormer:clToggleFormer,clOpenHandout:clOpenHandout,clHoTick:clHoTick,clHoTickGroup:clHoTickGroup,clHoSize:clHoSize,clHoDate:clHoDate,clHoSearch:clHoSearch,clHoSave:clHoSave,clOpenDesign:clOpenDesign,clEdPick:clEdPick,clEdColour:clEdColour,clEdColourNew:clEdColourNew,clEdAddColour:clEdAddColour,clStockStep:clStockStep,clStockSet:clStockSet,clOpenDelivery:clOpenDelivery,clSaveDelivery:clSaveDelivery,clEdPhoto:clEdPhoto,clSaveDesign:clSaveDesign,clDeleteDesign:clDeleteDesign,closeModal:closeModal,deleteSummerLocation:deleteSummerLocation,deleteSummerServiceType:deleteSummerServiceType,deleteWinterLocation:deleteWinterLocation,deleteWinterServiceType:deleteWinterServiceType,dismissToast:dismissToast,editSummerLocation:editSummerLocation,editWinterLocation:editWinterLocation,filterAndSortSummer:filterAndSortSummer,goToday:goToday,maPick:maPick,maToggleAllDays:maToggleAllDays,maToggleDay:maToggleDay,maToggleEmp:maToggleEmp,maToggleEveryone:maToggleEveryone,fillWeekFromUsual:fillWeekFromUsual,setRepeats:setRepeats,mcPickTask:mcPickTask,mcToggleAllDays:mcToggleAllDays,mcToggleDay:mcToggleDay,mcToggleEmp:mcToggleEmp,mcToggleEveryone:mcToggleEveryone,nextW:nextW,openAddSummerLocation:openAddSummerLocation,openAddWinterLocation:openAddWinterLocation,openManageSummerServiceTypes:openManageSummerServiceTypes,openManageWinterServiceTypes:openManageWinterServiceTypes,openMultiAssign:openMultiAssign,openMultiClear:openMultiClear,openShiftModal:openShiftModal,openTaskMgr:openTaskMgr,openUsualWeeks:openUsualWeeks,saveUsualWeek:saveUsualWeek,clearUsualWeek:clearUsualWeek,applyUsualWeek:applyUsualWeek,openWHSettings:openWHSettings,prevW:prevW,saveSummerLocation:saveSummerLocation,setSummerView:setSummerView,saveWinterLocation:saveWinterLocation,setWinterSalt:setWinterSalt,setWinterContract:setWinterContract,toggleWinterService:toggleWinterService,reloadWinter:reloadWinter,freshWinterSites:freshWinterSites,winterRouteSort:winterRouteSort,winterStopOptions:winterStopOptions,sbF:sbF,toast:toast,openModal:openModal,jwgConfirm:jwgConfirm,switchTab:switchTab,tmAdd:tmAdd,tmCC:tmCC,tmDel:tmDel,tmLC:tmLC,toggleAlphaSort:toggleAlphaSort,toggleDay:toggleDay,toggleHistoryWeek:toggleHistoryWeek,updateSummerLocation:updateSummerLocation,updateWinterLocation:updateWinterLocation,S:S,SUM:SUM,WIN:WIN,CL:CL,render:render,closeEditor:closeEditor,edJob:edJob,edAway:edAway,edHrs:edHrs,edAllDay:edAllDay,edCustom:edCustom,edCustomSet:edCustomSet,edSel:edSel,edAdd:edAdd,edRemove:edRemove,edClear:edClear,edNote:edNote,edApply:edApply,mSetCrew:mSetCrew};
+window.JWG={addSummerServiceType:addSummerServiceType,addWinterServiceType:addWinterServiceType,adjustWinterSalt:adjustWinterSalt,applyMultiAssign:applyMultiAssign,applyMultiClear:applyMultiClear,clDelete:clDelete,clOpenEdit:clOpenEdit,clSaveEdit:clSaveEdit,clOpenPerson:clOpenPerson,clSetTab:clSetTab,clSetSearch:clSetSearch,clToggleFormer:clToggleFormer,clOpenHandout:clOpenHandout,clHoTick:clHoTick,clHoTickGroup:clHoTickGroup,clHoSize:clHoSize,clHoDate:clHoDate,clHoSearch:clHoSearch,clHoSave:clHoSave,clOpenDesign:clOpenDesign,clEdPick:clEdPick,clEdColour:clEdColour,clEdColourNew:clEdColourNew,clEdAddColour:clEdAddColour,clStockStep:clStockStep,clStockSet:clStockSet,clOpenDelivery:clOpenDelivery,clSaveDelivery:clSaveDelivery,clEdPhoto:clEdPhoto,clSaveDesign:clSaveDesign,clDeleteDesign:clDeleteDesign,closeModal:closeModal,deleteSummerLocation:deleteSummerLocation,deleteSummerServiceType:deleteSummerServiceType,deleteWinterLocation:deleteWinterLocation,deleteWinterServiceType:deleteWinterServiceType,dismissToast:dismissToast,editSummerLocation:editSummerLocation,editWinterLocation:editWinterLocation,filterAndSortSummer:filterAndSortSummer,goToday:goToday,maPick:maPick,maToggleAllDays:maToggleAllDays,maToggleDay:maToggleDay,maToggleEmp:maToggleEmp,maToggleEveryone:maToggleEveryone,fillWeekFromUsual:fillWeekFromUsual,setRepeats:setRepeats,mcPickTask:mcPickTask,mcToggleAllDays:mcToggleAllDays,mcToggleDay:mcToggleDay,mcToggleEmp:mcToggleEmp,mcToggleEveryone:mcToggleEveryone,nextW:nextW,openAddSummerLocation:openAddSummerLocation,openAddWinterLocation:openAddWinterLocation,openManageSummerServiceTypes:openManageSummerServiceTypes,openManageWinterServiceTypes:openManageWinterServiceTypes,openMultiAssign:openMultiAssign,openMultiClear:openMultiClear,openShiftModal:openShiftModal,openTaskMgr:openTaskMgr,openUsualWeeks:openUsualWeeks,saveUsualWeek:saveUsualWeek,clearUsualWeek:clearUsualWeek,applyUsualWeek:applyUsualWeek,prevW:prevW,saveSummerLocation:saveSummerLocation,setSummerView:setSummerView,saveWinterLocation:saveWinterLocation,setWinterSalt:setWinterSalt,setWinterContract:setWinterContract,toggleWinterService:toggleWinterService,reloadWinter:reloadWinter,freshWinterSites:freshWinterSites,winterRouteSort:winterRouteSort,winterStopOptions:winterStopOptions,sbF:sbF,toast:toast,openModal:openModal,jwgConfirm:jwgConfirm,switchTab:switchTab,tmAdd:tmAdd,tmCC:tmCC,tmDel:tmDel,tmLC:tmLC,toggleAlphaSort:toggleAlphaSort,toggleDay:toggleDay,toggleHistoryWeek:toggleHistoryWeek,updateSummerLocation:updateSummerLocation,updateWinterLocation:updateWinterLocation,S:S,SUM:SUM,WIN:WIN,CL:CL,render:render,closeEditor:closeEditor,edJob:edJob,edAway:edAway,edHrs:edHrs,edAllDay:edAllDay,edCustom:edCustom,edCustomSet:edCustomSet,edSel:edSel,edAdd:edAdd,edRemove:edRemove,edClear:edClear,edNote:edNote,edApply:edApply,mSetCrew:mSetCrew};
 })();
