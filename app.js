@@ -10104,42 +10104,47 @@ async function openAssignCrewPicker(jobId, leg){
     assigned = j.assignedCrewIds||[];
   }
   window._assignCrewLeg = leg || null;
-  var legHeading = '';
-  if(leg==='dropoff') legHeading = '<div style="font-size:13px;color:#0891b2;font-weight:700;margin-bottom:8px">🚛 Drop-off driver</div>';
-  else if(leg==='pickup') legHeading = '<div style="font-size:13px;color:#ec4899;font-weight:700;margin-bottom:8px">🚚 Pickup driver</div>';
-  var legHelpText = leg ? 'Tap an employee to assign as the '+(leg==='dropoff'?'drop-off':'pickup')+' driver. Different from the other leg.' : 'Tap an employee to assign or unassign. Multiple can be assigned to one job.';
-  var html=legHeading+'<div style="font-size:13px;color:var(--muted);margin-bottom:12px">'+legHelpText+'</div>';
+  // The day this stop happens on: a bin's drop-off and pickup each have their own.
+  var assignDate = leg==='dropoff' ? j.binDropoff : leg==='pickup' ? j.binPickup : jobSchedDate(j);
+  var title = leg==='dropoff' ? 'Who’s dropping this off?' : leg==='pickup' ? 'Who’s picking this up?' : 'Who’s on this job?';
+  var sub = [j.name, j.city, j.binSize, _assignDay(assignDate)].filter(Boolean).map(escHtml).join(' · ');
+  var html='<div class="ac-head">'
+    +(leg ? tjCatGuy('bin', leg==='dropoff'?'↓':'↑') : '')
+    +'<div><div class="ac-title">'+title+'</div><div class="ac-sub">'+sub+'</div></div></div>';
+  html+='<div class="ac-main">'+_assignAlsoHTML(j, leg);
+  html+='<div class="ac-col-crew"><div class="ac-sec"><b>'+(leg?'Driver':'Crew')+'</b><span id="ac-hint">'+(leg?_assignAlsoHint():'Tap everyone who’s going')+'</span></div>';
   if(!crewMembers.length){
-    html+='<div style="text-align:center;padding:20px;color:var(--muted)">No employees yet. Add one below.</div>';
+    html+='<div class="ac-none">No employees yet. Add one below.</div>';
   } else {
-    html+='<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px">';
-    var assignDate = jobSchedDate(j);
+    html+='<div class="ac-crew">';
     crewMembers.forEach(function(c){
       var on=assigned.indexOf(c.id)>=0;
       var legArg2 = leg ? ",'"+leg+"'" : '';
       // Warn if this employee is booked off on the job's scheduled date
       var cst = (typeof crewStatusForDate==='function') ? crewStatusForDate(c.id, assignDate) : {state:'free',label:''};
       var warn = cst.state!=='free'
-        ? '<span title="Booked off '+fd(assignDate)+': '+(cst.label||'').replace(/"/g,'&quot;')+'" style="color:var(--bad);font-size:11px;font-weight:700;white-space:nowrap">⚠ '+(cst.state==='off'?'off':'busy')+'</span>'
+        ? '<span class="ac-off" title="Booked off '+fd(assignDate)+': '+(cst.label||'').replace(/"/g,'&quot;')+'">'+(cst.state==='off'?'Off':'Busy')+'</span>'
         : '';
-      html+='<div onclick="toggleAssignCrew(\''+jobId+'\',\''+c.id+'\''+legArg2+')" '
-        +'style="padding:10px;border:2px solid '+(on?crewAvatarColor(c.id):(cst.state==='off'?'rgba(220,38,38,.5)':'var(--border)'))+';border-radius:8px;cursor:pointer;background:'+(on?'rgba(34,197,94,.05)':'var(--surface2)')+';display:flex;align-items:center;gap:10px;transition:all .15s">'
-        +teamAvatar(c.name, crewAvatarColor(c.id), 32)
-        +'<span style="font-size:13px;font-weight:600;color:var(--text)">'+escHtml(c.name)+'</span>'
+      html+='<button type="button" class="ac-person'+(on?' on':'')+'" aria-pressed="'+on+'" onclick="toggleAssignCrew(\''+jobId+'\',\''+c.id+'\''+legArg2+')">'
+        +teamAvatar(c.name, crewAvatarColor(c.id), 34)
+        +'<span class="ac-name">'+escHtml(c.name)+'</span>'
         +warn
-        +(on?'<span style="margin-left:auto;color:var(--accent);font-size:16px">✓</span>':'')
-        +'</div>';
+        +(on?'<span class="ac-tick" aria-hidden="true">✓</span>':'')
+        +'</button>';
     });
     html+='</div>';
   }
-  // Inline add-employee row
-  html+='<div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border);display:flex;gap:8px">'
-    +'<input id="picker-new-crew-name" type="text" placeholder="New employee name" '
-      +'style="flex:1;padding:8px 12px;border-radius:8px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:13px" '
-      +'onkeydown="if(event.key===\'Enter\')addCrewFromPicker()">'
-    +'<button class="btn btn-primary" onclick="addCrewFromPicker()" style="font-size:12px;padding:6px 14px">+ Add</button>'
+  html+='</div></div>';
+  // Inline add-employee row, and the one green button
+  html+='<div class="ac-foot">'
+    +'<input id="picker-new-crew-name" type="text" placeholder="New employee name" onkeydown="if(event.key===\'Enter\')addCrewFromPicker()">'
+    +'<button type="button" class="btn btn-ghost" onclick="addCrewFromPicker()">Add</button>'
+    +'<button type="button" class="btn btn-primary" onclick="closeM(\'assign-crew-modal\')">Done</button>'
   +'</div>';
+  // Ticking "all" or a driver redraws the box: keep the stop list where it was scrolled to.
+  var list=document.querySelector('#assign-crew-body .ac-stops'), top=list?list.scrollTop:0;
   document.getElementById('assign-crew-body').innerHTML=html;
+  list=document.querySelector('#assign-crew-body .ac-stops'); if(list) list.scrollTop=top;
   document.getElementById('assign-crew-modal').classList.add('open');
   window._assignCrewJobId=jobId;
 }
@@ -10158,25 +10163,104 @@ function addCrewFromPicker(){
   });
 }
 
+// Give one bin leg its driver (null clears it) and save. assignedCrewIds stays the union
+// of both legs so the leaderboard and older displays still see who was on the job.
+function _setBinLegDriver(j, leg, crewId){
+  var legField = (leg==='dropoff') ? 'dropoffCrewId' : 'pickupCrewId';
+  j[legField] = crewId;
+  var union = [];
+  if(j.dropoffCrewId) union.push(j.dropoffCrewId);
+  if(j.pickupCrewId && union.indexOf(j.pickupCrewId)<0) union.push(j.pickupCrewId);
+  j.assignedCrewIds = union;
+  var patch = {assignedCrewIds: union};
+  patch[legField] = crewId;
+  return patchJob(j.id, patch);
+}
+
+// ── Same driver for several stops (v794, Jake 2026-12-09) ──
+// Kelly gives out about 25 drivers a day, mostly a run of stops for the next day, and
+// each one was its own trip through this picker. Now the picker for a bin stop lists the
+// day's other stops that have no driver: tick the ones that go together, tap the driver
+// once. Ticks are kept while the picker stays on the same stop and dropped once used.
+var _assignAlso = {}, _assignAlsoFor = '';
+function _assignAlsoLegs(j, leg){
+  var day = leg==='dropoff' ? j.binDropoff : j.binPickup;
+  if(!day) return [];
+  var out = [];
+  jobs.forEach(function(o){
+    if(o.service!=='Bin Rental' || o.status==='Cancelled') return;
+    if(o.binDropoff===day && !o.dropoffCrewId && !(o.id===j.id && leg==='dropoff')) out.push({j:o, leg:'dropoff'});
+    if(o.binPickup===day && !o.pickupCrewId && !(o.id===j.id && leg==='pickup')) out.push({j:o, leg:'pickup'});
+  });
+  return out;
+}
+function _assignAlsoHTML(j, leg){
+  if(j.service!=='Bin Rental' || (leg!=='dropoff' && leg!=='pickup')) return '';
+  var key = j.id+':'+leg;
+  if(_assignAlsoFor !== key){ _assignAlsoFor = key; _assignAlso = {}; }
+  var legs = _assignAlsoLegs(j, leg);
+  if(!legs.length) return '';
+  var allOn = legs.every(function(l){ return _assignAlso[l.j.id+':'+l.leg]; });
+  function group(which, heading){
+    var mine = legs.filter(function(l){ return l.leg===which; });
+    if(!mine.length) return '';
+    return '<div class="ac-group-hd">'+heading+' <b>'+mine.length+'</b></div><div class="ac-group">'+mine.map(function(l){
+      var k = l.j.id+':'+l.leg;
+      var where = [l.j.binSize, l.j.city].filter(Boolean).join(' · ');
+      return '<label class="ac-stop" title="'+escHtml((l.j.name||l.j.id)+' · '+where)+'">'
+        +'<input type="checkbox" '+(_assignAlso[k]?'checked ':'')+'onchange="_assignAlsoTick(\''+k+'\',this.checked)">'
+        +'<span class="ac-stop-txt"><b>'+escHtml(l.j.name||l.j.id)+'</b><span class="ac-stop-where"><small>'+escHtml(where)+'</small>'
+        +(_assignKevinOnly(l)?'<span class="ac-kevin">Kevin only</span>':'')
+        +'</span></span></label>';
+    }).join('')+'</div>';
+  }
+  return '<div class="ac-col-stops"><div class="ac-sec"><b>Same driver for other stops?</b><span>These have no driver yet</span>'
+    +'<button type="button" class="ac-all" onclick="_assignAlsoAll(\''+j.id+'\',\''+leg+'\','+(!allOn)+')">'+(allOn?'Untick all':'Tick all')+'</button></div>'
+    +'<div class="ac-stops">'+group('dropoff','Drop-offs')+group('pickup','Pickups')+'</div></div>';
+}
+function _assignDay(day){
+  return day ? new Date(day+'T12:00:00').toLocaleDateString('en-CA',{weekday:'short',month:'short',day:'numeric'}) : '';
+}
+// A loaded 4 or 7 yard bin only fits Kevin's truck (the rule lives in app-dispatch.js).
+function _assignKevinOnly(l){ return dispatchNeedsBigTruck({_isPickup: l.leg==='pickup', binSize: l.j.binSize}); }
+function _assignAlsoHint(){
+  var n = Object.keys(_assignAlso).filter(function(k){ return _assignAlso[k]; }).length;
+  return n ? 'Tap one to give them all '+(n+1)+' stops' : 'Tap one';
+}
+function _assignAlsoTick(key, on){
+  _assignAlso[key] = on;
+  document.getElementById('ac-hint').textContent = _assignAlsoHint();
+}
+function _assignAlsoAll(jobId, leg, on){
+  var j = jobs.find(function(x){ return x.id===jobId; });
+  if(!j) throw new Error('Assign picker: job '+jobId+' is not loaded');
+  _assignAlso = {};
+  if(on) _assignAlsoLegs(j, leg).forEach(function(l){ _assignAlso[l.j.id+':'+l.leg] = true; });
+  openAssignCrewPicker(jobId, leg);
+}
+
 async function toggleAssignCrew(jobId,crewId,leg){
   var j=jobs.find(function(jj){return jj.id===jobId;});if(!j)return;
   if(j.service==='Bin Rental' && (leg==='dropoff' || leg==='pickup')){
-    // Per-leg single-driver assignment. Tapping the currently-assigned driver clears it.
-    var legField = (leg==='dropoff') ? 'dropoffCrewId' : 'pickupCrewId';
-    var current = j[legField] || null;
-    var nextLegId = (current === crewId) ? null : crewId;
-    j[legField] = nextLegId;
-    // Keep assignedCrewIds in sync (union of both legs) so leaderboard / legacy
-    // displays still see who was on the job overall.
-    var union = [];
-    if(j.dropoffCrewId) union.push(j.dropoffCrewId);
-    if(j.pickupCrewId && union.indexOf(j.pickupCrewId)<0) union.push(j.pickupCrewId);
-    j.assignedCrewIds = union;
-    var patch = {assignedCrewIds: union};
-    patch[legField] = nextLegId;
-    var saved = patchJob(j.id, patch);
+    var ticked = _assignAlsoLegs(j, leg).filter(function(l){ return _assignAlso[l.j.id+':'+l.leg]; });
+    // Per-leg single-driver assignment. Tapping the currently-assigned driver clears it,
+    // unless stops are ticked: then they are being given more, not taken off this one.
+    var current = (leg==='dropoff' ? j.dropoffCrewId : j.pickupCrewId) || null;
+    var nextLegId = (current === crewId && !ticked.length) ? null : crewId;
+    var saved = _setBinLegDriver(j, leg, nextLegId);
     var added = nextLegId === crewId;
     var legDay = leg==='dropoff' ? j.binDropoff : j.binPickup;
+    // The ticked stops get this driver too. A 4 or 7 yard pickup is left without a driver
+    // unless it's Kevin being tapped, so it stays on the list where it can be seen.
+    if(added && ticked.length){
+      var also = ticked.filter(function(l){ return !_assignKevinOnly(l) || crewId===dispatchBigTruckDriverId(); });
+      also.forEach(function(l){ _setBinLegDriver(l.j, l.leg, crewId); });
+      var who = crewMembers.find(function(c){ return c.id===crewId; });
+      var given = also.length + (current===crewId ? 0 : 1), left = ticked.length - also.length;
+      toast(who.name+' got '+given+(given===1?' stop':' stops')+' on '+_assignDay(legDay)
+        +(left ? '. '+left+(left===1?' pickup is':' pickups are')+' still waiting for Kevin.' : ''));
+      _assignAlso = {};
+    }
   } else {
     // Non-Bin-Rental (or no leg specified): legacy union behavior.
     var ids=(j.assignedCrewIds||[]).slice();
