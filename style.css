@@ -4063,7 +4063,7 @@ input[type=number],time,.timestamp{font-variant-numeric:tabular-nums;}
 #assign-crew-modal .ac-sec b{font-size:15px;font-weight:600;color:var(--text)}
 #assign-crew-modal .ac-all{margin-left:auto;padding:5px 12px;border:1px solid var(--border);border-radius:var(--radius-pill);background:var(--surface);color:var(--text);font:600 12.5px Inter,system-ui,sans-serif;cursor:pointer}
 #assign-crew-modal .ac-all:hover{background:var(--n3)}
-#assign-crew-modal .ac-stops{display:grid;grid-template-columns:1fr 1fr;align-items:start;gap:0 12px;max-height:250px;overflow-y:auto;padding:4px 10px 10px;border:1px solid var(--n5);border-radius:var(--radius);background:var(--n2)}
+#assign-crew-modal .ac-stops{display:grid;grid-template-columns:1fr 1fr;align-items:start;gap:0 12px;max-height:290px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--n7) transparent;padding:4px 10px 10px;border:1px solid var(--n5);border-radius:var(--radius);background:var(--n2)}
 #assign-crew-modal .ac-group{min-width:0}
 #assign-crew-modal .ac-group-hd{padding:8px 6px 6px;font-size:12.5px;font-weight:600;color:var(--muted)}
 /* label and checkbox both carry app-wide form styles (capitals, full width), so undo them */

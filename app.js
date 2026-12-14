@@ -10213,7 +10213,7 @@ function _assignAlsoHTML(j, leg){
         +'</label>';
     }).join('')+'</div>';
   }
-  return '<div class="ac-sec"><b>Same driver for other stops?</b><span>No driver yet that day</span>'
+  return '<div class="ac-sec"><b>Same driver for other stops?</b><span>These have no driver yet</span>'
     +'<button type="button" class="ac-all" onclick="_assignAlsoAll(\''+j.id+'\',\''+leg+'\','+(!allOn)+')">'+(allOn?'Untick all':'Tick all')+'</button></div>'
     +'<div class="ac-stops">'+group('dropoff','Drop-offs')+group('pickup','Pickups')+'</div>';
 }
