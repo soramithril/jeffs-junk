@@ -4049,3 +4049,52 @@ input[type=number],time,.timestamp{font-variant-numeric:tabular-nums;}
 @container scroll-state(scrollable: bottom){
   #same-name-modal .sn-foot{box-shadow:0 -1px 0 var(--n5), 0 -12px 16px -12px rgba(26,33,30,.30)}
 }
+
+/* ─── Who's driving? (#assign-crew-modal, built by openAssignCrewPicker in app.js) ───
+   Jake 2026-12-14: match the calmer app. White sheet, grey lines, the bin guy from the job
+   groups, green only for what is picked and for Done. Every rule is scoped to the overlay. */
+#assign-crew-modal .ac-box{position:relative;box-sizing:border-box;padding:24px 28px 0;border-radius:var(--radius-lg);max-height:92dvh;color:var(--text)}
+#assign-crew-modal .ac-close{position:absolute;top:18px;right:18px;width:34px;height:34px;border:0;border-radius:50%;font-size:14px;z-index:1}
+#assign-crew-modal .ac-head{display:flex;align-items:center;gap:16px;padding-right:44px}
+#assign-crew-modal .ac-head .tj-guy-arrow{margin:0}
+#assign-crew-modal .ac-title{font-size:21px;font-weight:700;line-height:27px;letter-spacing:-.015em}
+#assign-crew-modal .ac-sub{margin-top:2px;font-size:14px;line-height:20px;color:var(--muted)}
+#assign-crew-modal .ac-sec{display:flex;align-items:baseline;gap:10px;margin:22px 0 8px;font-size:13px;color:var(--muted)}
+#assign-crew-modal .ac-sec b{font-size:15px;font-weight:600;color:var(--text)}
+#assign-crew-modal .ac-all{margin-left:auto;padding:5px 12px;border:1px solid var(--border);border-radius:var(--radius-pill);background:var(--surface);color:var(--text);font:600 12.5px Inter,system-ui,sans-serif;cursor:pointer}
+#assign-crew-modal .ac-all:hover{background:var(--n3)}
+#assign-crew-modal .ac-stops{display:grid;grid-template-columns:1fr 1fr;align-items:start;gap:0 12px;max-height:250px;overflow-y:auto;padding:4px 10px 10px;border:1px solid var(--n5);border-radius:var(--radius);background:var(--n2)}
+#assign-crew-modal .ac-group{min-width:0}
+#assign-crew-modal .ac-group-hd{padding:8px 6px 6px;font-size:12.5px;font-weight:600;color:var(--muted)}
+/* label and checkbox both carry app-wide form styles (capitals, full width), so undo them */
+#assign-crew-modal .ac-stop{display:flex;align-items:center;gap:10px;margin:0 0 6px;padding:8px 10px;border:1px solid var(--n5);border-radius:10px;background:var(--surface);color:var(--text);font-weight:400;text-transform:none;letter-spacing:0;cursor:pointer}
+#assign-crew-modal .ac-stop:hover{border-color:var(--n8)}
+#assign-crew-modal .ac-stop:has(input:checked){border-color:var(--ok);background:var(--accent-light)}
+#assign-crew-modal .ac-stop input{flex:none;width:18px;height:18px;margin:0;accent-color:var(--ok);cursor:pointer}
+#assign-crew-modal .ac-stop-txt{min-width:0;flex:1}
+#assign-crew-modal .ac-stop b,
+#assign-crew-modal .ac-stop small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#assign-crew-modal .ac-stop b{font-size:13.5px;font-weight:600;line-height:18px}
+#assign-crew-modal .ac-stop small{font-size:12.5px;line-height:17px;color:var(--muted)}
+#assign-crew-modal .ac-kevin,
+#assign-crew-modal .ac-off{flex:none;padding:2px 8px;border-radius:var(--radius-pill);font-size:11.5px;font-weight:600;line-height:17px;white-space:nowrap}
+#assign-crew-modal .ac-kevin{background:var(--n3);color:var(--text-secondary)}
+#assign-crew-modal .ac-off{margin-left:auto;background:var(--warn-soft);color:var(--warn-ink)}
+#assign-crew-modal .ac-crew{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px;max-height:300px;overflow-y:auto;padding:2px}
+#assign-crew-modal .ac-person{display:flex;align-items:center;gap:10px;min-width:0;padding:8px 12px 8px 8px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);color:var(--text);font:600 14px Inter,system-ui,sans-serif;text-align:left;cursor:pointer;box-shadow:0 1px 2px rgba(26,33,30,.05);transition:background .15s ease,border-color .15s ease,box-shadow .15s ease}
+#assign-crew-modal .ac-person:hover{border-color:var(--n8);box-shadow:var(--shadow-sm)}
+#assign-crew-modal .ac-person.on{border-color:var(--ok);background:var(--accent-light);box-shadow:inset 0 0 0 1px var(--ok)}
+#assign-crew-modal .ac-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#assign-crew-modal .ac-tick{flex:none;margin-left:auto;width:20px;height:20px;border-radius:50%;background:var(--ok);color:#fff;font-size:12px;line-height:20px;text-align:center}
+#assign-crew-modal .ac-off + .ac-tick{margin-left:0}
+#assign-crew-modal .ac-none{padding:20px;text-align:center;font-size:14px;color:var(--muted)}
+#assign-crew-modal .ac-foot{position:sticky;bottom:0;display:flex;align-items:center;gap:8px;margin:18px -28px 0;padding:14px 28px 18px;border-top:1px solid var(--n5);background:var(--surface)}
+#assign-crew-modal .ac-foot input{flex:1;min-width:0;width:auto;padding:9px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--n2);color:var(--text);font-size:14px}
+#assign-crew-modal .ac-foot .btn-primary{min-width:96px;justify-content:center;margin-left:8px}
+#assign-crew-modal button:focus-visible{outline:2px solid var(--info);outline-offset:2px}
+@media (max-width:520px){
+  #assign-crew-modal .ac-box{padding:20px 16px 0}
+  #assign-crew-modal .ac-stops{grid-template-columns:1fr;max-height:210px}
+  #assign-crew-modal .ac-crew{grid-template-columns:1fr 1fr}
+  #assign-crew-modal .ac-foot{margin:16px -16px 0;padding:12px 16px 16px}
+}
