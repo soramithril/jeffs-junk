@@ -27,7 +27,8 @@ async function refreshClosedDays(){
 // ── Wording ───────────────────────────────────────────────────────────────────
 function _cdLong(iso){ return new Date(iso+'T12:00:00').toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'}); }
 function _cdShort(iso){ return new Date(iso+'T12:00:00').toLocaleDateString('en-US',{month:'long',day:'numeric'}); }
-function _cdIs(iso){ return closedDays[iso].kind==='drops' ? 'is drop-offs only' : 'is closed'; }
+// "December 31 is drop-offs only" / "We're closed December 25", around either date wording.
+function _cdSays(iso, label){ return closedDays[iso].kind==='drops' ? label + ' is drop-offs only' : 'We\'re closed ' + label; }
 function _cdNote(iso){ return closedDays[iso].note ? ' (' + closedDays[iso].note + ')' : ''; }
 
 // ── What a job does on which day ──────────────────────────────────────────────
@@ -70,10 +71,11 @@ function resolveClosedDay(go){
 function askClosedDay(bad, back, go){
   var days = bad.map(function(l){ return l.day; }).filter(function(d,i,a){ return a.indexOf(d)===i; });
   document.getElementById('closed-day-title').textContent = days.length===1
-    ? _cdShort(days[0]) + ' ' + _cdIs(days[0])
-    : 'We\'re not open for these';
+    ? _cdSays(days[0], _cdShort(days[0]))
+    : 'Check these dates';
   document.getElementById('closed-day-lines').innerHTML = bad.map(function(l){
-    return '<div>The <b>' + escHtml(l.what) + '</b> is on <b>' + _cdLong(l.day) + '</b>' + escHtml(_cdNote(l.day)) + '. That day ' + _cdIs(l.day) + '.</div>';
+    return '<div>The <b>' + escHtml(l.what) + '</b> is on <b>' + _cdLong(l.day) + '</b>' + escHtml(_cdNote(l.day)) + '. '
+      + (closedDays[l.day].kind==='drops' ? 'We only drop bins off that day.' : 'We\'re closed that day.') + '</div>';
   }).join('');
   document.getElementById('closed-day-back').textContent = back;
   document.getElementById('closed-day-go').textContent = go;
@@ -98,9 +100,9 @@ function skipClosedPickup(iso){
 // ── The note on the booking form ──────────────────────────────────────────────
 function _cdNoteHtml(l){
   var stopped = _cdStopped(l);
-  return '<div class="cd-note' + (stopped?' cd-stop':'') + '"><b>' + _cdLong(l.day) + ' ' + _cdIs(l.day) + escHtml(_cdNote(l.day)) + '</b><span>'
+  return '<div class="cd-note' + (stopped?' cd-stop':'') + '"><b>' + _cdSays(l.day, _cdLong(l.day)) + escHtml(_cdNote(l.day)) + '</b><span>'
     + (!stopped ? 'This is a drop-off, so it\'s fine.'
-       : closedDays[l.day].kind==='drops' ? 'No pickups, junk or furniture that day. Tell the customer and pick another day.'
+       : closedDays[l.day].kind==='drops' ? 'No pickups, swap-outs, live loads, junk or furniture that day. Tell the customer and pick another day.'
        : 'Nothing is booked that day. Tell the customer and pick another day.')
     + '</span></div>';
 }
@@ -109,12 +111,17 @@ function _cdMovedHtml(drop, pick){
   if(!window._binPresetDays || !drop) return '';
   var plain = _binPickupPlain(drop, window._binPresetDays);
   if(!closedDays[plain] || pick!==skipClosedPickup(plain)) return '';
-  return '<div class="cd-note"><b>Pickup moved to ' + _cdLong(pick) + '</b><span>' + _cdShort(plain) + ' ' + _cdIs(plain) + '.</span></div>';
+  return '<div class="cd-note"><b>Pickup moved to ' + _cdLong(pick) + '</b><span>' + _cdSays(plain, _cdShort(plain)) + '.</span></div>';
 }
 function renderClosedNotes(){
   var v = function(id){ return document.getElementById(id).value; };
   var svc = v('f-svc');
-  var notes = function(legs){ return legs.filter(function(l){ return closedDays[l.day]; }).map(_cdNoteHtml).join(''); };
+  // One note a day: a live load is dropped and picked up on the same one, and the stop wins.
+  var notes = function(legs){
+    var byDay = {};
+    legs.forEach(function(l){ if(closedDays[l.day] && (!byDay[l.day] || _cdStopped(l))) byDay[l.day] = l; });
+    return Object.keys(byDay).sort().map(function(d){ return _cdNoteHtml(byDay[d]); }).join('');
+  };
   document.getElementById('cd-note-bin').innerHTML = svc!=='Bin Rental' ? ''
     : notes(closedDayLegs(svc, {drop:v('f-bdrop'), pick:v('f-bpick')})) + _cdMovedHtml(v('f-bdrop'), v('f-bpick'));
   var isFurn = svc==='Furniture Pickup' || svc==='Furniture Delivery';
