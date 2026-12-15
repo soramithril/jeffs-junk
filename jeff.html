@@ -631,7 +631,11 @@ a:hover{color:#15803d}
     retryPros:function(){ showToast('🔄 Trying again…'); loadPros(); },
     openVisit:function(id){ location.href='quotes.html?from=jeff&q='+encodeURIComponent(id); },
     openDone:function(id){ PQPhone.openDone(Number(id)); },
-    pastOpen:function(id){ state.qview=state.qhist.filter(function(j){ return j.job_id===id; })[0]; renderSheet(); PhoneMotion.sheetIn(); },
+    pastOpen:function(id){
+      var j = (state.qhist||[]).filter(function(q){ return q.job_id===id; })[0];
+      if(!j){ showToast('Still loading the quotes, try again'); loadQuoteHistory(); return; }
+      state.qview=j; renderSheet(); PhoneMotion.sheetIn();
+    },
     pastClose:async function(){ state.qview=null; state.tpEdit=false; state.tpErr=''; state.tpShow=null; await PhoneMotion.sheetOut(); renderSheet(); },
     tpOpen:function(){ state.tpEdit=true; state.tpErr=''; renderSheet(); document.getElementById('tp-price').focus(); },
     tpCancel:function(){ state.tpEdit=false; state.tpErr=''; renderSheet(); },
@@ -730,7 +734,7 @@ a:hover{color:#15803d}
       : !days.length ? '<div class="emptyx">No quote visits coming up. When the office books one, it shows here.</div>'
       : days.map(function(d){
           return '<div class="sec">'+esc(dayName(d))+'</div><div class="cardx">'+byDay[d].map(function(v){
-            return '<div class="vrow pa" data-act="openVisit" data-arg="'+esc(v.id)+'"><span class="tm">'+esc(v.time||'—')+'</span>'+
+            return '<div class="vrow pa" data-act="'+(v.sent?'pastOpen':'openVisit')+'" data-arg="'+esc(v.id)+'"><span class="tm">'+esc(v.time||'—')+'</span>'+
               '<span style="flex:1;min-width:0"><b>'+esc(v.name)+'</b><small>'+esc(v.addr)+'</small></span>'+
               '<span class="st">'+(v.sent?'Sent ✓':'Start ›')+'</span></div>';
           }).join('')+'</div>';
