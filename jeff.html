@@ -119,9 +119,10 @@ a:hover{color:#15803d}
 .round{margin:0 16px;overflow:hidden;border-radius:20px;padding:15px 17px;color:#fff;background:radial-gradient(120% 120% at 90% 0%,#1f6a3d,transparent 60%),linear-gradient(160deg,#0b2416,#14472a)}
 .round b{font-size:20px;letter-spacing:-.02em;display:block}.round span{font-size:12.5px;color:#a8cbb6}
 .dayroad{background:linear-gradient(160deg,#0b2416,#17512f);color:#fff;border-radius:20px;padding:12px 18px 10px;font-weight:700;font-size:15px;overflow:hidden}
-.bay{position:relative;height:196px;margin:8px -18px 0;overflow:hidden;cursor:pointer}
-.bay img{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none;user-select:none}
-.beam{position:absolute;right:calc(100% - var(--x));top:calc(var(--y) - 46px);width:118px;height:92px;z-index:1;transform:rotate(var(--r));transform-origin:100% 50%;background:linear-gradient(270deg,rgba(255,236,170,.95),rgba(255,236,170,.1));clip-path:polygon(100% 42%,0 0,0 100%,100% 58%);opacity:0;pointer-events:none}
+.bayw{position:relative;margin:8px -18px 0}
+.bay{position:relative;height:196px;overflow:hidden}
+.bay canvas{display:block;touch-action:pan-y;cursor:grab}
+.tarrow{position:absolute;top:50%;margin-top:-22px;width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);display:flex;align-items:center;justify-content:center;font-size:26px;color:#fff;cursor:pointer;z-index:2;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 .life{display:block;height:6px;border-radius:9px;background:rgba(255,255,255,.1);margin-top:7px;overflow:hidden}.life i{display:block;height:100%;border-radius:9px;transform-origin:0 0}
 .door{position:relative;margin:0 16px;background:#fff;border-radius:20px;padding:13px 15px;display:flex;flex-direction:column;gap:4px}
 .door .k{font:600 9.5px 'Geist Mono',ui-monospace,monospace;letter-spacing:.1em;text-transform:uppercase}
@@ -192,6 +193,7 @@ a:hover{color:#15803d}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0"></script>
 <script src="pq-phone.js?v=818"></script>
 <script src="phone-motion.js?v=810"></script>
+<script src="phone-truck3d.js?v=818"></script>
 <!-- The dashboard's own Prospects code: the Prospects tab shows its Today list and logs
      through it, so the phone and the dashboard can never rank or log differently. -->
 <script src="app-permit-leads.js?v=785"></script>
@@ -207,7 +209,7 @@ a:hover{color:#15803d}
   try { isJake = localStorage.getItem('jjDashUser') === 'Jake'; } catch(e){}
 
   var state = {
-    screen:'home', dayOffset:0, truckIdx:0, angle:0, filter:'all',
+    screen:'home', dayOffset:0, truckIdx:0, filter:'all',
     toast:'', busy:'', fleet:null, fleetErr:false, jobs:null, geo:null, syncedAt:'',
     authChecked:false, authed:false, me:null, crewId:null,
     pros:null, prosErr:false, logFor:null,  // Prospects tab: the round, and the door being logged
@@ -366,6 +368,21 @@ a:hover{color:#15803d}
     });
   }
 
+  function dayISO(offset){ var d=new Date(); d.setDate(d.getDate()+offset); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+  // Km driven this week / month / year (from the daily odometer log) and the last 30 days of Geotab numbers.
+  function truckStats(vid, odoKm, hist, yearStart, scores, blocks){
+    var mine = hist.filter(function(h){ return h.vid===vid; });
+    var since = function(day){ var first = mine.filter(function(h){ return h.day>=day; })[0]; return (first && odoKm!=null) ? Math.max(0, odoKm-first.odometer_km) : null; };
+    var y = yearStart.filter(function(h){ return h.vid===vid; })[0];
+    var sc = scores.filter(function(r){ return r.vid===vid; });
+    var sum = function(k){ return sc.reduce(function(a,r){ return a+(Number(r[k])||0); }, 0); };
+    return {
+      week: since(dayISO(-7)), month: since(dayISO(-30)), year: (y && odoKm!=null) ? Math.max(0, odoKm-y.odometer_km) : null,
+      days: sc.length, km: sum('distance_km'), fuel: sum('fuel_used_l'), idle: sum('idle_minutes'),
+      braking: sum('harsh_braking'), accel: sum('harsh_accel'), speeding: sum('speeding_events'),
+      outDays: blocks.filter(function(b){ return b.vid===vid; }).length
+    };
+  }
   function loadFleet(){
     return Promise.all([
       db.from('vehicles').select('vid,name,type,color,notes,sticker_month,sticker_year,oil_date,oil_km,oil_interval,vehicle_status,leaderboard_only,geotab_device_id').eq('leaderboard_only',false).order('created_at'),
@@ -382,8 +399,17 @@ a:hover{color:#15803d}
         return fetch(SB_URL+'/functions/v1/geotab-proxy',{ method:'POST', headers:{'Content-Type':'application/json','Authorization':'Bearer '+s.data.session.access_token}, body:JSON.stringify({action:'device-status'}) });
       }).then(function(r){ return r.ok?r.json():{devices:[]}; }).catch(function(){ return {devices:[]}; }),
       db.from('jobs').select('job_id,bin_dropoff,bin_pickup,dropoff_crew_id,pickup_crew_id').eq('service','Bin Rental')
-        .or('bin_dropoff.eq.'+todayISO()+',bin_pickup.eq.'+todayISO())
+        .or('bin_dropoff.eq.'+todayISO()+',bin_pickup.eq.'+todayISO()),
+      // Everything below has real, current history (checked 2026-12-15). Who drove it and the
+      // service log are left out: neither has been kept since September.
+      db.from('vehicle_odometer_history').select('vid,day,odometer_km').gte('day', dayISO(-32)).order('day'),
+      db.from('vehicle_odometer_history').select('vid,day,odometer_km').gte('day', todayISO().slice(0,4)+'-01-01').lte('day', todayISO().slice(0,4)+'-01-10').order('day'),
+      db.from('driver_scores').select('vid,period_date,distance_km,fuel_used_l,idle_minutes,harsh_braking,harsh_accel,speeding_events').gte('period_date', dayISO(-30)),
+      db.from('vehicle_blocks').select('vid,date').gte('date', todayISO().slice(0,4)+'-01-01'),
+      db.from('vehicle_issues').select('vid,issue,reported_at').is('resolved_at', null).order('reported_at')
     ]).then(function(res){
+      res.slice(7).forEach(function(r){ if(r.error) throw new Error('Trucks page: '+r.error.message); });
+      var hist=res[7].data, yearStart=res[8].data, scores=res[9].data, blocks=res[10].data, issues=res[11].data;
       var veh=res[0].data||[], odo=res[1].data||[], maint=res[2].data||[], visits=res[3].data||[], crew=res[4].data||[], dev=(res[5]&&res[5].devices)||[], binJobs=res[6].data||[];
       var odoBy={}; odo.forEach(function(o){ odoBy[o.vid]=o.odometer_km; });
       var crewBy={}; crew.forEach(function(c){ crewBy[c.id]=c.name; });
@@ -411,11 +437,6 @@ a:hover{color:#15803d}
       var fleet = veh.map(function(v){
         var odoKm = (odoBy[v.vid]!=null) ? odoBy[v.vid] : null;
         var oil=oilStatus(v), st=stickerStatus(v), svc=serviceStatus(maintBy[v.vid], odoKm);
-        // Three switchable angles per truck (source: hino 195 1-3 for the bin trucks,
-        // hino L7 1-3 for the L7), cleaned + composited onto the dark hero.
-        var imgs = /L7/i.test(v.name) ? ['assets/truck-l7-1.png','assets/truck-l7-2.png','assets/truck-l7-3.png']
-                 : /hino|bin/i.test(v.name+' '+v.type) ? ['assets/truck-bin-1.png','assets/truck-bin-2.png','assets/truck-bin-3.png']
-                 : [];
         var worst='ok';
         [oil.state, st.state, svc?svc.state:'ok'].forEach(function(s){ if(STATE_RANK[s]>STATE_RANK[worst]) worst=s; });
         if(v.vehicle_status && v.vehicle_status!=='Available' && STATE_RANK.warn>STATE_RANK[worst]) worst='warn';
@@ -425,7 +446,9 @@ a:hover{color:#15803d}
         if(svc && (svc.state==='bad'||svc.state==='warn')) alerts.push({ sev:svc.state, text:svc.text });
         return { vid:v.vid, name:v.name, type:v.type||'Truck', color:v.color||'#22c55e', status:v.vehicle_status||'Available',
                  odoKm:odoKm, oil:oil, sticker:st, service:svc, driver:driverBy[v.vid]||null, device:devBy[v.name]||null,
-                 imgs:imgs, alerts:alerts, worst:worst };
+                 kind:PhoneTruck3D.kindOf(v.name, v.type), alerts:alerts, worst:worst,
+                 stats:truckStats(v.vid, odoKm, hist, yearStart, scores, blocks),
+                 issues:issues.filter(function(i){ return i.vid===v.vid; }) };
       });
       setState({ fleet:fleet, fleetErr:false, syncedAt: clock() });
     }).catch(function(e){ setState({ fleet:[], fleetErr:true, syncedAt: clock() }); });
@@ -523,7 +546,7 @@ a:hover{color:#15803d}
 
   // ---------- actions ----------
   function nav(sc){ state.toast=''; renderToast(); setState({screen:sc}); }
-  function openAlert(){ var t=TRUCKS(); var i=-1; for(var k=0;k<t.length;k++){ if(t[k].alerts && t[k].alerts.length){ i=k; break; } } state.toast=''; renderToast(); setState({screen:'trucks', truckIdx: i<0?0:i, angle:0}); }
+  function openAlert(){ var t=TRUCKS(); var i=-1; for(var k=0;k<t.length;k++){ if(t[k].alerts && t[k].alerts.length){ i=k; break; } } state.toast=''; renderToast(); setState({screen:'trucks', truckIdx: i<0?0:i}); }
   function goDay(off){
     if(off===state.dayOffset) return;
     var dir = off>state.dayOffset ? 1 : -1;
@@ -559,9 +582,8 @@ a:hover{color:#15803d}
     showToast('⚠ Photos not attached — take them again later');
   }
 
-  function pickTruck(i){ setState({truckIdx: parseInt(i,10)||0, angle:0}); }
-  function setAngle(i){ PhoneMotion.turn(function(){ setState({angle: parseInt(i,10)||0}); }); }
-  function nextAngle(){ var f=TRUCKS(); setAngle((state.angle+1) % f[Math.min(state.truckIdx, f.length-1)].imgs.length); }
+  function pickTruck(i){ setState({truckIdx: parseInt(i,10)||0}); }
+  function stepTruck(d){ var n=TRUCKS().length; pickTruck((Math.min(state.truckIdx, n-1)+n+parseInt(d,10))%n); }
 
   // A photo can take a while on a truck's signal. Hold the screen with something obvious
   // and centred until it's actually saved — a toast that fades after 2 seconds reads as
@@ -625,7 +647,7 @@ a:hover{color:#15803d}
     openAlert:openAlert, onPrev:prevDay, onNext:nextDay, onPick:openDate,
     setAll:function(){ setFilter('all'); }, setQuote:function(){ setFilter('Quote'); }, setLand:function(){ setFilter('Extra Jobs'); },
     pickTruck:function(arg){ pickTruck(arg); }, onLoc:refreshFleet,
-    setAngle:function(arg){ setAngle(arg); }, nextAngle:nextAngle,
+    stepTruck:function(arg){ stepTruck(arg); },
     addPhoto:function(arg){ addPhoto(arg); },
     goQuotes:function(){ nav('quotes'); }, goPhotos:function(){ state.filter='all'; nav('photos'); },
     tab:function(arg){ nav(arg); },
@@ -1182,21 +1204,11 @@ a:hover{color:#15803d}
         '</div>';
     }
 
-    var hero;
-    if(t.imgs && t.imgs.length){
-      // Switch between the three angles (tap the photo or a dot). Photos have their own
-      // dark background, so they blend into the hero with no extra drop-shadow.
-      var ang = Math.min(state.angle||0, t.imgs.length-1);
-      // The beam sits on the headlight of each truck's first picture.
-      var beam = /l7/.test(t.imgs[0]) ? '--x:34%;--y:63%;--r:-28deg' : '--x:18.5%;--y:56%;--r:0deg';
-      var imgEl = '<div class="bay" data-act="nextAngle"><span class="beam" style="'+beam+'"></span><img src="'+t.imgs[ang]+'" alt="" draggable="false"></div>';
-      var dots = t.imgs.length>1 ? ('<div style="display:flex;justify-content:center;gap:8px;margin-top:2px">'+
-          t.imgs.map(function(_,i){ var on=i===ang; return '<div class="pa" data-act="setAngle" data-arg="'+i+'" style="width:'+(on?'20px':'8px')+';height:8px;border-radius:999px;cursor:pointer;background:'+(on?'#22c55e':'rgba(255,255,255,.25)')+';transition:width .2s"></div>'; }).join('')+
-        '</div>') : '';
-      hero = imgEl+dots;
-    } else {
-      hero = '<div class="bay" style="height:160px;display:flex;align-items:center;justify-content:center;cursor:default"><div style="width:118px;height:118px;border-radius:28px;background:linear-gradient(160deg,'+t.color+',rgba(0,0,0,.35));display:flex;align-items:center;justify-content:center;font-size:58px;box-shadow:0 16px 30px rgba(0,0,0,.4)">🚐</div></div>';
-    }
+    // The spinning 3D truck (phone-truck3d.js puts it in .bay after each redraw), with
+    // arrows to the next and previous truck.
+    var arrow = function(d, ch, side){ return '<div class="pa tarrow" data-act="stepTruck" data-arg="'+d+'" style="'+side+':6px" aria-label="'+(d>0?'Next':'Previous')+' truck">'+ch+'</div>'; };
+    var hero = '<div class="bayw"><div class="bay"></div>'+(state.fleet.length>1 ? arrow(-1,'‹','left')+arrow(1,'›','right') : '')+'</div>'+
+      '<div style="text-align:center;font-size:12px;color:#6b727a;margin-top:-2px">'+(idx+1)+' of '+state.fleet.length+' · drag to spin</div>';
 
     var odoBlock = '<div style="text-align:center;margin-top:12px">'+
         '<div style="font-family:Geist,sans-serif;font-weight:700;letter-spacing:-.03em;font-size:52px;line-height:.9;color:#fff;letter-spacing:1px" class="odo">'+(t.odoKm!=null?Number(t.odoKm).toLocaleString():'—')+'</div>'+
@@ -1246,9 +1258,24 @@ a:hover{color:#15803d}
         '</div>';
     }
 
+    var S = t.stats, n0 = function(v){ return v==null ? '—' : Math.round(v).toLocaleString(); };
+    var cell = function(v, l){ return '<div style="flex:1;text-align:center"><div style="font-size:19px;font-weight:800;color:#fff">'+v+'</div><div style="font-size:11px;color:#8b9299;font-weight:700;letter-spacing:.4px;margin-top:2px">'+l+'</div></div>'; };
+    var card = function(title, body){ return '<div style="background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);border-radius:20px;padding:13px 10px 14px;margin-top:11px"><div style="font-size:12px;color:#8b9299;font-weight:700;text-transform:uppercase;letter-spacing:.4px;padding:0 8px 10px">'+title+'</div>'+body+'</div>'; };
+    var row3 = function(a){ return '<div style="display:flex">'+a.join('')+'</div>'; };
+    var kmCard = card('Km driven', row3([cell(n0(S.week),'THIS WEEK'), cell(n0(S.month),'30 DAYS'), cell(n0(S.year),'THIS YEAR')]));
+    var geoCard = S.days ? card('Last 30 days · Geotab ('+S.days+' days driven)',
+        row3([cell(n0(S.km),'KM'), cell(n0(S.fuel),'FUEL L'), cell((S.idle/60).toFixed(1),'IDLE HOURS')])+
+        '<div style="height:12px"></div>'+
+        row3([cell(S.braking,'HARD BRAKING'), cell(S.accel,'FAST STARTS'), cell(S.speeding,'SPEEDING')])) : '';
+    var outCard = card('Out of service this year', '<div style="padding:0 8px;font-size:15px;font-weight:700;color:#e6e9ec">'+
+        (S.outDays ? S.outDays+' day'+(S.outDays===1?'':'s')+' off the road' : 'Not a day off the road')+'</div>');
+    var probCard = t.issues.length ? card('Open problems', t.issues.map(function(i){
+        return '<div style="display:flex;gap:10px;padding:6px 8px"><span style="color:'+STC.warn+'">●</span><div style="flex:1"><div style="font-size:14px;color:#e6e9ec;font-weight:600">'+esc(i.issue)+'</div><div style="font-size:12px;color:#8b9299">Reported '+esc(shortDay(i.reported_at.slice(0,10)))+'</div></div></div>';
+      }).join('')) : '';
+
     var footer = '<div style="font-size:12px;color:#6b727a;text-align:center;margin-top:14px">Live from the office'+(state.syncedAt?' · '+esc(state.syncedAt):'')+'</div>';
 
-    return open+head+selector+nameRow+alertStrip+hero+odoBlock+locCard+driverCard+oilStk+svcCard+footer+'</div>';
+    return open+head+selector+nameRow+alertStrip+hero+odoBlock+locCard+driverCard+probCard+kmCard+geoCard+oilStk+svcCard+outCard+footer+'</div>';
   }
 
   // ---------- render ----------
@@ -1332,6 +1359,13 @@ a:hover{color:#15803d}
       roadAt = done;
     }
     var t = viewKey==='trucks' ? TRUCKS()[Math.min(state.truckIdx, TRUCKS().length-1)] : null;
+    if(t){
+      var bay = document.querySelector('.bay');
+      if(bay) PhoneTruck3D.mount(bay, t.kind).catch(function(e){
+        console.error(e);
+        bay.innerHTML = '<div style="height:100%;display:flex;align-items:center;justify-content:center;color:#8b9299;font-size:14px">The 3D truck didn\'t load. Pull down to try again.</div>';
+      });
+    }
     if(t && t.vid!==lastTruck) PhoneMotion.truckIn(t.odoKm);
     lastTruck = t ? t.vid : null;
   }
