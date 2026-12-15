@@ -15,6 +15,10 @@
 //                                  photos that need a price (2026-11-26, Needs quoting)
 //   photo-priced {id}           -> whoever posted the request: one of the quoting team put
 //                                  in a price (id is the photo_quote_prices row, 2026-11-27)
+//   visit-answered {id}         -> the quoting team except whoever did the visit: a quote visit
+//                                  was answered, put in your price (jobs.job_id, 2026-12-15)
+//   visit-soon {id}             -> the quoting team: a quote visit starts in about an hour
+//                                  (fired by remind_quote_visits() every 5 min, 2026-12-15)
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
 
@@ -81,6 +85,7 @@ Deno.serve(async (req) => {
     }
     let title = "Jeff's Junk";
     let msg = '';
+    let url = './';
     let subsQuery = db.from('push_subscriptions').select('*');
     if (body.event === 'message') {
       const { data: m, error } = await db.from('messages').select('*').eq('id', body.id).single();
@@ -118,6 +123,26 @@ Deno.serve(async (req) => {
       title = '\u{1F69B} Today’s bins';
       msg = `${d} bin drop${d !== 1 ? 's' : ''} · ${p} pickup${p !== 1 ? 's' : ''}`;
       subsQuery = subsQuery.in('email', RECIPIENTS[body.event]);
+    } else if (body.event === 'visit-answered' || body.event === 'visit-soon') {
+      const { data: j, error } = await db.from('jobs').select('job_id,name,city,junk_time,assigned_crew_ids').eq('job_id', body.id).single();
+      if (error || !j) return new Response('no such quote visit', { status: 404, headers: CORS });
+      const { data: ids, error: idErr } = await db.rpc('photo_quoter_ids');
+      if (idErr) throw idErr;
+      let to: string[] = ids ?? [];
+      url = './jeff.html#quotes';
+      if (body.event === 'visit-answered') {
+        const { data: crew } = await db.from('crew_members').select('name').in('id', j.assigned_crew_ids ?? []);
+        const who = (crew ?? []).map((c: { name: string }) => c.name);
+        const { data: them } = await db.from('user_profiles').select('id').in('username', who.length ? who : ['-']);
+        const skip = (them ?? []).map((u: { id: string }) => u.id);
+        to = to.filter((id) => !skip.includes(id));
+        title = '\u{1F64B} Your price is needed';
+        msg = `${who.join(' and ') || 'Someone'} quoted ${j.name}${j.city ? ' in ' + j.city : ''}. Put in your price.`;
+      } else {
+        title = '\u23F0 Quote visit in an hour';
+        msg = [j.junk_time, j.name, j.city].filter(Boolean).join(' · ');
+      }
+      subsQuery = subsQuery.in('user_id', to.length ? to : ['00000000-0000-0000-0000-000000000000']);
     } else {
       return new Response('unknown event', { status: 400, headers: CORS });
     }
@@ -127,7 +152,7 @@ Deno.serve(async (req) => {
     const results = await Promise.all((subs ?? []).map((s) =>
       webpush.sendNotification(
         { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
-        JSON.stringify({ title, body: msg, url: './' }),
+        JSON.stringify({ title, body: msg, url }),
       ).then(() => 'ok').catch(async (e: { statusCode?: number; message?: string }) => {
         if (e.statusCode === 404 || e.statusCode === 410) {  // device unsubscribed
           await db.from('push_subscriptions').delete().eq('id', s.id);
