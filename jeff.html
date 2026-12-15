@@ -649,7 +649,7 @@ a:hover{color:#15803d}
     delPhoto:delPhoto,
     retryJobs:function(){ showToast('🔄 Trying again…'); loadJobs(); },
     retryPhotoSave:retryPhotoSave, giveUpPhotoSave:giveUpPhotoSave,
-    goDash:function(){ try{ localStorage.setItem('jjLayout','dashboard'); }catch(e){} location.href='index.html'; }
+    goDash:function(){ try{ localStorage.setItem('jjLayout','dashboard'); localStorage.removeItem('jjPhoneApp'); }catch(e){} location.href='index.html'; }
   };
 
   // ---------- helpers ----------
@@ -1361,7 +1361,7 @@ a:hover{color:#15803d}
     // stranded on the full dashboard with no way back to this app — which is exactly how
     // Jeff's app "disappeared". The dashboard consumes this on a successful sign-in only,
     // so a session that won't stick can't bounce the two pages off each other forever.
-    try{ localStorage.setItem('jjReturn','jeff.html'); }catch(e){}
+    try{ localStorage.setItem('jjReturn','jeff.html'); localStorage.removeItem('jjPhoneApp'); }catch(e){}
     location.replace('index.html');
   }
   async function loadMe(user){
@@ -1413,7 +1413,11 @@ a:hover{color:#15803d}
 
   db.auth.getSession().then(function(r){
     var sess = r.data && r.data.session;
-    if(sess){ onAuthed(sess); }
+    if(sess){
+      // Signed in on an iPhone: remember it, so this phone stays signed in (see index.html).
+      if(/iPhone/.test(navigator.userAgent)) try{ localStorage.setItem('jjPhoneApp','1'); }catch(e){}
+      onAuthed(sess);
+    }
     else { toDashboardLogin(); }
   });
   db.auth.onAuthStateChange(function(ev, session){

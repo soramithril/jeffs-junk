@@ -10,7 +10,8 @@
      verified dashboard login, cleared on sign-out), so no one else is redirected.
      Runs before the app renders to avoid a flash of the dashboard. */
   try {
-    if (localStorage.getItem('jjDashUser') === 'Jake' && localStorage.getItem('jjLayout') === 'mobile') {
+    if ((localStorage.getItem('jjDashUser') === 'Jake' && localStorage.getItem('jjLayout') === 'mobile') ||
+        (localStorage.getItem('jjPhoneApp') === '1' && localStorage.getItem('jjLayout') !== 'dashboard')) {
       location.replace('jeff.html');
     }
   } catch (e) {}
