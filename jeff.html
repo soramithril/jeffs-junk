@@ -151,6 +151,17 @@ a:hover{color:#15803d}
 #sheet .qvres{font-size:14px;font-weight:700;color:#74807a}#sheet .qvres.ok{color:#0f7a36}#sheet .qvres.wait{color:#c2410c}
 #sheet dl{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;margin:4px 0;background:#f2f4f2;border-radius:15px;padding:13px 15px;font-size:15px}
 #sheet dt{color:#74807a;font-weight:600}#sheet dd{margin:0;font-weight:600;white-space:pre-wrap}
+#sheet .tph{font-size:16px;font-weight:700;margin-top:4px}
+#sheet .tpl{background:#f2f4f2;border-radius:15px;overflow:hidden}
+#sheet .tpr{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;border-top:1px solid #e4e8e5}#sheet .tpr:first-child{border-top:none}
+#sheet .tpr b{display:block;font-size:14px}#sheet .tpr small{display:block;font-size:12px;color:#74807a}#sheet .tpr em{font-style:normal;font-weight:800;font-size:16px;color:#0f7a36;white-space:nowrap}
+#sheet .tpv{display:flex;flex-direction:column;align-items:flex-end;gap:3px}#sheet .tpv i{font-style:normal;font-size:12px;font-weight:700;white-space:nowrap}
+#sheet .tpuse{color:#0f7a36;border:1px solid #9fd8b2;border-radius:99px;padding:3px 9px;cursor:pointer}#sheet .tpon{color:#74807a}
+#sheet .tpai .tpr{padding:0}
+#sheet .tpadd{border:1.5px dashed #9fd8b2;border-radius:15px;padding:12px 0;text-align:center;font-weight:700;color:#0f7a36;cursor:pointer}
+#sheet .tpf{display:flex;flex-direction:column;gap:8px}#sheet .tpin{display:flex;align-items:center;gap:6px;font-weight:700;color:#74807a}
+#sheet .tpin input,#sheet .tpnote{flex:1;min-width:0;border:1px solid #e1e6e2;border-radius:12px;padding:10px 11px;font:600 16px Geist,sans-serif;color:#101814;background:#fff}
+#sheet .tperr{color:#b91c1c;font-weight:700;font-size:13px}#sheet .tpai{font-size:12.5px;color:#4152b3;background:#f4f6ff;border-radius:12px;padding:9px 12px}
 #sheet .qvph{display:flex;gap:8px;overflow-x:auto}#sheet .qvph a{flex:none;width:96px;height:96px;border-radius:13px;background-size:cover;background-position:center}
 </style>
 </head>
@@ -198,7 +209,7 @@ a:hover{color:#15803d}
     toast:'', busy:'', fleet:null, fleetErr:false, jobs:null, geo:null, syncedAt:'',
     authChecked:false, authed:false, me:null, crewId:null,
     pros:null, prosErr:false, logFor:null,  // Prospects tab: the round, and the door being logged
-    qhist:null, qhistErr:false, qhistMore:false, qview:null  // Quotes tab: my past quote visits, and whether older ones show
+    qhist:null, qhistErr:false, qhistMore:false, qview:null, tpEdit:false, tpErr:'', tpShow:null  // Quotes tab: my past quote visits, and whether older ones show
   };
   var lastScreen = null;
   // What the trucks on the roads and in the bay last showed, so each only moves for news.
@@ -315,22 +326,31 @@ a:hover{color:#15803d}
     if(!state.me) return Promise.resolve();
     var q = db.from('jobs')
       .select('job_id,name,address,city,status,date,junk_date,price,photos,assigned_crew_ids,quote_bins,quote_bins_max,quote_crew,quote_hours,quote_flags,quote_fb,quote_visit_note,quote_outcome,quote_job_id')
-      .eq('service','Junk Quote').lt('junk_date', todayISO())
+      .eq('service','Junk Quote').lte('junk_date', todayISO())
       .order('junk_date', {ascending:false}).limit(100);
     // Everyone's quotes, with who quoted each (Jake, 2026-12-15: Josh and Jeff see the team's).
     return Promise.all([q, db.from('crew_members').select('id,name')]).then(function(rr){
       var r = rr[0], c = rr[1];
       if(r.error || c.error){ console.error('quote history:', r.error || c.error); setState({ qhistErr:true }); return; }
+      // Today's quotes join the list once they are answered; until then they are in Quote visits.
+      var T = todayISO();
+      r.data = r.data.filter(function(j){ return j.junk_date < T || j.quote_bins != null; });
       var crewName = {};
       c.data.forEach(function(m){ crewName[m.id] = m.name; });
       r.data.forEach(function(j){ j.quotedBy = (j.assigned_crew_ids||[]).map(function(id){ return crewName[id]; }).filter(Boolean).join(', ') || 'Nobody named'; });
       var ids = r.data.filter(function(j){ return j.quote_job_id; }).map(function(j){ return j.quote_job_id; });
-      return db.from('jobs').select('job_id,date,junk_date,fb_date,bin_dropoff').in('job_id', ids).then(function(b){
-        if(b.error){ console.error('quote history booked days:', b.error); setState({ qhistErr:true }); return; }
-        var day = {};
+      return Promise.all([
+        db.from('jobs').select('job_id,date,junk_date,fb_date,bin_dropoff').in('job_id', ids),
+        db.from('quote_visit_prices').select('*').in('job_id', r.data.map(function(j){ return j.job_id; })).order('created_at')
+      ]).then(function(bb){
+        var b = bb[0], tp = bb[1];
+        if(b.error || tp.error){ console.error('quote history extras:', b.error || tp.error); setState({ qhistErr:true }); return; }
+        var day = {}, team = {};
         b.data.forEach(function(j){ day[j.job_id] = j.junk_date || j.fb_date || j.bin_dropoff || j.date; });
-        r.data.forEach(function(j){ j.bookedDay = day[j.quote_job_id] || null; });
-        setState({ qhist:r.data, qhistErr:false });
+        tp.data.forEach(function(x){ (team[x.job_id] = team[x.job_id] || []).push(x); });
+        r.data.forEach(function(j){ j.bookedDay = day[j.quote_job_id] || null; j.team = team[j.job_id] || []; });
+        var open = state.qview && r.data.filter(function(j){ return j.job_id===state.qview.job_id; })[0];
+        setState({ qhist:r.data, qhistErr:false, qview: state.qview ? open || null : null });
       });
     });
   }
@@ -612,7 +632,11 @@ a:hover{color:#15803d}
     openVisit:function(id){ location.href='quotes.html?from=jeff&q='+encodeURIComponent(id); },
     openDone:function(id){ PQPhone.openDone(Number(id)); },
     pastOpen:function(id){ state.qview=state.qhist.filter(function(j){ return j.job_id===id; })[0]; renderSheet(); PhoneMotion.sheetIn(); },
-    pastClose:async function(){ state.qview=null; await PhoneMotion.sheetOut(); renderSheet(); },
+    pastClose:async function(){ state.qview=null; state.tpEdit=false; state.tpErr=''; state.tpShow=null; await PhoneMotion.sheetOut(); renderSheet(); },
+    tpOpen:function(){ state.tpEdit=true; state.tpErr=''; renderSheet(); document.getElementById('tp-price').focus(); },
+    tpCancel:function(){ state.tpEdit=false; state.tpErr=''; renderSheet(); },
+    tpSave:tpSave, tpChoose:tpChoose,
+    tpReveal:function(){ state.tpShow=state.qview.job_id; renderSheet(); },
     pastEdit:function(id){ location.href='quotes.html?from=jeff&q='+encodeURIComponent(id); },
     moreQuotes:function(){ setState({ qhistMore:true }); },
     retryQuotes:function(){ showToast('🔄 Trying again…'); loadQuoteHistory(); },
@@ -808,15 +832,103 @@ a:hover{color:#15803d}
       '<p>'+esc([shortDay(j.junk_date), [j.address,j.city].filter(Boolean).join(', ')].filter(Boolean).join(' · '))+'</p>'+
       '<div class="qvres '+res.cls+'">'+esc(res.txt)+' · quoted by '+esc(j.quotedBy)+'</div>'+
       (j.quote_bins!=null
-        ? '<dl>'+row('Bins',bins)+row('Crew',j.quote_crew)+row('Hours',j.quote_hours)+row('Price',j.price!=null?'$'+Number(j.price).toLocaleString('en-CA'):'')+
+        ? '<dl>'+row('Bins',bins)+row('Crew',j.quote_crew)+row('Hours',j.quote_hours)+row('Price',j.price!=null && !tpHidden(j)?'$'+Number(j.price).toLocaleString('en-CA'):'')+
             row('Extras',(j.quote_flags||[]).join(', '))+row('Furniture Bank',{yes:'Yes',maybe:'To be decided',no:'No'}[j.quote_fb])+row('Notes',j.quote_visit_note)+'</dl>'
         : '<p>This one was answered at the office, so there are no phone answers to show.</p>')+
       (photos ? '<div class="qvph">'+photos+'</div>' : '')+
+      teamPricesHTML(j)+
       '<div class="o go pa" data-act="pastEdit" data-arg="'+esc(j.job_id)+'">Change the answers</div>'+
       '<div class="o x pa" data-act="pastClose">Close</div></div>';
   }
+  // Team prices (Jake, 2026-12-15): anyone on the quoting team adds their own price
+  // to a quote, with their name; optional, and everyone sees them all. Kept beside the
+  // visit's answers so a price can be suggested from past ones once there are 30.
+  function money(n){ return '$'+Number(n).toLocaleString('en-CA',{maximumFractionDigits:2}); }
+  function tpRange(p){ return money(p.price)+(p.price_high!=null ? '–'+money(p.price_high) : ''); }
+  function binsTop(j){ return Number(j.quote_bins_max!=null ? j.quote_bins_max : j.quote_bins); }
+  // A straight line through the team's prices (the middle of each range, averaged per
+  // quote) against the bins quoted. Null until 30 quotes have team prices.
+  function tpSuggest(j){
+    var pts = (state.qhist||[]).filter(function(q){ return q.team.length && q.quote_bins!=null; }).map(function(q){
+      var mids = q.team.map(function(p){ return p.price_high!=null ? (Number(p.price)+Number(p.price_high))/2 : Number(p.price); });
+      return [binsTop(q), mids.reduce(function(a,b){ return a+b; },0)/mids.length];
+    });
+    if(pts.length < 30 || j.quote_bins==null) return { n:pts.length, price:null };
+    var n=pts.length, sx=0, sy=0, sxx=0, sxy=0;
+    pts.forEach(function(p){ sx+=p[0]; sy+=p[1]; sxx+=p[0]*p[0]; sxy+=p[0]*p[1]; });
+    var slope = (n*sxx-sx*sx) ? (n*sxy-sx*sy)/(n*sxx-sx*sx) : 0, icpt = (sy-slope*sx)/n;
+    return { n:n, price: Math.round((icpt+slope*binsTop(j))/25)*25 };
+  }
+  // Not swayed by the first number (Jake, 2026-12-15): until you have put in your own
+  // price, or asked to see theirs, the others' prices and the quote's price stay hidden.
+  function tpMine(j){ return j.team.filter(function(p){ return p.quoter_id===state.me.id; })[0]; }
+  function tpHidden(j){
+    var others = j.team.length || j.price!=null;
+    var iQuoted = j.quotedBy.split(', ').indexOf(state.me.name)>=0;
+    return others && !iQuoted && !tpMine(j) && state.tpShow!==j.job_id && PQPhone.quoting();
+  }
+  function teamPricesHTML(j){
+    var mine = tpMine(j);
+    if(tpHidden(j) && !state.tpEdit){
+      var who = j.team.map(function(p){ return p.quoter_name; });
+      if(j.price!=null && who.indexOf(j.quotedBy)<0) who.unshift(j.quotedBy);
+      return '<div class="tph">Prices</div><p>'+esc(who.join(', '))+(who.length>1?' have':' has')+' put in a price. Put in yours first so theirs doesn\'t sway you.</p>'+
+        '<div class="o go pa" data-act="tpOpen">Quote it myself</div>'+
+        '<div class="tpadd pa" data-act="tpReveal">See their prices</div>';
+    }
+    // Picking one makes it the quote's price (jobs.price): the only price the office sees,
+    // so Kelly and Rachel never have to choose between several (Jake, 2026-12-15).
+    var chosen = function(v){ return j.price!=null && Number(j.price)===Number(v); };
+    var use = function(v){ return chosen(v) ? '<i class="tpon">✓ Quote price</i>' : '<i class="tpuse pa" data-act="tpChoose" data-arg="'+v+'">Use this price</i>'; };
+    var rows = j.team.map(function(p){
+      return '<div class="tpr"><span><b>'+esc(p.quoter_id===state.me.id?'You':p.quoter_name)+'</b>'+(p.note?'<small>'+esc(p.note)+'</small>':'')+'</span><span class="tpv"><em>'+tpRange(p)+'</em>'+use(p.price)+'</span></div>';
+    }).join('');
+    var form = state.tpEdit
+      ? '<div class="tpf"><div class="tpin"><span>$</span><input id="tp-price" type="number" inputmode="decimal" min="1" placeholder="Price" value="'+(mine?esc(String(mine.price)):'')+'">'+
+          '<span>to $</span><input id="tp-high" type="number" inputmode="decimal" min="1" placeholder="optional" value="'+(mine&&mine.price_high!=null?esc(String(mine.price_high)):'')+'"></div>'+
+          '<input id="tp-note" class="tpnote" type="text" placeholder="Note (optional)" value="'+(mine&&mine.note?esc(mine.note):'')+'">'+
+          (state.tpErr?'<div class="tperr">'+esc(state.tpErr)+'</div>':'')+
+          '<div class="o go pa" data-act="tpSave">Save my price</div><div class="o x pa" data-act="tpCancel">Cancel</div></div>'
+      : PQPhone.quoting() ? '<div class="tpadd pa" data-act="tpOpen">'+(mine?'Change my price':'Add my price (optional)')+'</div>' : '';
+    var s = tpSuggest(j);
+    var ai = s.price!=null
+      ? '<div class="tpai"><div class="tpr"><span><b>🤖 AI suggestion</b><small>From '+s.n+' quotes the team priced</small></span><span class="tpv"><em>'+money(s.price)+'</em>'+use(s.price)+'</span></div></div>'
+      : '<div class="tpai"><b>🤖 AI suggestion</b><br>Starts once 30 quotes have team prices ('+s.n+' so far).</div>';
+    return '<div class="tph">Team prices</div>'+(rows?'<div class="tpl">'+rows+'</div>':'<p>No team prices yet.</p>')+form+ai;
+  }
+  async function tpSave(){
+    var j = state.qview;
+    var lo = parseFloat(document.getElementById('tp-price').value);
+    var hiRaw = document.getElementById('tp-high').value.trim(), hi = hiRaw ? parseFloat(hiRaw) : null;
+    var note = document.getElementById('tp-note').value.trim() || null;
+    if(!(lo > 0)){ state.tpErr='Put in a price.'; renderSheet(); return; }
+    if(hi !== null && !(hi >= lo)){ state.tpErr='The second price must be at least the first.'; renderSheet(); return; }
+    var mine = j.team.filter(function(p){ return p.quoter_id===state.me.id; })[0];
+    var fields = { price:lo, price_high:hi, note:note };
+    setBusy('Saving…','');
+    var r = mine ? await db.from('quote_visit_prices').update(fields).eq('id', mine.id).select().single()
+                 : await db.from('quote_visit_prices').insert(Object.assign({ job_id:j.job_id }, fields)).select().single();
+    setBusy('');
+    if(r.error){ state.tpErr='Not saved: '+r.error.message; renderSheet(); return; }
+    state.tpEdit=false; state.tpErr='';
+    if(mine) j.team[j.team.indexOf(mine)] = r.data; else j.team.push(r.data);
+    renderSheet();
+    showToast('✓ Your price is in');
+  }
+  async function tpChoose(v){
+    var j = state.qview;
+    setBusy('Saving…','');
+    var r = await db.from('jobs').update({ price:Number(v), edited_by:state.me.name }).eq('job_id', j.job_id).select('price');
+    setBusy('');
+    if(r.error || !r.data.length){ showToast('⚠ Not saved: '+(r.error ? r.error.message : 'your sign-in can\'t change quotes')); return; }
+    j.price = r.data[0].price;
+    renderSheet();
+    showToast('✓ Quote price is now '+money(j.price));
+  }
   function renderSheet(){
     var el=document.getElementById('sheet'), r=state.logFor;
+    // Typing a price: a redraw from a refresh must not wipe what is being typed.
+    if(state.qview && state.tpEdit && document.getElementById('tp-price') && !state.tpErr) return;
     if(state.qview){ el.innerHTML=pastQuoteHTML(state.qview); return; }
     if(!r){ el.innerHTML=''; return; }
     var o=function(key,label,cls){ return '<div class="o pa'+(cls?' '+cls:'')+'" data-act="logPick" data-arg="'+key+'">'+label+'</div>'; };
@@ -1242,7 +1354,7 @@ a:hover{color:#15803d}
   async function loadMe(user){
     var name = (user.email||'').split('@')[0];
     try{ var r = await db.from('user_profiles').select('username').eq('id', user.id).single(); if(r.data && r.data.username) name=r.data.username; }catch(e){}
-    state.me = { name:name };
+    state.me = { name:name, id:user.id };
     // The dashboard's Prospects code logs who made the call and shows its messages this way.
     window.currentUser = { displayName:name, email:user.email };
     var c = await db.from('crew_members').select('id').eq('name', name).limit(1);
