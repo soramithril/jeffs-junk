@@ -19,6 +19,8 @@
 //                                  was answered, put in your price (jobs.job_id, 2026-12-15)
 //   visit-soon {id}             -> the quoting team: a quote visit starts in about an hour
 //                                  (fired by remind_quote_visits() every 5 min, 2026-12-15)
+//   visits-today                -> each of the quoting team: their own quote visits today, plus
+//                                  any nobody is assigned to (8 AM, morning_quote_visits())
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
 
@@ -68,6 +70,63 @@ async function getConfig() {
   return data!;
 }
 
+function sendTo(cfg: Record<string, string>, subs: Record<string, string>[], title: string, msg: string, url: string) {
+  webpush.setVapidDetails('mailto:hello@jeffsjunk.ca', cfg.vapid_public_key, cfg.vapid_private_key);
+  return Promise.all(subs.map((s) =>
+    webpush.sendNotification(
+      { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
+      JSON.stringify({ title, body: msg, url }),
+    ).then(() => 'ok').catch(async (e: { statusCode?: number; message?: string }) => {
+      if (e.statusCode === 404 || e.statusCode === 410) {  // device unsubscribed
+        await db.from('push_subscriptions').delete().eq('id', s.id);
+        return 'expired';
+      }
+      console.error('push failed:', s.email, e.statusCode, e.message);
+      return 'error';
+    })
+  ));
+}
+
+// '13:30' -> '1:30'
+function clock(t: string): string {
+  const [h, m] = t.split(':').map(Number);
+  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')}`;
+}
+
+// 8 AM: each quoter gets their own visits for today, plus any nobody is assigned to.
+async function visitsToday(cfg: Record<string, string>) {
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Toronto' });
+  const { data: jobs, error } = await db.from('jobs').select('name,city,junk_time,assigned_crew_ids,status')
+    .eq('service', 'Junk Quote').eq('junk_date', today).order('junk_time');
+  if (error) throw error;
+  const visits = (jobs ?? []).filter((j) => j.status !== 'Cancelled');
+  const { data: ids, error: idErr } = await db.rpc('photo_quoter_ids');
+  if (idErr) throw idErr;
+  const { data: people, error: pErr } = await db.from('user_profiles').select('id,username').in('id', ids ?? []);
+  if (pErr) throw pErr;
+  const { data: crew, error: cErr } = await db.from('crew_members').select('id,name').in('name', (people ?? []).map((p) => p.username));
+  if (cErr) throw cErr;
+  const line = (j: { junk_time: string | null; name: string; city: string | null }) =>
+    [j.junk_time ? clock(j.junk_time) : null, j.name, j.city].filter(Boolean).join(' ');
+  const open = visits.filter((j) => !(j.assigned_crew_ids ?? []).length);
+  const sent: Record<string, unknown> = {};
+  for (const p of people ?? []) {
+    const me = (crew ?? []).find((c) => c.name === p.username);
+    const mine = visits.filter((j) => me && (j.assigned_crew_ids ?? []).includes(me.id));
+    if (!mine.length && !open.length) continue;
+    const title = mine.length
+      ? `\u{1F4CB} ${mine.length} quote visit${mine.length !== 1 ? 's' : ''} today`
+      : '\u{1F4CB} Quote visits today';
+    const parts = mine.map(line);
+    if (open.length) parts.push(`Not assigned yet: ${open.map(line).join(', ')}`);
+    const { data: subs } = await db.from('push_subscriptions').select('*').eq('user_id', p.id);
+    sent[p.username] = await sendTo(cfg, subs ?? [], title, parts.join(' · '), './jeff.html#quotes');
+  }
+  return new Response(JSON.stringify({ visits: visits.length, sent }), {
+    headers: { ...CORS, 'Content-Type': 'application/json' },
+  });
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   const body = await req.json().catch(() => ({}));
@@ -83,6 +142,7 @@ Deno.serve(async (req) => {
     if (!cfg.trigger_secret || body.secret !== cfg.trigger_secret) {
       return new Response('forbidden', { status: 403, headers: CORS });
     }
+    if (body.event === 'visits-today') return visitsToday(cfg);
     let title = "Jeff's Junk";
     let msg = '';
     let url = './';
@@ -148,20 +208,7 @@ Deno.serve(async (req) => {
     }
 
     const { data: subs } = await subsQuery;
-    webpush.setVapidDetails('mailto:hello@jeffsjunk.ca', cfg.vapid_public_key, cfg.vapid_private_key);
-    const results = await Promise.all((subs ?? []).map((s) =>
-      webpush.sendNotification(
-        { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
-        JSON.stringify({ title, body: msg, url }),
-      ).then(() => 'ok').catch(async (e: { statusCode?: number; message?: string }) => {
-        if (e.statusCode === 404 || e.statusCode === 410) {  // device unsubscribed
-          await db.from('push_subscriptions').delete().eq('id', s.id);
-          return 'expired';
-        }
-        console.error('push failed:', s.email, e.statusCode, e.message);
-        return 'error';
-      })
-    ));
+    const results = await sendTo(cfg, subs ?? [], title, msg, url);
     return new Response(JSON.stringify({ recipients: subs?.length ?? 0, results }), {
       headers: { ...CORS, 'Content-Type': 'application/json' },
     });
