@@ -111,6 +111,8 @@ a:hover{color:#15803d}
 .vrow b{font-size:15px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .vrow small{font-size:12.5px;color:#74807a;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .vrow .st{flex:none;font-size:13px;font-weight:700;color:#0f7a36}
+.vrow .tm.qd{font-size:13px;min-width:46px;color:#74807a}
+.vrow .st.qr{color:#74807a;font-weight:600;max-width:38%;text-align:right}.vrow .st.qr.ok{color:#0f7a36;font-weight:700}.vrow .st.qr.wait{color:#c2410c}
 .sec{padding:4px 20px 0;font:600 10.5px 'Geist Mono',ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase;color:#74807a}
 .emptyx{margin:0 16px;background:#fff;border-radius:20px;padding:26px 18px;text-align:center;color:#74807a;font-size:14px}
 .allpriced{padding:14px 18px 16px}.allpriced b{display:block;color:#101814;font-size:17px}.allpriced img{height:104px;display:block;margin:0 auto 4px}
@@ -167,7 +169,7 @@ a:hover{color:#15803d}
 <input id="jeff-date-input" type="date" style="position:fixed;opacity:0;pointer-events:none;width:1px;height:1px">
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0"></script>
-<script src="pq-phone.js?v=810"></script>
+<script src="pq-phone.js?v=818"></script>
 <script src="phone-motion.js?v=810"></script>
 <!-- The dashboard's own Prospects code: the Prospects tab shows its Today list and logs
      through it, so the phone and the dashboard can never rank or log differently. -->
@@ -187,7 +189,8 @@ a:hover{color:#15803d}
     screen:'home', dayOffset:0, truckIdx:0, angle:0, filter:'all',
     toast:'', busy:'', fleet:null, fleetErr:false, jobs:null, geo:null, syncedAt:'',
     authChecked:false, authed:false, me:null, crewId:null,
-    pros:null, prosErr:false, logFor:null   // Prospects tab: the round, and the door being logged
+    pros:null, prosErr:false, logFor:null,  // Prospects tab: the round, and the door being logged
+    qhist:null, qhistErr:false, qhistMore:false  // Quotes tab: my past quote visits, and whether older ones show
   };
   var lastScreen = null;
   // What the trucks on the roads and in the bay last showed, so each only moves for news.
@@ -294,7 +297,31 @@ a:hover{color:#15803d}
   // Pulls the real fleet from Supabase (vehicles + odometer + maintenance + today's
   // driver) plus live Geotab position, and builds one model per truck. Non-fleet
   // (leaderboard-only personal) trucks are excluded, matching the desktop fleet views.
-  function loadAll(){ return Promise.all([loadFleet(), loadJobs(), loadPros()]); }
+  function loadAll(){ return Promise.all([loadFleet(), loadJobs(), loadPros(), loadQuoteHistory()]); }
+
+  // My quote visits before today and how each turned out (Jake, 2026-12-15): booked,
+  // lost, or still waiting — read the way the dashboard's Junk Quotes page reads them
+  // (app-quote-followup.js). Mine = my crew id is on it, which answering one sets.
+  // Waits for loadMe, which knows who I am and calls this again.
+  function loadQuoteHistory(){
+    if(!state.me) return Promise.resolve();
+    var q = db.from('jobs')
+      .select('job_id,name,city,status,date,junk_date,quote_bins,quote_bins_max,quote_crew,quote_hours,quote_outcome,quote_job_id')
+      .eq('service','Junk Quote').lt('junk_date', todayISO())
+      .order('junk_date', {ascending:false}).limit(100);
+    if(state.crewId) q = q.contains('assigned_crew_ids', [state.crewId]);
+    return q.then(function(r){
+      if(r.error){ console.error('quote history:', r.error); setState({ qhistErr:true }); return; }
+      var ids = r.data.filter(function(j){ return j.quote_job_id; }).map(function(j){ return j.quote_job_id; });
+      return db.from('jobs').select('job_id,date,junk_date,fb_date,bin_dropoff').in('job_id', ids).then(function(b){
+        if(b.error){ console.error('quote history booked days:', b.error); setState({ qhistErr:true }); return; }
+        var day = {};
+        b.data.forEach(function(j){ day[j.job_id] = j.junk_date || j.fb_date || j.bin_dropoff || j.date; });
+        r.data.forEach(function(j){ j.bookedDay = day[j.quote_job_id] || null; });
+        setState({ qhist:r.data, qhistErr:false });
+      });
+    });
+  }
   // Pulling the screen down. Resolves to the words to show.
   function refreshAll(){
     var before = PQPhone.count();
@@ -571,6 +598,9 @@ a:hover{color:#15803d}
     logOpen:function(arg){ state.logFor=findPro(arg); renderSheet(); if(state.logFor) PhoneMotion.sheetIn(); }, logClose:logClose, logPick:logPick,
     retryPros:function(){ showToast('🔄 Trying again…'); loadPros(); },
     openVisit:function(id){ location.href='quotes.html?from=jeff&q='+encodeURIComponent(id); },
+    openDone:function(id){ PQPhone.openDone(Number(id)); },
+    moreQuotes:function(){ setState({ qhistMore:true }); },
+    retryQuotes:function(){ showToast('🔄 Trying again…'); loadQuoteHistory(); },
     delPhoto:delPhoto,
     retryJobs:function(){ showToast('🔄 Trying again…'); loadJobs(); },
     retryPhotoSave:retryPhotoSave, giveUpPhotoSave:giveUpPhotoSave,
@@ -670,8 +700,49 @@ a:hover{color:#15803d}
       '<div class="large">Quotes</div>'+
       (pq ? '<div class="lbl">Photos to price</div><div class="cardx">'+pq+'</div>' : '')+
       '<div class="lbl">Quote visits</div>'+list+
+      pastQuotesHTML()+
       '<div class="quiet pa" data-act="goPhotos" style="margin-top:4px"><b>📷 Add photos to a job</b><span>›</span></div>'+
     '</div>';
+  }
+
+  // "Your quotes": what I quoted before today, newest first, and how it went. Visits come
+  // from loadQuoteHistory, finished photo quotes from PQPhone. Eight show until "older".
+  function binsText(n){
+    n = Number(n);
+    if(n >= 5) return '5+';
+    var w = Math.floor(n), f = n - w;
+    return (w ? String(w) : '') + (f === 0.25 ? '¼' : f === 0.5 ? '½' : f === 0.75 ? '¾' : '');
+  }
+  function visitResult(j){
+    if(j.quote_outcome==='booked') return { txt: j.bookedDay ? 'Booked '+shortDay(j.bookedDay) : 'Booked', cls:'ok' };
+    if(j.quote_outcome==='lost' || j.status==='Cancelled') return { txt:'Didn\'t book', cls:'' };
+    return { txt:'Waiting', cls:'wait' };
+  }
+  function shortDay(d){ return new Date(d+'T12:00:00').toLocaleDateString('en-US',{month:'short', day:'numeric'}); }
+  function pastQuotesHTML(){
+    if(state.qhistErr) return '<div class="lbl">Your quotes</div><div class="emptyx">Couldn\'t load your past quotes. <span class="pa" data-act="retryQuotes" style="color:#0f7a36;font-weight:700">Try again</span></div>';
+    if(state.qhist===null) return '<div class="lbl">Your quotes</div><div class="emptyx">Loading…</div>';
+    var items = state.qhist.map(function(j){
+      var said = j.quote_bins!=null
+        ? [binsText(j.quote_bins)+(j.quote_bins_max!=null ? '–'+binsText(j.quote_bins_max) : '')+' bin'+(j.quote_bins_max!=null || Number(j.quote_bins)>1 ? 's' : ''),
+           j.quote_crew ? j.quote_crew+' crew' : '', j.quote_hours ? j.quote_hours+' hr'+(Number(j.quote_hours)!==1?'s':'') : ''].filter(Boolean).join(' · ')
+        : 'Answered at the office';
+      return { day:j.junk_date, act:'openVisit', id:j.job_id, name:j.name||'Quote '+j.job_id, sub:'Visit · '+said, res:visitResult(j) };
+    }).concat(PQPhone.history().map(function(h){
+      return { day:h.day, act:'openDone', id:h.id, name:h.name, sub:'Photos · '+h.prices.join(' · '), res:{ txt:h.result, cls:h.mineUsed?'ok':'' } };
+    })).sort(function(a,b){ return a.day<b.day ? 1 : a.day>b.day ? -1 : 0; });
+    var month = todayISO().slice(0,7);
+    var visits = state.qhist.filter(function(j){ return j.junk_date.slice(0,7)===month; });
+    var booked = visits.filter(function(j){ return j.quote_outcome==='booked'; }).length;
+    var tally = visits.length ? '<small>This month: '+visits.length+' visit'+(visits.length!==1?'s':'')+', '+booked+' booked</small>' : '';
+    if(!items.length) return '<div class="lbl">Your quotes</div><div class="emptyx">Quotes you\'ve done show here, with how each one turned out.</div>';
+    var shown = state.qhistMore ? items : items.slice(0,8);
+    return '<div class="lbl">Your quotes'+tally+'</div><div class="cardx">'+shown.map(function(it){
+        return '<div class="vrow pa" data-act="'+it.act+'" data-arg="'+esc(String(it.id))+'"><span class="tm qd">'+esc(shortDay(it.day))+'</span>'+
+          '<span style="flex:1;min-width:0"><b>'+esc(it.name)+'</b><small>'+esc(it.sub)+'</small></span>'+
+          '<span class="st qr '+it.res.cls+'">'+esc(it.res.txt)+'</span></div>';
+      }).join('')+'</div>'+
+      (shown.length<items.length ? '<div class="quiet pa" data-act="moreQuotes"><b>Show older quotes</b><span style="margin-left:auto">'+(items.length-shown.length)+' more ›</span></div>' : '');
   }
 
   // Prospects tab (Josh): the dashboard's own Today list — follow-ups due, then fresh
@@ -1143,6 +1214,7 @@ a:hover{color:#15803d}
     var c = await db.from('crew_members').select('id').eq('name', name).limit(1);
     if(c.error) console.error('crew lookup:', c.error); else state.crewId = c.data.length ? c.data[0].id : null;
     loadPros();
+    loadQuoteHistory();
     if(name==='Jake'){ isJake=true; try{ localStorage.setItem('jjDashUser','Jake'); }catch(e){} }
     render();
   }

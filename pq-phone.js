@@ -18,6 +18,7 @@
   var quoter = false;
   var loaded = false;
   var rows_ = [];          // open requests, oldest first
+  var done_ = [];          // finished requests I priced, newest first: {q, prices, ai}
   var mine = {};           // request id -> my price row
   var push = null;         // 'on' | 'off' | 'na'
   var panel = null;        // the open panel element
@@ -47,7 +48,49 @@
     rows_ = r.data;
     mine = {};
     p.data.forEach(function(x){ mine[x.request_id] = x; });
+    await loadDone();
     loaded = true;
+  }
+  // Finished requests I put a price on (Jake, 2026-12-15): the "Your quotes" list on the
+  // Quotes tab, with everyone's prices and the AI's, and which price the office used.
+  async function loadDone(){
+    var m = await H.db.from('photo_quote_prices').select('request_id').eq('quoter_id', H.user.id).order('created_at', {ascending:false}).limit(100);
+    if(m.error) throw m.error;
+    var ids = m.data.map(function(x){ return x.request_id; });
+    var r = await H.db.from('photo_quotes').select('*').in('id', ids).not('done_at', 'is', null).order('done_at', {ascending:false});
+    if(r.error) throw r.error;
+    var doneIds = r.data.map(function(x){ return x.id; });
+    var all = await Promise.all([
+      H.db.from('photo_quote_prices').select('*').in('request_id', doneIds).order('created_at'),
+      H.db.from('photo_quote_ai').select('request_id,price,price_high').in('request_id', doneIds)
+    ]);
+    if(all[0].error) throw all[0].error;
+    if(all[1].error) throw all[1].error;
+    var prices = {}, ai = {};
+    all[0].data.forEach(function(x){ (prices[x.request_id] = prices[x.request_id] || []).push(x); });
+    all[1].data.forEach(function(x){ ai[x.request_id] = x; });
+    done_ = r.data.map(function(q){ return { q:q, prices:prices[q.id] || [], ai:ai[q.id] || null }; });
+  }
+  // The finished ones as plain facts; the host draws them beside its quote visits.
+  function history(){
+    if(!quoter) return [];
+    return done_.map(function(d){
+      var me = d.prices.filter(function(p){ return p.quoter_id===H.user.id; })[0];
+      var chosen = d.prices.filter(function(p){ return p.id===d.q.chosen_price_id; })[0];
+      return {
+        id: d.q.id, day: d.q.done_at.slice(0,10), name: d.q.customer_name, city: d.q.city,
+        prices: d.prices.map(function(p){ return (p.quoter_id===H.user.id ? 'You' : p.quoter_name)+' '+range(p); })
+          .concat(d.ai && d.ai.price!=null ? ['AI '+range(d.ai)] : []),
+        result: !chosen ? 'Done' : chosen===me ? 'Your price used' : (chosen.quoter_name+'\'s price used'),
+        mineUsed: !!chosen && chosen===me
+      };
+    });
+  }
+  function openDone(id){
+    var d = done_.filter(function(x){ return x.q.id===id; })[0];
+    if(!d) throw new Error('No finished Needs quoting request '+id);
+    openId = id;
+    reveal(d.q, loadOthers(d.q));
   }
   // Resolves to whether it worked.
   function refresh(){
@@ -249,11 +292,14 @@
         '<div class="fr"><span>'+name(p)+'</span><b'+(p.price_high?' class="sm"':'')+'>'+range(p)+'</b></div></div>';
     }).join('');
     var notes = res[0].data.filter(function(p){ return p.note; }).map(function(p){ return '<div class="pqp-pn"><b>'+name(p)+'</b> '+esc(p.note)+'</div>'; }).join('');
+    var chosen = res[0].data.filter(function(p){ return p.id===q.chosen_price_id; })[0];
     show(head(q)+
-      '<div class="pqp-done">✓ Your price is in</div>'+
+      (q.done_at
+        ? '<div class="pqp-done">✓ Done'+(chosen ? ' · went with '+(chosen.quoter_id===H.user.id ? 'your price' : esc(chosen.quoter_name)+'\'s price')+' '+range(chosen) : '')+'</div>'
+        : '<div class="pqp-done">✓ Your price is in</div>')+
       '<div class="pqp-box-h">Prices so far</div><div class="pqp-cards">'+prices+'</div>'+(notes ? '<div class="pqp-box">'+notes+'</div>' : '')+
       aiHTML(res[1].data)+
-      '<button type="button" class="pqp-plain" onclick="PQPhone.open('+q.id+')">Change my price</button>'+
+      (q.done_at ? '' : '<button type="button" class="pqp-plain" onclick="PQPhone.open('+q.id+')">Change my price</button>')+
       '<button type="button" class="pqp-send" onclick="PQPhone.close()">Done</button>');
     PhoneMotion.reveal(panel);
   }
@@ -409,6 +455,6 @@
     '.pqp-ai-price{font-size:18px;font-weight:800;color:#4152b3}.pqp-ai-price small{font-size:12px;font-weight:600;color:#7c84a8}';
   document.head.appendChild(css);
 
-  window.PQPhone = { init:init, ready:ready, quoting:quoting, count:count, tiles:tiles, rows:rows, alertsRow:alertsRow, refresh:refresh, open:open, close:close, send:send,
+  window.PQPhone = { init:init, ready:ready, quoting:quoting, count:count, tiles:tiles, rows:rows, history:history, openDone:openDone, alertsRow:alertsRow, refresh:refresh, open:open, close:close, send:send,
     nudge:nudge, paint:paintPrice, toggleType:toggleType, toggleRange:toggleRange, enablePush:enablePush };
 })();
