@@ -158,6 +158,8 @@ a:hover{color:#15803d}
 #sheet .tpv{display:flex;flex-direction:column;align-items:flex-end;gap:3px}#sheet .tpv i{font-style:normal;font-size:12px;font-weight:700;white-space:nowrap}
 #sheet .tpuse{color:#0f7a36;border:1px solid #9fd8b2;border-radius:99px;padding:3px 9px;cursor:pointer}#sheet .tpon{color:#74807a}
 #sheet .tpai .tpr{padding:0}
+#sheet .pqp-card .fr i{margin-top:4px}#sheet .pqp-card.me .tpuse{color:#30d158;border-color:#30d158}
+#sheet .tpn{font-size:13.5px;line-height:1.4;padding:9px 14px;border-top:1px solid #e4e8e5}#sheet .tpn:first-child{border-top:none}
 #sheet .tpadd{border:1.5px dashed #9fd8b2;border-radius:15px;padding:12px 0;text-align:center;font-weight:700;color:#0f7a36;cursor:pointer}
 #sheet .tpf{display:flex;flex-direction:column;gap:8px}#sheet .tpin{display:flex;align-items:center;gap:6px;font-weight:700;color:#74807a}
 #sheet .tpin input,#sheet .tpnote{flex:1;min-width:0;border:1px solid #e1e6e2;border-radius:12px;padding:10px 11px;font:600 16px Geist,sans-serif;color:#101814;background:#fff}
@@ -640,7 +642,7 @@ a:hover{color:#15803d}
     tpOpen:function(){ state.tpEdit=true; state.tpErr=''; renderSheet(); document.getElementById('tp-price').focus(); },
     tpCancel:function(){ state.tpEdit=false; state.tpErr=''; renderSheet(); },
     tpSave:tpSave, tpChoose:tpChoose,
-    tpReveal:function(){ state.tpShow=state.qview.job_id; renderSheet(); },
+    tpReveal:function(){ state.tpShow=state.qview.job_id; renderSheet(); PhoneMotion.reveal(document.querySelector('#sheet .in')); },
     pastEdit:function(id){ location.href='quotes.html?from=jeff&q='+encodeURIComponent(id); },
     moreQuotes:function(){ setState({ qhistMore:true }); },
     retryQuotes:function(){ showToast('🔄 Trying again…'); loadQuoteHistory(); },
@@ -885,7 +887,12 @@ a:hover{color:#15803d}
     var chosen = function(v){ return j.price!=null && Number(j.price)===Number(v); };
     var use = function(v){ return chosen(v) ? '<i class="tpon">✓ Quote price</i>' : '<i class="tpuse pa" data-act="tpChoose" data-arg="'+v+'">Use this price</i>'; };
     var rows = j.team.map(function(p){
-      return '<div class="tpr"><span><b>'+esc(p.quoter_id===state.me.id?'You':p.quoter_name)+'</b>'+(p.note?'<small>'+esc(p.note)+'</small>':'')+'</span><span class="tpv"><em>'+tpRange(p)+'</em>'+use(p.price)+'</span></div>';
+      var me = p.quoter_id===state.me.id;
+      return '<div class="pqp-card'+(me?' me':'')+'"><div class="bk"><img src="'+PhoneMotion.mascot('truck-r')+'" alt=""></div>'+
+        '<div class="fr"><span>'+esc(me?'You':p.quoter_name)+'</span><b'+(p.price_high!=null?' class="sm"':'')+'>'+tpRange(p)+'</b>'+use(p.price)+'</div></div>';
+    }).join('');
+    var notes = j.team.filter(function(p){ return p.note; }).map(function(p){
+      return '<div class="tpn"><b>'+esc(p.quoter_id===state.me.id?'You':p.quoter_name)+'</b> '+esc(p.note)+'</div>';
     }).join('');
     var form = state.tpEdit
       ? '<div class="tpf"><div class="tpin"><span>$</span><input id="tp-price" type="number" inputmode="decimal" min="1" placeholder="Price" value="'+(mine?esc(String(mine.price)):'')+'">'+
@@ -898,7 +905,7 @@ a:hover{color:#15803d}
     var ai = s.price!=null
       ? '<div class="tpai"><div class="tpr"><span><b>🤖 AI suggestion</b><small>From '+s.n+' quotes the team priced</small></span><span class="tpv"><em>'+money(s.price)+'</em>'+use(s.price)+'</span></div></div>'
       : '<div class="tpai"><b>🤖 AI suggestion</b><br>Starts once 30 quotes have team prices ('+s.n+' so far).</div>';
-    return '<div class="tph">Team prices</div>'+(rows?'<div class="tpl">'+rows+'</div>':'<p>No team prices yet.</p>')+form+ai;
+    return '<div class="tph">Team prices</div>'+(rows?'<div class="pqp-cards">'+rows+'</div>'+(notes?'<div class="tpl">'+notes+'</div>':''):'<p>No team prices yet.</p>')+form+ai;
   }
   async function tpSave(){
     var j = state.qview;
@@ -909,15 +916,17 @@ a:hover{color:#15803d}
     if(hi !== null && !(hi >= lo)){ state.tpErr='The second price must be at least the first.'; renderSheet(); return; }
     var mine = j.team.filter(function(p){ return p.quoter_id===state.me.id; })[0];
     var fields = { price:lo, price_high:hi, note:note };
-    setBusy('Saving…','');
+    var btn = document.querySelector('#sheet [data-act=tpSave]');
+    btn.textContent = 'Sending…';
+    PhoneMotion.sending(btn);
     var r = mine ? await db.from('quote_visit_prices').update(fields).eq('id', mine.id).select().single()
                  : await db.from('quote_visit_prices').insert(Object.assign({ job_id:j.job_id }, fields)).select().single();
-    setBusy('');
-    if(r.error){ state.tpErr='Not saved: '+r.error.message; renderSheet(); return; }
+    if(r.error){ PhoneMotion.notSent(btn); state.tpErr='Not saved: '+r.error.message; renderSheet(); return; }
+    await PhoneMotion.sent(btn, money(lo));
     state.tpEdit=false; state.tpErr='';
     if(mine) j.team[j.team.indexOf(mine)] = r.data; else j.team.push(r.data);
     renderSheet();
-    showToast('✓ Your price is in');
+    PhoneMotion.reveal(document.querySelector('#sheet .in'));
   }
   async function tpChoose(v){
     var j = state.qview;
