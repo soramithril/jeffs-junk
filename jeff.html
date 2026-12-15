@@ -112,6 +112,8 @@ a:hover{color:#15803d}
 .vrow small{font-size:12.5px;color:#74807a;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .vrow .st{flex:none;font-size:13px;font-weight:700;color:#0f7a36}
 .vrow .tm.qd{font-size:13px;min-width:46px;color:#74807a}
+.npills{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}.npills i{font-style:normal;font-size:11.5px;font-weight:700;border-radius:99px;padding:2px 8px;background:#eef1ee;color:#55625b}.npills i.v{background:#e3f5e9;color:#0f7a36}
+.cardx.need{box-shadow:0 0 0 2px #ff9f0a}.vrow .st.go{color:#c2410c;font-weight:800}
 .vrow .st.qr{color:#74807a;font-weight:600;max-width:38%;text-align:right}.vrow .st.qr.ok{color:#0f7a36;font-weight:700}.vrow .st.qr.wait{color:#c2410c}
 .sec{padding:4px 20px 0;font:600 10.5px 'Geist Mono',ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase;color:#74807a}
 .emptyx{margin:0 16px;background:#fff;border-radius:20px;padding:26px 18px;text-align:center;color:#74807a;font-size:14px}
@@ -148,7 +150,7 @@ a:hover{color:#15803d}
 #sheet h3{margin:0;font-size:19px;letter-spacing:-.02em}#sheet p{margin:0 0 4px;font-size:13px;color:#74807a}
 #sheet .o{border-radius:15px;padding:14px 0;text-align:center;font-size:15px;font-weight:700;background:#f2f4f2;cursor:pointer}
 #sheet .o.go{background:#30d158;color:#03230e}#sheet .o.x{background:none;color:#74807a}
-#sheet .in.qv{max-height:88%;overflow-y:auto}#sheet .in.qv>*{flex-shrink:0}
+#sheet .in.qv{height:100%;max-height:100%;border-radius:0;overflow-y:auto;padding-top:0}#sheet .in.qv>*{flex-shrink:0}
 #sheet .qvres{font-size:14px;font-weight:700;color:#74807a}#sheet .qvres.ok{color:#0f7a36}#sheet .qvres.wait{color:#c2410c}
 #sheet dl{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;margin:4px 0;background:#f2f4f2;border-radius:15px;padding:13px 15px;font-size:15px}
 #sheet dt{color:#74807a;font-weight:600}#sheet dd{margin:0;font-weight:600;white-space:pre-wrap}
@@ -165,16 +167,20 @@ a:hover{color:#15803d}
 #sheet .tpf{display:flex;flex-direction:column;gap:8px}#sheet .tpin{display:flex;align-items:center;gap:6px;font-weight:700;color:#74807a}
 #sheet .tpin input,#sheet .tpnote{flex:1;min-width:0;border:1px solid #e1e6e2;border-radius:12px;padding:10px 11px;font:600 16px Geist,sans-serif;color:#101814;background:#fff}
 #sheet .tperr{color:#b91c1c;font-weight:700;font-size:13px}#sheet .tpai{font-size:12.5px;color:#4152b3;background:#f4f6ff;border-radius:12px;padding:9px 12px}
-#sheet .qvhero{position:relative;margin:-18px -16px 2px;height:230px;border-radius:26px 26px 0 0;overflow:hidden;background:#cfd8d2}
+#sheet .qvhero{position:relative;margin:0 -16px 6px;height:min(60vh,540px);overflow:hidden;background:#0b0f0c}
 #sheet .qvslides{display:flex;height:100%;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}#sheet .qvslides::-webkit-scrollbar{display:none}
-#sheet .qvslides a{flex:none;width:100%;height:100%;scroll-snap-align:start;background-size:cover;background-position:center}
+#sheet .qvslides a{flex:none;width:100%;height:100%;scroll-snap-align:start;background-size:contain;background-repeat:no-repeat;background-position:center}
+#sheet .qvback{position:absolute;top:calc(env(safe-area-inset-top, 0px) + 10px);left:12px;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.92);color:#14201a;font-size:26px;line-height:38px;text-align:center;cursor:pointer;z-index:2}
+#sheet .qvbar{position:relative;height:calc(env(safe-area-inset-top, 0px) + 58px)}#sheet .qvbar .qvback{background:#f2f4f2}
 #sheet .qvcap{position:absolute;left:0;right:0;bottom:0;padding:26px 16px 12px;background:linear-gradient(transparent,rgba(6,16,10,.78));color:#fff;pointer-events:none}
 #sheet .qvcap h3{color:#fff;font-size:21px}#sheet .qvcap p{color:rgba(255,255,255,.85);margin:2px 0 0}
-#sheet .qvn{position:absolute;top:12px;right:12px;background:rgba(255,255,255,.92);color:#14201a;font-size:12px;font-weight:700;border-radius:99px;padding:4px 10px;pointer-events:none}
+#sheet .qvn{position:absolute;top:calc(env(safe-area-inset-top, 0px) + 18px);right:12px;background:rgba(255,255,255,.92);color:#14201a;font-size:12px;font-weight:700;border-radius:99px;padding:4px 10px;pointer-events:none}
 #sheet .qvres{display:inline-block;background:#f2f4f2;border-radius:99px;padding:5px 11px;font-size:13px}#sheet .qvres.wait{background:#fdebd9}#sheet .qvres.ok{background:#e3f5e9}
 #sheet .qvtiles{display:flex;gap:8px}#sheet .qvtiles div{flex:1;background:#eef6f0;border-radius:14px;padding:10px 4px;text-align:center}
 #sheet .qvtiles b{display:block;font-size:21px;color:#0f7a36;letter-spacing:-.02em}#sheet .qvtiles small{font-size:12px;color:#74807a;font-weight:600}
-#sheet .qvtags{display:flex;flex-wrap:wrap;gap:6px}#sheet .qvtags span{background:#f2f4f2;border-radius:99px;padding:5px 11px;font-size:13px;font-weight:600;color:#3d4a43}
+#sheet .qvtags{display:flex;flex-wrap:wrap;gap:7px}#sheet .qvtags span{border-radius:99px;padding:6px 12px;font-size:13.5px;font-weight:700;color:#74807a;border:1.5px solid #dde3de}
+#sheet .qvtags .x{background:#ff9f0a;border-color:#ff9f0a;color:#3a1d00}
+#sheet .qvtags .fb{background:#7c5cff;border-color:#7c5cff;color:#fff}#sheet .qvtags .fbm{background:#f1edff;border-color:#b9a8ff;color:#4b33c9}
 #sheet .qvnote{background:#f7f8f7;border-radius:15px;padding:12px 14px;font-size:14.5px;line-height:1.45}
 #sheet .qvnote div{white-space:pre-wrap;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}#sheet .qvnote.all div{display:block}
 #sheet .qvnote i{display:block;font-style:normal;font-weight:700;color:#0f7a36;margin-top:5px;cursor:pointer}
@@ -220,8 +226,10 @@ a:hover{color:#15803d}
   var isJake = false;
   try { isJake = localStorage.getItem('jjDashUser') === 'Jake'; } catch(e){}
 
+  var SCREENS = ['home','quotes','prospects','jobs','photos','trucks'];
+  function startScreen(){ var h=location.hash.slice(1); return SCREENS.indexOf(h)>=0 ? h : 'home'; }
   var state = {
-    screen:'home', dayOffset:0, truckIdx:0, filter:'all',
+    screen:startScreen(), dayOffset:0, truckIdx:0, filter:'all',
     toast:'', busy:'', fleet:null, fleetErr:false, jobs:null, geo:null, syncedAt:'',
     authChecked:false, authed:false, me:null, crewId:null,
     pros:null, prosErr:false, logFor:null,  // Prospects tab: the round, and the door being logged
@@ -557,7 +565,19 @@ a:hover{color:#15803d}
   function showToast(m){ state.toast=m; renderToast(); clearTimeout(toastTimer); toastTimer=setTimeout(function(){ state.toast=''; renderToast(); }, 2200); }
 
   // ---------- actions ----------
-  function nav(sc){ state.toast=''; renderToast(); setState({screen:sc}); }
+  function nav(sc){
+    if(sc!==state.screen) history.pushState({sc:sc}, '', here(sc));
+    state.toast=''; renderToast(); setState({screen:sc});
+  }
+  function here(sc){ return location.href.split('#')[0]+'#'+sc; }
+  history.replaceState({sc:state.screen}, '', here(state.screen));
+  // Phone back / swipe back: an open quote closes first, then the screens step back one at a time.
+  window.addEventListener('popstate', function(e){
+    if(state.qview){ closeQuote(); return; }
+    var sc = (e.state && e.state.sc) || startScreen();
+    state.toast=''; renderToast(); setState({screen:sc});
+  });
+  async function closeQuote(){ state.qvAll=false; state.qview=null; state.tpEdit=false; state.tpErr=''; state.tpShow=null; await PhoneMotion.sheetOut(); renderSheet(); }
   function openAlert(){ var t=TRUCKS(); var i=-1; for(var k=0;k<t.length;k++){ if(t[k].alerts && t[k].alerts.length){ i=k; break; } } state.toast=''; renderToast(); setState({screen:'trucks', truckIdx: i<0?0:i}); }
   function goDay(off){
     if(off===state.dayOffset) return;
@@ -665,20 +685,21 @@ a:hover{color:#15803d}
     tab:function(arg){ nav(arg); },
     logOpen:function(arg){ state.logFor=findPro(arg); renderSheet(); if(state.logFor) PhoneMotion.sheetIn(); }, logClose:logClose, logPick:logPick,
     retryPros:function(){ showToast('🔄 Trying again…'); loadPros(); },
-    openVisit:function(id){ location.href='quotes.html?from=jeff&q='+encodeURIComponent(id); },
+    openVisit:function(id){ location.href='quotes.html?from=jeff&back='+state.screen+'&q='+encodeURIComponent(id); },
     openDone:function(id){ PQPhone.openDone(Number(id)); },
     pastOpen:function(id){
       var j = (state.qhist||[]).filter(function(q){ return q.job_id===id; })[0];
       if(!j){ showToast('Still loading the quotes, try again'); loadQuoteHistory(); return; }
+      history.pushState({sc:state.screen, quote:1}, '', location.href);
       state.qview=j; renderSheet(); PhoneMotion.sheetIn();
     },
     qvAll:function(){ state.qvAll=!state.qvAll; renderSheet(); },
-    pastClose:async function(){ state.qvAll=false; state.qview=null; state.tpEdit=false; state.tpErr=''; state.tpShow=null; await PhoneMotion.sheetOut(); renderSheet(); },
+    pastClose:function(){ if(history.state && history.state.quote) history.back(); else closeQuote(); },
     tpOpen:function(){ state.tpEdit=true; state.tpErr=''; renderSheet(); document.getElementById('tp-price').focus(); },
     tpCancel:function(){ state.tpEdit=false; state.tpErr=''; renderSheet(); },
     tpSave:tpSave, tpChoose:tpChoose,
     tpReveal:function(){ state.tpShow=state.qview.job_id; renderSheet(); PhoneMotion.reveal(document.querySelector('#sheet .in')); },
-    pastEdit:function(id){ location.href='quotes.html?from=jeff&q='+encodeURIComponent(id); },
+    pastEdit:function(id){ location.href='quotes.html?from=jeff&back='+state.screen+'&q='+encodeURIComponent(id); },
     moreQuotes:function(){ setState({ qhistMore:true }); },
     retryQuotes:function(){ showToast('🔄 Trying again…'); loadQuoteHistory(); },
     delPhoto:delPhoto,
@@ -779,6 +800,7 @@ a:hover{color:#15803d}
     return '<div class="hx screenpad" style="padding:0;gap:12px">'+
       '<div class="large">Quotes</div>'+
       (pq ? '<div class="lbl">Photos to price</div><div class="cardx">'+pq+'</div>' : '')+
+      needsMeHTML()+
       '<div class="lbl">Quote visits</div>'+list+
       pastQuotesHTML()+
       '<div class="quiet pa" data-act="goPhotos" style="margin-top:4px"><b>📷 Add photos to a job</b><span>›</span></div>'+
@@ -799,6 +821,29 @@ a:hover{color:#15803d}
     return { txt:'Waiting', cls:'wait' };
   }
   function shortDay(d){ return new Date(d+'T12:00:00').toLocaleDateString('en-US',{month:'short', day:'numeric'}); }
+  function namePills(j){
+    var visited = j.quotedBy==='Nobody named' ? [] : j.quotedBy.split(', ');
+    var priced = j.team.map(function(p){ return p.quoter_name; }).filter(function(n){ return visited.indexOf(n)<0; });
+    return '<span class="npills">'+visited.map(function(n){ return '<i class="v">'+esc(n)+'</i>'; }).join('')+
+      priced.map(function(n){ return '<i>'+esc(n)+' ✓</i>'; }).join('')+'</span>';
+  }
+  // Someone else's visit from the last two weeks, still waiting, that I have not priced yet.
+  function needsMe(){
+    if(!state.qhist || !PQPhone.quoting()) return [];
+    var since = dayISO(-14);
+    return state.qhist.filter(function(j){
+      return j.quote_bins!=null && j.junk_date>=since && visitResult(j).cls==='wait' &&
+        j.quotedBy.split(', ').indexOf(state.me.name)<0 && !tpMine(j);
+    });
+  }
+  function needsMeHTML(){
+    var list = needsMe();
+    if(!list.length) return '';
+    return '<div class="lbl">Needs your price<small>'+list.length+' waiting</small></div><div class="cardx need">'+list.map(function(j){
+      return '<div class="vrow pa" data-act="pastOpen" data-arg="'+esc(j.job_id)+'"><span class="tm qd">'+esc(shortDay(j.junk_date))+'</span>'+
+        '<span style="flex:1;min-width:0"><b>'+esc(j.name||'Quote '+j.job_id)+'</b>'+namePills(j)+'</span><span class="st go">Price ›</span></div>';
+    }).join('')+'</div>';
+  }
   function pastQuotesHTML(){
     if(state.qhistErr) return '<div class="lbl">All quotes</div><div class="emptyx">Couldn\'t load the past quotes. <span class="pa" data-act="retryQuotes" style="color:#0f7a36;font-weight:700">Try again</span></div>';
     if(state.qhist===null) return '<div class="lbl">All quotes</div><div class="emptyx">Loading…</div>';
@@ -807,7 +852,7 @@ a:hover{color:#15803d}
         ? [binsText(j.quote_bins)+(j.quote_bins_max!=null ? '–'+binsText(j.quote_bins_max) : '')+' bin'+(j.quote_bins_max!=null || Number(j.quote_bins)>1 ? 's' : ''),
            j.quote_crew ? j.quote_crew+' crew' : '', j.quote_hours ? j.quote_hours+' hr'+(Number(j.quote_hours)!==1?'s':'') : ''].filter(Boolean).join(' · ')
         : 'Answered at the office';
-      return { day:j.junk_date, act:'pastOpen', id:j.job_id, name:j.name||'Quote '+j.job_id, sub:j.quotedBy+' · '+said, res:visitResult(j) };
+      return { day:j.junk_date, act:'pastOpen', id:j.job_id, name:j.name||'Quote '+j.job_id, sub:said, res:visitResult(j), pills:namePills(j) };
     }).concat(PQPhone.history().map(function(h){
       return { day:h.day, act:'openDone', id:h.id, name:h.name, sub:'Photos · '+h.prices.join(' · '), res:{ txt:h.result, cls:h.mineUsed?'ok':'' } };
     })).sort(function(a,b){ return a.day<b.day ? 1 : a.day>b.day ? -1 : 0; });
@@ -819,7 +864,7 @@ a:hover{color:#15803d}
     var shown = state.qhistMore ? items : items.slice(0,8);
     return '<div class="lbl">All quotes'+tally+'</div><div class="cardx">'+shown.map(function(it){
         return '<div class="vrow pa" data-act="'+it.act+'" data-arg="'+esc(String(it.id))+'"><span class="tm qd">'+esc(shortDay(it.day))+'</span>'+
-          '<span style="flex:1;min-width:0"><b>'+esc(it.name)+'</b><small>'+esc(it.sub)+'</small></span>'+
+          '<span style="flex:1;min-width:0"><b>'+esc(it.name)+'</b><small>'+esc(it.sub)+'</small>'+(it.pills||'')+'</span>'+
           '<span class="st qr '+it.res.cls+'">'+esc(it.res.txt)+'</span></div>';
       }).join('')+'</div>'+
       (shown.length<items.length ? '<div class="quiet pa" data-act="moreQuotes"><b>Show older quotes</b><span style="margin-left:auto">'+(items.length-shown.length)+' more ›</span></div>' : '');
@@ -871,13 +916,15 @@ a:hover{color:#15803d}
     var ph = j.photos||[];
     var slides = ph.map(function(u){ return '<a href="'+esc(u)+'" target="_blank" rel="noopener" style="background-image:url(\''+esc(u)+'\')"></a>'; }).join('');
     var where = esc([shortDay(j.junk_date), [j.address,j.city].filter(Boolean).join(', ')].filter(Boolean).join(' · '));
-    var top = ph.length
-      ? '<div class="qvhero"><div class="qvslides">'+slides+'</div><div class="qvcap"><h3>'+esc(j.name||'Quote '+j.job_id)+'</h3><p>'+where+'</p></div>'+
-          (ph.length>1 ? '<span class="qvn">'+ph.length+' photos · swipe</span>' : '')+'</div>'
-      : '<h3>'+esc(j.name||'Quote '+j.job_id)+'</h3><p>'+where+'</p>';
+    var back = '<div class="qvback pa" data-act="pastClose" aria-label="Back">‹</div>';
+    var top = (ph.length
+      ? '<div class="qvhero"><div class="qvslides">'+slides+'</div>'+back+(ph.length>1 ? '<span class="qvn">'+ph.length+' photos · swipe</span>' : '')+'</div>'
+      : '<div class="qvbar">'+back+'</div>')+
+      '<h3>'+esc(j.name||'Quote '+j.job_id)+'</h3><p>'+where+'</p>';
     var tile = function(v, l){ return v==null||v==='' ? '' : '<div><b>'+esc(String(v))+'</b><small>'+l+'</small></div>'; };
-    var fb = {yes:'Furniture Bank',maybe:'Furniture Bank maybe',no:'No Furniture Bank'}[j.quote_fb];
-    var tags = (j.quote_flags||[]).concat(fb?[fb]:[]).map(function(t){ return '<span>'+esc(t)+'</span>'; }).join('');
+    var fb = {yes:['Furniture Bank','fb'],maybe:['Furniture Bank maybe','fbm'],no:['No Furniture Bank','']}[j.quote_fb];
+    var tags = (j.quote_flags||[]).map(function(t){ return '<span class="x">'+esc(t)+'</span>'; }).join('')+
+      (fb ? '<span class="'+fb[1]+'">'+fb[0]+'</span>' : '');
     var note = j.quote_visit_note ? '<div class="qvnote'+(state.qvAll?' all':'')+'"><div>'+esc(j.quote_visit_note)+'</div>'+
         (j.quote_visit_note.length>140 ? '<i class="pa" data-act="qvAll">'+(state.qvAll?'Show less':'Read all')+'</i>' : '')+'</div>' : '';
     return '<div class="in qv">'+top+
