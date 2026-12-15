@@ -1259,8 +1259,24 @@ a:hover{color:#15803d}
   // Phones freeze timers while the screen is off — reload once when the app comes back
   // into view so Jeff never looks at stale data between the 20-min ticks.
   // After an hour away the home screen opens afresh, sunrise and all.
+  // Stale-copy check (Jake, 2026-12-15): a phone can open this page from its own saved
+  // copy for up to 10 minutes after a release, restart or not. Ask the server when the
+  // page last changed; if that is newer than the copy open, load the new one. The
+  // address carries the server's date so the phone can't hand back the old copy, and
+  // so the new copy never asks twice. Not while a price or a sheet is open.
+  function freshCheck(){
+    if(document.querySelector('.pqp-panel') || state.logFor || state.qview) return;
+    fetch('jeff.html', { method:'HEAD', cache:'no-store' }).then(function(r){
+      var server = Date.parse(r.headers.get('Last-Modified'));
+      if(!r.ok || !server) return;
+      if(server > Date.parse(document.lastModified) + 2000 && location.search.indexOf('fresh='+server) < 0)
+        location.replace('jeff.html?fresh='+server+location.hash);
+    }).catch(function(e){ console.error('update check:', e); });
+  }
+  freshCheck();
   document.addEventListener('visibilitychange', function(){
     if(document.hidden){ hiddenAt = Date.now(); return; }
+    freshCheck();
     if(!state.authed) return;
     if(Date.now() - hiddenAt > 3600000){ PhoneMotion.reopen(); render(); }
     loadAll();
