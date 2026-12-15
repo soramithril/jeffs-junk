@@ -314,12 +314,16 @@ a:hover{color:#15803d}
   function loadQuoteHistory(){
     if(!state.me) return Promise.resolve();
     var q = db.from('jobs')
-      .select('job_id,name,address,city,status,date,junk_date,price,photos,quote_bins,quote_bins_max,quote_crew,quote_hours,quote_flags,quote_fb,quote_visit_note,quote_outcome,quote_job_id')
+      .select('job_id,name,address,city,status,date,junk_date,price,photos,assigned_crew_ids,quote_bins,quote_bins_max,quote_crew,quote_hours,quote_flags,quote_fb,quote_visit_note,quote_outcome,quote_job_id')
       .eq('service','Junk Quote').lt('junk_date', todayISO())
       .order('junk_date', {ascending:false}).limit(100);
-    if(state.crewId) q = q.contains('assigned_crew_ids', [state.crewId]);
-    return q.then(function(r){
-      if(r.error){ console.error('quote history:', r.error); setState({ qhistErr:true }); return; }
+    // Everyone's quotes, with who quoted each (Jake, 2026-12-15: Josh and Jeff see the team's).
+    return Promise.all([q, db.from('crew_members').select('id,name')]).then(function(rr){
+      var r = rr[0], c = rr[1];
+      if(r.error || c.error){ console.error('quote history:', r.error || c.error); setState({ qhistErr:true }); return; }
+      var crewName = {};
+      c.data.forEach(function(m){ crewName[m.id] = m.name; });
+      r.data.forEach(function(j){ j.quotedBy = (j.assigned_crew_ids||[]).map(function(id){ return crewName[id]; }).filter(Boolean).join(', ') || 'Nobody named'; });
       var ids = r.data.filter(function(j){ return j.quote_job_id; }).map(function(j){ return j.quote_job_id; });
       return db.from('jobs').select('job_id,date,junk_date,fb_date,bin_dropoff').in('job_id', ids).then(function(b){
         if(b.error){ console.error('quote history booked days:', b.error); setState({ qhistErr:true }); return; }
@@ -731,14 +735,14 @@ a:hover{color:#15803d}
   }
   function shortDay(d){ return new Date(d+'T12:00:00').toLocaleDateString('en-US',{month:'short', day:'numeric'}); }
   function pastQuotesHTML(){
-    if(state.qhistErr) return '<div class="lbl">Your quotes</div><div class="emptyx">Couldn\'t load your past quotes. <span class="pa" data-act="retryQuotes" style="color:#0f7a36;font-weight:700">Try again</span></div>';
-    if(state.qhist===null) return '<div class="lbl">Your quotes</div><div class="emptyx">Loading…</div>';
+    if(state.qhistErr) return '<div class="lbl">All quotes</div><div class="emptyx">Couldn\'t load the past quotes. <span class="pa" data-act="retryQuotes" style="color:#0f7a36;font-weight:700">Try again</span></div>';
+    if(state.qhist===null) return '<div class="lbl">All quotes</div><div class="emptyx">Loading…</div>';
     var items = state.qhist.map(function(j){
       var said = j.quote_bins!=null
         ? [binsText(j.quote_bins)+(j.quote_bins_max!=null ? '–'+binsText(j.quote_bins_max) : '')+' bin'+(j.quote_bins_max!=null || Number(j.quote_bins)>1 ? 's' : ''),
            j.quote_crew ? j.quote_crew+' crew' : '', j.quote_hours ? j.quote_hours+' hr'+(Number(j.quote_hours)!==1?'s':'') : ''].filter(Boolean).join(' · ')
         : 'Answered at the office';
-      return { day:j.junk_date, act:'pastOpen', id:j.job_id, name:j.name||'Quote '+j.job_id, sub:'Visit · '+said, res:visitResult(j) };
+      return { day:j.junk_date, act:'pastOpen', id:j.job_id, name:j.name||'Quote '+j.job_id, sub:j.quotedBy+' · '+said, res:visitResult(j) };
     }).concat(PQPhone.history().map(function(h){
       return { day:h.day, act:'openDone', id:h.id, name:h.name, sub:'Photos · '+h.prices.join(' · '), res:{ txt:h.result, cls:h.mineUsed?'ok':'' } };
     })).sort(function(a,b){ return a.day<b.day ? 1 : a.day>b.day ? -1 : 0; });
@@ -746,9 +750,9 @@ a:hover{color:#15803d}
     var visits = state.qhist.filter(function(j){ return j.junk_date.slice(0,7)===month; });
     var booked = visits.filter(function(j){ return j.quote_outcome==='booked'; }).length;
     var tally = visits.length ? '<small>This month: '+visits.length+' visit'+(visits.length!==1?'s':'')+', '+booked+' booked</small>' : '';
-    if(!items.length) return '<div class="lbl">Your quotes</div><div class="emptyx">Quotes you\'ve done show here, with how each one turned out.</div>';
+    if(!items.length) return '<div class="lbl">All quotes</div><div class="emptyx">Quotes the team has done show here, with how each one turned out.</div>';
     var shown = state.qhistMore ? items : items.slice(0,8);
-    return '<div class="lbl">Your quotes'+tally+'</div><div class="cardx">'+shown.map(function(it){
+    return '<div class="lbl">All quotes'+tally+'</div><div class="cardx">'+shown.map(function(it){
         return '<div class="vrow pa" data-act="'+it.act+'" data-arg="'+esc(String(it.id))+'"><span class="tm qd">'+esc(shortDay(it.day))+'</span>'+
           '<span style="flex:1;min-width:0"><b>'+esc(it.name)+'</b><small>'+esc(it.sub)+'</small></span>'+
           '<span class="st qr '+it.res.cls+'">'+esc(it.res.txt)+'</span></div>';
@@ -802,7 +806,7 @@ a:hover{color:#15803d}
     var photos = (j.photos||[]).map(function(u){ return '<a href="'+esc(u)+'" target="_blank" rel="noopener" style="background-image:url(\''+esc(u)+'\')"></a>'; }).join('');
     return '<div class="in qv"><h3>'+esc(j.name||'Quote '+j.job_id)+'</h3>'+
       '<p>'+esc([shortDay(j.junk_date), [j.address,j.city].filter(Boolean).join(', ')].filter(Boolean).join(' · '))+'</p>'+
-      '<div class="qvres '+res.cls+'">'+esc(res.txt)+'</div>'+
+      '<div class="qvres '+res.cls+'">'+esc(res.txt)+' · quoted by '+esc(j.quotedBy)+'</div>'+
       (j.quote_bins!=null
         ? '<dl>'+row('Bins',bins)+row('Crew',j.quote_crew)+row('Hours',j.quote_hours)+row('Price',j.price!=null?'$'+Number(j.price).toLocaleString('en-CA'):'')+
             row('Extras',(j.quote_flags||[]).join(', '))+row('Furniture Bank',{yes:'Yes',maybe:'To be decided',no:'No'}[j.quote_fb])+row('Notes',j.quote_visit_note)+'</dl>'
