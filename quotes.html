@@ -428,7 +428,7 @@ button[disabled]{cursor:not-allowed}
   var ACTS = {
     open: function(el){ openQuote(el.getAttribute('data-id')); },
     reload: function(){ loadRows(); },
-    jeff: function(){ location.href = 'jeff.html'; },
+    jeff: function(){ ACTS.list(); },
     photo: function(){ $('photo-in').click(); },
     bins: function(el){
       var o = BINS[Number(el.getAttribute('data-i'))];
@@ -446,7 +446,8 @@ button[disabled]{cursor:not-allowed}
       ACTS.list();
     },
     // The list of visits lives in the one phone app now (jeff.html, Quotes tab).
-    list: function(){ location.href = 'jeff.html'; }
+    // Back to the screen the visit was opened from (Quotes, or Today).
+    list: function(){ location.href = 'jeff.html#'+(params.get('back') || 'quotes'); }
   };
   $('app').addEventListener('click', function(e){
     var el = e.target.closest('[data-act]');
