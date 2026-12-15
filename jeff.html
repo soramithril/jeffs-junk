@@ -403,6 +403,28 @@ a:hover{color:#15803d}
       outDays: blocks.filter(function(b){ return b.vid===vid; }).length
     };
   }
+  // The yard (same spot as the dispatch map, app-dispatch.js YARD_LATLNG).
+  var YARD = { lat:44.4040, lng:-79.6911 };
+  function kmFromYard(lat, lng){
+    var r = Math.PI/180, dLat = (lat-YARD.lat)*r, dLng = (lng-YARD.lng)*r;
+    var a = Math.sin(dLat/2)*Math.sin(dLat/2) + Math.cos(YARD.lat*r)*Math.cos(lat*r)*Math.sin(dLng/2)*Math.sin(dLng/2);
+    return 6371*2*Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+  }
+  // Town name from OpenStreetMap's free lookup (as dispatch uses), one call at a time with a
+  // second between them as their rules ask, remembered per spot so a refresh doesn't ask again.
+  var towns = {}, townQueue = Promise.resolve();
+  function townOf(lat, lng){
+    var key = lat.toFixed(2)+','+lng.toFixed(2);
+    if(towns[key]) return towns[key];
+    towns[key] = townQueue = townQueue.then(function(){
+      return fetch('https://nominatim.openstreetmap.org/reverse?format=json&zoom=12&lat='+lat+'&lon='+lng)
+        .then(function(r){ if(!r.ok) throw new Error('town lookup '+r.status); return r.json(); })
+        .then(function(j){ var a=j.address||{}; return a.city||a.town||a.village||a.hamlet||a.municipality||a.county||null; })
+        .catch(function(e){ console.error(e); delete towns[key]; return null; })
+        .then(function(town){ return new Promise(function(ok){ setTimeout(function(){ ok(town); }, 1100); }); });
+    });
+    return towns[key];
+  }
   function loadFleet(){
     return Promise.all([
       db.from('vehicles').select('vid,name,type,color,notes,sticker_month,sticker_year,oil_date,oil_km,oil_interval,vehicle_status,leaderboard_only,geotab_device_id').eq('leaderboard_only',false).order('created_at'),
@@ -471,6 +493,9 @@ a:hover{color:#15803d}
                  issues:issues.filter(function(i){ return i.vid===v.vid; }) };
       });
       setState({ fleet:fleet, fleetErr:false, syncedAt: clock() });
+      fleet.forEach(function(t){
+        if(t.device && t.device.lat!=null) townOf(t.device.lat, t.device.lng).then(function(town){ t.town=town; if(state.screen==='trucks') render(); });
+      });
     }).catch(function(e){ setState({ fleet:[], fleetErr:true, syncedAt: clock() }); });
   }
   function refreshFleet(){ showToast('🔄 Refreshing trucks…'); loadFleet(); }
@@ -1287,8 +1312,11 @@ a:hover{color:#15803d}
 
     var locMain, locSub, locDot;
     if(t.device){
-      locMain = t.device.isDriving ? ('On the move'+(t.device.speed?' · '+Math.round(t.device.speed)+' km/h':'')) : 'Parked';
-      locSub = 'Geotab · seen '+fmtTime(t.device.lastUpdate);
+      var km = t.device.lat!=null ? kmFromYard(t.device.lat, t.device.lng) : null;
+      var atYard = km!=null && km < 0.3;
+      locMain = atYard ? (t.device.isDriving ? 'Leaving the yard' : 'At the yard')
+        : (t.device.isDriving ? 'Driving' : 'Parked')+(t.town ? ' in '+t.town : '')+(t.device.isDriving && t.device.speed ? ' · '+Math.round(t.device.speed)+' km/h' : '');
+      locSub = (km!=null && !atYard ? (km<10 ? km.toFixed(1) : Math.round(km))+' km from the yard (straight line) · ' : '')+'seen '+fmtTime(t.device.lastUpdate);
       locDot = t.device.isDriving ? STC.ok : '#8b9299';
     } else { locMain='No live GPS'; locSub='Not reporting to Geotab'; locDot=STC.muted; }
     var mapLink = t.device ? '<a href="https://www.google.com/maps?q='+t.device.lat+','+t.device.lng+'" target="_blank" rel="noopener" style="font-size:13px;color:#7fb2ff;font-weight:700;white-space:nowrap;text-decoration:none">Map ›</a>' : '';
