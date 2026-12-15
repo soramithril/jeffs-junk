@@ -165,7 +165,19 @@ a:hover{color:#15803d}
 #sheet .tpf{display:flex;flex-direction:column;gap:8px}#sheet .tpin{display:flex;align-items:center;gap:6px;font-weight:700;color:#74807a}
 #sheet .tpin input,#sheet .tpnote{flex:1;min-width:0;border:1px solid #e1e6e2;border-radius:12px;padding:10px 11px;font:600 16px Geist,sans-serif;color:#101814;background:#fff}
 #sheet .tperr{color:#b91c1c;font-weight:700;font-size:13px}#sheet .tpai{font-size:12.5px;color:#4152b3;background:#f4f6ff;border-radius:12px;padding:9px 12px}
-#sheet .qvph{display:flex;gap:8px;overflow-x:auto}#sheet .qvph a{flex:none;width:96px;height:96px;border-radius:13px;background-size:cover;background-position:center}
+#sheet .qvhero{position:relative;margin:-18px -16px 2px;height:230px;border-radius:26px 26px 0 0;overflow:hidden;background:#cfd8d2}
+#sheet .qvslides{display:flex;height:100%;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}#sheet .qvslides::-webkit-scrollbar{display:none}
+#sheet .qvslides a{flex:none;width:100%;height:100%;scroll-snap-align:start;background-size:cover;background-position:center}
+#sheet .qvcap{position:absolute;left:0;right:0;bottom:0;padding:26px 16px 12px;background:linear-gradient(transparent,rgba(6,16,10,.78));color:#fff;pointer-events:none}
+#sheet .qvcap h3{color:#fff;font-size:21px}#sheet .qvcap p{color:rgba(255,255,255,.85);margin:2px 0 0}
+#sheet .qvn{position:absolute;top:12px;right:12px;background:rgba(255,255,255,.92);color:#14201a;font-size:12px;font-weight:700;border-radius:99px;padding:4px 10px;pointer-events:none}
+#sheet .qvres{display:inline-block;background:#f2f4f2;border-radius:99px;padding:5px 11px;font-size:13px}#sheet .qvres.wait{background:#fdebd9}#sheet .qvres.ok{background:#e3f5e9}
+#sheet .qvtiles{display:flex;gap:8px}#sheet .qvtiles div{flex:1;background:#eef6f0;border-radius:14px;padding:10px 4px;text-align:center}
+#sheet .qvtiles b{display:block;font-size:21px;color:#0f7a36;letter-spacing:-.02em}#sheet .qvtiles small{font-size:12px;color:#74807a;font-weight:600}
+#sheet .qvtags{display:flex;flex-wrap:wrap;gap:6px}#sheet .qvtags span{background:#f2f4f2;border-radius:99px;padding:5px 11px;font-size:13px;font-weight:600;color:#3d4a43}
+#sheet .qvnote{background:#f7f8f7;border-radius:15px;padding:12px 14px;font-size:14.5px;line-height:1.45}
+#sheet .qvnote div{white-space:pre-wrap;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}#sheet .qvnote.all div{display:block}
+#sheet .qvnote i{display:block;font-style:normal;font-weight:700;color:#0f7a36;margin-top:5px;cursor:pointer}
 </style>
 </head>
 <body>
@@ -660,7 +672,8 @@ a:hover{color:#15803d}
       if(!j){ showToast('Still loading the quotes, try again'); loadQuoteHistory(); return; }
       state.qview=j; renderSheet(); PhoneMotion.sheetIn();
     },
-    pastClose:async function(){ state.qview=null; state.tpEdit=false; state.tpErr=''; state.tpShow=null; await PhoneMotion.sheetOut(); renderSheet(); },
+    qvAll:function(){ state.qvAll=!state.qvAll; renderSheet(); },
+    pastClose:async function(){ state.qvAll=false; state.qview=null; state.tpEdit=false; state.tpErr=''; state.tpShow=null; await PhoneMotion.sheetOut(); renderSheet(); },
     tpOpen:function(){ state.tpEdit=true; state.tpErr=''; renderSheet(); document.getElementById('tp-price').focus(); },
     tpCancel:function(){ state.tpEdit=false; state.tpErr=''; renderSheet(); },
     tpSave:tpSave, tpChoose:tpChoose,
@@ -855,15 +868,25 @@ a:hover{color:#15803d}
     var row=function(k,v){ return v ? '<dt>'+k+'</dt><dd>'+esc(String(v))+'</dd>' : ''; };
     var bins = j.quote_bins!=null ? binsText(j.quote_bins)+(j.quote_bins_max!=null ? '–'+binsText(j.quote_bins_max) : '') : '';
     var res = visitResult(j);
-    var photos = (j.photos||[]).map(function(u){ return '<a href="'+esc(u)+'" target="_blank" rel="noopener" style="background-image:url(\''+esc(u)+'\')"></a>'; }).join('');
-    return '<div class="in qv"><h3>'+esc(j.name||'Quote '+j.job_id)+'</h3>'+
-      '<p>'+esc([shortDay(j.junk_date), [j.address,j.city].filter(Boolean).join(', ')].filter(Boolean).join(' · '))+'</p>'+
-      '<div class="qvres '+res.cls+'">'+esc(res.txt)+' · quoted by '+esc(j.quotedBy)+'</div>'+
+    var ph = j.photos||[];
+    var slides = ph.map(function(u){ return '<a href="'+esc(u)+'" target="_blank" rel="noopener" style="background-image:url(\''+esc(u)+'\')"></a>'; }).join('');
+    var where = esc([shortDay(j.junk_date), [j.address,j.city].filter(Boolean).join(', ')].filter(Boolean).join(' · '));
+    var top = ph.length
+      ? '<div class="qvhero"><div class="qvslides">'+slides+'</div><div class="qvcap"><h3>'+esc(j.name||'Quote '+j.job_id)+'</h3><p>'+where+'</p></div>'+
+          (ph.length>1 ? '<span class="qvn">'+ph.length+' photos · swipe</span>' : '')+'</div>'
+      : '<h3>'+esc(j.name||'Quote '+j.job_id)+'</h3><p>'+where+'</p>';
+    var tile = function(v, l){ return v==null||v==='' ? '' : '<div><b>'+esc(String(v))+'</b><small>'+l+'</small></div>'; };
+    var fb = {yes:'Furniture Bank',maybe:'Furniture Bank maybe',no:'No Furniture Bank'}[j.quote_fb];
+    var tags = (j.quote_flags||[]).concat(fb?[fb]:[]).map(function(t){ return '<span>'+esc(t)+'</span>'; }).join('');
+    var note = j.quote_visit_note ? '<div class="qvnote'+(state.qvAll?' all':'')+'"><div>'+esc(j.quote_visit_note)+'</div>'+
+        (j.quote_visit_note.length>140 ? '<i class="pa" data-act="qvAll">'+(state.qvAll?'Show less':'Read all')+'</i>' : '')+'</div>' : '';
+    return '<div class="in qv">'+top+
+      '<div><span class="qvres '+res.cls+'">'+esc(res.txt)+' · quoted by '+esc(j.quotedBy)+'</span></div>'+
       (j.quote_bins!=null
-        ? '<dl>'+row('Bins',bins)+row('Crew',j.quote_crew)+row('Hours',j.quote_hours)+row('Price',j.price!=null && !tpHidden(j)?'$'+Number(j.price).toLocaleString('en-CA'):'')+
-            row('Extras',(j.quote_flags||[]).join(', '))+row('Furniture Bank',{yes:'Yes',maybe:'To be decided',no:'No'}[j.quote_fb])+row('Notes',j.quote_visit_note)+'</dl>'
+        ? '<div class="qvtiles">'+tile(bins,'bins')+tile(j.quote_crew,'crew')+tile(j.quote_hours!=null?j.quote_hours+'h':null,'hours')+
+            tile(j.price!=null && !tpHidden(j)?'$'+Number(j.price).toLocaleString('en-CA'):null,'price')+'</div>'+
+          (tags ? '<div class="qvtags">'+tags+'</div>' : '')+note
         : '<p>This one was answered at the office, so there are no phone answers to show.</p>')+
-      (photos ? '<div class="qvph">'+photos+'</div>' : '')+
       teamPricesHTML(j)+
       '<div class="o go pa" data-act="pastEdit" data-arg="'+esc(j.job_id)+'">Change the answers</div>'+
       '<div class="o x pa" data-act="pastClose">Close</div></div>';
