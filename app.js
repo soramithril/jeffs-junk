@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '818';
+var APP_VERSION = '820';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -1043,7 +1043,7 @@ var sizeOrder = {'4 yard':0,'7 yard':1,'14 yard':2,'20 yard':3};
 var JOB_LIST_COLS = 'job_id,service,status,name,names,phone,phones,emails,address,city,date,time,price,quoted_amount,est_duration_min,paid,notes,items,referral,confirmed,email_sent,no_email,bin_size,bin_duration,bin_dropoff,bin_dropoff_time,bin_pickup,bin_pickup_time,bin_instatus,bin_side,bin_bid,bin_live_load,bin_will_call,wanted_date,deposit,deposit_paid,etransfer_refund_sent,created_at,updated_at,created_by,edited_by,created_by_email,edited_by_email,pay_method,recurring,recur_interval,material_type,tools_needed,email_confirmed,swap_count,business_name,fb_date,fb_time,junk_date,junk_time,completed_by_vehicle,client_cid,assigned_crew_ids,dropoff_crew_id,pickup_crew_id,job_name,crew_size,tasks,po_number,completed,completed_at,truck_size,review_ask,review_asked_at,photos,internal_notes';
 // Client columns. addresses MUST stay in this list: dbToClient falls back to deriving it from the
 // address text when it's absent, and any save writes that derivation back over the real list.
-var CLIENT_LIST_COLS ='cid,name,business_name,names,phone,phones,email,emails,address,addresses,city,referral,notes,internal_notes,photos,created_at,blacklisted,contractor,contact_person,playbook,billing_note,no_confirmation_needed,billable';
+var CLIENT_LIST_COLS ='cid,name,business_name,names,phone,phones,email,emails,address,addresses,city,referral,notes,internal_notes,photos,created_at,blacklisted,customer_type,do_not_email,contact_person,playbook,billing_note,no_confirmation_needed,billable';
 
 // ── Map Supabase DB row → local job object ─────────────────
 function dbToJob(r) {
@@ -1212,7 +1212,10 @@ function dbToClient(r) {
     photos:   r.photos  || [],
     createdAt: r.created_at || '',
     blacklisted: r.blacklisted || false,
-    contractor: r.contractor || false,
+    // homeowner | contractor | business (Marketing filters, contractor badge).
+    customerType: r.customer_type,
+    // Said no to marketing emails: every Marketing export leaves them out.
+    doNotEmail: r.do_not_email,
     // A regular who has told us they don't want a confirmation email. Jake: "some
     // people dont need emails as they are regulars, but some do it depends" — so the
     // answer belongs to the customer, not to each booking. The morning brief reads it.
@@ -1319,7 +1322,11 @@ function clientToDb(c) {
     internal_notes: c.internalNotes || '',
     photos:   c.photos  || [],
     blacklisted: c.blacklisted || false,
-    contractor: c.contractor || false,
+    // Left out (undefined) when a record was built without them, e.g. a new customer
+    // from the booking form: an insert then takes the column default, an update keeps
+    // what is there.
+    customer_type: c.customerType,
+    do_not_email: c.doNotEmail,
     no_confirmation_needed: c.noConfirmationNeeded || false,
     billable: c.billable || false,
     contact_person: c.contactPerson || '',
@@ -2470,7 +2477,8 @@ function openAddClient(){
     var cin=document.getElementById('c-internal-notes');if(cin)cin.value='';
     _clientPhotos=[]; _renderClientPhotos();
     var blEl=document.getElementById('c-blacklisted');if(blEl)blEl.checked=false;
-    var coEl=document.getElementById('c-contractor');if(coEl)coEl.checked=false;
+    document.getElementById('c-customer-type').value='homeowner';
+    document.getElementById('c-do-not-email').checked=false;
     var ncEl=document.getElementById('c-no-confirm');if(ncEl)ncEl.checked=false;
     var blEl=document.getElementById('c-billable');if(blEl)blEl.checked=false;
     var errEl=document.getElementById('err-c-name');if(errEl)errEl.style.display='none';
@@ -2512,7 +2520,8 @@ async function editClient(cid){
   var cin=document.getElementById('c-internal-notes');if(cin)cin.value=cl.internalNotes||'';
   _clientPhotos=(cl.photos||[]).slice(); _renderClientPhotos();
   var blEl=document.getElementById('c-blacklisted');if(blEl)blEl.checked=cl.blacklisted||false;
-  var coEl=document.getElementById('c-contractor');if(coEl)coEl.checked=cl.contractor||false;
+  document.getElementById('c-customer-type').value=cl.customerType;
+  document.getElementById('c-do-not-email').checked=cl.doNotEmail;
   var ncEl=document.getElementById('c-no-confirm');if(ncEl)ncEl.checked=cl.noConfirmationNeeded||false;
   var blEl=document.getElementById('c-billable');if(blEl)blEl.checked=cl.billable||false;
   var errEl=document.getElementById('err-c-name');if(errEl)errEl.style.display='none';
@@ -2627,7 +2636,8 @@ async function saveClient(e){
     internalNotes:(document.getElementById('c-internal-notes')||{value:''}).value.trim(),
     photos:_clientPhotos.slice(),
     blacklisted:document.getElementById('c-blacklisted')?document.getElementById('c-blacklisted').checked:false,
-    contractor:document.getElementById('c-contractor')?document.getElementById('c-contractor').checked:false,
+    customerType:document.getElementById('c-customer-type').value,
+    doNotEmail:document.getElementById('c-do-not-email').checked,
     noConfirmationNeeded:document.getElementById('c-no-confirm')?document.getElementById('c-no-confirm').checked:false,
     billable:document.getElementById('c-billable')?document.getElementById('c-billable').checked:false
   };
@@ -3128,6 +3138,7 @@ function render(name, bg){
   else if(name==='writtenquotes') renderWrittenQuotes(bg);
   else if(name==='junkquotes') renderJunkQuotesPage();
   else if(name==='emailtemplates') renderEmailTemplates();
+  else if(name==='marketing') renderMarketing();
   else if(name==='jwgscheduler') renderJwgScheduler();
   // Banner re-evaluates on every view render (including initial load — refresh() only fires later)
   if(typeof _renderUnassignedBinBanner === 'function') _renderUnassignedBinBanner();
@@ -6895,7 +6906,7 @@ function globalSearchAskAi(){
 // question from what it costs — the price list stays open to everyone who quotes work.
 // Josh and Sam are 'lead': the analytics tier, so before this they could open it.
 var OWNER_PAGES=['staffcheckin','pricingconsole'];
-var RESTRICTED_PAGES=['writtenquotes','analytics','utilization','leaderboard','advisor','bookings','pricingconsole','ourprices','ourpriceseditor','team','emailtemplates','prospects'];
+var RESTRICTED_PAGES=['writtenquotes','analytics','utilization','leaderboard','advisor','bookings','pricingconsole','ourprices','ourpriceseditor','team','emailtemplates','prospects','marketing'];
 
 // The command bar answers page names as well as records. This is the promise that makes
 // the nav reorganization safe: no page is ever lost, because typing its name -- including
@@ -6933,6 +6944,7 @@ var PALETTE_PAGES=[
   {p:'leaderboard',   n:'Leaderboard',       h:'Analytics > Leaderboard', a:'drivers scores'},
   {p:'advisor',       n:'AI Advisor',        h:'Analytics > Advisor', a:'ai gemini'},
   {p:'prospects',     n:'Prospects',         h:'Today’s sales calls and permit leads', a:'leads permit permits sales calls follow-ups'},
+  {p:'marketing',     n:'Marketing',         h:'Admin > Marketing', a:'mailchimp email list export csv win-back seasonal'},
   {p:'team',          n:'Team',              h:'Admin > People', a:'staff employees crew'},
   {p:'staffcheckin',  n:'Staff Check-In',    h:'Who is in today', a:'punch in out hours'},
   {p:'usage',         n:'Usage',             h:'Who opens what', a:'views'},
@@ -7657,181 +7669,18 @@ function setClientLastBin(v) {
   renderClients();
 }
 
-// ─── MARKETING WIN-BACK LIST ───────────────────────────────────────────────
-// One pull = one batch, and everyone in it is written to marketing_exports so the
-// next pull skips them for a year. The plain Export CSV button stays unlogged —
-// that one is for looking at the data, this one is for actually emailing people.
-var MKTG_SKIP_MONTHS = 12;
-var _mktgEligible = [];   // who this pull can draw from, longest-lapsed first
-
-function mktgEmail(c) { return (c.emails && c.emails[0]) ? c.emails[0] : (c.email || ''); }
-
-function mktgSkipCutoff() {
-  var d = new Date();
-  d.setMonth(d.getMonth() - MKTG_SKIP_MONTHS);
-  return d.toISOString().slice(0,10);
-}
-
-function mktgBatchId() {
-  var d = new Date(), p = function(n){ return (n<10?'0':'') + n; };
-  return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'-'+p(d.getHours())+p(d.getMinutes());
-}
-
-// The skip list has to be complete — a short read would quietly double-email people,
-// so count first and page through, and throw rather than return a partial list.
-async function fetchMarketingLog() {
-  var cutoff = mktgSkipCutoff();
-  var rCount = await db.from('marketing_exports').select('id',{count:'exact',head:true}).gte('exported_on', cutoff);
-  if (rCount.error) throw rCount.error;
-  var PAGE = 1000, pages = [];
-  for (var i = 0; i < Math.max(Math.ceil((rCount.count||0)/PAGE), 1); i++) pages.push(i);
-  var res = await Promise.all(pages.map(function(i){
-    return db.from('marketing_exports').select('cid,batch,exported_on,exported_by')
-      .gte('exported_on', cutoff).order('id',{ascending:true}).range(i*PAGE, (i+1)*PAGE-1);
-  }));
-  var rows = [];
-  res.forEach(function(r){ if (r.error) throw r.error; rows = rows.concat(r.data||[]); });
-  return rows;
-}
-
-async function openEmailListModal() {
-  var body = document.getElementById('email-list-body');
-  body.innerHTML = '<div style="padding:30px;text-align:center;color:var(--muted);font-size:13px">Loading…</div>';
-  openM('email-list-modal');
-
-  // Blacklisted people must never land in a promo pull. This list used to inherit that for
-  // free, because the Clients page hid them; every tab shows them now, so the rule has to be
-  // stated here instead. Same rule the client file states: do not contact for promotions.
-  var mktgPool  = _allClientsFiltered.filter(function(c){ return !c.blacklisted; });
-  var blocked   = _allClientsFiltered.length - mktgPool.length;
-  var withEmail = mktgPool.filter(function(c){ return mktgEmail(c); });
-  var noEmail   = mktgPool.length - withEmail.length;
-  var log;
-  try {
-    log = await fetchMarketingLog();
-  } catch (err) {
-    body.innerHTML = '<div style="padding:24px;text-align:center"><div style="font-size:14px;font-weight:700;color:var(--bad);margin-bottom:6px">Couldn\'t read the send history</div>'
-      + '<div style="font-size:13px;color:var(--muted);line-height:1.6">Nothing was exported — without the history there\'s no way to tell who has already been emailed.<br>' + escHtml(err.message||String(err)) + '</div></div>';
-    return;
-  }
-
-  var sentAlready = {};
-  log.forEach(function(r){ sentAlready[r.cid] = true; });
-  var skipped = withEmail.filter(function(c){ return sentAlready[c.cid]; }).length;
-
-  // Coldest customers first, so repeat pulls march forward instead of re-treading names.
-  // Anyone with no bin history at all sorts to the very end.
-  _mktgEligible = withEmail.filter(function(c){ return !sentAlready[c.cid]; })
-    .sort(function(a,b){ return (a._lastBin||'9999').localeCompare(b._lastBin||'9999'); });
-
-  renderEmailListModal(skipped, noEmail, log, blocked);
-}
-
-function renderEmailListModal(skipped, noEmail, log, blocked) {
-  var avail = _mktgEligible.length;
-
-  // Past pulls, newest first — grouped from the same rows the skip list came from.
-  var batches = {};
-  log.forEach(function(r){
-    if (!batches[r.batch]) batches[r.batch] = { on:r.exported_on, by:r.exported_by||'', n:0 };
-    batches[r.batch].n++;
-  });
-  var batchKeys = Object.keys(batches).sort().reverse();
-  var history = batchKeys.length
-    ? batchKeys.map(function(k){
-        var b = batches[k];
-        return '<div style="display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--border);font-size:13px">'
-          + '<span style="color:var(--text)"><strong>' + b.n + '</strong> ' + (b.n===1?'person':'people') + '</span>'
-          + '<span style="color:var(--muted)">' + fd(b.on) + (b.by ? ' · ' + escHtml(b.by) : '') + '</span></div>';
-      }).join('')
-    : '<div style="font-size:13px;color:var(--muted);padding:7px 0">No pulls yet.</div>';
-
-  var note = function(txt){ return '<div style="font-size:13px;color:var(--muted);line-height:1.7">' + txt + '</div>'; };
-
-  document.getElementById('email-list-body').innerHTML =
-     '<div style="padding:4px 0 16px">'
-    + '<div style="background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:14px">'
-      + '<div style="font-size:30px;font-weight:800;color:var(--accent);line-height:1.1">' + avail.toLocaleString() + '</div>'
-      + '<div style="font-size:13px;font-weight:600;color:var(--text);margin-bottom:8px">ready to email</div>'
-      // The blacklisted line has to be here or the numbers stop adding up: they are on the
-      // list on screen now, they are dropped from the pull, and nothing said so.
-      + note((skipped ? '<div>' + skipped.toLocaleString() + ' skipped — already emailed in the last ' + MKTG_SKIP_MONTHS + ' months</div>' : '')
-           + (noEmail ? '<div>' + noEmail.toLocaleString() + ' skipped — no email address on file</div>' : '')
-           + (blocked ? '<div>' + blocked.toLocaleString() + ' skipped — blacklisted, never emailed promotions</div>' : '')
-           + (!skipped && !noEmail && !blocked ? 'Everyone on screen is available.' : ''))
-    + '</div>'
-    + (avail
-      ? '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px">'
-          + '<label for="mktg-count" style="font-size:13px;font-weight:700;color:var(--text)">How many do you want?</label>'
-          + '<input id="mktg-count" type="number" min="1" max="' + avail + '" value="' + avail + '" oninput="syncEmailListCount()"'
-          + ' style="width:110px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);font-family:inherit;font-size:14px;font-weight:700">'
-          + '<span style="font-size:13px;color:var(--muted)">of ' + avail.toLocaleString() + '</span>'
-        + '</div>'
-        + note('You get the customers who have gone longest without a bin first, so the next pull picks up where this one left off.')
-        + '<button class="btn btn-primary" id="mktg-go" onclick="confirmEmailListExport()" style="margin-top:14px;width:100%">Export ' + avail.toLocaleString() + ' and mark as sent</button>'
-      : '<div style="font-size:13px;color:var(--muted);padding:6px 0">Nobody here is available for a new pull. Widen the filter on the Clients page, or wait for the ' + MKTG_SKIP_MONTHS + '-month window to pass.</div>')
-    + '<div style="margin-top:22px">'
-      + '<div style="font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted);margin-bottom:4px">Pulls in the last ' + MKTG_SKIP_MONTHS + ' months</div>'
-      + history
-    + '</div>'
-  + '</div>';
-}
-
-function syncEmailListCount() {
-  var el = document.getElementById('mktg-count'), btn = document.getElementById('mktg-go');
-  var n = parseInt(el.value, 10);
-  var ok = n > 0 && n <= _mktgEligible.length;
-  btn.disabled = !ok;
-  btn.style.opacity = ok ? '' : '.5';
-  btn.textContent = ok ? 'Export ' + n.toLocaleString() + ' and mark as sent' : 'Enter a number from 1 to ' + _mktgEligible.length.toLocaleString();
-}
-
-async function confirmEmailListExport() {
-  var n = parseInt(document.getElementById('mktg-count').value, 10);
-  if (!(n > 0 && n <= _mktgEligible.length)) { toast('Enter how many people you want.','warn'); return; }
-  var picked = _mktgEligible.slice(0, n);
-  var batch  = mktgBatchId();
-  var by     = currentUser ? (currentUser.displayName || (currentUser.email||'').split('@')[0]) : '';
-  var btn    = document.getElementById('mktg-go');
-  btn.disabled = true; btn.textContent = 'Recording ' + n.toLocaleString() + '…';
-
-  // Record first, download second — a file must never go out with people who
-  // aren't in the log, or the next pull emails them all over again.
-  var CHUNK = 1000, recorded = 0;
-  for (var i = 0; i < picked.length; i += CHUNK) {
-    var slice = picked.slice(i, i + CHUNK);
-    var ins = await db.from('marketing_exports').insert(slice.map(function(c){
-      return { cid:c.cid, email:mktgEmail(c), batch:batch, exported_by:by };
-    }));
-    if (ins.error) {
-      if (!recorded) { toast('Could not record the pull — nothing exported.','error'); btn.disabled=false; syncEmailListCount(); return; }
-      break;   // partial: export exactly what made it into the log, nothing more
-    }
-    recorded += slice.length;
-  }
-
-  var out = picked.slice(0, recorded);
-  var rows = [['Name','Email','City','Last Bin']];
-  out.forEach(function(c){ rows.push([c.name||'', mktgEmail(c), c.city||'', c._lastBin||'']); });
-  downloadCsv(rows, 'email-list-' + batch + '.csv');
-  closeM('email-list-modal');
-  toast(recorded < picked.length
-    ? 'Exported ' + recorded.toLocaleString() + ' of ' + picked.length.toLocaleString() + ' — the rest could not be recorded, so they were left out.'
-    : 'Exported ' + recorded.toLocaleString() + ' and marked them as sent.');
-}
-
 function exportClientList() {
   if (!_allClientsFiltered.length) { toast('No clients to export.'); return; }
   // Blacklisted people can be in this list now that the Clients page shows them, so the file
   // has to say so — a spreadsheet with no such column reads as a clean list of customers.
-  var rows = [['Name','Phone','City','Email','Contractor','Blacklisted','Total Jobs','Bins','Junk','Furniture','Last Job']];
+  var rows = [['Name','Phone','City','Email','Customer type','Blacklisted','Total Jobs','Bins','Junk','Furniture','Last Job']];
   _allClientsFiltered.forEach(function(c) {
     rows.push([
       c.name || '',
       c.phone || '',
       c.city  || '',
       c.email || '',
-      c.contractor ? 'Yes' : '',
+      c.customerType,
       c.blacklisted ? 'BLACKLISTED' : '',
       c._totalJobs || 0,
       c._bins  || 0,
@@ -7984,14 +7833,14 @@ async function loadClientsPage() {
   // for a real customer, got nothing back, and believed they weren't in the system at all —
   // so no tab hides them any more. They come up wearing the red card from makeClientCard,
   // which is impossible to mistake for a normal customer. The one place they are still left
-  // out is the marketing pull in openEmailListModal: never a promo email to a blacklisted
+  // out is the Marketing page export (app-marketing.js): never a promo email to a blacklisted
   // customer. The Blacklisted tab is unchanged — it is the only-them view.
   var _dormCutoff = new Date(Date.now()-180*86400000).toISOString().slice(0,10);
   // Top Clients: booking repeatedly and lately. Two jobs inside 180 days is the cut —
   // it lands around 210 accounts, small enough for the office to genuinely know them.
   if(clientShow==='top')               allClients = allClients.filter(function(c){ return c._recent >= 2; });
   else if(clientShow==='blacklist')    allClients = allClients.filter(function(c){ return c.blacklisted; });
-  else if(clientShow==='contractors')  allClients = allClients.filter(function(c){ return c.contractor; });
+  else if(clientShow==='contractors')  allClients = allClients.filter(function(c){ return c.customerType==='contractor'; });
   else if(clientShow==='dormant')      allClients = allClients.filter(function(c){ return c._lastDate && c._lastDate < _dormCutoff; });
   // 'everyone' takes no filter at all.
 
@@ -8084,7 +7933,7 @@ function makeClientRow(row){
   if(row._bins) chips += chip(row._bins+' bin'+(row._bins===1?'':'s'),'#0e7490','rgba(8,145,178,.12)');
   if(row._junk) chips += chip(row._junk+' junk','#c2410c','rgba(217,119,6,.14)');
   if(row._furn) chips += chip(row._furn+' furn','#7c3aed','rgba(139,92,246,.12)');
-  if(row.contractor) chips += chip('Contractor','#fff','#2563eb');
+  if(row.customerType==='contractor') chips += chip('Contractor','#fff','#2563eb');
   if(!chips) chips = chip('No jobs yet','var(--muted)','var(--surface2)');
   if(row.city) chips += chip(escHtml(row.city),'var(--text-secondary)','var(--surface2)');
   return '<div class="mcl-row'+(bl?' bl':'')+'" onclick="openClientDetailSafe(event,\''+cid+'\')">'
@@ -8136,10 +7985,10 @@ function makeClientCard(row){
   // No blacklisted chip any more — the band across the top of the card says it far louder.
   var tag='';
   if(isDormant) tag='<span style="font-size:11px;font-weight:700;color:'+(bl?'#fff':'#c2410c')+';background:'+(bl?'rgba(255,255,255,.15)':'rgba(217,119,6,.1)')+';border:1px solid '+(bl?'rgba(255,255,255,.3)':'#f0d2b0')+';padding:2px 8px;border-radius:6px">😴 Dormant</span>';
-  var contractorBadge = row.contractor?'<span style="display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:800;color:#fff;background:#2563eb;padding:2px 8px;border-radius:6px;letter-spacing:.3px">🏗️ CONTRACTOR</span>':'';
+  var contractorBadge = row.customerType==='contractor'?'<span style="display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:800;color:#fff;background:#2563eb;padding:2px 8px;border-radius:6px;letter-spacing:.3px">🏗️ CONTRACTOR</span>':'';
   var cardStyle='border-radius:14px;box-shadow:var(--shadow-sm);cursor:pointer;overflow:hidden;'
     +(bl?'background:#2a0e11;border:2px solid var(--bad);'
-        :'background:var(--surface);border:1px solid var(--border-strong);'+(row.contractor?'border-left:4px solid #2563eb;':''));
+        :'background:var(--surface);border:1px solid var(--border-strong);'+(row.customerType==='contractor'?'border-left:4px solid #2563eb;':''));
   var band = bl?'<div style="background:var(--bad-ink);color:#fff;font-size:12px;font-weight:800;letter-spacing:.6px;text-align:center;padding:7px 10px">BLACKLISTED — do not book</div>':'';
   var line=function(icon,val,muted){return '<div style="display:flex;align-items:center;gap:8px;font-size:13px;color:'+(muted?cMuted:cTxt2)+';min-width:0"><span style="flex:none;width:15px;text-align:center">'+icon+'</span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+escHtml(val)+'</span></div>';};
   // Padding moved off the card and onto an inner wrapper so the band can run edge to edge.
@@ -8263,7 +8112,8 @@ async function openClientDetail(cid){
   var emailsHtml=emails.map(function(e){return'<div><a href="mailto:'+escHtml(e)+'" style="color:var(--accent)">'+escHtml(e)+'</a></div>';}).join('')||'—';
   document.getElementById('cdet-body').innerHTML =
     '<div class="cdet-side">'+(cl.blacklisted?'<div style="background:rgba(220,38,38,.12);border:1px solid rgba(220,38,38,.3);border-radius:10px;padding:10px 16px;margin-bottom:12px;font-size:13px;color:var(--bad);font-weight:600">🚫 This client is blacklisted — do not contact for promotions</div>':'')
-    +(cl.contractor?'<div style="background:rgba(37,99,235,.08);border:1px solid rgba(37,99,235,.3);border-radius:10px;padding:9px 14px;margin-bottom:12px;font-size:13px;color:#2563eb;font-weight:700;display:flex;align-items:center;gap:7px">🏗️ Contractor account</div>':'')
+    +(cl.doNotEmail?'<div style="background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:9px 14px;margin-bottom:12px;font-size:13px;color:var(--text);font-weight:700">✉️ Do not email: opted out of marketing</div>':'')
+    +(cl.customerType==='contractor'?'<div style="background:rgba(37,99,235,.08);border:1px solid rgba(37,99,235,.3);border-radius:10px;padding:9px 14px;margin-bottom:12px;font-size:13px;color:#2563eb;font-weight:700;display:flex;align-items:center;gap:7px">🏗️ Contractor account</div>':'')
     +onRentHtml
     // Playbook block lives in app-playbook.js; guarded so stale cached HTML that
     // hasn't picked the file up yet still renders the rest of the profile.
@@ -14637,6 +14487,7 @@ var NAV_TILE={
   "go('livejobs')":'liveJobs', "go('dispatch')":'dispatch', "go('vehicles')":'vehicles',
   "go('documents')":'documents', "go('writtenquotes')":'writtenQuotes', "go('suggestions')":'suggestions',
   "go('bookings')":'bookings', "go('emailtemplates')":'emailTemplates',
+  "go('marketing')":'emailTemplates',   // borrows the envelope until it has its own tile
   "go('ourprices')":'ourPrices', "openFurniturePrices()":'furniturePrices',
   "go('analytics')":'chart', "go('usage')":'usage',
   "go('team')":'team', "go('staffcheckin')":'staffCheckIn', "openUserManager()":'users',
@@ -15449,7 +15300,7 @@ var PAGE_LABELS={dashboard:'Dashboard',jobs:'All Jobs',clients:'Clients',landsca
   leaderboard:'Analytics · Leaderboard',advisor:'Analytics · AI Advisor',
   ourprices:'Prices · Editor',pricingconsole:'Prices · Margin Console',
   drdcalc:'Furniture Quote',pricing:'Pricing',
-  bookings:'Bookings',team:'Team',staffcheckin:'Staff Check-In'};
+  bookings:'Bookings',team:'Team',staffcheckin:'Staff Check-In',marketing:'Marketing'};
 // ─── GOOGLE SPEND ───────────────────────────────────────────────────────────
 // What the dashboard costs us at Google. Counted by the places-proxy edge function,
 // which is the only thing here that talks to Google, so this is every call — a tally
@@ -16672,7 +16523,8 @@ async function doMergeClients() {
     var pVal = (merged[f]||'').trim(), sVal = (sc[f]||'').trim();
     if (sVal && pVal.toLowerCase().indexOf(sVal.toLowerCase()) === -1) merged[f] = pVal ? pVal + '\n' + sVal : sVal;
   });
-  ['blacklisted','contractor','noConfirmationNeeded','billable'].forEach(function(f){ merged[f] = !!(merged[f] || sc[f]); });
+  ['blacklisted','doNotEmail','noConfirmationNeeded','billable'].forEach(function(f){ merged[f] = !!(merged[f] || sc[f]); });
+  if(merged.customerType==='homeowner') merged.customerType = sc.customerType;
   ['businessName','contactPerson','playbook'].forEach(function(f){ if(!merged[f] && sc[f]) merged[f] = sc[f]; });
   merged.photos = (merged.photos||[]).concat((sc.photos||[]).filter(function(p){ return (merged.photos||[]).indexOf(p) === -1; }));
 

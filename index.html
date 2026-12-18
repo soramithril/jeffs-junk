@@ -39,6 +39,7 @@
 <link rel="stylesheet" href="app-layout.css?v=799">
 <link rel="stylesheet" href="app-maybe.css?v=798">
 <link rel="stylesheet" href="app-closed-days.css?v=817">
+<link rel="stylesheet" href="app-marketing.css?v=819">
 <link rel="stylesheet" href="app-snowtimes.css?v=779">
 <link rel="stylesheet" href="app-season.css?v=781">
 <link rel="stylesheet" href="icons.css?v=373">
@@ -214,6 +215,7 @@
     <div id="nav-settings" style="display:none">
     <div class="nav-label">Bookings &amp; Email</div>
     <button class="nav-item" onclick="go('bookings')"><span class="icon"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01"/></svg></span><span>Bookings</span></button>
+    <button class="nav-item" onclick="go('marketing')"><span class="icon"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg></span><span>Marketing</span></button>
     <button class="nav-item" onclick="go('emailtemplates')"><span class="icon"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg></span><span>Email Templates</span></button>
     <div class="nav-label">Price Lists</div>
     <button class="nav-item" onclick="go('ourprices')"><span class="icon"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></span><span>Bin &amp; Junk Prices</span></button>
@@ -507,6 +509,7 @@
 <div id="view-messages" class="view"><div id="messages-page"></div></div>
 <div id="view-photoquotes" class="view"><div class="quotes-tabs" style="display:flex;gap:6px;border-bottom:1px solid var(--border);margin-bottom:16px"><button class="atab active" onclick="go('photoquotes')" style="font-size:13px;padding:7px 16px">📸 Needs quoting</button><button class="atab" onclick="go('junkquotes')" style="font-size:13px;padding:7px 16px">📋 Junk quotes</button></div><div id="photoquotes-page"></div></div>
 <div id="view-prospects" class="view"><div id="prospects-page"></div></div>
+<div id="view-marketing" class="view"><div id="marketing-page"></div></div>
 
 <!-- ═══════════════ BOOKINGS ═══════════════ -->
 <div id="view-bookings" class="view">
@@ -902,7 +905,7 @@
       </div>
     </div>
     <button class="btn btn-ghost btn-sm" onclick="exportClientList()" title="Export filtered list">⬇ Export CSV</button>
-    <button class="btn btn-ghost btn-sm" onclick="openEmailListModal()" title="Names + emails for marketing — records who was pulled">✉ Email List</button>
+    <button class="btn btn-ghost btn-sm admin-only" onclick="go('marketing')" title="Customer lists for Mailchimp">✉ Marketing</button>
     <button class="btn btn-ghost btn-sm mphone-only" onclick="mCloseFilters();openMergeClients()">🔗 Merge Clients</button>
     </div>
   </div>
@@ -1971,6 +1974,21 @@
   </div>
 </div>
 
+<!-- Marketing: exporting blacklisted people asks first (app-marketing.js) -->
+<div class="modal-overlay" id="mk-bl-modal" onclick="if(event.target===this)mkBlacklistedAnswer(false)">
+  <div class="modal" role="alertdialog" aria-labelledby="mk-bl-title">
+    <div class="mk-bl-warn">
+      <div class="mk-bl-icon">⚠️</div>
+      <h2 id="mk-bl-title">Warning</h2>
+      <p>These people are not good past customers. Are you sure you want their emails exported?</p>
+    </div>
+    <div class="mk-bl-actions">
+      <button type="button" class="btn btn-ghost" onclick="mkBlacklistedAnswer(false)">No, leave them out</button>
+      <button type="button" class="btn mk-bl-yes" onclick="mkBlacklistedAnswer(true)">Yes, export them</button>
+    </div>
+  </div>
+</div>
+
 <!-- Saving a job onto a closed day asks first (app-closed-days.js) -->
 <div class="modal-overlay" id="closed-day-modal" onclick="if(event.target===this)resolveClosedDay(false)">
   <div class="modal modal-sm" style="--modal-w:min(92vw,470px)">
@@ -2843,10 +2861,12 @@
       </div>
 
       <div class="form-group" style="margin-bottom:10px">
-        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:13px;color:#2563eb">
-          <input type="checkbox" id="c-contractor" style="width:15px;height:15px;accent-color:#2563eb">
-          🏗️ Contractor — repeat trade account
-        </label>
+        <label for="c-customer-type" style="font-weight:600;font-size:13px">Customer type</label>
+        <select id="c-customer-type">
+          <option value="homeowner">Homeowner</option>
+          <option value="contractor">🏗️ Contractor — repeat trade account</option>
+          <option value="business">Business</option>
+        </select>
       </div>
 
       <div class="form-group" style="margin-bottom:10px">
@@ -2871,6 +2891,14 @@
           <input type="checkbox" id="c-blacklisted" style="width:15px;height:15px;accent-color:var(--bad)">
           🚫 Blacklisted — do not contact for promotions
         </label>
+      </div>
+
+      <div class="form-group" style="margin-bottom:10px">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:13px">
+          <input type="checkbox" id="c-do-not-email" style="width:15px;height:15px">
+          ✉️ Do not email — opted out of marketing
+        </label>
+        <div style="font-size:11.5px;color:var(--muted);margin-left:23px;margin-top:3px">Never in a Marketing export. Booking confirmations still go out.</div>
       </div>
       </div>
       </div>
@@ -2902,20 +2930,6 @@
 </div>
 
 <!-- ═══════════ CLIENT DETAIL MODAL ═══════════ -->
-<!-- ═══════════ EMAIL LIST (marketing win-back pull) ═══════════ -->
-<div class="modal-overlay" id="email-list-modal">
-  <div class="modal modal-md" style="--modal-w:520px">
-    <div class="modal-header">
-      <div>
-        <div class="det-crumb">Clients</div>
-        <div class="modal-title">✉ Email List</div>
-      </div>
-      <button class="modal-close" onclick="closeM('email-list-modal')">&#x2715;</button>
-    </div>
-    <div id="email-list-body" style="max-height:66vh;overflow-y:auto"></div>
-  </div>
-</div>
-
 <div class="modal-overlay fullpage" id="client-detail-modal">
   <div class="modal">
     <div class="modal-header">
@@ -3279,9 +3293,10 @@
 <script src="jwg-stamp.js?v=466"></script>
 <script src="app-fun.js?v=706"></script>
 <script src="app-icons-3d.js?v=788"></script>
-<script src="app.js?v=818"></script>
+<script src="app.js?v=820"></script>
 <script src="app-maybe.js?v=817"></script>
 <script src="app-closed-days.js?v=817"></script>
+<script src="app-marketing.js?v=819"></script>
 <script>
   /* In season only, see JJ_SEASON in the head. document.write keeps them running right
      here, after app.js and jwg-stamp.js, which both files rely on. */
