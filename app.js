@@ -13977,15 +13977,58 @@ function openBinPickup(jobId,e){
   document.getElementById('bpd-date').value=j.binPickup||'';
   document.getElementById('bpd-time').value=j.binPickupTime||'';
   _syncTimeChips(document.getElementById('bpd-time'));
-  bpdShowDuration();
+  _bpdMonth=(j.binPickup||todayStr()).slice(0,7);
+  bpdPick(j.binPickup||'');
   openM('binpickup-modal');
 }
 function bpdBump(days){
   var el=document.getElementById('bpd-date');
   var d=new Date((el.value||todayStr())+'T12:00:00');
   d.setDate(d.getDate()+days);
-  el.value=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  var v=ymdLocal(d);
+  _bpdMonth=v.slice(0,7);
+  bpdPick(v);
+}
+// ── The month calendar (Jake, 2026-12-18) ── The little date box was hard to find
+// ("they don't know it's there"), so the pop-up shows the month: the drop-off day in
+// blue, the picked pickup day in green, closed days striped. Any day can still be
+// picked (a late correction can be in the past); Save checks closed days as before.
+var _bpdMonth='';   // 'YYYY-MM' on screen
+function bpdPick(iso){
+  document.getElementById('bpd-date').value=iso;
+  bpdPaintCal();
   bpdShowDuration();
+}
+function bpdCalMove(n){
+  var d=new Date(_bpdMonth+'-01T12:00:00');
+  d.setMonth(d.getMonth()+n);
+  _bpdMonth=ymdLocal(d).slice(0,7);
+  bpdPaintCal();
+}
+function bpdPaintCal(){
+  var j=jobs.find(function(x){return x.id===_bpdJobId;});
+  if(!j) throw new Error('bpdPaintCal: no job '+_bpdJobId);
+  var drop=_bpdDrop(j), pick=document.getElementById('bpd-date').value, today=todayStr();
+  var first=new Date(_bpdMonth+'-01T12:00:00');
+  var days=new Date(first.getFullYear(),first.getMonth()+1,0).getDate();
+  var h='<div class="bpd-cal-head"><button type="button" class="bpd-cal-nav" onclick="bpdCalMove(-1)" aria-label="Previous month">‹</button>'
+    +'<b>'+first.toLocaleDateString('en-CA',{month:'long',year:'numeric'})+'</b>'
+    +'<button type="button" class="bpd-cal-nav" onclick="bpdCalMove(1)" aria-label="Next month">›</button></div><div class="bpd-grid">'
+    +['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(function(w){return '<div class="bpd-dow">'+w+'</div>';}).join('');
+  for(var i=0;i<first.getDay();i++) h+='<span></span>';
+  for(var n=1;n<=days;n++){
+    var iso=_bpdMonth+'-'+String(n).padStart(2,'0');
+    var dow=new Date(iso+'T12:00:00').getDay(), cd=closedDays[iso];
+    var cls='bpd-day', tag='';
+    if(iso<today) cls+=' past';
+    if(dow===0) cls+=' sun';
+    if(iso===today) cls+=' today';
+    if(cd){ cls+=' closed'; tag=cd.kind==='drops'?'drops only':'closed'; }
+    if(iso===drop){ cls+=' drop'; tag='drop'; }
+    if(iso===pick){ cls+=' pick'; tag='pickup'; }
+    h+='<button type="button" class="'+cls+'" onclick="bpdPick(\''+iso+'\')">'+n+(tag?'<small>'+tag+'</small>':'')+'</button>';
+  }
+  document.getElementById('bpd-cal').innerHTML=h+'</div>';
 }
 // The rental length the picked date makes, shown before Save so it can be read out to
 // the customer. The drop-off is the bin's drop-off date, or the booking date when the
@@ -13999,7 +14042,7 @@ function bpdShowDuration(){
   var dur=binDurationFromDates(drop,pick);
   if(!dur){ el.style.display='none'; return; }
   el.style.display='flex';
-  el.innerHTML='<span style="font-size:20px">⏱</span><div><div style="font-size:15px;font-weight:800">Duration: '+_esc(dur)+'</div>'
+  el.innerHTML='<span style="font-size:24px">⏱</span><div><div style="font-size:18px;font-weight:800">'+_esc(fd(pick))+' · '+_esc(dur)+'</div>'
     +'<div style="font-size:12px;color:var(--muted)">Drop '+_esc(fd(drop))+' → pick '+_esc(fd(pick))+'</div></div>';
 }
 async function saveBinPickupDate(e){
