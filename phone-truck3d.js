@@ -4,24 +4,49 @@
    (and the phone's own setting) it holds still at a three-quarter view.
    Three shapes cover the fleet: 'cabover' (Hino bin trucks), 'l7' (Hino L7, with a hood)
    and 'van' (the Furniture Bank box van).
+   The Hino L7 is a proper model made in Blender (scripts/blender/build_l7.py, Jake
+   2026-12-18): assets/trucks/l7.glb, loaded with three's GLTFLoader and lit with a
+   reflection room so the paint and chrome shine. The others are still built here.
    Use: PhoneTruck3D.mount(bayElement, kind). One canvas is kept and moved into the new
    .bay on every redraw, so the page's innerHTML redraws never rebuild the 3D scene. */
 window.PhoneTruck3D = (function(){
-  var THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js';
+  // 0.147 is the last three.js that ships its add-ons as plain scripts (GLTFLoader, RoomEnvironment).
+  var THREE_BASE = 'https://cdn.jsdelivr.net/npm/three@0.147.0/';
+  var MODEL = { l7:'assets/trucks/l7.glb?v=1' };
   var still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   var loading = null, renderer, scene, camera, canvas, models = {}, current = null, kindNow = null;
   var angle = -0.6, speed = 0, dragging = false, lastX = 0, lastT = 0, running = false;
   var H = 196;
 
-  function loadThree(){
-    if(loading) return loading;
-    loading = new Promise(function(ok, fail){
+  function script(url){
+    return new Promise(function(ok, fail){
       var s = document.createElement('script');
-      s.src = THREE_URL; s.onload = ok;
-      s.onerror = function(){ fail(new Error('three.js did not load from '+THREE_URL)); };
+      s.src = url; s.onload = ok;
+      s.onerror = function(){ fail(new Error('Did not load '+url)); };
       document.head.appendChild(s);
     });
+  }
+  function loadThree(){
+    if(loading) return loading;
+    loading = script(THREE_BASE+'build/three.min.js').then(function(){
+      return Promise.all([script(THREE_BASE+'examples/js/loaders/GLTFLoader.js'), script(THREE_BASE+'examples/js/environments/RoomEnvironment.js')]);
+    });
     return loading;
+  }
+  // A Blender truck: loaded once, sign-writing drawn crisp over the paint, a soft shadow under it.
+  var fileLoads = {};
+  function loadModel(kind){
+    if(fileLoads[kind]) return fileLoads[kind];
+    fileLoads[kind] = new THREE.GLTFLoader().loadAsync(MODEL[kind]).then(function(gltf){
+      var g = new THREE.Group();
+      gltf.scene.traverse(function(o){
+        if(o.isMesh && /^Decal/.test(o.material.name)){ o.material.transparent = true; o.material.alphaTest = .4; o.material.depthWrite = false; }
+      });
+      g.add(gltf.scene);
+      shadow(g, 8.8, 3.8);
+      return centred(g);
+    });
+    return fileLoads[kind];
   }
 
   // ---------- materials ----------
@@ -129,25 +154,6 @@ window.PhoneTruck3D = (function(){
     axle(g, 2.25, r, false, half - .06); axle(g, -1.75, r, true, half - .14);
     return g;
   }
-  function l7(){
-    var g = new THREE.Group(), r = .48, half = 1.02;
-    shadow(g, 8.6, 3.7);
-    frame(g, -3.0, 3.6, .86);
-    profile(g, [[.8,.78],[3.95,.78],[3.97,1.5],[3.72,1.76],[2.6,1.92],[2.42,1.98],[2.12,2.78],[.86,2.84]], 2.04, M.green, .1);
-    glassPane(g, 2.46, 2.02, 2.16, 2.72, 1.78);
-    [1, -1].forEach(function(s){ box(g, .72, .64, .02, M.glass, 1.55, 2.3, s*1.025); });
-    box(g, .08, .62, 1.24, M.chrome, 4.02, 1.18, 0);
-    for(var y = .96; y < 1.42; y += .11) box(g, .04, .03, 1.18, M.black, 4.07, y, 0);
-    box(g, .22, .3, 2.1, M.chrome, 4.05, .7, 0);
-    [.82, -.82].forEach(function(z){ box(g, .05, .16, .34, M.lamp, 4.0, 1.3, z); });
-    [.5, 0, -.5].forEach(function(z){ box(g, .1, .05, .12, M.amber, 2.1, 2.88, z); });
-    mirrors(g, 2.45, 2.15, half);
-    box(g, .8, .34, .5, M.black, -.1, .62, .8);
-    bin(g, -3.05, .65, 1.02, 2.72, 1.06);
-    [.7, -.7].forEach(function(z){ box(g, .04, .14, .22, M.red, -3.1, .86, z); });
-    axle(g, 3.05, r, false, half - .06); axle(g, -1.65, r, true, half - .14);
-    return g;
-  }
   function van(){
     var g = new THREE.Group(), r = .4, half = 1.0;
     shadow(g, 8.0, 3.6);
@@ -165,7 +171,7 @@ window.PhoneTruck3D = (function(){
     axle(g, 2.85, r, false, half - .06); axle(g, -1.6, r, true, half - .1);
     return g;
   }
-  var BUILD = { cabover:cabover, l7:l7, van:van };
+  var BUILD = { cabover:cabover, van:van };
   // Spin round the truck's own middle, not the point the shapes were measured from.
   function centred(g){
     var mid = new THREE.Box3().setFromObject(g).getCenter(new THREE.Vector3());
@@ -182,6 +188,7 @@ window.PhoneTruck3D = (function(){
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     renderer.outputEncoding = THREE.sRGBEncoding;
     scene = new THREE.Scene();
+    scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new THREE.RoomEnvironment(), .04).texture;
     scene.add(new THREE.HemisphereLight(0xffffff, 0x1c2a20, .75));
     var sun = new THREE.DirectionalLight(0xffffff, 1.25); sun.position.set(6, 9, 7); scene.add(sun);
     var rim = new THREE.DirectionalLight(0x9fd0ff, .7); rim.position.set(-7, 4, -6); scene.add(rim);
@@ -216,13 +223,15 @@ window.PhoneTruck3D = (function(){
   }
 
   function mount(bay, kind){
-    if(!BUILD[kind]) throw new Error('PhoneTruck3D: no truck shape called '+kind);
+    if(!BUILD[kind] && !MODEL[kind]) throw new Error('PhoneTruck3D: no truck shape called '+kind);
     return loadThree().then(function(){
-      if(!bay.isConnected) return;
       if(!renderer) setup();
+      return MODEL[kind] ? loadModel(kind) : (models[kind] || (models[kind] = centred(BUILD[kind]())));
+    }).then(function(model){
+      if(!bay.isConnected) return;
       if(kindNow !== kind){
         if(current) scene.remove(current);
-        current = models[kind] || (models[kind] = centred(BUILD[kind]()));
+        current = model;
         scene.add(current); kindNow = kind;
         if(still) angle = -0.6;
       }
