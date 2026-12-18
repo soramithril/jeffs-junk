@@ -83,6 +83,7 @@ button[disabled]{cursor:not-allowed}
 .check{width:64px;height:64px;border-radius:50%;background:#16a34a;color:#fff;display:flex;align-items:center;justify-content:center}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0"></script>
+<script src="phone-sounds.js?v=1"></script>
 </head>
 <body>
 <div class="app" id="app"></div>
@@ -283,6 +284,7 @@ button[disabled]{cursor:not-allowed}
     if(w.error){ A.saveErr = 'Not sent: ' + w.error.message + '. Try again.'; render(); return; }
     if(!w.data.length){ A.saveErr = 'Not sent: your sign-in is not allowed to change quotes. Ask Jake.'; render(); return; }
     A.sentPrice = price;
+    JJSound.play('quote');
     S.step = 4; render(); window.scrollTo(0, 0);
     loadRows();
   }
