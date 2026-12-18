@@ -26,7 +26,7 @@
 
 /* the service list: a small panel that drops from its button */
 #view-jwgscheduler .sx-acts{position:relative}
-#view-jwgscheduler #sx-types{position:absolute;top:calc(100% + 8px);right:0;z-index:20;width:380px;max-width:calc(100vw - 32px);background:#fff;border:1px solid var(--n6);border-radius:12px;box-shadow:var(--shadow-lg);padding:12px 14px 14px;text-align:left}
+#view-jwgscheduler #sx-types{color:var(--n12);text-align:left;position:absolute;top:calc(100% + 8px);right:0;z-index:20;width:380px;max-width:calc(100vw - 32px);background:#fff;border:1px solid var(--n6);border-radius:12px;box-shadow:var(--shadow-lg);padding:12px 14px 14px;text-align:left}
 #view-jwgscheduler .sx-types-h{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #view-jwgscheduler .sx-types-h b{font-weight:800;font-size:15px;color:var(--n12)}
 #view-jwgscheduler .sx-x{width:32px;height:32px;min-height:0;border-radius:8px;border:1px solid var(--n6);background:#fff;color:var(--n12);font-size:18px;line-height:1;cursor:pointer}

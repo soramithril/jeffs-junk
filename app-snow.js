@@ -287,7 +287,7 @@ window.SnowDesk = (function(){
       pop.id = 'sx-types';
       pop.setAttribute('role', 'dialog');
       pop.setAttribute('aria-label', 'Service list');
-      root.querySelector('.sx-acts').appendChild(pop);
+      root.querySelector('.jjs-acts').appendChild(pop);
       pop.addEventListener('click', function(e){
         var b;
         if(e.target.closest('[data-types-close]')) closeTypes();
@@ -343,9 +343,9 @@ window.SnowDesk = (function(){
   }
   function frame(){
     root.innerHTML = '<div class="sx-page">'
-      + '<div class="sx-head"><div><div class="sx-title">Snow &amp; Ice</div><div class="sx-sub" id="sx-sub"></div></div>'
-      +   '<div class="sx-acts"><button type="button" class="sx-btn" data-book>Print book</button><button type="button" class="sx-btn" data-types>Service list</button>'
-      +   '<button type="button" class="sx-btn primary" data-add>+ Add site</button></div></div>'
+      + JJSeason.banner({tab: 'winter', title: 'Snow &amp; Ice', eyebrow: 'Winter · stops in driving order from the shop',
+          acts: '<button type="button" data-book>Print book</button><button type="button" data-types>Service list</button>'
+              + '<button type="button" class="go" data-add>+ Add site</button>'})
       + '<div class="sx-tabs" id="sx-tabs"></div><div id="sx-body"></div></div>';
     root.addEventListener('input', function(e){
       if(e.target.id === 'sx-q'){ st.q = e.target.value; paintList(); }
@@ -418,7 +418,11 @@ window.SnowDesk = (function(){
     }
     if(st.area && !groupOf(st.area)) st.area = null;
     if(st.night && !groupOf(st.night)) st.night = null;
-    root.querySelector('#sx-sub').textContent = plural(W.locations.length, 'site') + ' · ' + W.groups.length + ' areas · stops in driving order from the shop';
+    var ban = root.querySelector('.jjs-ban'), n = W.locations.length, noPhoto = W.locations.filter(FILTERS.nophoto.test).length;
+    var lows = W.locations.filter(isLow).length;
+    JJSeason.stats(ban, [{n: n, label: n === 1 ? 'Site' : 'Sites'}, {n: W.groups.length, label: 'Areas'},
+      {n: lows, label: 'Salt low', warn: lows > 0}, {n: noPhoto ? (n - noPhoto) + '/' + n : '✓', label: noPhoto ? 'Site plans with a photo' : 'Site plans done'}]);
+    if(fresh) JJSeason.paint(ban);
     paint(fresh);
   }
   // The map calls this when a pin starts or stops waiting to be placed.

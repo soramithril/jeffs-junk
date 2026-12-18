@@ -2024,7 +2024,7 @@ async function loadSummerData(){
 }
 
 function buildSummerPage(){
-  return`<div class="card" id="sum-page"><div style="padding:20px;text-align:center;color:var(--fg-muted)">Loading…</div></div>`;
+  return`<div id="sum-ban"></div><div class="card" id="sum-page"><div style="padding:20px;text-align:center;color:var(--fg-muted)">Loading…</div></div>`;
 }
 
 async function initSummerPage(){
@@ -2044,24 +2044,35 @@ function summerViewSwitch(){
 
 function setSummerView(v){SUM.view=v;renderSummerPage();}
 
+// The banner over the page (app-season.js): the numbers, and the buttons for the location list.
+function summerBanner(){
+  const el=document.getElementById("sum-ban");
+  const acts=SUM.view==="cuts"?"":`<button type="button" class="go" onclick="JWG.openAddSummerLocation()">Add location</button>`
+    +`<button type="button" onclick="JWG.SUM.filtersOpen=!JWG.SUM.filtersOpen;var b=document.getElementById('sum-filter-bar');if(b)b.style.display=JWG.SUM.filtersOpen?'':'none'">Filters</button>`
+    +`<button type="button" onclick="JWG.openManageSummerServiceTypes()">Edit service list</button>`
+    +`<button type="button" onclick="window.print()">Print</button>`;
+  el.innerHTML=JJSeason.banner({tab:"summer",title:"Lawn &amp; Grounds",eyebrow:"Summer · weekly cut days",acts});
+  const perDay={};
+  SUM.locations.forEach(l=>{if(l.service_day)perDay[l.service_day]=(perDay[l.service_day]||0)+1;});
+  const days=Object.keys(perDay), busiest=days.sort((a,b)=>perDay[b]-perDay[a])[0];
+  const stats=[{n:SUM.locations.length,label:SUM.locations.length===1?"Site":"Sites"},{n:days.length,label:days.length===1?"Cut day a week":"Cut days a week"}];
+  if(busiest)stats.push({n:perDay[busiest],label:busiest+", busiest"});
+  const ban=el.firstElementChild;
+  JJSeason.stats(ban,stats);
+  JJSeason.paint(ban);
+}
+
 function renderSummerPage(){
   const root=document.getElementById("sum-page");
   if(!root)return;
+  summerBanner();
   if(SUM.view==="cuts"){
     root.innerHTML=summerViewSwitch()+`<div id="sum-cuts"></div>`;
     CutTimes.mount(document.getElementById("sum-cuts"));
     return;
   }
   const DAY_ORDER=["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday",""];
-  let h=summerViewSwitch()+`<div class="si-header">
-    <div><div class="si-title">Lawn &amp; grounds locations</div></div>
-    <div class="si-actions">
-      <button class="si-action-btn" onclick="JWG.openAddSummerLocation()">Add location</button>
-      <button class="si-action-btn secondary" onclick="JWG.SUM.filtersOpen=!JWG.SUM.filtersOpen;var b=document.getElementById('sum-filter-bar');if(b)b.style.display=JWG.SUM.filtersOpen?'':'none'">🔍 Filters</button>
-      <button class="si-action-btn secondary" onclick="JWG.openManageSummerServiceTypes()">Edit service list</button>
-      <button class="si-action-btn secondary" onclick="window.print()">🖨 Print</button>
-    </div>
-  </div>
+  let h=summerViewSwitch()+`
   <div class="si-filter-bar" id="sum-filter-bar" style="${SUM.filtersOpen?"":"display:none"}">
     <input type="text" class="si-filter-input" placeholder="Search location…" id="sum-search" oninput="JWG.SUM.filter=this.value;JWG.filterAndSortSummer()">
     <select class="si-filter-select" id="sum-sort" onchange="JWG.SUM.sortBy=this.value;JWG.filterAndSortSummer()">
