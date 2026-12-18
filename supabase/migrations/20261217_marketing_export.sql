@@ -58,7 +58,7 @@ alter table public.marketing_exports
   add constraint marketing_exports_batch_fkey
   foreign key (batch) references public.marketing_export_runs (batch);
 create index marketing_exports_batch_idx on public.marketing_exports (batch);
-create index marketing_exports_cid_idx on public.marketing_exports (cid);
+-- marketing_exports_cid_idx already exists.
 
 -- ── 4. Record an export in one go ────────────────────────────────────────────────
 -- The run and everyone in it are written together or not at all, so the history never
