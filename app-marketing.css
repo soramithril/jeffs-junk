@@ -194,8 +194,9 @@
 .mk-bl-yes{background:var(--bad)!important;border-color:var(--bad)!important;color:#fff!important}
 
 /* ── How the list narrows ── */
-.mk-funnel{margin-top:16px}
-.mk-fn-row{display:grid;grid-template-columns:minmax(180px,260px) minmax(0,1fr) 110px;align-items:center;gap:14px;padding:5px 0}
+.mk-left{display:flex;flex-direction:column;gap:16px;min-width:0}
+.mk-switch b,.mk-switch small{text-transform:none;letter-spacing:normal}
+.mk-fn-row{display:grid;grid-template-columns:minmax(150px,230px) minmax(0,1fr) 96px;align-items:center;gap:14px;padding:5px 0}
 .mk-fn-label{font-size:13.5px;font-weight:700}
 .mk-fn-track{height:26px;border-radius:9px;background:var(--surface2);overflow:hidden;box-shadow:inset 0 1px 3px rgba(0,0,0,.08)}
 .mk-fn-bar{display:block;height:100%;border-radius:9px;background:linear-gradient(180deg,#4ade80,#16a34a);box-shadow:0 1px 0 rgba(255,255,255,.4) inset;
