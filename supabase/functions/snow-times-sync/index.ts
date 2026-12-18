@@ -35,6 +35,13 @@
  * stored as the same kind of record with kind 'salt'; a plow night is kind 'plow'
  * and already lists the salt trucks that were out with the tractors.
  *
+ * How a site counts depends on the truck (Jake, 2026-12-18). The pickups count
+ * where they STOP: the crew gets out to shovel and salt by hand. The Hinos are the
+ * salt trucks on these nights and spread as they drive, so they never stop: they
+ * count where they DRIVE THROUGH. The flatbed may salt either way, so both count.
+ * Until then the Hinos were left out as junk trucks, and on Dec 18 the Hino 2019
+ * salted for five hours without a single site showing.
+ *
  * A "snow day" D runs from 6 pm the evening before to 6 pm on D, Eastern, so a
  * run that starts before midnight and ends after it is one event, not two.
  *
@@ -86,10 +93,17 @@ function call(method: string, params: Record<string, unknown>): Promise<unknown>
  *  TRACTOR 3 - CHRIS G (bC), TRACTOR 4 - DARRIN (bD), TRACTOR 5 - Andrew Boyd (bB). */
 const TRACTORS = new Set(["bE", "bF", "bC", "bD", "bB"]);
 
-/** The junk-removal fleet: five Hinos and the two vans. They are out every working
- *  morning on bin and junk runs, and one of the winter sites is a coffee shop, so
- *  without this a 7 am coffee stop on a snow morning would read as snow work. */
-const JUNK_FLEET = new Set(["b3", "b4", "b5", "b6", "b10", "b7", "b2"]);
+/** The Hinos (2016, 2019, 2020, L7 2023): bin trucks by day, salt trucks on a snow
+ *  night. They only ever join a night the other trucks already make an event, and
+ *  only with SALT_TRUCK_MIN_SITES sites driven through, so a bin run past a plaza
+ *  never makes or joins one. The Hino 2015 is gone (Jake, 2026-12-18). */
+const SALT_TRUCKS = new Set(["b4", "b5", "b6", "b10"]);
+/** Trucks whose drive-throughs count as well as their stops: the Hinos and the
+ *  2024 flatbed. Everything else counts only where it stops. */
+const DRIVES_THROUGH = new Set([...SALT_TRUCKS, "b8"]);
+/** The two vans. Out every working morning, and one of the winter sites is a
+ *  coffee shop, so a 7 am coffee stop on a snow morning would read as snow work. */
+const JUNK_FLEET = new Set(["b7", "b2"]);
 
 const TZ = "America/Toronto";
 const DAY_STARTS_HOUR = 18;    // a snow day runs 6 pm to 6 pm
@@ -103,6 +117,7 @@ const WINDOW_PAD_MIN = 60;     // others count if out within this of the tractor
 const MIN_TRACTORS = 2;        // this many tractors working sites makes it an event
 const SALT_MIN_TRUCKS = 2;     // a salt run is this many trucks...
 const SALT_MIN_SITES = 5;      // ...each stopping at this many winter sites, any hour
+const SALT_TRUCK_MIN_SITES = 5; // a Hino joins a night only if it drove through this many sites
 
 /** The Ottaway Ave / Davidson St yard, where everything parks. */
 const YARD = [
@@ -272,7 +287,7 @@ interface Visit { site: string; arrive: number; depart: number; min: number }
  *  at the same site. Spells at one site within 15 minutes of each other are one
  *  visit (a plow works a lot, pushes into the next one, comes back), and the
  *  time counted is the time actually spent there, not the whole span. */
-function visitsFrom(fixes: Fix[], sites: Site[]): Visit[] {
+function visitsFrom(fixes: Fix[], sites: Site[], driveThrough: boolean): Visit[] {
   const spells: { site: string; arrive: number; depart: number }[] = [];
   let open: { site: string; arrive: number; depart: number } | null = null;
   for (const f of fixes) {
@@ -296,7 +311,18 @@ function visitsFrom(fixes: Fix[], sites: Site[]): Visit[] {
       last.set(sp.site, v);
     }
   }
-  return visits.filter((v) => v.min >= MIN_VISIT_MIN).sort((a, b) => a.arrive - b.arrive);
+  return visits.filter((v) => driveThrough || v.min >= MIN_VISIT_MIN).sort((a, b) => a.arrive - b.arrive);
+}
+
+/** One machine's visits: drive-throughs count for the trucks that salt as they drive. */
+function machineVisits(id: string, fixes: Fix[], sites: Site[]): Visit[] {
+  return visitsFrom(fixes, sites, DRIVES_THROUGH.has(id));
+}
+
+/** A Hino is part of the night only if it drove through enough sites in it. */
+function enough(id: string, visits: Visit[]): Visit[] {
+  if (!SALT_TRUCKS.has(id)) return visits;
+  return new Set(visits.map((v) => v.site)).size >= SALT_TRUCK_MIN_SITES ? visits : [];
 }
 
 // ── snowfall ──
@@ -452,7 +478,7 @@ async function plowEvent(
     .filter((id) => moved.has(id) || (!TRACTORS.has(id) && !JUNK_FLEET.has(id)));
 
   const gps = await gpsFor(candidates, from, to);
-  const visits = new Map(candidates.map((id) => [id, visitsFrom(gps.get(id) ?? [], sites)]));
+  const visits = new Map(candidates.map((id) => [id, enough(id, machineVisits(id, gps.get(id) ?? [], sites))]));
   const { machines, visitRows } = rowsFor(date, visits, inEvent, names);
   const working = machines.filter((m) => m.is_tractor).length;
   if (working < MIN_TRACTORS) return null;
@@ -469,10 +495,11 @@ async function saltRun(
   if (trucks.length < SALT_MIN_TRUCKS) return null;
 
   const gps = await gpsFor(trucks, win.from, win.to);
-  const all = new Map(trucks.map((id) => [id, visitsFrom(gps.get(id) ?? [], sites)]));
+  const all = new Map(trucks.map((id) => [id, machineVisits(id, gps.get(id) ?? [], sites)]));
   // Out together: a truck counts only if five of its stops fall inside another
   // truck's own run of five or more (an hour either side), and that truck's inside its.
-  const busy = trucks.filter((id) => all.get(id)!.length >= SALT_MIN_SITES);
+  // The Hinos never make a salt run on their own: only the other trucks can.
+  const busy = trucks.filter((id) => !SALT_TRUCKS.has(id) && all.get(id)!.length >= SALT_MIN_SITES);
   const during = (id: string, other: string) => {
     const o = all.get(other)!, pad = WINDOW_PAD_MIN * 60000;
     return all.get(id)!.filter((v) => v.arrive >= o[0].arrive - pad && v.depart <= o[o.length - 1].depart + pad).length;
@@ -490,7 +517,7 @@ async function saltRun(
   const inRun = overlapping(trips, from, to);
   const visits = new Map(trucks.map((id) => [
     id,
-    all.get(id)!.filter((v) => v.arrive >= from.getTime() && v.depart <= to.getTime()),
+    enough(id, all.get(id)!.filter((v) => v.arrive >= from.getTime() && v.depart <= to.getTime())),
   ]));
   const { machines, visitRows } = rowsFor(date, visits, inRun, names);
   const out = inRun.filter((t) => salters.includes(t.device.id));

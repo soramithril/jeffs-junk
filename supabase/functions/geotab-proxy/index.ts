@@ -51,7 +51,6 @@ const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SB_SE
  * through this whitelist.
  */
 const DEFAULT_WHITELIST = [
-  "Hino 2015",
   "Hino 2016",
   "Hino 2019",
   "Hino 2020",
