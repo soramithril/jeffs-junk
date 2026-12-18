@@ -52,6 +52,15 @@ var MK_PRESETS = [
   {k:'5y',  label:'5 years',   months:60},
   {k:'all', label:'All time',  months:null}
 ];
+var MK_SERVICES = [
+  {k:'b', label:'Bin rental',   one:'Bins',      guy:'bin'},
+  {k:'j', label:'Junk removal', one:'Junk',      guy:'junk'},
+  {k:'f', label:'Furniture',    one:'Furniture', guy:'couch'}
+];
+// Innisfil, Springwater and Oro-Medonte with their villages: the sales target zone (Oct 2026).
+var MK_ZONE = ['Innisfil','Alcona','Lefroy','Cookstown','Stroud','Gilford','Churchill','Springwater','Midhurst','Minesing',
+  'Elmvale','Phelpston','Anten Mills','Snow Valley','Oro-Medonte','Oro Station','Shanty Bay','Hawkestone','Horseshoe Valley','Craighurst'];
+var MK_TOWNS_SHOWN = 14;
 var MK_STRIP_TOP = 10;   // the number strip runs 1..10, and 10 means "10 or more"
 var MK_MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 var MK_MONTH = ['January','February','March','April','May','June','July','August','September','October','November','December'];
@@ -86,6 +95,7 @@ function _mkDefaults(){
     list:'Custom', preset:'1y', months:_mkLastN(12), mode:'range', anchor:null, winback:false,
     types:{homeowner:true, contractor:true, business:true},
     lo:0, hi:null, stripAnchor:null,
+    services:{b:true, j:true, f:true}, towns:[], skipUpcoming:true,
     onlyNew:false, blacklisted:false,
     fields:{email:true, name:true, phone:false, last:false},
     forMailchimp:true, showPeople:false
@@ -121,6 +131,24 @@ async function _mkLoadRuns(){
   return r.data;
 }
 
+async function _mkLoadSaved(){
+  var r = await db.from('marketing_saved_lists').select('*').order('made_at');
+  if(r.error) throw new Error('could not load the saved lists (' + r.error.message + ')');
+  return r.data;
+}
+// How many customers ever booked each service, and how many had a job in each town.
+function _mkCountFacts(){
+  var svc = {b:0, j:0, f:0}, towns = {};
+  Object.keys(_mk.facts).forEach(function(cid){
+    var f = _mk.facts[cid];
+    f.s.forEach(function(k){ svc[k]++; });
+    f.t.forEach(function(t){ towns[t] = (towns[t] || 0) + 1; });
+  });
+  _mk.svcCount = svc;
+  _mk.townCount = towns;
+  _mk.townsBySize = Object.keys(towns).sort(function(a, b){ return towns[b] - towns[a]; });
+}
+
 async function renderMarketing(){
   var box = document.getElementById('marketing-page');
   if(!_mkSet) _mkSet = _mkDefaults();
@@ -131,9 +159,13 @@ async function renderMarketing(){
       _mkRpc('client_job_stats', {}, 'the booking counts'),
       _mkRpc('marketing_sent_before', {}, 'who was sent before'),
       _mkRpc('jobs_per_month', {}, 'the bookings per month'),
-      _mkLoadRuns()
+      _mkLoadRuns(),
+      _mkRpc('marketing_customer_facts', {}, 'what everyone booked'),
+      _mkLoadSaved()
     ]);
-    _mk = {clients:got[0], stats:got[1], sent:got[2], perMonth:got[3], runs:got[4], windows:{}, result:null, shown:0};
+    _mk = {clients:got[0], stats:got[1], sent:got[2], perMonth:got[3], runs:got[4], facts:got[5], saved:got[6],
+      windows:{}, result:null, shown:0, savingName:false};
+    _mkCountFacts();
     _mkLayout();
     await mkRecount();
   } catch(ex){
@@ -175,29 +207,41 @@ function _mkEmail(c){
 }
 function _mkBuild(inWindow){
   var s = _mkSet, cutoff = _mkWinbackCutoff();
-  var out = {people:[], noEmail:0, optedOut:0, blacklisted:0, sentBefore:0, passed:[0,0,0,0,0,0,0,0]};
-  var pass = out.passed;   // how many are still in after each step, for the narrowing bars
+  var allSvc = s.services.b && s.services.j && s.services.f;
+  var towns = {};
+  s.towns.forEach(function(t){ towns[t] = true; });
+  var NONE = {s:[], t:[], up:false};
+  // How many are still in after each step, in the order the bars show them.
+  var pass = {all:0, when:0, kind:0, times:0, svc:0, town:0, email:0, dne:0, upcoming:0, bl:0, sent:0};
+  var out = {people:[], noEmail:0, optedOut:0, upcoming:0, blacklisted:0, sentBefore:0, passed:pass};
   _mk.clients.forEach(function(c){
     var st = _mk.stats[c.cid];
     var total = st ? st.total : 0;
-    pass[0]++;
+    var f = _mk.facts[c.cid] || NONE;
+    pass.all++;
     if(inWindow && !inWindow[c.cid]) return;
     if(s.winback && !(st && st.lastDate && st.lastDate < cutoff)) return;
-    pass[1]++;
+    pass.when++;
     if(!s.types[c.customer_type]) return;
-    pass[2]++;
+    pass.kind++;
     if(total < s.lo || (s.hi !== null && total > s.hi)) return;
-    pass[3]++;
+    pass.times++;
+    if(!allSvc && !f.s.some(function(k){ return s.services[k]; })) return;
+    pass.svc++;
+    if(s.towns.length && !f.t.some(function(t){ return towns[t]; })) return;
+    pass.town++;
     var email = _mkEmail(c);
     if(!email){ out.noEmail++; return; }
-    pass[4]++;
+    pass.email++;
     if(c.do_not_email){ out.optedOut++; return; }
-    pass[5]++;
+    pass.dne++;
+    if(s.skipUpcoming && f.up){ out.upcoming++; return; }
+    pass.upcoming++;
     if(c.blacklisted && !s.blacklisted){ out.blacklisted++; return; }
-    pass[6]++;
+    pass.bl++;
     var sent = _mk.sent[c.cid] || null;
     if(sent && s.onlyNew){ out.sentBefore++; return; }
-    pass[7]++;
+    pass.sent++;
     out.people.push({c:c, email:email, last:st ? st.lastDate : null, sent:sent});
   });
   // Longest since they booked first; never booked last.
@@ -245,6 +289,7 @@ function _mkLayout(){
   document.getElementById('marketing-page').innerHTML = '<div class="mk">'
     + '<header class="mk-hero mk-in" style="--d:0">'
       + '<div class="mk-hero-text"><small>Marketing · your list for Mailchimp</small><b id="mk-count">0</b><span id="mk-count-label">people in this list</span></div>'
+      + '<div class="mk-hero-guy" aria-hidden="true">' + _mkGuy('envelope-wave', 118) + '</div>'
       + '<div class="mk-faces" id="mk-faces" aria-hidden="true"></div>'
       + '<button type="button" class="mk-clear" onclick="mkClear()"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 12a8 8 0 1 0 3-6.2"/><path d="M4 4v4h4"/></svg>Clear all</button>'
     + '</header>'
@@ -255,6 +300,7 @@ function _mkLayout(){
           + '<b>' + q.title + '</b><span class="mk-quick-sub">' + escHtml(q.sub) + '</span>'
           + '<span class="mk-quick-use">Use this list <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></button>';
       }).join('') + '</div>'
+    + '<div class="mk-saved mk-in" style="--d:4" id="mk-saved"></div>'
     + '<div class="mk-main">'
       + '<div class="mk-left">'
       + '<section class="mk-card mk-when mk-in" style="--d:5">'
@@ -271,7 +317,15 @@ function _mkLayout(){
       + '<section class="mk-card mk-funnel mk-in" style="--d:6"><h2>How the list narrows</h2><div id="mk-funnel"></div></section>'
       + '</div>'
       + '<div class="mk-side">'
+        + '<section class="mk-card mk-in" style="--d:6"><h2>What did they book?</h2><div class="mk-types mk-svcs" id="mk-svcs"></div>'
+          + '<p class="mk-note">Turn one off to leave out people who only ever booked that. All on means anyone, even people who never booked.</p></section>'
         + '<section class="mk-card mk-in" style="--d:6"><h2>What kind of customer?</h2><div class="mk-types" id="mk-types"></div></section>'
+        + '<section class="mk-card mk-in" style="--d:7"><div class="mk-card-head"><h2>Which towns?</h2>'
+          + '<button type="button" class="mk-chip mk-chip-zone" onclick="mkZone()">Our sales zone</button></div>'
+          + '<div class="mk-chips" id="mk-towns"></div>'
+          + '<div class="mk-town-add"><input id="mk-town-input" list="mk-town-list" placeholder="Add another town" autocomplete="off" onchange="mkTownAdd(this)">'
+          + '<datalist id="mk-town-list"></datalist></div>'
+          + '<div class="mk-readback" id="mk-town-words"></div></section>'
         + '<section class="mk-card mk-in" style="--d:7"><h2>How many times have they booked?</h2>'
           + '<div class="mk-chips" id="mk-freq-chips"></div>'
           + '<div class="mk-strip" id="mk-strip"></div>'
@@ -279,6 +333,7 @@ function _mkLayout(){
         + '<section class="mk-card mk-in" style="--d:8"><h2>Columns in the file</h2><div class="mk-chips" id="mk-fields"></div>'
           + '<p class="mk-note" id="mk-fields-note"></p></section>'
         + '<section class="mk-card mk-in" style="--d:9"><h2>Leave out</h2>'
+          + '<label class="mk-switch"><input type="checkbox" id="mk-upcoming" onchange="mkUpcoming(this.checked)"><i></i><span><b>People with a job coming up</b><small>No "we miss you" email to someone with a bin next week</small></span></label>'
           + '<label class="mk-switch"><input type="checkbox" id="mk-onlynew" onchange="mkOnlyNew(this.checked)"><i></i><span><b>People already sent to Mailchimp</b><small>Only new people</small></span></label>'
           + '<label class="mk-switch mk-switch-bad"><input type="checkbox" id="mk-bl" onchange="mkBlacklisted(this)"><i></i><span><b>Export blacklisted people</b><small>Left out unless this is on</small></span></label>'
           + '<p class="mk-note">Always left out: anyone with no email address, and anyone marked <b>Do not email</b> on their customer file.</p>'
@@ -293,7 +348,8 @@ function _mkLayout(){
 }
 
 function _mkPaintAll(){
-  _mkPaintWhen(); _mkPaintTypes(); _mkPaintFreq(); _mkPaintFields(); _mkPaintSwitches(); _mkPaintQuick(); _mkPaintHistory();
+  _mkPaintWhen(); _mkPaintSvcs(); _mkPaintTypes(); _mkPaintTowns(); _mkPaintFreq(); _mkPaintFields(); _mkPaintSwitches();
+  _mkPaintQuick(); _mkPaintSaved(); _mkPaintHistory();
 }
 function _mkPaintQuick(){
   document.querySelectorAll('#marketing-page .mk-quick-card').forEach(function(b){
@@ -336,6 +392,49 @@ function _mkPaintWhen(){
   document.getElementById('mk-when-words').textContent = _mkWhenWords(s);
 }
 
+function _mkGuy(name, h){
+  return '<img class="mk-guy" src="assets/mascots/' + name + '.webp" alt="" height="' + h + '" draggable="false">';
+}
+function _mkPaintSvcs(){
+  document.getElementById('mk-svcs').innerHTML = MK_SERVICES.map(function(v){
+    var on = _mkSet.services[v.k];
+    return '<button type="button" class="mk-type mk-svc' + (on?' on':'') + '" aria-pressed="' + on + '" onclick="mkSvc(\'' + v.k + '\')">'
+      + _mkGuy(v.guy, 64) + '<span>' + v.label + '</span><small>' + _mk.svcCount[v.k].toLocaleString() + ' customers</small><i class="mk-tick"></i></button>';
+  }).join('');
+}
+
+function _mkPaintTowns(){
+  var s = _mkSet, picked = {};
+  s.towns.forEach(function(t){ picked[t] = true; });
+  var shown = _mk.townsBySize.slice(0, MK_TOWNS_SHOWN);
+  s.towns.forEach(function(t){ if(shown.indexOf(t) === -1) shown.push(t); });
+  document.getElementById('mk-towns').innerHTML =
+      '<button type="button" class="mk-chip' + (s.towns.length ? '' : ' on') + '" onclick="mkTownsAny()">Any town</button>'
+    + shown.map(function(t){
+        return '<button type="button" class="mk-chip' + (picked[t] ? ' on' : '') + '" data-town="' + escHtml(t) + '" onclick="mkTown(this.dataset.town)">'
+          + escHtml(t) + ' <small>' + _mk.townCount[t].toLocaleString() + '</small></button>';
+      }).join('');
+  document.getElementById('mk-town-list').innerHTML = _mk.townsBySize.map(function(t){ return '<option value="' + escHtml(t) + '">'; }).join('');
+  document.getElementById('mk-town-words').textContent = !s.towns.length ? 'Any town'
+    : (s.towns.length > 6 ? s.towns.length + ' towns picked' : 'Had a job in ' + s.towns.join(', '));
+}
+
+function _mkPaintSaved(){
+  var cards = _mk.saved.map(function(v){
+    return '<div class="mk-saved-card' + (_mkSet.list === v.name ? ' on' : '') + '">'
+      + '<button type="button" class="mk-saved-use" data-id="' + v.id + '" onclick="mkSavedUse(+this.dataset.id)">'
+        + '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg>'
+        + '<b>' + escHtml(v.name) + '</b><small>Saved by ' + escHtml(v.made_by) + '</small></button>'
+      + '<button type="button" class="mk-saved-x" data-id="' + v.id + '" onclick="mkSavedDelete(+this.dataset.id)" aria-label="Delete saved list" title="Delete">×</button></div>';
+  }).join('');
+  var add = _mk.savingName
+    ? '<form class="mk-saved-new" onsubmit="mkSaveList(event)"><input id="mk-save-name" maxlength="60" placeholder="Name this list, like Spring cleanup" required>'
+      + '<button type="submit" class="mk-chip on">Save</button><button type="button" class="mk-chip" onclick="mkSaveStart(false)">Cancel</button></form>'
+    : '<button type="button" class="mk-saved-add" onclick="mkSaveStart(true)"><span>+</span>Save these choices as a list</button>';
+  document.getElementById('mk-saved').innerHTML = _mkGuy('envelope-list', 60) + '<span class="mk-saved-title">Your saved lists</span>' + cards + add;
+  if(_mk.savingName) document.getElementById('mk-save-name').focus();
+}
+
 function _mkPaintTypes(){
   document.getElementById('mk-types').innerHTML = MK_TYPES.map(function(t){
     var on = _mkSet.types[t.k];
@@ -372,6 +471,7 @@ function _mkPaintFields(){
   document.getElementById('mk-fields-note').textContent = _mkSet.fields.name ? 'Name comes out as First Name and Last Name, the way Mailchimp reads it.' : '';
 }
 function _mkPaintSwitches(){
+  document.getElementById('mk-upcoming').checked = _mkSet.skipUpcoming;
   document.getElementById('mk-onlynew').checked = _mkSet.onlyNew;
   document.getElementById('mk-bl').checked = _mkSet.blacklisted;
 }
@@ -397,12 +497,14 @@ function _mkPaintBar(res){
   var leftOut = [];
   if(res.noEmail)     leftOut.push(res.noEmail.toLocaleString() + ' no email');
   if(res.optedOut)    leftOut.push(res.optedOut.toLocaleString() + ' Do not email');
+  if(res.upcoming)    leftOut.push(res.upcoming.toLocaleString() + ' job coming up');
   if(res.blacklisted) leftOut.push(res.blacklisted.toLocaleString() + ' blacklisted');
   if(res.sentBefore)  leftOut.push(res.sentBefore.toLocaleString() + ' already sent');
   var ready = n > 0 && fieldsOn > 0;
   var why = !fieldsOn ? 'Pick at least one column' : !n ? 'Nobody matches yet' : '';
   document.getElementById('mk-bar').innerHTML =
-      '<div class="mk-bar-info">'
+      (n ? '' : '<div class="mk-empty">' + _mkGuy('junk', 64) + '<span><b>Nobody matches yet</b>Try turning a filter back on, or picking more months.</span></div>')
+    + '<div class="mk-bar-info">'
       + '<div class="mk-bar-n"><b>' + n.toLocaleString() + '</b> ' + (n===1?'person':'people')
         + (sentCount ? '<span class="mk-pill">' + (n-sentCount).toLocaleString() + ' new · ' + sentCount.toLocaleString() + ' sent before</span>' : '')
         + (s.blacklisted && res.people.some(function(p){ return p.c.blacklisted; }) ? '<span class="mk-pill mk-pill-bad">Blacklisted included</span>' : '') + '</div>'
@@ -442,6 +544,9 @@ function _mkFilterWords(f){
   var t = MK_TYPES.filter(function(x){ return f.types.indexOf(x.k) !== -1; }).map(function(x){ return x.label; });
   if(t.length < MK_TYPES.length) bits.push(t.join(', '));
   if(!(f.lo===0 && f.hi===null)) bits.push(_mkFreqWords(f.lo, f.hi).toLowerCase());
+  if(f.services && f.services.length < MK_SERVICES.length) bits.push(MK_SERVICES.filter(function(v){ return f.services.indexOf(v.k) !== -1; }).map(function(v){ return v.one; }).join(', ') + ' customers');
+  if(f.towns && f.towns.length) bits.push(f.towns.length > 4 ? f.towns.length + ' towns' : f.towns.join(', '));
+  if(f.skipUpcoming) bits.push('no job coming up');
   if(f.onlyNew) bits.push('new people only');
   if(f.blacklisted) bits.push('blacklisted included');
   return bits.join(' · ');
@@ -484,16 +589,18 @@ function _mkPaintFaces(res){
 function _mkPaintFunnel(res){
   var s = _mkSet, p = res.passed;
   var steps = [
-    {t:'Every customer', n:p[0]},
-    {t:s.winback ? 'Booked then, and not in the last year' : 'Booked in those months', n:p[1]},
-    {t:'Right kind of customer', n:p[2]},
-    {t:'Booked the right number of times', n:p[3]},
-    {t:'Has an email address', n:p[4]},
-    {t:'Not marked Do not email', n:p[5]}
+    {t:'Every customer', n:p.all},
+    {t:s.winback ? 'Booked then, and not in the last year' : 'Booked in those months', n:p.when},
+    {t:'Right kind of customer', n:p.kind},
+    {t:'Booked the right number of times', n:p.times}
   ];
-  if(!s.blacklisted) steps.push({t:'Not blacklisted', n:p[6]});
-  if(s.onlyNew) steps.push({t:'Not sent to Mailchimp before', n:p[7]});
-  var top = Math.max(p[0], 1);
+  if(!(s.services.b && s.services.j && s.services.f)) steps.push({t:'Booked the right service', n:p.svc});
+  if(s.towns.length) steps.push({t:'In those towns', n:p.town});
+  steps.push({t:'Has an email address', n:p.email}, {t:'Not marked Do not email', n:p.dne});
+  if(s.skipUpcoming) steps.push({t:'No job coming up', n:p.upcoming});
+  if(!s.blacklisted) steps.push({t:'Not blacklisted', n:p.bl});
+  if(s.onlyNew) steps.push({t:'Not sent to Mailchimp before', n:p.sent});
+  var top = Math.max(p.all, 1);
   var box = document.getElementById('mk-funnel');
   var old = {};
   Array.prototype.forEach.call(box.querySelectorAll('.mk-fn-bar'), function(b){ old[b.dataset.t] = b.style.width; });
@@ -514,11 +621,11 @@ function _mkFlyEnvelope(){
   var go = document.getElementById('mk-go');
   var env = document.createElement('span');
   env.className = 'mk-env';
-  env.innerHTML = '<svg viewBox="0 0 24 24" width="30" height="30" fill="#fff" stroke="#ea580c" stroke-width="1.8" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="m3 6.5 9 6.5 9-6.5" fill="none"/></svg>';
+  env.innerHTML = _mkGuy('envelope-run', 90);
   // Pinned to the screen, not the bar: the bar redraws straight after the download.
   var r = go.getBoundingClientRect();
-  env.style.left = (r.left + r.width/2 - 15) + 'px';
-  env.style.top = (r.top - 6) + 'px';
+  env.style.left = Math.max(20, r.left - 320) + 'px';   // starts left of the button and runs right, off past it
+  env.style.top = (r.top - 70) + 'px';
   document.body.appendChild(env);
   env.addEventListener('animationend', function(){ env.remove(); });
 }
@@ -537,7 +644,7 @@ async function mkRecount(){
   _mkPaintPeople(_mk.result);
 }
 // Any change by hand makes it Sam's own list rather than one of the cards.
-function _mkChanged(){ _mkSet.list = 'Custom'; _mkPaintQuick(); mkRecount(); }
+function _mkChanged(){ _mkSet.list = 'Custom'; _mkPaintQuick(); _mkPaintSaved(); mkRecount(); }
 
 // ── Settings ─────────────────────────────────────────────────────────────────
 function mkPreset(k){
@@ -604,6 +711,75 @@ function mkStrip(n){
   }
   _mkPaintFreq(); _mkChanged();
 }
+function mkSvc(k){
+  _mkSet.services[k] = !_mkSet.services[k];
+  _mkPaintSvcs(); _mkChanged();
+}
+function mkTown(t){
+  var i = _mkSet.towns.indexOf(t);
+  if(i === -1) _mkSet.towns.push(t); else _mkSet.towns.splice(i, 1);
+  _mkPaintTowns(); _mkChanged();
+}
+function mkTownsAny(){ _mkSet.towns = []; _mkPaintTowns(); _mkChanged(); }
+function mkZone(){
+  _mkSet.towns = MK_ZONE.filter(function(t){ return _mk.townCount[t]; });
+  _mkPaintTowns(); _mkChanged();
+}
+function mkTownAdd(input){
+  var t = input.value.trim();
+  input.value = '';
+  if(!_mk.townCount[t]) { toast('No jobs in a town called ' + t, 'error'); return; }
+  if(_mkSet.towns.indexOf(t) === -1) _mkSet.towns.push(t);
+  _mkPaintTowns(); _mkChanged();
+}
+function mkUpcoming(on){ _mkSet.skipUpcoming = on; _mkChanged(); }
+
+// ── Saved lists ──────────────────────────────────────────────────────────────
+// What a saved list keeps. A preset like "Last year" is kept as the preset, so it
+// still means the last twelve months whenever it is opened. Blacklisted people are
+// never saved in: that always goes through the red warning.
+function _mkSnapshot(){
+  var s = _mkSet;
+  return {preset:s.preset, months:s.preset ? null : s.months, mode:s.mode, winback:s.winback,
+    types:s.types, lo:s.lo, hi:s.hi, services:s.services, towns:s.towns, skipUpcoming:s.skipUpcoming,
+    onlyNew:s.onlyNew, fields:s.fields, forMailchimp:s.forMailchimp};
+}
+function mkSaveStart(on){ _mk.savingName = on; _mkPaintSaved(); }
+async function mkSaveList(ev){
+  ev.preventDefault();
+  var name = document.getElementById('mk-save-name').value.trim();
+  if(_mk.saved.some(function(v){ return v.name.toLowerCase() === name.toLowerCase(); })){
+    toast('There is already a saved list called ' + name, 'error'); return;
+  }
+  var r = await db.from('marketing_saved_lists').insert({name:name, settings:_mkSnapshot(), made_by:currentUser.displayName});
+  if(r.error){ toast('⚠ Not saved: ' + r.error.message, 'error'); return; }
+  _mk.saved = await _mkLoadSaved();
+  _mk.savingName = false;
+  _mkSet.list = name;
+  _mkPaintSaved(); _mkPaintQuick();
+  toast('Saved "' + name + '". It is up top whenever you open Marketing.');
+}
+function mkSavedUse(id){
+  var v = _mk.saved.filter(function(x){ return x.id === id; })[0], k = v.settings;
+  var s = _mkDefaults();
+  Object.keys(k).forEach(function(key){ s[key] = JSON.parse(JSON.stringify(k[key])); });
+  if(k.preset){
+    var p = MK_PRESETS.filter(function(x){ return x.k === k.preset; })[0];
+    s.months = p.months ? _mkLastN(p.months) : null;
+  }
+  s.list = v.name; s.showPeople = _mkSet.showPeople;
+  _mkSet = s;
+  _mkPaintAll(); mkRecount();
+}
+async function mkSavedDelete(id){
+  var v = _mk.saved.filter(function(x){ return x.id === id; })[0];
+  if(!confirm('Delete the saved list "' + v.name + '"? Past exports made with it stay in the history.')) return;
+  var r = await db.from('marketing_saved_lists').delete().eq('id', id);
+  if(r.error){ toast('⚠ Not deleted: ' + r.error.message, 'error'); return; }
+  _mk.saved = await _mkLoadSaved();
+  _mkPaintSaved();
+}
+
 function mkField(k){ _mkSet.fields[k] = !_mkSet.fields[k]; _mkPaintFields(); _mkPaintBar(_mk.result); }
 function mkOnlyNew(on){ _mkSet.onlyNew = on; _mkChanged(); }
 function mkDest(mailchimp){ _mkSet.forMailchimp = mailchimp; _mkPaintBar(_mk.result); }
@@ -681,6 +857,8 @@ async function mkExport(){
       winback: s.winback, winbackBefore: s.winback ? _mkWinbackCutoff() : null,
       types: MK_TYPES.filter(function(t){ return s.types[t.k]; }).map(function(t){ return t.k; }),
       lo: s.lo, hi: s.hi,
+      services: MK_SERVICES.filter(function(v){ return s.services[v.k]; }).map(function(v){ return v.k; }),
+      towns: s.towns, skipUpcoming: s.skipUpcoming,
       onlyNew: s.onlyNew, blacklisted: s.blacklisted
     },
     fields: fields,
