@@ -392,15 +392,231 @@ var CSS = ''
 + '@media (prefers-reduced-motion:reduce){.dm-pin.pop,.dm-pin.un,.dm-stop.new,.dm-stamp,.dm-delta,.dm-menu{animation-duration:.01s;animation-iteration-count:1}}';
 
 // ─── the page ───
+// ─── the look (Jake 2026-12-18): the Dashboard's green band over a light sheet of
+// white cards, three numbered steps a first-day office person can follow without being
+// shown. Green is "do this", orange "needs a look", each driver keeps one colour. ───
+var SKIN = ''
++ '.dm{--ink:#0d1611;--ink2:#68766d;--faint:#9aa69e;--hair:#e6ebe7;--hair2:#f0f3f1;--go:#16833f;--go5:#22a352;--g1:#e8f6ed;--g0:#f3faf5;--o6:#e8590c;--o1:#fff1e6;'
++ '--f:Geist,Inter,system-ui,sans-serif;--mono:"Geist Mono",ui-monospace,Menlo,monospace;--sh:0 1px 1px rgba(13,22,17,.04),0 8px 20px -8px rgba(13,22,17,.12),0 28px 56px -28px rgba(13,22,17,.22);'
++ 'display:block;padding:0;gap:0;border-radius:28px;overflow:clip;background:#eef2ef;color:var(--ink);font-family:var(--f);box-shadow:0 30px 60px -36px rgba(13,22,17,.45)}'
++ '.dm,.dm button,.dm input{font-family:var(--f)}'
+// the band
++ '.dm-band{position:relative;padding:28px 36px 132px;color:#fff;background:radial-gradient(900px 300px at 82% 0%,rgba(60,207,110,.26),transparent 60%),linear-gradient(180deg,#05220f 0%,#0a3a1f 55%,#125c31 100%)}'
++ '.dm-band::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:120px;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 1440 120%27 preserveAspectRatio=%27none%27%3E%3Cpath d=%27M0 50C180 14 340 22 520 42s340 38 520 0 260-38 400-12V120H0Z%27 fill=%27%2314683a%27 opacity=%27.55%27/%3E%3Cpath d=%27M0 78c220-30 420-18 640-4s380 26 580-6 160-18 220-10V120H0Z%27 fill=%27%231b7a44%27 opacity=%27.7%27/%3E%3Cpath d=%27M0 104c260-18 520-12 760-4s440 16 680-4V120H0Z%27 fill=%27%23eef2ef%27/%3E%3C/svg%3E") bottom/100% 100% no-repeat}'
++ '.dm .dm-top{position:relative;z-index:2;display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap}'
++ '.dm-eyebrow{display:flex;align-items:center;gap:9px;font-size:12px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:#86e0a6}'
++ '.dm-eyebrow i{width:6px;height:6px;border-radius:50%;background:#3ccf6e;box-shadow:0 0 0 4px rgba(60,207,110,.18)}'
++ '.dm-title{display:flex;align-items:center;gap:12px;margin-top:9px;flex-wrap:wrap}'
++ '.dm-title h1{margin:0 4px;font:700 42px/1.02 var(--f);letter-spacing:-.045em;color:#fff;text-shadow:none}'
++ '.dm-nav{width:38px;height:38px;border:0;border-radius:50%;cursor:pointer;background:rgba(255,255,255,.08);color:#d9f3e2;font-size:19px;line-height:1;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}'
++ '.dm-nav:hover{background:rgba(255,255,255,.16)}'
++ '.dm-rel{font-size:12px;font-weight:700;padding:5px 10px;border-radius:999px;background:rgba(60,207,110,.16);color:#9ff0bb;box-shadow:inset 0 0 0 1px rgba(60,207,110,.35)}'
++ '.dm .dm-top-r{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}'
++ '.dm .dm-ghost{height:38px;padding:0 14px;border-radius:12px;font-weight:600;font-size:13px;color:#dff3e6;background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 1px rgba(255,255,255,.10)}'
++ '.dm .dm-ghost:hover{background:rgba(255,255,255,.14)}.dm .dm-ghost:active{transform:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.10)}'
++ '.dm .dm-ghost b{width:auto;height:auto;background:none;font-size:14px}'
++ '.dm .dm-ghost.on{background:#dff7e7;color:#0b3a1d}'
++ '.dm .dm-panel{position:relative;z-index:2;display:flex;flex-direction:row;align-items:flex-end;gap:10px;flex-wrap:wrap;margin-top:22px;padding:0;border-radius:0;background:none;box-shadow:none}'
++ '.dm-stat{min-width:112px;padding:11px 16px 10px;border-radius:16px;background:linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,.05));box-shadow:inset 0 1px 0 rgba(255,255,255,.14),inset 0 0 0 1px rgba(255,255,255,.07),0 12px 26px -16px rgba(0,0,0,.6)}'
++ '.dm-stat b{display:block;font-size:24px;font-weight:700;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums}'
++ '.dm-stat span{font-size:12px;color:#b5dcc3;font-weight:500}'
++ '.dm-stat.hot{box-shadow:inset 0 1px 0 rgba(255,255,255,.14),inset 0 0 0 1px rgba(255,160,100,.4),0 12px 26px -16px rgba(0,0,0,.6)}.dm-stat.hot b{color:#ffb27a}'
++ '.dm-stat.ok b{color:#8ff0b0}'
++ '.dm .dm-go{margin-left:auto;width:auto;display:flex;align-items:center;gap:14px;text-align:left;padding:12px 14px 12px 20px;border-radius:18px;color:#04210f;font-size:16px;font-weight:700;letter-spacing:-.01em;'
++ 'background:linear-gradient(180deg,#5ae38a,#30c463);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),inset 0 -2px 0 rgba(0,0,0,.12),0 18px 36px -14px rgba(48,209,99,.75)}'
++ '.dm .dm-go:hover{filter:brightness(1.04)}.dm .dm-go:active{transform:translateY(1px);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 8px 18px -10px rgba(48,209,99,.75)}'
++ '.dm .dm-go small{display:block;font-size:12px;font-weight:500;opacity:.72;margin-top:2px;color:inherit}'
++ '.dm .dm-go .arr{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:11px;background:rgba(4,33,15,.12);font-size:16px}'
++ '.dm .dm-go.calm{color:#eafff1;background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)}.dm .dm-go.calm small{color:#b5dcc3;opacity:1}.dm .dm-go.calm .arr{background:rgba(255,255,255,.10)}'
++ '.dm .dm-go[disabled]{opacity:.7;cursor:default}'
+// the sheet: two columns of cards pulled up over the band
++ '.dm-sheet{position:relative;z-index:3;display:grid;grid-template-columns:minmax(0,1fr) minmax(380px,500px);gap:22px;align-items:start;padding:0 36px 40px;margin-top:-104px}'
++ '.dm-colL,.dm-colR{display:flex;flex-direction:column;gap:18px;min-width:0}'
++ '.dm-card{position:relative;padding:20px 22px;border-radius:24px;background:#fff;box-shadow:var(--sh),inset 0 0 0 1px rgba(13,22,17,.04)}'
++ '.dm-sh{display:flex;align-items:center;gap:14px}'
++ '.dm-sh h2{margin:0;font-size:18px;font-weight:700;letter-spacing:-.02em;color:var(--ink)}'
++ '.dm-sh p{margin:2px 0 0;font-size:13.5px;color:var(--ink2)}'
++ '.dm-sh .r{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}'
++ '.dm-chip{font-size:12px;font-weight:600;padding:6px 10px;border-radius:999px;background:var(--hair2);color:#2b3a31}'
++ '.dm-step{flex:none;width:30px;height:30px;border-radius:10px;display:grid;place-items:center;font-size:13px;font-weight:700;background:var(--hair2);color:#2b3a31;box-shadow:inset 0 0 0 1px var(--hair)}'
++ '.dm-step.todo{background:var(--o1);color:var(--o6);box-shadow:inset 0 0 0 1px #ffd9bd}'
++ '.dm-step.done{background:var(--g1);color:var(--go);box-shadow:inset 0 0 0 1px #bfe6cc}'
++ '.dm-sh3{padding:4px 4px 0}'
+// Haul
++ '.dm-haulc{display:flex;align-items:center;gap:18px;padding:16px 24px 16px 16px}'
++ '.dm-haulc .dm-gslot{position:relative;left:auto;top:auto;flex:none;width:86px;height:86px;border-radius:24px;align-items:flex-end;background:radial-gradient(circle at 50% 40%,#eaf7ef,#d6eedf);box-shadow:inset 0 -6px 12px rgba(22,131,63,.08)}'
++ '.dm-haulc .dm-gslot img{height:76px}'
++ '.dm-say2 .who{font-size:12px;font-weight:600;color:var(--go)}'
++ '.dm-say2 p{margin:3px 0 0;font-size:18.5px;line-height:1.35;font-weight:600;letter-spacing:-.015em;color:var(--ink)}'
++ '.dm-say2 p b{font-weight:700}.dm-say2 p b.o{color:var(--o6)}'
++ '.dm-say2 small{display:block;margin-top:6px;font-size:13.5px;color:var(--ink2)}'
++ '.dm-say2 button{margin-left:8px;border:0;border-radius:10px;padding:6px 12px;font-weight:650;font-size:13px;cursor:pointer;color:#04210f;background:linear-gradient(180deg,#5ae38a,#30c463);vertical-align:2px}'
+// step 1: who is driving
++ '.dm .dm-work{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}'
++ '.dm .dm-work button{display:inline-flex;align-items:center;gap:10px;padding:7px 12px 7px 7px;border-radius:16px;font-size:14.5px;font-weight:600;color:var(--ink2);background:#fff;box-shadow:inset 0 0 0 1.5px var(--hair)}'
++ '.dm .dm-work button.on{color:var(--ink);background:var(--g0);box-shadow:inset 0 0 0 1.5px #bfe6cc}'
++ '.dm .dm-work button small{font-size:11.5px;font-weight:600;color:var(--o6)}'
++ '.dm-av{flex:none;display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--c);color:#fff;font-size:13px;font-weight:700;box-shadow:inset 0 -2px 0 rgba(0,0,0,.15),0 2px 6px -2px rgba(0,0,0,.3)}'
++ '.dm-work button:not(.on) .dm-av{filter:grayscale(1);opacity:.55}'
++ '.dm-ck{flex:none;display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;font-size:11px;color:var(--faint);box-shadow:inset 0 0 0 1.5px #cfd8d2}'
++ '.dm-work button.on .dm-ck{background:var(--go);color:#fff;box-shadow:none}'
+// things to check: a quiet amber card, green outline fixes
++ '.dm .dm-notes{gap:18px}'
++ '.dm .dm-todo{padding:16px 18px;border-radius:20px;background:linear-gradient(180deg,#fffaf2,#fff5e6);box-shadow:inset 0 0 0 1px #f5e1c2,0 1px 2px rgba(13,22,17,.05)}'
++ '.dm .dm-todo>h4{margin:0 0 10px;font:700 15px/1.2 var(--f);color:#4a3415;gap:10px}'
++ '.dm .dm-todo>h4 .n{min-width:24px;height:24px;font:700 12.5px/1 var(--f);background:#ffe1bd;color:#9a4a00;box-shadow:none}'
++ '.dm .dm-todo>h4 small{font:500 12.5px var(--f);color:#8a6a42}'
++ '.dm .dm-tlist{grid-template-columns:1fr;gap:8px}'
++ '.dm .dm-ti{gap:14px;padding:12px 12px 12px 16px;border-radius:14px;background:#fff;box-shadow:inset 0 0 0 1px #f3e2c8}'
++ '.dm .dm-ti.bad{box-shadow:inset 3px 0 0 #dc2626,inset 0 0 0 1px #f3d2c8}.dm .dm-ti.info{box-shadow:inset 0 0 0 1px var(--hair)}'
++ '.dm .dm-ti>span b{font-weight:650;font-size:14px}.dm .dm-ti>span small{color:var(--ink2);font-size:12.5px;margin-top:2px}'
++ '.dm .dm-fix{max-width:300px;padding:9px 13px;border-radius:12px;font-weight:650;font-size:13px;color:#0f5f2e;background:var(--g0);box-shadow:inset 0 0 0 1.5px #9fd9b4}'
++ '.dm .dm-fix:hover{background:var(--g1)}.dm .dm-fix:active{transform:translateY(1px);box-shadow:inset 0 0 0 1.5px #9fd9b4}'
++ '.dm .dm-fix small{color:#4d7a5e;font-weight:500;font-family:var(--mono);font-size:11px;letter-spacing:-.02em}.dm .dm-fix small em{color:var(--o6);font-weight:600}'
++ '.dm .dm-note,.dm .dp-banner{border-radius:22px;background:#fff;box-shadow:var(--sh)}'
++ '.dm .dp-banner{box-shadow:inset 4px 0 0 #30c463,var(--sh)}'
++ '.dm .dp-use{color:#04210f;background:linear-gradient(180deg,#5ae38a,#30c463);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 10px 22px -10px rgba(48,209,99,.8)}'
++ '.dm .dp-cancel{background:#fff;box-shadow:inset 0 0 0 1.5px var(--hair)}'
++ '.dm .dp-card{box-shadow:inset 0 0 0 1.5px var(--hair)}.dm .dp-card.on{background:var(--g0);box-shadow:inset 0 0 0 2px var(--go5),0 10px 20px -12px rgba(34,163,82,.6)}'
++ '.dm .dm-hgrid h5{color:var(--go);letter-spacing:.06em}'
+// step 2: the stops that need a driver
++ '.dm .dm-lane.need{display:block;min-height:0;padding:20px 22px;border-radius:24px;background:#fff;box-shadow:var(--sh),inset 0 0 0 1px rgba(13,22,17,.04)}'
++ '.dm .dm-lane.need.dm-over{background:#fff8f0;box-shadow:inset 0 0 0 2px #fb923c,var(--sh);transform:none}'
++ '.dm .dm-nh{position:relative;top:auto;padding:0;border-radius:0;background:none;box-shadow:none;color:var(--ink)}'
++ '.dm .dm-nh .dm-nguy{float:none;margin:0 0 0 auto;height:54px}'
++ '.dm .dm-nstops{display:flex;flex-direction:column;gap:0;margin-top:14px}'
++ '.dm-wait{padding:14px 0;border-top:1px solid var(--hair2)}'
++ '.dm-wait:first-child{border-top:0;padding-top:4px}'
++ '.dm-wait.solo{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center}'
++ '.dm-wait.solo .dm-stop{padding:0;background:none;box-shadow:none}'
++ '.dm-wait.unitw{padding:14px 0}'
++ '.dm-give{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap}'
++ '.dm-give>small{font-size:11px;font-weight:600;color:var(--faint);letter-spacing:.07em;text-transform:uppercase}'
++ '.dm-give>div{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}'
++ '.dm-gv{position:relative;display:flex;align-items:center;gap:9px;min-width:118px;padding:8px 12px 8px 8px;border:0;border-radius:14px;text-align:left;cursor:pointer;background:#fff;box-shadow:inset 0 0 0 1.5px var(--hair),0 1px 2px rgba(13,22,17,.05);transition:transform .12s,box-shadow .12s}'
++ '.dm-gv:hover{transform:translateY(-1px);box-shadow:inset 0 0 0 1.5px var(--c),0 8px 16px -10px rgba(13,22,17,.35)}'
++ '.dm-gv:active{transform:translateY(0)}'
++ '.dm-gv .dm-av{width:26px;height:26px;font-size:11.5px}'
++ '.dm-gv>span:last-child{display:block;min-width:0}'
++ '.dm-gv b{display:block;font-size:13.5px;font-weight:650;color:var(--ink)}'
++ '.dm-gv em{display:block;font-style:normal;font-family:var(--mono);font-size:11px;letter-spacing:-.02em;color:var(--ink2);margin-top:1px;white-space:nowrap}'
++ '.dm-gv.best{background:var(--g0);box-shadow:inset 0 0 0 2px var(--go5),0 8px 18px -10px rgba(34,163,82,.6)}'
++ '.dm-gv.best em{color:#11592f}'
++ '.dm-gv.best::before{content:"Best fit";position:absolute;top:-9px;right:10px;font-size:10px;font-weight:700;padding:2px 7px;border-radius:999px;background:var(--go);color:#fff;font-family:var(--f);letter-spacing:.01em}'
++ '.dm-gv.warn em{color:var(--o6)}'
++ '.dm-gv[disabled]{cursor:not-allowed;opacity:.45;transform:none;box-shadow:inset 0 0 0 1.5px var(--hair2)}.dm-gv[disabled] .dm-av{filter:grayscale(1)}'
+// stop cards: flat rows on white
++ '.dm .dm-stop{grid-template-columns:52px minmax(0,1fr);column-gap:14px;row-gap:6px;padding:10px 12px 10px 10px;border-radius:16px;background:#fff;color:var(--ink);box-shadow:inset 0 0 0 1px var(--hair);cursor:pointer}'
++ '.dm .dm-stop:hover,.dm .dm-stop:focus-visible,.dm .dm-stop.hot{transform:none;background:#f7faf8;box-shadow:inset 0 0 0 1.5px #9fd9b4}'
++ '.dm .dm-wait.solo .dm-stop:hover,.dm .dm-wait.solo .dm-stop.hot{background:none;box-shadow:none}'
++ '.dm .dm-wait.solo .dm-stop:hover .dm-addr{color:var(--go)}'
++ '.dm .dm-stop.plan{box-shadow:inset 0 0 0 2px #fdba74}'
++ '.dm .dm-stop>.dm-size,.dm .dm-mh .dm-size,.dm .dm-hgrid .dm-size{width:52px;height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;border-radius:15px;color:var(--ink);font:700 21px/1 var(--f);letter-spacing:-.04em;background:linear-gradient(180deg,#fbfcfb,#eef3ef)!important;box-shadow:inset 0 0 0 1px var(--hair),inset 0 -3px 0 rgba(13,22,17,.04)}'
++ '.dm .dm-stop>.dm-size small,.dm .dm-mh .dm-size small{font:700 9px var(--f);letter-spacing:.08em;color:var(--faint);margin-top:3px;opacity:1}'
++ '.dm .dm-hgrid .dm-size{display:inline-flex;width:34px;height:28px;font-size:15px;border-radius:9px}'
++ '.dm .dm-sr1{gap:8px;font-size:12.5px;color:var(--ink2);font-weight:500}'
++ '.dm .dm-time{font-family:var(--mono);font-size:13px;font-weight:600;letter-spacing:-.02em}'
++ '.dm .dm-leg{gap:4px;padding:3px 8px 3px 6px;border-radius:7px;font-size:11.5px;font-weight:700;box-shadow:none}'
++ '.dm .dm-leg.drop{background:var(--g1);color:#11592f}.dm .dm-leg.pick{background:#eef1f6;color:#3d4a63}'
++ '.dm .dm-ctown{margin-left:0;font-size:12.5px;font-weight:500;color:var(--ink2);text-transform:none;letter-spacing:0}'
++ '.dm .dm-addr{margin-top:4px;font-size:16.5px;font-weight:650;letter-spacing:-.02em}'
++ '.dm .dm-tags{grid-column:2/-1;gap:6px}'
++ '.dm .dm-t{border-radius:7px;font-size:12px;font-weight:600;padding:3px 8px;background:var(--hair2);color:#2b3a31;box-shadow:none}'
++ '.dm .dm-t.appt,.dm .dm-t.warn{background:var(--o1);color:var(--o6)}'
++ '.dm .dm-t.plan{background:#fff4e8;color:#b45309;box-shadow:inset 0 0 0 1px #fcd9b0}'
++ '.dm .dm-t.guess{background:#fdf6e3;color:#8a6a1c}'
+// stops that go together
++ '.dm .dm-unit{gap:0;padding:4px 16px 4px;border-radius:20px;background:linear-gradient(180deg,#f7faf8,#f2f6f3);box-shadow:inset 0 0 0 1px var(--hair);cursor:grab}'
++ '.dm .dm-unit .dm-stop{padding:12px 0;border-radius:0;background:none;box-shadow:none;border-top:1px solid #e9eeea}'
++ '.dm .dm-unit .dm-stop:hover,.dm .dm-unit .dm-stop.hot{background:none;box-shadow:none}.dm .dm-unit .dm-stop:hover .dm-addr{color:var(--go)}'
++ '.dm .dm-unit .dm-stop>.dm-size{background:#fff!important}'
++ '.dm .dm-unit .dm-uh{gap:10px;padding:12px 0 8px;color:var(--ink);font-size:13.5px;font-weight:700;letter-spacing:0;text-transform:none}'
++ '.dm .dm-unit .dm-uh small{display:inline;margin-left:6px;font-size:13px;font-weight:500;color:var(--ink2)}'
++ '.dm .dm-uh>span:nth-child(2){flex:1;min-width:0}'
++ '.dm .dm-nest{width:30px;height:20px;filter:none}'
++ '.dm .dm-uicon{width:28px;height:28px;border-radius:9px;background:var(--g1);color:var(--go);font-size:14px}'
++ '.dm .dm-ubtn{padding:6px 11px;border-radius:10px;font-weight:600;font-size:12px;color:#2b3a31;background:#fff;box-shadow:inset 0 0 0 1.5px var(--hair)}'
++ '.dm .dm-ubtn:hover{background:var(--hair2)}.dm .dm-ubtn.lnk{color:var(--go);background:none;box-shadow:none}'
++ '.dm .dm-unitw .dm-give{padding:12px 0 0}'
++ '.dm .dm-unit.stack,.dm .dm-unit.swap{background:linear-gradient(180deg,#f7faf8,#f2f6f3);box-shadow:inset 0 0 0 1px var(--hair)}'
+// dump and yard trips: small grey lines
++ '.dm .dm-trip{gap:10px;padding:5px 0 5px 12px;font-size:12px;color:var(--faint)}'
++ '.dm .dm-trip::before{left:36px;top:0;bottom:0;border-left:1.5px dashed #d5ddd8}'
++ '.dm .dm-trip i{width:46px;padding:4px 0;font:700 9px/1 var(--f);letter-spacing:.08em;color:#fff;box-shadow:0 0 0 3px #fff}'
++ '.dm .dm-trip i.dump{background:#a8a29e}.dm .dm-trip i.yard{background:#4fb879}'
++ '.dm .dm-trip .t{font-family:var(--mono);font-weight:600;color:#7b877f;letter-spacing:-.02em}'
++ '.dm .dm-trip.home{color:var(--ink2);font-weight:600}'
++ '.dm .dm-unit .dm-trip i{box-shadow:0 0 0 3px #f4f8f5}'
+// step 3: each driver's day, one card each
++ '.dm .dm-board{display:flex;flex-direction:column;gap:16px;padding:0}'
++ '.dm .dm-lane{gap:12px;min-height:0;padding:18px 18px 16px;border-radius:24px;background:#fff;box-shadow:var(--sh),inset 0 0 0 1px rgba(13,22,17,.04)}'
++ '.dm .dm-lane.dm-over{background:var(--g0);box-shadow:inset 0 0 0 2px var(--go5),var(--sh);transform:none}'
++ '.dm .dm-lane.dim{opacity:.55}'
++ '.dm .dm-lane.on{box-shadow:inset 0 0 0 2px var(--c),var(--sh)}'
++ '.dm .dm-lh{position:relative;top:auto;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:var(--ink)}'
++ '.dm .dm-lane.on .dm-lh{box-shadow:none}'
++ '.dm .dm-lh .dm-gslot{left:0;top:0;width:66px;height:54px;border-radius:16px;overflow:hidden;align-items:flex-end;background:radial-gradient(circle at 50% 95%,color-mix(in srgb,var(--c) 26%,transparent),color-mix(in srgb,var(--c) 6%,transparent) 72%)}'
++ '.dm .dm-lh .dm-gslot::before{display:none}'
++ '.dm .dm-lh .dm-gslot img{height:44px;margin-bottom:3px}'
++ '.dm .dm-lhtop{min-height:54px;padding-left:80px}'
++ '.dm .dm-lname{flex-direction:row;align-items:flex-start;justify-content:space-between;gap:10px}'
++ '.dm .dm-lname>b{display:flex;align-items:center;gap:8px;font:700 17px/1.2 var(--f);letter-spacing:-.02em}'
++ '.dm .dm-lname>b::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--c)}'
++ '.dm .dm-hrs{flex-direction:column;align-items:flex-end}'
++ '.dm .dm-hrs b{font:700 26px/1 var(--f);letter-spacing:-.045em}'
++ '.dm .dm-hrs small{font-size:11.5px;font-weight:500;color:var(--faint);margin-top:3px}'
++ '.dm .dm-lsub{font-size:12.5px;font-weight:500;margin-top:2px}'
++ '.dm .dm-when{font-size:12.5px;margin-top:3px}'
++ '.dm .dm-trk{height:8px;border-radius:9px;background:var(--hair2);box-shadow:inset 0 1px 1px rgba(0,0,0,.05)}'
++ '.dm .dm-trk .hr{display:none}'
++ '.dm .dm-trk .run{top:0;bottom:0;border-radius:9px;background:var(--c)!important;box-shadow:none}'
++ '.dm .dm-trk .st{width:6px;height:6px;margin:-3px 0 0 -3px;background:#fff;box-shadow:none}'
++ '.dm .dm-trk .ten{top:-3px;bottom:-3px;border-left:1.5px dashed #f0b58a}'
++ '.dm .dm-ticks{font-family:var(--mono);font-size:10.5px;font-weight:500;color:var(--faint);margin-top:4px}'
++ '.dm .dm-slbl{font-size:11.5px;font-weight:500;color:var(--faint);margin-top:3px}.dm .dm-slbl b{color:var(--ink2);font-weight:600}.dm .dm-slbl em{color:#c98a5a;font-weight:500}'
++ '.dm .dm-lacts{gap:8px;margin-top:12px}'
++ '.dm .dm-pill{height:32px;padding:0 12px;border-radius:10px;font-weight:600;font-size:12.5px;box-shadow:none}'
++ '.dm .dm-pill.play{background:var(--g1);color:#11592f}.dm .dm-pill.play:active{transform:none}'
++ '.dm .dm-pill.gm{background:var(--hair2);color:#2b3a31}'
++ '.dm .dm-pill.fold{background:#fdf6e8;color:#7a5a1c;box-shadow:none}.dm .dm-pill.fold.all{background:var(--g1);color:#11592f}'
++ '.dm .dm-pill.miss{background:var(--o1);color:var(--o6);box-shadow:none}'
++ '.dm .dm-stops{gap:6px;padding-top:12px;border-top:1px solid var(--hair2)}'
++ '.dm .dm-lane:not(.need) .dm-stop{grid-template-columns:44px minmax(0,1fr);padding:8px 10px 8px 8px;border-radius:14px}'
++ '.dm .dm-lane:not(.need) .dm-stop>.dm-size{width:44px;height:44px;font-size:18px;border-radius:12px}'
++ '.dm .dm-lane:not(.need) .dm-addr{font-size:14.5px}'
++ '.dm .dm-lane:not(.need) .dm-unit{padding:2px 12px}'
++ '.dm .dm-lane:not(.need) .dm-unit .dm-stop{padding:9px 0}'
++ '.dm .dm-lane:not(.need) .dm-uh{font-size:12.5px;padding:10px 0 4px}.dm .dm-lane:not(.need) .dm-uh small{display:none}'
++ '.dm .dm-empty{border:1.5px dashed #d5ddd8;color:var(--ink2);border-radius:16px;padding:20px 16px}'
++ '.dm .dm-lnote{background:var(--o1);color:#9a4a00;box-shadow:none;font-weight:500}'
++ '.dm .dm-delta{top:-12px}'
++ '.dm.dragging .dm-pv:not(:empty){position:static;margin-top:10px;background:var(--ink);box-shadow:none;border-radius:12px}'
+// the map card
++ '.dm-mapcard{padding:14px}'
++ '.dm-mh2{display:flex;align-items:center;gap:10px;padding:4px 6px 12px;flex-wrap:wrap}'
++ '.dm-mh2>b{font-size:15px;font-weight:700}'
++ '.dm .dm-key{position:static;margin-left:auto;display:flex;flex-direction:row;align-items:center;flex-wrap:wrap;gap:4px 12px;padding:0;background:none;box-shadow:none;backdrop-filter:none;font-size:12px;font-weight:600;color:var(--ink2)}'
++ '.dm .dm-key span{display:inline-flex;align-items:center;gap:5px;color:var(--ink2)}'
++ '.dm .dm-key i{display:inline-block;width:8px;height:8px;border:0;border-radius:50%}'
++ '.dm .dm-key{max-width:none;pointer-events:auto;justify-content:flex-end}'
++ '.dm .dm-mapc{min-height:0;height:380px;border-radius:16px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.2)}'
++ '.dm .dm-map{position:absolute;inset:0}'
++ '.dm .dm-hint{display:none}.dm .dm-hint.on{display:block;top:12px;left:12px;right:auto;bottom:auto;max-width:300px}'
++ '.dm.nomap .dm-mapcard{display:none}'
+// the board stacks on a narrow screen
++ '@media (max-width:1100px){.dm-sheet{grid-template-columns:1fr}.dm-band{padding-bottom:120px}}'
++ '@media (max-width:760px){.dm-wait.solo{grid-template-columns:1fr}.dm-give{justify-content:flex-start}.dm-title h1{font-size:30px}}';
+
 function buildRoot(){
-  var st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
+  var st = document.createElement('style'); st.textContent = CSS + SKIN; document.head.appendChild(st);
   var r = document.createElement('div');
   r.className = 'dm';
-  r.innerHTML = '<div class="dm-top"></div>'
-    + '<div class="dm-hero"><section class="dm-mapc"><div class="dm-map"></div><div class="dm-hint"></div><div class="dm-key"></div><div class="dm-play" hidden></div></section>'
-    + '<aside class="dm-panel"></aside></div>'
-    + '<div class="dm-notes"></div>'
-    + '<div class="dm-board" data-tour="dispatch-lanes"></div><canvas class="dm-fx" aria-hidden="true"></canvas>';
+  r.innerHTML = '<header class="dm-band"><div class="dm-top"></div><div class="dm-panel" data-tour="dispatch-summary"></div></header>'
+    + '<div class="dm-sheet"><div class="dm-colL"><div class="dm-card dm-haulc"></div><section class="dm-card dm-s1"></section><div class="dm-notes"></div><div class="dm-needbox"></div></div>'
+    + '<div class="dm-colR"><section class="dm-card dm-mapcard"><div class="dm-mh2"><b>Today on the map</b><div class="dm-key"></div></div>'
+    + '<section class="dm-mapc"><div class="dm-map"></div><div class="dm-hint"></div><div class="dm-play" hidden></div></section></section>'
+    + '<div class="dm-sh dm-sh3"><span class="dm-step">3</span><div><h2>Each driver&rsquo;s day</h2><p>In driving order, dump and yard trips included. Click a name to show only that run on the map.</p></div></div>'
+    + '<div class="dm-board" data-tour="dispatch-lanes"></div></div></div><canvas class="dm-fx" aria-hidden="true"></canvas>';
   r.addEventListener('click', onClick);
   r.addEventListener('keydown', function(e){
     if(e.key === 'Escape' && S.menu){ closeMenu(); return; }
@@ -411,7 +627,7 @@ function buildRoot(){
   r.addEventListener('mouseover', function(e){
     if(!e.target.closest) return;
     var el = e.target.closest('[data-job]'); hot(el ? el.dataset.job : null);
-    var ln = S.drag ? null : e.target.closest('.dm-lane[data-drop],.dm-days [data-focus]');
+    var ln = S.drag ? null : e.target.closest('.dm-lane[data-drop]');
     lightRun(ln ? (ln.dataset.drop || ln.dataset.focus || null) : null);
   });
   r.addEventListener('mouseleave', function(){ lightRun(null); });
@@ -439,7 +655,6 @@ function buildRoot(){
     e.preventDefault();
     give(id, t.dataset.drop, true);
   });
-  r.querySelector('.dm-board').addEventListener('scroll', function(){ closeMenu(); kick(); });
   window.addEventListener('resize', kick);
   window.addEventListener('scroll', kick, {passive: true});
   document.addEventListener('mousedown', function(e){ if(S.menu && !e.target.closest('.dm-menu')) closeMenu(); });
@@ -488,17 +703,16 @@ function endDrag(){
 }
 
 function drawTop(){
-  var d = dayLabel();
-  S.root.querySelector('.dm-top').innerHTML = '<h1>Dispatch</h1>'
-    + '<div class="dm-day"><button onclick="dispatchShiftDate(-1)" title="Previous day" aria-label="Previous day">&lsaquo;</button>'
-    + '<span>' + d.long + (d.rel ? '<small>' + d.rel + '</small>' : '') + '</span>'
-    + '<button onclick="dispatchShiftDate(1)" title="Next day" aria-label="Next day">&rsaquo;</button></div>'
-    + (d.today ? '' : '<button class="dm-ghost" onclick="_dispatchDate=null;renderDispatch()">Back to today</button>')
-    + '<div class="dm-haul"><span class="dm-gslot" data-guy="' + GUIDE + '">' + mascotHTML('wheel', 84) + '</span><div class="dm-say" aria-live="polite"><span class="lbl">Haul says</span>' + haulSays() + '</div></div>'
+  var d = dayLabel(), full = new Date(S.ctx.date + 'T00:00:00').toLocaleDateString('en-CA', {weekday: 'long', month: 'long', day: 'numeric'});
+  S.root.querySelector('.dm-top').innerHTML = '<div><div class="dm-eyebrow"><i></i>Dispatch</div>'
+    + '<div class="dm-title"><button class="dm-nav" onclick="dispatchShiftDate(-1)" title="Previous day" aria-label="Previous day">&lsaquo;</button><h1>' + full + '</h1>'
+    + '<button class="dm-nav" onclick="dispatchShiftDate(1)" title="Next day" aria-label="Next day">&rsaquo;</button>'
+    + (d.rel ? '<span class="dm-rel">' + d.rel + '</span>' : '')
+    + (d.today ? '' : '<button class="dm-ghost" onclick="_dispatchDate=null;renderDispatch()">Back to today</button>') + '</div></div>'
     + '<span class="dm-top-r">'
-    + '<button class="dm-ghost" data-mapt title="' + (S.mapOpen ? 'Fold the map away to make room for the board' : 'Show the map again') + '">' + (S.mapOpen ? 'Hide the map' : 'Show the map') + '</button>'
-    + '<button class="dm-ghost" onclick="dispatchUndoLastChange()" title="Puts back the last driver change YOU made on this day. It shows what it will undo first."><b>&#8630;</b>Undo my last change</button>'
-    + '<button class="dm-ghost' + (S.help ? ' on' : '') + '" data-help data-tour="dispatch-combo-info" title="What the words and colours mean, and how the times are worked out"><b>?</b>How it works</button>'
+    + '<button class="dm-ghost" data-mapt title="' + (S.mapOpen ? 'Fold the map away' : 'Show the map again') + '">' + (S.mapOpen ? 'Hide the map' : 'Show the map') + '</button>'
+    + '<button class="dm-ghost" onclick="dispatchUndoLastChange()" title="Puts back the last driver change YOU made on this day. It shows what it will undo first."><b>&#8630;</b> Undo</button>'
+    + '<button class="dm-ghost' + (S.help ? ' on' : '') + '" data-help data-tour="dispatch-combo-info" title="What the words and colours mean, and how the times are worked out">How it works</button>'
     + '</span>';
 }
 // What to do next, in plain words: the one line Haul says.
@@ -510,63 +724,56 @@ function folderCount(){
 function haulSays(){
   var c = S.ctx, d = dayLabel(), un = c.unassigned.length, todo = S.todo.items.filter(function(i){ return i.lvl !== 'info'; }).length;
   if(!c.jobs.length) return 'No bin stops on ' + escHtml(d.long) + '. Use the arrows to look at another day.';
-  if(!c.laneIds.length) return 'Who is driving? Switch them on under <b>Working this day</b>, on the right.';
-  if(c.planning) return 'Here is an even day, drawn on the board. Click a plan to compare, then press <b class="o">Use Plan ' + _dispatchPreview.chosen + '</b>. Nothing saves until you do.';
-  if(un) return '<b class="o">' + plural(un, 'stop') + '</b> still ' + (un === 1 ? 'needs' : 'need') + ' a driver. Press <b class="o">Suggest a plan</b> and I will share them out evenly, or drag a stop onto a driver.';
-  if(todo) return 'Every stop has a driver. I found <b class="o">' + plural(todo, 'thing') + '</b> worth a look, just under the map. Each has a one-click fix.';
+  if(!c.laneIds.length) return 'Who is driving? Switch them on under <b>Who&rsquo;s driving</b>, just below.';
+  if(c.planning) return 'Here is an even day. Click a plan to compare, then press <b class="o">Use Plan ' + _dispatchPreview.chosen + '</b>. Nothing saves until you do.';
+  if(un) return '<b class="o">' + plural(un, 'stop') + ' ' + (un === 1 ? 'needs' : 'need') + ' a driver.</b> Press a driver&rsquo;s name next to each stop to give it to them.';
+  if(todo) return 'Every stop has a driver. I found <b class="o">' + plural(todo, 'thing') + '</b> worth a look in <b>Things to check</b>. Each has a one-click fix.';
   var f = folderCount();
   if(f.filed < f.total) return 'The day looks good. Tick each stop as its printed sheet goes in the driver&rsquo;s folder: <b>' + f.filed + ' of ' + f.total + '</b> so far.';
   return 'All set for ' + escHtml(d.long) + '! Every stop has a driver and every sheet is in its folder.<button type="button" data-playday>&#9654; Play the day</button>';
 }
 function workRow(){
-  var c = S.ctx, h = '<div class="dm-work" data-tour="dispatch-working"><span>Working this day</span>';
+  var c = S.ctx, h = '<div class="dm-work" data-tour="dispatch-working">';
   if(!crewMembers.length) return h + '<em>No crew members yet.</em></div>';
   crewMembers.forEach(function(m){
     var on = c.laneIds.indexOf(m.id) >= 0, busy = (c.byLane[m.id] || []).length;
     var cst = (typeof crewStatusForDate === 'function') ? crewStatusForDate(m.id, c.date) : {state: 'free', label: ''};
     var tip = busy ? escHtml(m.name) + ' has stops this day, so stays on. Move the stops first.' : (cst.state !== 'free' ? escHtml(cst.label || '') : 'Click to switch ' + escHtml(m.name) + (on ? ' off' : ' on') + ' for this day');
-    h += '<button class="' + (on ? 'on' : '') + '" data-work="' + m.id + '" style="--c:' + colOf(m) + '" title="' + tip + '" aria-pressed="' + on + '"><i></i>' + (on ? '&#10003; ' : '+ ') + escHtml(m.name)
-      + (cst.state === 'off' ? ' <small>off</small>' : cst.state === 'partial' ? ' <small>part day</small>' : '') + '</button>';
+    h += '<button class="' + (on ? 'on' : '') + '" data-work="' + m.id + '" style="--c:' + colOf(m) + '" title="' + tip + '" aria-pressed="' + on + '"><span class="dm-av">' + escHtml(m.name.charAt(0)) + '</span>' + escHtml(m.name)
+      + (cst.state === 'off' ? ' <small>off</small>' : cst.state === 'partial' ? ' <small>part day</small>' : '') + '<span class="dm-ck">' + (on ? '&#10003;' : '+') + '</span></button>';
   });
   return h + '</div>';
 }
 // Every working driver's day side by side; a row shows only that driver's run on the map.
-function dayBars(){
-  var ids = S.ctx.laneIds;
-  if(!ids.length) return '';
-  var h = '<div class="dm-days"><span>Each driver&rsquo;s day</span>';
-  ids.forEach(function(id){
-    var c = dispatchCrewById(id), sim = S.sims[id], span = sim ? Math.round(sim.endMins - sim.startMins) : 0;
-    var pct = Math.min(100, Math.round(span / DAY_MINS * 100));
-    h += '<button class="' + (S.picked === id ? 'on' : '') + '" data-focus="' + id + '" style="--c:' + colOf(c) + '" title="Show only ' + escHtml(c.name) + '&rsquo;s run on the map">'
-      + '<b>' + escHtml(c.name) + '</b><span><i style="width:' + pct + '%"></i></span><em class="' + (span > DAY_MINS ? 'bad' : '') + '">' + (sim ? dispatchFmtTotal(span) : 'free') + '</em></button>';
-  });
-  return h + '</div>';
-}
+
 // The day at a glance, and the one main action.
 function drawPanel(){
   var c = S.ctx, n = c.jobs.length, drops = c.jobs.filter(function(j){ return !j._isPickup; }).length, un = c.unassigned.length;
-  var h = '<div class="dm-sum" data-tour="dispatch-summary">';
-  if(!n) h += '<div class="dm-need ok"><b>0</b><span>No bin stops<small>Nothing to give out on this day</small></span></div>';
-  else if(un) h += '<div class="dm-need"><b>' + un + '</b><span>' + (un === 1 ? 'stop needs' : 'stops need') + ' a driver<small>Click one, or drag it onto a driver</small></span></div>';
-  else h += '<div class="dm-need ok"><b>&#10003;</b><span>Every stop has a driver<small>Drag a card to another column to move it</small></span></div>';
-  h += '<div class="dm-nums"><div class="dm-num"><b>' + n + '</b><small>' + (n === 1 ? 'stop' : 'stops') + '</small></div>'
-    + '<div class="dm-num"><b>' + drops + '</b><small>' + (drops === 1 ? 'drop' : 'drops') + '</small></div>'
-    + '<div class="dm-num"><b>' + (n - drops) + '</b><small>' + (n - drops === 1 ? 'pickup' : 'pickups') + '</small></div></div></div>';
+  var ends = c.laneIds.map(function(id){ return S.sims[id] ? S.sims[id].endMins : null; }).filter(function(x){ return x != null; });
+  var h = '<div class="dm-stat ' + (un ? 'hot' : n ? 'ok' : '') + '"><b>' + (n && !un ? '&#10003;' : un) + '</b><span>' + (un ? 'need a driver' : n ? 'all have a driver' : 'no stops') + '</span></div>'
+    + '<div class="dm-stat" title="' + plural(drops, 'drop') + ', ' + plural(n - drops, 'pickup') + '"><b>' + n + '</b><span>' + plural(drops, 'drop') + ' &middot; ' + plural(n - drops, 'pickup') + '</span></div>'
+    + '<div class="dm-stat"><b>' + c.laneIds.length + '</b><span>' + (c.laneIds.length === 1 ? 'driver on' : 'drivers on') + '</span></div>'
+    + '<div class="dm-stat"><b>' + (ends.length ? dispatchFmtClock(Math.max.apply(null, ends)).replace(/[ap]m$/, '') : '&ndash;') + '</b><span>last truck home</span></div>';
+  var tip = 'Gives every stop a driver: stops that go together stay on one truck, only ' + DISPATCH_BIG_TRUCK_DRIVER + ' gets a loaded 4 or 7 yd pickup, and the hours are shared out evenly. It shows the plan first; nothing saves until you press Use.';
   if(c.planning) h += '<button class="dm-go calm" disabled>A plan is on screen<small>Use it or cancel it, just below</small></button>';
-  else h += '<button class="dm-go' + (un ? '' : ' calm') + '" data-tour="dispatch-fill" onclick="dispatchMakePlans()" title="Works out an even day for the drivers who are working and shows it on the board. Nothing saves until you press Use.">Suggest a plan'
-    + '<small>' + (un ? 'For the ' + plural(un, 'stop') + ' with no driver. Nothing saves until you press Use.' : 'Even out the whole day. Nothing saves until you press Use.') + '</small></button>';
-  h += dayBars() + workRow();
+  else if(n && c.laneIds.length) h += '<button class="dm-go' + (un ? '' : ' calm') + '" data-tour="dispatch-fill" onclick="dispatchMakePlans()" title="' + tip + '"><span>' + (un ? 'Assign drivers for me' : 'Even out the day for me')
+    + '<small>You&rsquo;ll see the plan first. Nothing changes until you press Use.</small></span><span class="arr">&rarr;</span></button>';
   S.root.querySelector('.dm-panel').innerHTML = h;
+  // Haul, and step 1
+  S.root.querySelector('.dm-haulc').innerHTML = '<span class="dm-gslot" data-guy="' + GUIDE + '">' + mascotHTML('wheel', 76) + '</span>'
+    + '<div class="dm-say2" aria-live="polite"><div class="who">Haul</div><p>' + haulSays() + '</p>'
+    + (un && !c.planning && c.laneIds.length ? '<small>The green one is the best fit. Click a stop for more choices, and Undo takes back your last move.</small>' : '') + '</div>';
+  var on = c.laneIds.length;
+  S.root.querySelector('.dm-s1').innerHTML = '<div class="dm-sh"><span class="dm-step' + (on ? ' done' : ' todo') + '">1</span><div><h2>Who&rsquo;s driving today?</h2><p>Tap a name to switch them on or off for this day.</p></div></div>' + workRow();
 }
 function helpCard(){
   return '<div class="dm-note dm-help"><h4>How this page works</h4><div class="dm-hgrid">'
-    + '<div><h5>Give out a stop</h5>Click a stop, on the board or on the map, and pick a driver. The menu shows each driver&rsquo;s day before &rarr; after. Or drag the card onto a driver&rsquo;s column: while you drag, every column shows what the move does to that day. Drag it onto &ldquo;Needs a driver&rdquo; to take it off.</div>'
-    + '<div><h5>Suggest a plan</h5>Works out an even day for whoever is working (switch people on or off under <i>Working this day</i>). It shows on the board; nothing saves until you press Use. <i>Undo my last change</i> puts back the last driver change you made.</div>'
+    + '<div><h5>Give out a stop</h5>Press a driver&rsquo;s name next to a stop that needs one. Each name shows that driver&rsquo;s day before &rarr; after, and the green one is the best fit. Click a stop (in the list or on the map) for more: move only one stop of a group, stack two 14s, take it off a driver. You can also drag a stop onto a driver&rsquo;s day.</div>'
+    + '<div><h5>Assign drivers for me</h5>Gives every waiting stop to whoever is driving (switch people on or off under <i>Who&rsquo;s driving today</i>), keeping stops that go together on one truck and the hours even. It shows the plan first; nothing saves until you press Use. <i>Undo</i> puts back the last driver change you made.</div>'
     + '<div><h5>Times</h5>A truck carries one bin. After a pickup it goes to the <i>dump</i>; the empty bin then goes straight to the next drop if it is the same size, or back to the <i>yard</i>. Those trips sit between the cards. Pickups wait until 10 AM, except in towns ' + DISPATCH_FAR_TOWN_MINS + '+ minutes out. Leave by / back by come from the promised times.</div>'
     + '<div><h5>Stops that go together</h5>They sit clipped together and move as one. <b>Two bins, one trip</b>: two 14 yd drops near each other in a far-ish town go out on one truck, one bin inside the other (only 14s nest). One yard stop loads both. <i>Unstack</i> sends them out separately; a 14 yd drop&rsquo;s menu can stack it with another by hand. <b>Pair</b>: a drop and a pickup close together, one truck. <b>Swap-out</b>: drop and pickup at the same address. A stop&rsquo;s menu has <i>Move only this stop</i>.</div>'
     + '<div><h5>Words on a stop</h5>' + legHtml({_isPickup: false}) + legHtml({_isPickup: true}) + ' and the bin size. <span class="dm-t appt">There by 9:00am</span> = the time promised to the customer. <span class="dm-t warn">' + DISPATCH_BIG_TRUCK_DRIVER + ' only</span> = a loaded 4 or 7 yd needs his truck. <i>Pickup before 10 (far town)</i> is allowed out there. <i>Time is a guess</i> = the town is not in the drive-time list. <span class="dm-t plan">Plan: from Neil</span> = the plan on screen moves it.</div>'
-    + '<div><h5>The strip under each name</h5>The driver&rsquo;s day on a clock: the bar runs from leaving the yard to getting back, a dot is a stop, a flag is a promised time (red when it would be missed), the dashed orange line is 10 AM, and the striped end is past 8 hours. <b>Things to check</b> under the map lists anything that looks wrong, each with a fix button that says what it changes.</div>'
+    + '<div><h5>The strip under each name</h5>The driver&rsquo;s day on a clock: the bar runs from leaving the yard to getting back, a dot is a stop, a flag is a promised time (red when it would be missed), the dashed orange line is 10 AM, and the striped end is past 8 hours. <b>Things to check</b> lists anything that looks wrong, each with a fix button that says what it changes.</div>'
     + '<div><h5>Folder and map</h5>Tick a stop once its printed sheet is in that driver&rsquo;s folder; it turns orange if the stop moves to someone else. On the map: number = bin size, colour = driver, round = drop, square = pickup, dashed = needs a driver, K = ' + DISPATCH_BIG_TRUCK_DRIVER + ' only. Point at a driver&rsquo;s column to light up their run; click their name to keep it that way. Pins can be dragged onto a driver too. <i>Play the day</i> runs every truck on one clock; drag along its bar to see any moment.</div>'
     + '</div></div>';
 }
@@ -706,8 +913,8 @@ function buildTodo(){
 function todoHtml(){
   var it = S.todo.items;
   if(!it.length) return '';
-  return '<section class="dm-todo"><h4>Things to check <span class="n">' + it.length + '</span><small>Each one has a fix. Nothing changes until you click it.</small></h4><div class="dm-tlist">'
-    + it.map(function(i){ return '<div class="dm-ti ' + i.lvl + '"><span><b>' + (i.lvl === 'info' ? '' : '&#9888; ') + i.title + '</b><small>' + i.sub + '</small></span>' + i.fix + '</div>'; }).join('')
+  return '<section class="dm-todo"><h4>Things to check <span class="n">' + it.length + '</span><small>Each has a fix. Nothing changes until you click it.</small></h4><div class="dm-tlist">'
+    + it.map(function(i){ return '<div class="dm-ti ' + i.lvl + '"><span><b>' + i.title + '</b><small>' + i.sub + '</small></span>' + i.fix + '</div>'; }).join('')
     + '</div></section>';
 }
 function drawNotes(){
@@ -788,15 +995,31 @@ function unitHtml(items, crewId){
   return h + '</div>';
 }
 function unitKey(j){ return j._unitIds && j._unitIds.length > 1 ? j._unitIds.join('|') : ''; }
+// The buttons beside a waiting stop (or group): one per driver, each with that driver's
+// day before -> after; the shortest fair day is the "Best fit".
+function giveRow(j, n){
+  var opts = dispatchMoveOptions(j, dispatchMovePartner(j)), best = null;
+  if(!opts.length) return '';
+  opts.forEach(function(o){ if(!o.big && !o.missMore && (!best || o.after.mins < best.after.mins)) best = o; });
+  var h = '<div class="dm-give"><small>' + (n > 1 ? 'Give all ' + n + ' to' : 'Give to') + '</small><div>';
+  opts.forEach(function(o){
+    var c = dispatchCrewById(o.id), over = o.after.mins > DAY_MINS;
+    var sub = o.big ? 'can&rsquo;t lift it' : dispatchFmtTotal(o.before.mins) + ' &rarr; ' + dispatchFmtTotal(o.after.mins);
+    var tip = o.big ? 'Only ' + DISPATCH_BIG_TRUCK_DRIVER + '&rsquo;s truck can pick up a loaded 4 or 7 yd'
+      : escHtml(c.name) + '&rsquo;s day goes from ' + dispatchFmtTotal(o.before.mins) + ' to ' + dispatchFmtTotal(o.after.mins) + (o.missMore ? '. It would miss a promised time.' : over ? '. That is over 8 hours.' : '');
+    h += '<button type="button" class="dm-gv' + (o === best ? ' best' : '') + (o.missMore || over ? ' warn' : '') + '" style="--c:' + colOf(c) + '" title="' + tip + '"'
+      + (o.big ? ' disabled' : ' data-gv="' + j.id + '|' + o.id + '"') + '><span class="dm-av">' + escHtml(c.name.charAt(0)) + '</span><span><b>' + escHtml(c.name) + '</b><em>' + sub + (o.missMore && !o.big ? ' &middot; late' : '') + '</em></span></button>';
+  });
+  return h + '</div></div>';
+}
 function needLane(){
   var c = S.ctx, un = c.unassigned;
-  // A long waiting list on a day with few drivers takes two columns' width, in two
-  // columns, so it ends about where the drivers' columns do.
-  var wide = un.length >= NEED_WIDE_STOPS && c.laneIds.length <= 3;
-  var h = '<section class="dm-lane need' + (un.length ? '' : ' ok') + (wide ? ' wide' : '') + '" data-drop="" data-tour="dispatch-unassigned">';
-  if(!c.jobs.length) return h + '<div class="dm-nh ok"><h3>No bin stops on this day</h3><small>Pick another day with the arrows at the top.</small></div></section>';
-  if(!un.length) return h + '<div class="dm-nh ok"><span class="dm-nguy">' + mascotHTML('sticker', 64) + '</span><h3>&#10003; Every stop has a driver</h3><small>Drag a stop here to take it off its driver.</small><div class="dm-pv" data-pv=""></div></div></section>';
-  h += '<div class="dm-nh"><span class="dm-nguy">' + mascotHTML('bin', 64) + '</span><h3>Needs a driver <span class="n">' + un.length + '</span></h3><small>Click a stop to pick a driver, or drag it onto one.</small><div class="dm-pv" data-pv=""></div></div>';
+  var h = '<section class="dm-lane need' + (un.length ? '' : ' ok') + '" data-drop="" data-tour="dispatch-unassigned">';
+  if(!c.jobs.length) return h + '<div class="dm-nh ok"><div class="dm-sh"><span class="dm-step done">2</span><div><h2>No bin stops on this day</h2><p>Pick another day with the arrows at the top.</p></div></div></div></section>';
+  if(!un.length) return h + '<div class="dm-nh ok"><div class="dm-sh"><span class="dm-step done">2</span><div><h2>Every stop has a driver</h2><p>To take a stop off a driver, click it, or drag it here.</p></div><span class="dm-nguy">' + mascotHTML('sticker', 54) + '</span></div><div class="dm-pv" data-pv=""></div></div></section>';
+  var drops = un.filter(function(j){ return !j._isPickup; }).length;
+  h += '<div class="dm-nh"><div class="dm-sh"><span class="dm-step todo">2</span><div><h2>' + plural(un.length, 'stop') + ' ' + (un.length === 1 ? 'needs' : 'need') + ' a driver</h2><p>The hours under each name show what that driver&rsquo;s day becomes.</p></div>'
+    + '<div class="r"><span class="dm-chip">' + plural(drops, 'drop off', 'drop offs') + '</span><span class="dm-chip">' + plural(un.length - drops, 'pick up', 'pick ups') + '</span></div></div><div class="dm-pv" data-pv=""></div></div>';
   var seen = {};
   h += '<div class="dm-nstops">';
   un.forEach(function(j){
@@ -804,7 +1027,9 @@ function needLane(){
     var ms = j._unitIds.map(find).filter(function(x){ return x && un.indexOf(x) >= 0; });
     if(ms.indexOf(j) < 0) ms = [j];
     ms.forEach(function(x){ seen[x.id] = true; });
-    h += ms.length > 1 ? unitHtml(ms.map(function(m){ return {job: m, step: null, trips: []}; }), '') : stopCard(j, null, '', true);
+    h += ms.length > 1
+      ? '<div class="dm-wait unitw">' + unitHtml(ms.map(function(m){ return {job: m, step: null, trips: []}; }), '') + giveRow(ms[0], ms.length) + '</div>'
+      : '<div class="dm-wait solo">' + stopCard(j, null, '', true) + giveRow(j, 1) + '</div>';
   });
   return h + '</div></section>';
 }
@@ -840,7 +1065,7 @@ function dayStrip(id){
   h += '</div><div class="dm-ticks">';
   for(t = sc.lo + 60; t < sc.hi; t += 60) if(t % 120 === 0) h += '<span style="left:' + at(t) + '">' + hourWord(t) + '</span>';
   var p = sim ? Math.round((sim.endMins - sim.startMins) / DAY_MINS * 100) : 0;
-  return h + '</div><div class="dm-slbl"><span><b class="' + (p > 100 ? 'bad' : '') + '">' + p + '%</b> of an 8-hour day</span><em>&#9482; pickups from 10</em></div></div>';
+  return h + '</div><div class="dm-slbl"><span>' + (p > 100 ? '<b class="bad">Over an 8-hour day</b>' : '') + '</span><em>&#9482; pickups from 10</em></div></div>';
 }
 function driverLane(id){
   var c = dispatchCrewById(id); if(!c) return '';
@@ -852,8 +1077,8 @@ function driverLane(id){
   var url = sim ? dispatchMapsRouteUrl(sim.ordered) : null, d = S.delta[id];
   var h = '<section class="dm-lane' + (on ? ' on' : S.picked ? ' dim' : '') + '" data-drop="' + id + '" style="--c:' + colOf(c) + '">'
     + '<div class="dm-lh" data-focus="' + id + '" title="' + (on ? 'Show every driver on the map' : 'Show only ' + nm + '&rsquo;s run on the map') + '">'
-    + '<span class="dm-gslot" data-guy="' + id + '">' + mascotHTML('truck', 56) + '</span>'
-    + '<div class="dm-lhtop"><div class="dm-lname"><b>' + nm + '</b><span class="dm-hrs"><b>' + (sim ? dispatchFmtTotal(span) : '&ndash;') + '</b><small>on the road</small></span></div>'
+    + '<span class="dm-gslot" data-guy="' + id + '">' + mascotHTML('truck', 44) + '</span>'
+    + '<div class="dm-lhtop"><div class="dm-lname"><b>' + nm + '</b><span class="dm-hrs"><b>' + (sim ? dispatchFmtTotal(span) : '&ndash;') + '</b><small>' + (sim ? Math.round(span / DAY_MINS * 100) + '% of an 8-hour day' : 'on the road') + '</small></span></div>'
     + '<div class="dm-lsub">' + plural(jobs.length, 'stop') + ' &middot; ' + plural(drops, 'drop') + ', ' + plural(picks, 'pickup') + '</div>'
     + '<div class="dm-when">' + when + '</div></div>'
     + dayStrip(id)
@@ -881,22 +1106,21 @@ function driverLane(id){
   return h + '</section>';
 }
 function drawBoard(){
-  var c = S.ctx, h = needLane();
-  if(!c.laneIds.length) h += '<section class="dm-lane"><div class="dm-empty">Nobody is working this day yet.<br>Switch on who is, under <b>Working this day</b>.</div></section>';
+  var c = S.ctx, h = '';
+  S.root.querySelector('.dm-needbox').innerHTML = needLane();
+  if(!c.laneIds.length) h += '<section class="dm-lane"><div class="dm-empty">Nobody is driving this day yet.<br>Switch on who is, under <b>Who&rsquo;s driving today</b>.</div></section>';
   c.laneIds.forEach(function(id){ h += driverLane(id); });
-  var b = S.root.querySelector('.dm-board'), left = b.scrollLeft;
-  b.innerHTML = h;
-  b.scrollLeft = left;
+  S.root.querySelector('.dm-board').innerHTML = h;
   S.hot = null;
 }
 function drawHint(){
-  var c = S.picked && dispatchCrewById(S.picked);
-  S.root.querySelector('.dm-hint').innerHTML = c
-    ? 'Showing <b>' + escHtml(c.name) + '&rsquo;s</b> run. Click their name again to show everyone.'
-    : '<b>Click a stop</b> to give it to a driver. The lines show each truck&rsquo;s day, dump and yard trips included.';
+  var c = S.picked && dispatchCrewById(S.picked), hint = S.root.querySelector('.dm-hint');
+  hint.classList.toggle('on', !!c);
+  hint.innerHTML = c ? 'Showing <b>' + escHtml(c.name) + '&rsquo;s</b> run. Click their name again to show everyone.' : '';
   var lost = S.ctx.jobs.filter(function(j){ return !dispatchJobCoord(j); }).length;
-  S.root.querySelector('.dm-key').innerHTML = '<span><i></i>Drop</span><span><i class="sq"></i>Pickup</span><span><i class="un"></i>Needs a driver</span><span><i class="ln"></i>Truck&rsquo;s run, via dump and yard</span><span>Number = bin size &middot; colour = driver</span>'
-    + (lost ? '<span class="lost">' + lost + ' stop' + (lost === 1 ? ' is' : 's are') + ' still being found on the map</span>' : '');
+  var key = S.ctx.laneIds.map(function(id){ var m = dispatchCrewById(id); return m ? '<span><i style="background:' + colOf(m) + '"></i>' + escHtml(m.name) + '</span>' : ''; }).join('');
+  S.root.querySelector('.dm-key').innerHTML = key + '<span title="Dashed pins have no driver yet. Number = bin size; round = drop, square = pickup."><i style="background:#fff;box-shadow:inset 0 0 0 2px #f59e0b"></i>No driver</span>'
+    + (lost ? '<span class="lost">' + lost + ' still being found</span>' : '');
 }
 
 // ─── the stop menu: the one way to give out a stop ───
@@ -954,7 +1178,7 @@ function drawMenu(){
   h += '<div class="dm-ml">Give it to</div>';
   var opts = dispatchMoveOptions(j, partner), best = null;
   opts.forEach(function(o){ if(!o.has && !o.big && !o.missMore && (!best || o.after.mins < best.after.mins)) best = o; });
-  if(!opts.length) h += '<div class="dm-mnote">Nobody is working this day. Switch on who is, under Working this day.</div>';
+  if(!opts.length) h += '<div class="dm-mnote">Nobody is working this day. Switch on who is, under Who&rsquo;s driving today.</div>';
   opts.forEach(function(o){
     var c = dispatchCrewById(o.id);
     var warn = o.big ? DISPATCH_BIG_TRUCK_DRIVER + ' only: a loaded 4 or 7 yd needs his truck' : o.missMore ? 'Would miss a promised time' : '';
@@ -1185,6 +1409,7 @@ function onClick(e){
   if((el = e.target.closest('[data-solo]'))){ e.stopPropagation(); S.menu.solo = !S.menu.solo; drawMenu(); return; }
   if((el = e.target.closest('[data-give]'))){ e.stopPropagation(); var id = S.menu.id, solo = S.menu.solo; closeMenu(); give(id, el.dataset.give, !solo); return; }
   if((el = e.target.closest('[data-stack]'))){ e.stopPropagation(); var p = el.dataset.stack.split('|'); closeMenu(); setStack(p[0], p[1], p[2] === '1' ? true : p[2] === '0' ? false : null); return; }
+  if((el = e.target.closest('[data-gv]'))){ e.stopPropagation(); var gv = el.dataset.gv.split('|'); closeMenu(); give(gv[0], gv[1], true); return; }
   if((el = e.target.closest('[data-fix]'))){ e.stopPropagation(); var fx = el.dataset.fix.split('|'); give(fx[0], fx[1], true); return; }
   if((el = e.target.closest('[data-work]'))){ dispatchToggleWorking(el.dataset.work); return; }
   if((el = e.target.closest('[data-job]'))){ e.stopPropagation(); if(S.menu && String(S.menu.id) === String(el.dataset.job)) closeMenu(); else openMenu(el.dataset.job, el); return; }

@@ -45,9 +45,9 @@ var PAGE_TOURS = [
   ]},
   { view:'dispatch', label:'Dispatch', icon:'🚚', section:'Operations', summary:'The daily route-planning board for bin trips.', steps:[
     { sel:'[data-tour="dispatch-summary"]', title:'The day at a glance', body:'How many stops are on this day, how many still need a driver, and how many are drops and pickups. Use the arrows beside the date to change day.' },
-    { sel:'[data-tour="dispatch-fill"]', title:'Suggest a plan', body:'Works out an even day for whoever is working and shows it on the map and in the lists. A drop and a pickup close together stay on one truck. Nothing saves until you press Use.' },
+    { sel:'[data-tour="dispatch-fill"]', title:'Assign drivers for me', body:'Gives every waiting stop to whoever is driving and shows the plan first. Stops that go together stay on one truck. Nothing saves until you press Use.' },
     { sel:'[data-tour="dispatch-combo-info"]', title:'How it works', body:'Explains the words on the stops (Pair, Swap-out, Kevin only, and so on) and how the times are worked out: one bin per truck, with the dump and yard trips listed between the stops.' },
-    { sel:'[data-tour="dispatch-working"]', title:'Working this day', body:'Switch on the drivers who are working. Only they get a list and can be given stops.' },
+    { sel:'[data-tour="dispatch-working"]', title:'Who\'s driving today', body:'Switch on the drivers who are working. Only they get a day and can be given stops.' },
     { sel:'[data-tour="dispatch-unassigned"]', title:'Needs a driver', body:'Every stop with no driver yet. Click a stop, here or on the map, and pick a driver from its menu. The menu shows how each driver\u2019s day would change. You can also drag a stop onto a driver.' },
     { sel:'[data-tour="dispatch-lanes"]', title:'Each driver\u2019s day', body:'Every working driver\u2019s stops in order with times, including the trips to the dump and the yard. Click a driver\u2019s name to see only their run on the map, or press Play to watch it.' }
   ]},
