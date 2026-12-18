@@ -44,12 +44,12 @@ var PAGE_TOURS = [
     { sel:'#lj-list', title:'Job list', body:'Every job for today, split into sections like Bin Drop-offs, Pick-ups, Junk Removals and Furniture, with a count on each. Click a row to focus it on the map and open the booking.' }
   ]},
   { view:'dispatch', label:'Dispatch', icon:'🚚', section:'Operations', summary:'The daily route-planning board for bin trips.', steps:[
-    { sel:'[data-tour="dispatch-summary"]', title:'Day summary', body:'The header shows which day you are planning and a quick tally — how many bin jobs there are, the rough total time, and how many money-saving paired trips were found.' },
-    { sel:'[data-tour="dispatch-fill"]', title:'Make plans', body:'Makes at least 3 even-day plans side by side, for the stops with no driver or the whole day. Nothing saves until you pick one and press Use.' },
-    { sel:'[data-tour="dispatch-combo-info"]', title:'Paired trips', body:'A PAIRED trip handles both a pickup and a delivery in one run, so the empty bin goes straight to the next customer instead of back to the yard — about 6–10 minutes saved.' },
-    { sel:'[data-tour="dispatch-working"]', title:'Working today', body:'Click a crew member to toggle whether they are working this day; only the ones turned on get a route lane and become assignable.' },
-    { sel:'[data-tour="dispatch-unassigned"]', title:'Unassigned pool', body:'Holds every stop with no driver yet, with a count in the header. Tap 👤 Assign on a card and pick a driver — the stop jumps to that lane (dragging a card still works too).' },
-    { sel:'[data-tour="dispatch-lanes"]', title:'Driver lanes', body:'One column per working driver, with an avatar and a load bar (green → amber → red) showing how full their day is. Stops list in order with a running clock; tap 🧭 Maps to open the lane route in Google Maps.' }
+    { sel:'[data-tour="dispatch-summary"]', title:'The day at a glance', body:'How many stops are on this day, how many still need a driver, and how many are drops and pickups. Use the arrows beside the date to change day.' },
+    { sel:'[data-tour="dispatch-fill"]', title:'Suggest a plan', body:'Works out an even day for whoever is working and shows it on the map and in the lists. A drop and a pickup close together stay on one truck. Nothing saves until you press Use.' },
+    { sel:'[data-tour="dispatch-combo-info"]', title:'How it works', body:'Explains the words on the stops (Pair, Swap-out, Kevin only, and so on) and how the times are worked out: one bin per truck, with the dump and yard trips listed between the stops.' },
+    { sel:'[data-tour="dispatch-working"]', title:'Working this day', body:'Switch on the drivers who are working. Only they get a list and can be given stops.' },
+    { sel:'[data-tour="dispatch-unassigned"]', title:'Needs a driver', body:'Every stop with no driver yet. Click a stop, here or on the map, and pick a driver from its menu. The menu shows how each driver\u2019s day would change. You can also drag a stop onto a driver.' },
+    { sel:'[data-tour="dispatch-lanes"]', title:'Each driver\u2019s day', body:'Every working driver\u2019s stops in order with times, including the trips to the dump and the yard. Click a driver\u2019s name to see only their run on the map, or press Play to watch it.' }
   ]},
   { view:'vehicles', label:'Vehicles', icon:'🚛', section:'Operations', summary:'The fleet command center for your trucks.', steps:[
     { sel:'#fleet-add-vehicle-btn', title:'Add Vehicle button', body:'Add a new truck or van to the fleet so you can start tracking its oil changes, maintenance and availability.' },

@@ -1,12 +1,13 @@
-// ─── DISPATCH: MAP VIEW (Jake, 2026-11-09) ───
-// Kelly's board: the day's bin stops on a dark Google map, one card per driver beside
-// it. Pick a driver, then click stops to give them out. It adds no rules of its own:
-// every write goes through dispatchAssignJob (its check-first box, the job history and
-// Undo), and every time on the cards comes from dispatchSimulateLane.
-// The 3D layer (three.js, loaded only on this view) is decoration. Each card has a
-// little crew guy who waves when picked and cheers when given a stop, and the driver's
-// truck drives the new leg along real roads (OSRM) with the driver waving out of the
-// roof. Nothing moves unless a person did something, and there is no sound.
+// ─── DISPATCH: the page (Jake, 2026-11-09; one page since 2026-12-17) ───
+// The day's bin stops on a dark Google map, and every working driver's stop list
+// beside it. There is ONE way to give out a stop: click it (a pin on the map or a row
+// in a list) and pick a driver from its menu, which shows what the move does to each
+// driver's day. Dragging a row onto a driver does the same. Nothing is taken off a
+// driver by a stray click: "Take it off" is a worded button in the menu.
+// Every write goes through dispatchAssignJob, and every time comes from
+// dispatchSimulateLane, including the dump and yard trips between stops.
+// The 3D layer (three.js, loaded only here) is decoration: a crew guy on each card who
+// waves and cheers, and a truck that drives a new stop's leg along real roads.
 (function(){
 'use strict';
 
@@ -17,34 +18,38 @@ var THREE_URL = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.
 // Hats tell the guys apart (same skin for everyone; shirt = the driver's own colour).
 var HATS = {jordan: ['cap', '#1e3a8a'], kevin: ['hard', '#facc15'], neil: ['toque', '#7f1d1d'], max: ['bucket', '#57534e']};
 var DEFAULT_HAT = ['cap', '#374151'];
-var DAY_MINS = 480;   // the 8-hour day the load bar measures against, same as the List view
+var DAY_MINS = DISPATCH_DAY_MINS;   // the 8-hour day the load bar measures against
 
 var S = {ctx: null, sims: {}, root: null, picked: null, pending: null, hidden: null, pop: null, newRow: null,
          map: null, layer: null, lines: [], fitted: null, mapLoading: false,
-         clock: null, playing: false, playDate: null};
+         clock: null, playing: false, playDate: null, menu: null, help: false};
 
 // ─── small helpers ───
 function find(id){ return S.ctx.jobs.find(function(j){ return String(j.id) === String(id); }); }
-// While plans are up this is the chosen plan's driver, so the map draws (and plays) that plan.
+// While plans are up this is the chosen plan's driver, so the page draws (and plays) that plan.
 function curOf(j){ return dispatchProposedCrewId(j); }
 function colOf(c){ return c.color || crewAvatarColor(c.id); }
 function nameOf(id){ var c = dispatchCrewById(id); return c ? c.name : ''; }
 function hatOf(c){ return HATS[String(c.name || '').trim().toLowerCase()] || DEFAULT_HAT; }
 function sizeN(j){ var n = parseInt(j.binSize, 10); return isNaN(n) ? null : n; }
 function tagHtml(j){ return '<span class="dm-tag" style="background:' + binSizeColor(j.binSize) + '">' + (sizeN(j) || 'BIN') + '</span>'; }
-function legHtml(j){ return '<span class="dm-leg ' + (j._isPickup ? 'pick' : 'drop') + '">' + (j._isPickup ? '&uarr;' : '&darr;') + '</span>'; }
+function legHtml(j){ return '<span class="dm-leg ' + (j._isPickup ? 'pick' : 'drop') + '">' + (j._isPickup ? 'Pickup' : 'Drop') + '</span>'; }
 function stopTxt(j){ return escHtml(j.address || j.name || ('#' + j.id)) + ' <small>&middot; ' + escHtml(j.city || '—') + '</small>'; }
 function bigWarn(j, crewId){ return dispatchNeedsBigTruck(j) && crewId && crewId !== dispatchBigTruckDriverId(); }
 function townOf(j){ return dispatchCityResolve(j.city) || String(j.city || '').trim(); }
+// A point on the timeline: 'yard', 'dump' or a job. Null for a job not on the map yet.
+function placePt(place){ return typeof place === 'string' ? dispatchPoint(place) : dispatchJobCoord(place); }
+function placeKey(place){ return typeof place === 'string' ? place : 'j' + place.id; }
 function dayLabel(){
   var d = new Date(S.ctx.date + 'T00:00:00'), t = new Date(todayStr() + 'T00:00:00');
   var diff = Math.round((d - t) / 86400000);
   return {long: d.toLocaleDateString('en-CA', {weekday: 'long', month: 'short', day: 'numeric'}),
           rel: diff === 0 ? 'Today' : diff === 1 ? 'Tomorrow' : diff === -1 ? 'Yesterday' : '',
+          today: diff === 0,
           stamp: diff === 1 ? 'TOMORROW' : diff === 0 ? 'TODAY' : d.toLocaleDateString('en-CA', {weekday: 'long'}).toUpperCase()};
 }
 
-// ─── styles (kept in this file so the view stays out of style.css) ───
+// ─── styles (kept in this file so the page stays out of style.css) ───
 var CSS = ''
 + '.dm{position:relative;display:flex;flex-direction:column;gap:12px;min-height:560px}'
 + '.dm-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}'
@@ -54,17 +59,16 @@ var CSS = ''
 + '.dm-day button:hover{background:var(--surface2)}'
 + '.dm-day span{padding:0 8px;font-weight:600;font-size:13.5px;color:var(--text);white-space:nowrap}'
 + '.dm-day small{color:var(--accent);font-weight:700;margin-left:6px;font-size:12px}'
++ '.dm-chips{display:inline-flex;gap:6px;flex-wrap:wrap}'
 + '.dm-chip{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:5px 11px;font-weight:600;font-size:12.5px;background:var(--surface);border:1px solid var(--border);color:var(--muted);white-space:nowrap}'
 + '.dm-chip b{color:var(--text);font-size:14px}'
 + '.dm-chip.warn{background:rgba(245,158,11,.14);border-color:rgba(245,158,11,.5);color:#d97706}.dm-chip.warn b{color:#d97706}'
 + '.dm-chip.good{background:rgba(34,197,94,.13);border-color:rgba(34,197,94,.45);color:var(--accent)}'
-+ '.dm-seg{margin-left:auto;display:inline-flex;border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--surface)}'
-+ '.dm-seg button{border:0;background:transparent;color:var(--text);padding:7px 13px;font-weight:600;font-size:12.5px;font-family:inherit;cursor:pointer}'
-+ '.dm-seg button+button{border-left:1px solid var(--border)}'
-+ '.dm-seg button.on{background:var(--accent);color:#fff}'
++ '.dm-acts-top{margin-left:auto;display:inline-flex;gap:6px;align-items:center}'
 + '.dm-btn{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:10px;padding:7px 13px;font-weight:600;font-size:12.5px;cursor:pointer;font-family:inherit;white-space:nowrap}'
 + '.dm-btn:hover{background:var(--surface2)}'
-+ '.dm-btn.go{background:var(--accent);border-color:transparent;color:#fff}.dm-btn.go:hover{filter:brightness(1.08);background:var(--accent)}'
++ '.dm-btn.on{background:var(--surface2)}'
++ '.dm-btn.go{background:var(--accent);border-color:transparent;color:#fff;font-weight:700}.dm-btn.go:hover{filter:brightness(1.08);background:var(--accent)}'
 + '.dm-play{position:absolute;right:12px;top:12px;z-index:4;display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:12px;background:rgba(14,20,17,.9);border:1px solid rgba(255,255,255,.14);color:#fff}'
 + '.dm-play[hidden]{display:none}'
 + '@container (max-width:860px){.dm-hint{display:none}}'   // a narrow map has no room for the hint beside the Play bar
@@ -74,7 +78,7 @@ var CSS = ''
 + '.dm-clock{font:700 15px Inter,system-ui,sans-serif;min-width:64px;text-align:right;font-variant-numeric:tabular-nums}'
 + '.dm-truck{transform:translate(-50%,-50%);z-index:60000;pointer-events:none;padding:4px 9px;border-radius:999px;background:var(--c);color:#fff;font:700 12px/1 Inter,system-ui,sans-serif;border:2px solid #fff;box-shadow:0 4px 12px rgba(0,0,0,.55);white-space:nowrap}'
 + '.dm-pin.done{opacity:.25}'
-+ '.dm-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:14px}'
++ '.dm-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 460px;gap:14px}'
 + '.dm-mapc{container-type:inline-size;position:relative;isolation:isolate;border-radius:18px;overflow:hidden;background:#141a17;border:1px solid var(--border);min-height:0}'
 + '.dm-map{position:absolute;inset:0}'
 + '.dm-maperr{position:absolute;inset:0;display:grid;place-items:center;color:#c3cbc6;font-size:14px;padding:20px;text-align:center}'
@@ -84,6 +88,7 @@ var CSS = ''
 + '.dm-key span{display:inline-flex;gap:6px;align-items:center}'
 + '.dm-key i{display:inline-block;width:15px;height:15px;background:#64748b;border:1.5px solid #fff;border-radius:50%}'
 + '.dm-key i.sq{border-radius:4px}.dm-key i.un{background:transparent;border:1.5px dashed #fbbf24}'
++ '.dm-key i.ln{width:22px;height:0;border:0;border-top:3px solid #94a3b8;border-radius:0;background:none}'
 + '.dm-key .lost{color:#fbbf24;font-weight:600}'
 // pins and labels live inside Google's overlay pane
 + '.dm-layer>*{position:absolute}'
@@ -106,55 +111,79 @@ var CSS = ''
 // the column
 + '.dm-col{overflow:auto;display:flex;flex-direction:column;gap:10px;min-height:0;padding:2px 4px 8px 2px}'
 + '.dm-card{background:var(--surface);border:1px solid var(--border);border-radius:16px;color:var(--text)}'
++ '.dm-note{padding:10px 14px;font-size:12.5px;line-height:1.5;flex:none}'
++ '.dm-note.warn{border-left:4px solid #f59e0b}'
++ '.dm-note h4{margin:0 0 4px;font-size:13.5px;font-weight:800}'
++ '.dm-work{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;color:var(--muted);padding:2px 4px;flex:none}'
++ '.dm-work button{border:1px solid var(--border);background:var(--surface);color:var(--muted);border-radius:999px;padding:4px 11px;font-weight:600;font-size:12px;cursor:pointer;font-family:inherit}'
++ '.dm-work button.on{border-color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent);color:var(--c)}'
 + '.dm-wait{padding:12px 14px;flex:none;border-color:rgba(245,158,11,.45);background:linear-gradient(180deg,rgba(245,158,11,.12),rgba(245,158,11,.04))}'
 + '.dm-wait.done{border-color:rgba(34,197,94,.45);background:linear-gradient(180deg,rgba(34,197,94,.13),rgba(34,197,94,.04))}'
 + '.dm-wait h3{margin:0 0 6px;font-size:14px;font-weight:700;display:flex;align-items:center;gap:8px;color:#d97706}'
 + '.dm-wait.done h3{color:var(--accent);margin:0}'
 + '.dm-wait h3 .n{background:#f59e0b;color:#1a1405;border-radius:999px;padding:0 8px;font-size:12px}'
-+ '.dm-wrow{display:grid;grid-template-columns:18px 34px minmax(0,1fr) auto;gap:8px;align-items:center;padding:5px 6px;margin:0 -6px;border-top:1px solid var(--border);font-size:12.5px;border-radius:8px;cursor:pointer}'
-+ '.dm-wrow:hover{background:var(--surface2)}'
-+ '.dm-wrow .st,.dm-srow .st{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
-+ '.dm-wrow .st small,.dm-srow .st small{color:var(--muted)}'
-+ '.dm-wrow .t{font-size:11px;color:#d97706;font-weight:600;white-space:nowrap}'
++ '.dm-wait small.how{display:block;font-size:11.5px;color:var(--muted);font-weight:500;margin:-2px 0 4px}'
 + '.dm-tag{display:inline-block;min-width:30px;text-align:center;font-family:"Bebas Neue",Impact,sans-serif;font-size:15px;letter-spacing:.5px;line-height:1.3;color:#fff;border-radius:4px;padding:0 5px}'
-+ '.dm-leg{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:5px;font-size:11px;font-weight:700}'
++ '.dm-leg{display:inline-block;text-align:center;border-radius:5px;font-size:10.5px;font-weight:800;padding:1px 0;width:46px}'
 + '.dm-leg.drop{background:#eab308;color:#111}.dm-leg.pick{background:#3b82f6;color:#fff}'
-+ '.dm-crew{padding:10px 14px 12px 8px;flex:none;cursor:pointer;transition:background .2s,border-color .2s,box-shadow .2s}'
-+ '.dm-crew:hover{background:var(--surface2)}'
++ '.dm-crew{padding:10px 14px 12px 8px;flex:none;transition:border-color .2s,box-shadow .2s}'
 + '.dm-crew.on{border-color:var(--c);box-shadow:0 0 0 1px var(--c),0 0 26px color-mix(in srgb,var(--c) 22%,transparent)}'
-+ '.dm-ch{display:flex;align-items:center;gap:8px}'
++ '.dm-over{outline:3px dashed var(--accent);outline-offset:-3px}'
++ '.dm-ch{display:flex;align-items:center;gap:8px;cursor:pointer}'
 + '.dm-gslot{width:62px;height:76px;flex:none;margin:-14px 0 -8px;position:relative}'
 + '.dm-gslot::after{content:"";position:absolute;left:12px;right:12px;bottom:4px;height:8px;border-radius:50%;background:radial-gradient(rgba(0,0,0,.4),transparent 70%)}'
 + '.dm-nm{font-weight:700;font-size:15px;display:flex;align-items:center;gap:6px}'
 + '.dm-nm i{width:10px;height:10px;border-radius:50%;background:var(--c);display:inline-block}'
 + '.dm-sub{color:var(--muted);font-size:11.5px}'
 + '.dm-big{margin-left:auto;text-align:right;line-height:1.05}'
-+ '.dm-big b{font-size:24px;font-weight:700}'
++ '.dm-big b{font-size:22px;font-weight:700}'
 + '.dm-big small{display:block;color:var(--muted);font-size:11px}'
-+ '.dm-cl{display:flex;justify-content:space-between;gap:8px;color:var(--muted);font-size:11.5px;margin:8px 0 5px 6px}'
++ '.dm-cl{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--muted);font-size:11.5px;margin:8px 0 5px 6px}'
 + '.dm-cl b{color:var(--text);font-weight:600}'
++ '.dm-cl a{font-size:11px;font-weight:600;color:#0d6efd;background:rgba(13,110,253,.08);border:1px solid rgba(13,110,253,.35);border-radius:6px;padding:2px 7px;white-space:nowrap;text-decoration:none}'
 + '.dm-load{height:7px;border-radius:9px;background:var(--surface2);overflow:hidden;margin-left:6px}'
 + '.dm-load i{display:block;height:100%;border-radius:9px;transition:width .5s}'
 + '.dm-miss{margin:7px 0 0 6px;font-size:11.5px;color:#d97706;font-weight:600}'
-+ '.dm-say{font-size:11.5px;color:var(--accent);margin:8px 0 0 6px;font-weight:600}'
++ '.dm-folder{margin:7px 0 0 6px;font-size:11.5px;font-weight:600;border-radius:999px;padding:1px 9px;display:inline-block}'
 + '.dm-stops{margin:8px 0 0 6px;display:flex;flex-direction:column}'
-+ '.dm-srow{display:grid;grid-template-columns:52px 18px 34px minmax(0,1fr) auto;gap:7px;align-items:center;padding:3px 4px;margin:0 -4px;font-size:12px;border-radius:7px}'
-+ '.dm-srow:hover{background:var(--surface2)}'
++ '.dm-srow{display:grid;grid-template-columns:54px 46px 34px minmax(0,1fr) 16px;gap:7px;align-items:center;padding:4px 4px;margin:0 -4px;font-size:12px;border-radius:7px;cursor:pointer;border-top:1px solid var(--border)}'
++ '.dm-srow:hover,.dm-srow:focus-visible{background:var(--surface2);outline:none}'
++ '.dm-srow[draggable="true"]{cursor:grab}'
 + '.dm-srow .t{color:var(--muted);font-variant-numeric:tabular-nums;font-size:11.5px}'
++ '.dm-srow .st{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
++ '.dm-srow .st small{color:var(--muted)}'
++ '.dm-srow .dots{color:var(--muted);font-size:14px;line-height:1;text-align:center}'
++ '.dm-srow .tags{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center}'
 + '.dm-srow.new{animation:dmRow .9s ease}'
-+ '.dm-srow .w{font:700 10px Inter,system-ui,sans-serif;color:#111;background:#f59e0b;border-radius:4px;padding:1px 4px}'
++ '.dm-t{font-size:10.5px;font-weight:700;border-radius:5px;padding:1px 6px;white-space:nowrap}'
++ '.dm-trip{display:grid;grid-template-columns:54px minmax(0,1fr);gap:7px;padding:2px 4px;margin:0 -4px;font-size:11.5px;color:var(--muted)}'
++ '.dm-trip .t{font-variant-numeric:tabular-nums}'
++ '.dm-trip span+span::before{content:"\\21B3  ";opacity:.7}'
 + '@keyframes dmRow{from{background:rgba(134,239,172,.3)}to{background:transparent}}'
 + '.dm-acts{display:flex;gap:6px;margin:10px 0 0 6px;flex-wrap:wrap}'
 + '.dm-acts button{border:1px solid var(--border);background:var(--surface2);color:var(--text);border-radius:9px;padding:5px 11px;font-weight:600;font-size:12px;cursor:pointer;font-family:inherit}'
-+ '.dm-crew:not(.on) .dm-stops,.dm-crew:not(.on) .dm-acts,.dm-crew:not(.on) .dm-say{display:none}'
-+ '.dm-off{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;color:var(--muted);padding:2px 4px}'
-+ '.dm-off button{border:1px dashed var(--border);background:transparent;color:var(--text);border-radius:999px;padding:4px 10px;font-weight:600;font-size:12px;cursor:pointer;font-family:inherit}'
-+ '.dm-empty{padding:14px;font-size:13px;color:var(--muted)}'
++ '.dm-empty{padding:10px 6px 2px;font-size:12.5px;color:var(--muted)}'
+// the stop menu
++ '.dm-menu{position:absolute;z-index:20;width:330px;max-width:calc(100% - 16px);background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:14px;box-shadow:0 18px 40px rgba(0,0,0,.35);overflow:hidden;font-size:12.5px}'
++ '.dm-mh{padding:10px 12px 8px;border-bottom:1px solid var(--border);line-height:1.4}'
++ '.dm-mh small{display:block;color:var(--muted);font-size:11.5px}'
++ '.dm-ml{padding:8px 12px 2px;font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px}'
++ '.dm-mo{display:flex;width:100%;align-items:center;gap:8px;padding:8px 12px;border:0;border-bottom:1px solid var(--border);background:var(--surface);color:var(--text);font:inherit;font-size:12.5px;cursor:pointer;text-align:left}'
++ '.dm-mo:hover{background:var(--surface2)}'
++ '.dm-mo i{width:10px;height:10px;border-radius:50%;flex:none}'
++ '.dm-mo .h{margin-left:auto;font-family:ui-monospace,monospace;font-size:11px;color:var(--muted);white-space:nowrap}'
++ '.dm-mo .h b{color:var(--text)}.dm-mo .h b.bad{color:var(--bad)}'
++ '.dm-mo .w{display:block;font-size:11px;color:#b45309;font-weight:600}'
++ '.dm-mo[disabled]{cursor:default;background:rgba(34,197,94,.08)}'
++ '.dm-mo.off{color:var(--muted)}'
++ '.dm-mnote{padding:7px 12px;font-size:11.5px;color:var(--muted);border-bottom:1px solid var(--border);line-height:1.4}'
++ '.dm-mnote button{border:0;background:none;padding:0;color:#0d6efd;font:inherit;font-weight:600;cursor:pointer}'
++ '.dm-mlink{display:block;padding:8px 12px;color:#0d6efd;text-decoration:none;font-weight:600}'
 // the 3D layer: see-through, clicks pass straight through it
 + '.dm-fx{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:6}'
-+ '.dm-stamp{position:absolute;left:calc(50% - 190px);top:50%;z-index:9;font-family:"Bebas Neue",Impact,sans-serif;font-size:54px;letter-spacing:4px;color:#86efac;border:4px solid #86efac;border-radius:14px;padding:4px 22px 0;background:rgba(14,20,17,.78);transform:translate(-50%,-50%) rotate(-6deg);pointer-events:none;animation:dmStamp 2.8s ease forwards;white-space:nowrap}'
++ '.dm-stamp{position:absolute;left:calc(50% - 230px);top:50%;z-index:9;font-family:"Bebas Neue",Impact,sans-serif;font-size:54px;letter-spacing:4px;color:#86efac;border:4px solid #86efac;border-radius:14px;padding:4px 22px 0;background:rgba(14,20,17,.78);transform:translate(-50%,-50%) rotate(-6deg);pointer-events:none;animation:dmStamp 2.8s ease forwards;white-space:nowrap}'
 + '@keyframes dmStamp{0%{opacity:0;transform:translate(-50%,-50%) rotate(-6deg) scale(2)}12%{opacity:1;transform:translate(-50%,-50%) rotate(-6deg) scale(1)}80%{opacity:1}100%{opacity:0}}'
-+ '@media (max-width:900px){.dm-play input{width:110px}.dm{min-height:0}.dm-body{display:flex;flex-direction:column}.dm-mapc{height:58vh;flex:none}.dm-col{overflow:visible}.dm-hint{display:none}.dm-seg{margin-left:0}.dm-stamp{left:50%;font-size:32px}}'
++ '@media (max-width:900px){.dm-play input{width:110px}.dm{min-height:0}.dm-body{display:flex;flex-direction:column}.dm-mapc{height:58vh;flex:none}.dm-col{overflow:visible}.dm-hint{display:none}.dm-acts-top{margin-left:0}.dm-stamp{left:50%;font-size:32px}}'
 + '@media (prefers-reduced-motion:reduce){.dm-pin.pop,.dm-pin.un,.dm-srow.new,.dm-stamp{animation-duration:.01s;animation-iteration-count:1}}';
 
 // ─── the page ───
@@ -166,9 +195,42 @@ function buildRoot(){
     + '<div class="dm-body"><section class="dm-mapc"><div class="dm-map"></div><div class="dm-hint"></div><div class="dm-key"></div><div class="dm-play" hidden></div></section>'
     + '<section class="dm-col"></section></div><canvas class="dm-fx" aria-hidden="true"></canvas>';
   r.addEventListener('click', onClick);
-  r.querySelector('.dm-col').addEventListener('scroll', kick);
+  r.addEventListener('keydown', function(e){
+    if(e.key === 'Escape' && S.menu){ closeMenu(); return; }
+    var el = e.target.closest && e.target.closest('.dm-srow[data-job]');
+    if(el && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); openMenu(el.dataset.job, el); }
+  });
+  // Dragging a row onto a driver card (or onto "Needs a driver") is the same move as the menu.
+  r.addEventListener('dragstart', function(e){
+    var el = e.target.closest && e.target.closest('.dm-srow[data-job]');
+    if(!el) return;
+    closeMenu();
+    e.dataTransfer.setData('text/plain', el.dataset.job);
+    e.dataTransfer.effectAllowed = 'move';
+  });
+  r.addEventListener('dragover', function(e){
+    var t = e.target.closest && e.target.closest('[data-drop]');
+    if(!t) return;
+    e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+    r.querySelectorAll('.dm-over').forEach(function(x){ if(x !== t) x.classList.remove('dm-over'); });
+    t.classList.add('dm-over');
+  });
+  r.addEventListener('dragleave', function(e){
+    var t = e.target.closest && e.target.closest('[data-drop]');
+    if(t && !t.contains(e.relatedTarget)) t.classList.remove('dm-over');
+  });
+  r.addEventListener('drop', function(e){
+    var t = e.target.closest && e.target.closest('[data-drop]');
+    r.querySelectorAll('.dm-over').forEach(function(x){ x.classList.remove('dm-over'); });
+    if(!t) return;
+    e.preventDefault();
+    var id = e.dataTransfer.getData('text/plain');
+    if(id) give(id, t.dataset.drop, true);
+  });
+  r.querySelector('.dm-col').addEventListener('scroll', function(){ closeMenu(); kick(); });
   window.addEventListener('resize', function(){ fitHeight(); kick(); });
   window.addEventListener('scroll', kick, {passive: true});
+  document.addEventListener('mousedown', function(e){ if(S.menu && !e.target.closest('.dm-menu')) closeMenu(); });
   S.root = r;
 }
 // The board fills the window under the app's header, so the map is as big as it can be.
@@ -183,22 +245,52 @@ function drawHead(){
   var h = '<h1>Dispatch</h1>'
     + '<div class="dm-day"><button onclick="dispatchShiftDate(-1)" title="Previous day" aria-label="Previous day">&lsaquo;</button>'
     + '<span>' + d.long + (d.rel ? '<small>' + d.rel + '</small>' : '') + '</span>'
-    + '<button onclick="dispatchShiftDate(1)" title="Next day" aria-label="Next day">&rsaquo;</button></div>';
+    + '<button onclick="dispatchShiftDate(1)" title="Next day" aria-label="Next day">&rsaquo;</button></div>'
+    + (d.today ? '' : '<button class="dm-btn" onclick="_dispatchDate=null;renderDispatch()">Back to today</button>')
+    + '<span class="dm-chips" data-tour="dispatch-summary">';
   if(n) h += un ? '<span class="dm-chip warn"><b>' + un + '</b> need' + (un === 1 ? 's' : '') + ' a driver</span>' : '<span class="dm-chip good">Every stop has a driver</span>';
   h += '<span class="dm-chip"><b>' + n + '</b> stop' + (n === 1 ? '' : 's') + '</span>'
     + (n ? '<span class="dm-chip"><b>' + drops + '</b> drop' + (drops === 1 ? '' : 's') + ' &middot; <b>' + (n - drops) + '</b> pickup' + (n - drops === 1 ? '' : 's') + '</span>' : '')
-    + '<div class="dm-seg"><button class="on">Map</button><button onclick="dispatchSetViewMode(\'list\')">List</button></div>'
-    + '<button class="dm-btn go" onclick="dispatchMakePlans()" title="Makes 3 to 5 even-day plans and shows them side by side. Nothing saves until you pick one and press Use.">Make plans</button>'
-    + '<button class="dm-btn" onclick="dispatchUndoLastChange()" title="Puts the drivers for this day back to how they were before the most recent change, whoever made it.">Undo</button>';
+    + '</span>'
+    + '<span class="dm-acts-top">'
+    + '<button class="dm-btn go" data-tour="dispatch-fill" onclick="dispatchMakePlans()" title="Works out an even day for the drivers who are working and shows it on the map. Nothing saves until you press Use.">Suggest a plan</button>'
+    + '<button class="dm-btn" onclick="dispatchUndoLastChange()" title="Puts back the last driver change YOU made on this day. It shows what it will undo first.">Undo my last change</button>'
+    + '<button class="dm-btn' + (S.help ? ' on' : '') + '" data-help data-tour="dispatch-combo-info" title="What the words and colours mean, and how the times are worked out">How it works</button>'
+    + '</span>';
   S.root.querySelector('.dm-head').innerHTML = h;
 }
 
-function waitRow(j){
+// The tags on a stop row: what a person needs to know, in words.
+function stopTags(j, step, crewId){
+  var out = '', real = (j._isPickup ? j.pickupCrewId : j.dropoffCrewId) || '';
+  if(crewId !== real){
+    var was = dispatchCrewById(real);
+    out += '<span class="dm-t" style="color:#b45309;background:#f59e0b22" title="The plan on screen moves it here. Nothing is saved until Use Plan.">' + (was ? 'Plan: from ' + escHtml(was.name) : 'Plan: was waiting for a driver') + '</span>';
+  }
   var ap = dispatchApptOf(j);
-  var t = ap != null ? (j._isPickup ? 'by ' : 'at ') + dispatchFmtClock(ap) : (dispatchNeedsBigTruck(j) ? DISPATCH_BIG_TRUCK_DRIVER + ' only' : '');
-  if(!dispatchJobCoord(j)) t = (t ? t + ' &middot; ' : '') + 'not on map yet';
-  return '<div class="dm-wrow" data-job="' + j.id + '" role="button" tabindex="0" title="Give this to the driver you picked">' + legHtml(j) + tagHtml(j)
-    + '<span class="st">' + stopTxt(j) + '</span><span class="t">' + t + '</span></div>';
+  if(ap != null) out += '<span class="dm-t" style="color:#fff;background:#be123c" title="The customer was promised this time">' + (j._isPickup ? 'Pick up by ' : 'There by ') + dispatchFmtClock(ap) + '</span>';
+  if(j._partnerId){
+    var p = find(j._partnerId), where = p ? escHtml(p.address || p.city || '') : '';
+    var k = String(j._kind);
+    if(k.indexOf('swap') === 0) out += '<span class="dm-t" style="color:#15803d;background:rgba(34,197,94,.12)" title="Pickup and drop at the same address: one visit">Swap-out</span>';
+    else if(k.indexOf('stack') === 0) out += '<span class="dm-t" style="color:#7c3aed;background:rgba(124,58,237,.12)" title="Two 14 yd drops on one trip: the regular bin rides inside the low-wide">Two bins, one trip (' + where + ')</span>';
+    else out += '<span class="dm-t" style="color:#0369a1;background:rgba(14,165,233,.12)" title="A drop and a pickup close together: one truck drops the new bin, then picks up the full one">Pair: ' + (j._isPickup ? 'drop' : 'pickup') + ' at ' + where + '</span>';
+  }
+  if(step && step.earlyPickup) out += '<span class="dm-t" style="color:#92400e;background:#f59e0b22" title="Pickups wait for 10 AM, except in towns ' + DISPATCH_FAR_TOWN_MINS + '+ minutes out">Pickup before 10 (far town)</span>';
+  if(bigWarn(j, crewId)) out += '<span class="dm-t" style="color:#92400e;background:#f59e0b22" title="A loaded ' + binSizeLabel(j.binSize) + ' needs the big truck">&#9888; ' + DISPATCH_BIG_TRUCK_DRIVER + ' only</span>';
+  if(j._cityUnknown) out += '<span class="dm-t" style="color:#d97706;background:#f59e0b18" title="The town is not in the drive-time list, so the drive is a 20 minute guess">Time is a guess</span>';
+  return out;
+}
+function stopRow(j, step, crewId){
+  var t = step ? dispatchFmtClock(step.arrive) : '';
+  var tags = stopTags(j, step, crewId) + (crewId ? dispatchFolderBtnHtml(j, crewId) : '');
+  return '<div class="dm-srow' + (String(j.id) === String(S.newRow) ? ' new' : '') + '" data-job="' + j.id + '" draggable="true" role="button" tabindex="0"'
+    + ' title="' + escHtml((j.name || '—') + ' · ' + (j.address || '') + ', ' + (j.city || '') + ' · #' + j.id) + '. Click to give it to a driver, or drag it.">'
+    + '<span class="t">' + t + '</span>' + legHtml(j) + tagHtml(j) + '<span class="st">' + stopTxt(j) + '</span><span class="dots" aria-hidden="true">&#8943;</span>'
+    + (tags ? '<span class="tags">' + tags + '</span>' : '') + '</div>';
+}
+function tripRows(trips){
+  return trips.map(function(tr){ return '<div class="dm-trip"><span class="t">' + dispatchFmtClock(tr.arrive) + '</span><span>' + dispatchTripText(tr) + ' &middot; ' + dispatchFmtTotal(tr.leave - tr.arrive) + '</span></div>'; }).join('');
 }
 function crewCard(id){
   var c = dispatchCrewById(id); if(!c) return '';
@@ -206,38 +298,69 @@ function crewCard(id){
   var drops = jobs.filter(function(j){ return !j._isPickup; }).length, picks = jobs.length - drops;
   var span = sim ? Math.round(sim.endMins - sim.startMins) : 0, pct = Math.min(100, Math.round(span / DAY_MINS * 100));
   var bar = pct < 60 ? 'var(--accent)' : pct < 90 ? '#f59e0b' : '#ef4444';
-  // A finish time is only claimed when a promised drop anchors the clock (same rule as the List view).
-  var when = !sim ? 'No stops yet' : sim.anchored ? 'Leave by <b>' + dispatchFmtClock(sim.startMins) + '</b> &middot; done ~<b>' + dispatchFmtClock(sim.endMins) + '</b>' : 'No promised times';
-  var h = '<div class="dm-card dm-crew' + (on ? ' on' : '') + '" data-pick="' + id + '" style="--c:' + colOf(c) + '" role="button" tabindex="0" aria-pressed="' + on + '">'
-    + '<div class="dm-ch"><span class="dm-gslot" data-guy="' + id + '"></span><div><div class="dm-nm"><i></i>' + escHtml(c.name) + '</div>'
-    + '<div class="dm-sub">' + (on ? 'Picked' : 'Click to pick') + '</div></div>'
-    + '<div class="dm-big"><b>' + jobs.length + '</b><small>' + drops + ' drop' + (drops === 1 ? '' : 's') + ' &middot; ' + picks + ' pick' + (picks === 1 ? '' : 's') + '</small></div></div>'
-    + '<div class="dm-cl"><span>On the road <b>' + (sim ? dispatchFmtTotal(span) : '-') + '</b></span><span>' + when + '</span></div>'
-    + '<div class="dm-load"><i style="width:' + pct + '%;background:' + bar + '"></i></div>';
+  // A finish time is only claimed when a promised time anchors the clock.
+  var when = !sim ? 'No stops yet' : sim.anchored ? 'Leave by <b>' + dispatchFmtClock(sim.startMins) + '</b> &middot; back ~<b>' + dispatchFmtClock(sim.endMins) + '</b>' : 'No promised times, so times are shown from 8:00am';
+  var url = sim ? dispatchMapsRouteUrl(sim.ordered) : null;
+  var h = '<div class="dm-card dm-crew' + (on ? ' on' : '') + '" data-drop="' + id + '" style="--c:' + colOf(c) + '">'
+    + '<div class="dm-ch" data-focus="' + id + '" title="' + (on ? 'Show every driver on the map' : 'Show only ' + escHtml(c.name) + '&rsquo;s run on the map') + '"><span class="dm-gslot" data-guy="' + id + '"></span><div><div class="dm-nm"><i></i>' + escHtml(c.name) + '</div>'
+    + '<div class="dm-sub">' + jobs.length + ' stop' + (jobs.length === 1 ? '' : 's') + ' &middot; ' + drops + ' drop' + (drops === 1 ? '' : 's') + ', ' + picks + ' pickup' + (picks === 1 ? '' : 's') + '</div></div>'
+    + '<div class="dm-big"><b>' + (sim ? dispatchFmtTotal(span) : '&ndash;') + '</b><small>on the road</small></div></div>'
+    + '<div class="dm-cl"><span>' + when + '</span>' + (url ? '<a href="' + url + '" target="_blank" rel="noopener" title="Open these stops in order in Google Maps">Google Maps</a>' : '') + '</div>'
+    + '<div class="dm-load" title="' + pct + '% of an 8-hour day"><i style="width:' + pct + '%;background:' + bar + '"></i></div>';
   if(sim && sim.misses) h += '<div class="dm-miss">&#9888; Misses ' + sim.misses + ' promised time' + (sim.misses === 1 ? '' : 's') + '</div>';
-  h += '<div class="dm-say">Click stops on the map or in the list to give them to ' + escHtml(c.name) + '. Click one of theirs to take it off.</div>';
-  if(sim){
-    h += '<div class="dm-stops">' + sim.steps.map(function(s){
-      var j = s.job;
-      return '<div class="dm-srow' + (String(j.id) === String(S.newRow) ? ' new' : '') + '" data-job="' + j.id + '" title="Take this off ' + escHtml(c.name) + '">'
-        + '<span class="t">' + dispatchFmtClock(s.arrive) + '</span>' + legHtml(j) + tagHtml(j) + '<span class="st">' + stopTxt(j) + '</span>'
-        + (bigWarn(j, id) ? '<span class="w" title="A loaded ' + binSizeLabel(j.binSize) + ' needs ' + DISPATCH_BIG_TRUCK_DRIVER + '\'s truck">' + DISPATCH_BIG_TRUCK_DRIVER.charAt(0) + '!</span>'
-          : s.earlyPickup ? '<span class="w" title="Picked up before 10 AM, allowed because the town is ' + DISPATCH_FAR_TOWN_MINS + '+ minutes out">early</span>' : '<span></span>') + '</div>';
-    }).join('') + '</div>';
+  if(jobs.length){
+    var filed = jobs.filter(function(x){ return dispatchFolderState(x, id).state === 'filed'; }).length, allIn = filed === jobs.length;
+    h += '<span class="dm-folder" title="The office prints a sheet for every stop and puts it in the driver&rsquo;s folder. Tick each stop once its sheet is in." style="' + (allIn ? 'background:rgba(22,163,74,.12);color:#15803d' : 'background:#fdf1dc;color:#854d0e') + '">&#128193; Printed sheets in ' + escHtml(c.name) + '&rsquo;s folder: ' + filed + ' of ' + jobs.length + (allIn ? ' &#10003;' : '') + '</span>';
   }
-  h += '<div class="dm-acts">' + (sim ? '<button data-play="' + id + '">&#9654; Play ' + escHtml(c.name) + '\'s run</button>' : '<button data-unwork="' + id + '">Not working this day</button>') + '</div>';
+  if(!sim){
+    h += '<div class="dm-empty">Drag a stop here, or click a stop and pick ' + escHtml(c.name) + '.</div>';
+  } else {
+    h += '<div class="dm-stops">';
+    sim.steps.forEach(function(s){ h += tripRows(s.trips) + stopRow(s.job, s, id); });
+    h += tripRows(sim.homeTrips) + '<div class="dm-trip"><span class="t">' + dispatchFmtClock(sim.endMins) + '</span><span>Back at the yard</span></div>';
+    h += '</div>';
+    if(sim.warnings.length) h += '<div class="dm-miss">&#9888; ' + sim.warnings.join('; ') + '</div>';
+    h += '<div class="dm-acts"><button data-play="' + id + '">&#9654; Play ' + escHtml(c.name) + '&rsquo;s run</button></div>';
+  }
+  return h + '</div>';
+}
+function helpCard(){
+  return '<div class="dm-card dm-note"><h4>How this page works</h4>'
+    + '<b>Give out a stop:</b> click it, on the map or in a list, and pick a driver. The menu shows each driver&rsquo;s day before and after. You can also drag a stop onto a driver, or back onto &ldquo;Needs a driver&rdquo;. Stops that belong together (a pair, a swap-out, two bins on one trip) move together.<br>'
+    + '<b>Suggest a plan</b> works out an even day for whoever is working. Nothing saves until you press Use.<br>'
+    + '<b>Times:</b> a truck carries one bin. After a pickup it goes to the dump; the empty bin then goes straight to the next drop if it is the same size, or back to the yard. Those trips are listed between the stops. Pickups wait until 10 AM, except in towns ' + DISPATCH_FAR_TOWN_MINS + '+ minutes out.<br>'
+    + '<b>Words on a stop:</b> <i>Pair</i> = a drop and a pickup close together, done by one truck. <i>Swap-out</i> = drop and pickup at the same address. <i>Two bins, one trip</i> = two 14 yd drops ride out together. <i>' + DISPATCH_BIG_TRUCK_DRIVER + ' only</i> = a loaded 4 or 7 yd needs his truck. <i>Time is a guess</i> = the town is not in the drive-time list.<br>'
+    + '<b>Folder:</b> tick a stop once its printed sheet is in that driver&rsquo;s folder. It turns orange if the stop moves to someone else.</div>';
+}
+function workRow(){
+  var c = S.ctx, h = '<div class="dm-work" data-tour="dispatch-working"><span>Working this day:</span>';
+  if(!crewMembers.length) return h + '<span>No crew members yet.</span></div>';
+  crewMembers.forEach(function(m){
+    var on = c.laneIds.indexOf(m.id) >= 0, busy = (c.byLane[m.id] || []).length;
+    var cst = (typeof crewStatusForDate === 'function') ? crewStatusForDate(m.id, c.date) : {state: 'free', label: ''};
+    var tip = busy ? escHtml(m.name) + ' has stops this day, so stays on. Move the stops first.' : (cst.state !== 'free' ? escHtml(cst.label || '') : 'Click to switch ' + escHtml(m.name) + (on ? ' off' : ' on') + ' for this day');
+    h += '<button class="' + (on ? 'on' : '') + '" data-work="' + m.id + '" style="--c:' + colOf(m) + '" title="' + tip + '">' + (on ? '&#10003; ' : '+ ') + escHtml(m.name)
+      + (cst.state === 'off' ? ' &middot; off' : cst.state === 'partial' ? ' &middot; part day' : '') + '</button>';
+  });
   return h + '</div>';
 }
 function drawCol(){
   var c = S.ctx, un = c.unassigned, h = '';
-  if(c.planning) h += dispatchPreviewBannerHtml(true);
+  if(c.planning) h += dispatchPreviewBannerHtml();
+  if(S.help) h += helpCard();
+  if(!c.planning){
+    var splits = dispatchSplitTowns(c.byLane);
+    if(splits.length) h += '<div class="dm-card dm-note warn"><h4>&#9888; ' + splits.map(function(s){ return escHtml(dispatchSplitText(s)); }).join('<br>&#9888; ') + '</h4>One truck can usually do a far town&rsquo;s stops in one trip. Click a stop to move it.</div>';
+    h += dispatchMismatchBannerHtml();
+  }
+  h += workRow();
   if(!c.jobs.length) h += '<div class="dm-card dm-wait done"><h3>No bin stops on this day</h3></div>';
-  else if(un.length) h += '<div class="dm-card dm-wait"><h3>Needs a driver <span class="n">' + un.length + '</span></h3>' + un.map(waitRow).join('') + '</div>';
-  else h += '<div class="dm-card dm-wait done"><h3>Every stop has a driver</h3></div>';
-  if(!c.laneIds.length) h += '<div class="dm-card dm-empty">Nobody is working this day yet. Add who is, below.</div>';
+  else if(un.length) h += '<div class="dm-card dm-wait" data-drop="" data-tour="dispatch-unassigned"><h3>Needs a driver <span class="n">' + un.length + '</span></h3><small class="how">Click a stop to pick a driver, or drag it onto one.</small><div>' + un.map(function(j){ return stopRow(j, null, ''); }).join('') + '</div></div>';
+  else h += '<div class="dm-card dm-wait done" data-drop="" data-tour="dispatch-unassigned"><h3>Every stop has a driver</h3><small class="how">Drag a stop here to take it off its driver.</small></div>';
+  h += '<div data-tour="dispatch-lanes" style="display:flex;flex-direction:column;gap:10px">';
+  if(!c.laneIds.length) h += '<div class="dm-card dm-note">Nobody is working this day yet. Switch on who is, above.</div>';
   c.laneIds.forEach(function(id){ h += crewCard(id); });
-  var off = crewMembers.filter(function(m){ return c.laneIds.indexOf(m.id) < 0; });
-  if(off.length) h += '<div class="dm-off"><span>Also working?</span>' + off.map(function(m){ return '<button data-work="' + m.id + '">+ ' + escHtml(m.name) + '</button>'; }).join('') + '</div>';
+  h += '</div>';
   var col = S.root.querySelector('.dm-col'), top = col.scrollTop;
   col.innerHTML = h;
   col.scrollTop = top;
@@ -245,11 +368,64 @@ function drawCol(){
 function drawHint(){
   var c = S.picked && dispatchCrewById(S.picked);
   S.root.querySelector('.dm-hint').innerHTML = c
-    ? 'Giving stops to <b>' + escHtml(c.name) + '</b>. Click a stop to give it to them, or one of theirs to take it off.'
-    : '<b>Click a driver</b> on the right, then click stops to give them out. Their truck drives to each new stop.';
+    ? 'Showing <b>' + escHtml(c.name) + '&rsquo;s</b> run. Click their name again to show everyone.'
+    : '<b>Click a stop</b> to give it to a driver. The lines show each truck&rsquo;s day, dump and yard trips included.';
   var lost = S.ctx.jobs.filter(function(j){ return !dispatchJobCoord(j); }).length;
-  S.root.querySelector('.dm-key').innerHTML = '<span><i></i>Drop-off</span><span><i class="sq"></i>Pick-up</span><span><i class="un"></i>Nobody yet</span><span>Number = bin size &middot; colour = driver</span>'
+  S.root.querySelector('.dm-key').innerHTML = '<span><i></i>Drop</span><span><i class="sq"></i>Pickup</span><span><i class="un"></i>Needs a driver</span><span><i class="ln"></i>Truck&rsquo;s run, via dump and yard</span><span>Number = bin size &middot; colour = driver</span>'
     + (lost ? '<span class="lost">' + lost + ' stop' + (lost === 1 ? ' is' : 's are') + ' still being found on the map</span>' : '');
+}
+
+// ─── the stop menu: the one way to give out a stop ───
+function openMenu(jobId, anchor){
+  var j = find(jobId); if(!j) return;
+  S.menu = {id: j.id, solo: S.menu && String(S.menu.id) === String(j.id) ? S.menu.solo : false, anchor: anchor};
+  drawMenu();
+}
+function closeMenu(){
+  if(!S.menu) return;
+  S.menu = null;
+  var m = S.root && S.root.querySelector('.dm-menu');
+  if(m) m.remove();
+}
+function menuPartner(j){ return S.menu.solo ? null : dispatchMovePartner(j); }
+function drawMenu(){
+  var j = find(S.menu.id);
+  if(!j){ closeMenu(); return; }
+  var partner = menuPartner(j), hasPartner = !!dispatchMovePartner(j), owner = curOf(j), ownerC = dispatchCrewById(owner);
+  var ap = dispatchApptOf(j);
+  var h = '<div class="dm-mh"><b>' + (sizeN(j) ? sizeN(j) + ' yd ' : '') + (j._isPickup ? 'pickup' : 'drop') + '</b> &middot; ' + stopTxt(j)
+    + '<small>' + escHtml(j.name || '—') + ' &middot; #' + j.id + (ap != null ? ' &middot; <b style="color:var(--bad)">' + (j._isPickup ? 'pick up by ' : 'there by ') + dispatchFmtClock(ap) + '</b>' : '')
+    + ' &middot; ' + (ownerC ? 'on ' + escHtml(ownerC.name) : 'needs a driver') + '</small></div>';
+  if(hasPartner){
+    var p = find(j._partnerId);
+    h += '<div class="dm-mnote">' + (partner ? 'Moves together with its ' + (p._isPickup ? 'pickup' : 'drop') + ' at ' + escHtml(p.address || p.city || '') + '. <button data-solo>Move only this stop</button>'
+      : 'Moving only this stop. <button data-solo>Move it with its ' + (p._isPickup ? 'pickup' : 'drop') + '</button>') + '</div>';
+  }
+  h += '<div class="dm-ml">Give it to</div>';
+  var opts = dispatchMoveOptions(j, partner);
+  if(!opts.length) h += '<div class="dm-mnote">Nobody is working this day. Switch on who is, at the top of the list.</div>';
+  opts.forEach(function(o){
+    var c = dispatchCrewById(o.id);
+    var warn = o.big ? DISPATCH_BIG_TRUCK_DRIVER + ' only: a loaded 4 or 7 yd needs his truck' : o.missMore ? 'Would miss a promised time' : '';
+    var hours = o.has ? 'has it &middot; <b>' + dispatchFmtTotal(o.after.mins) + '</b>'
+      : dispatchFmtTotal(o.before.mins) + ' &rarr; <b class="' + (o.after.mins > DAY_MINS ? 'bad' : '') + '">' + dispatchFmtTotal(o.after.mins) + '</b>';
+    h += '<button class="dm-mo" ' + (o.has ? 'disabled' : 'data-give="' + o.id + '"') + '><i style="background:' + colOf(c) + '"></i><span>' + (o.has ? '&#10003; ' : '') + escHtml(c.name)
+      + (warn ? '<span class="w">&#9888; ' + warn + '</span>' : '') + '</span><span class="h">' + hours + '</span></button>';
+  });
+  if(ownerC) h += '<button class="dm-mo off" data-give="">&#8617; Take it off ' + escHtml(ownerC.name) + ' (back to &ldquo;Needs a driver&rdquo;)</button>';
+  var url = dispatchMapsRouteUrl([j]);
+  if(url) h += '<a class="dm-mlink" href="' + url + '" target="_blank" rel="noopener">Open in Google Maps</a>';
+  var m = S.root.querySelector('.dm-menu');
+  if(!m){ m = document.createElement('div'); m.className = 'dm-menu'; m.setAttribute('role', 'dialog'); S.root.appendChild(m); }
+  m.innerHTML = h;
+  // Beside what was clicked, kept inside the board.
+  var rr = S.root.getBoundingClientRect(), ar = S.menu.anchor.getBoundingClientRect();
+  var left = Math.min(Math.max(8, ar.left - rr.left), rr.width - m.offsetWidth - 8);
+  var top = ar.bottom - rr.top + 4;
+  if(top + m.offsetHeight > rr.height - 8) top = Math.max(8, ar.top - rr.top - m.offsetHeight - 4);
+  m.style.left = left + 'px'; m.style.top = top + 'px';
+  var first = m.querySelector('[data-give]');
+  if(first) first.focus({preventScroll: true});
 }
 
 // ─── the map ───
@@ -310,15 +486,16 @@ async function ensureMap(){
   S.layer.div.addEventListener('click', onClick);
   S.layer.setMap(S.map);
   S.map.addListener('bounds_changed', kick);
+  S.map.addListener('dragstart', closeMenu);
   drawMapData();
 }
 function pinHtml(j){
   var owner = curOf(j), c = owner && dispatchCrewById(owner);
   var cls = 'dm-pin ' + (j._isPickup ? 'pick' : 'drop') + (owner ? '' : ' un')
-    + (S.picked && owner && owner !== S.picked ? ' dim' : '')
+    + (S.picked && owner !== S.picked ? ' dim' : '')
     + (String(S.hidden) === String(j.id) ? ' wait' : '') + (String(S.pop) === String(j.id) ? ' pop' : '');
   var p = dispatchJobCoord(j);
-  var tip = (sizeN(j) ? sizeN(j) + ' yd ' : '') + (j._isPickup ? 'pickup' : 'drop') + ' · ' + (j.address || '') + ', ' + (j.city || '') + ' · ' + (c ? c.name : 'nobody yet');
+  var tip = (sizeN(j) ? sizeN(j) + ' yd ' : '') + (j._isPickup ? 'pickup' : 'drop') + ' · ' + (j.address || '') + ', ' + (j.city || '') + ' · ' + (c ? c.name : 'needs a driver') + '. Click to give it to a driver.';
   return '<button type="button" class="' + cls + '" data-job="' + j.id + '" data-lat="' + p.lat + '" data-lng="' + p.lng + '" style="--c:' + (c ? colOf(c) : '#64748b') + '" title="' + escHtml(tip) + '">'
     + (sizeN(j) || '?') + '<i>' + (j._isPickup ? '&uarr;' : '&darr;') + '</i>'
     + (dispatchNeedsBigTruck(j) ? '<b class="' + (bigWarn(j, owner) ? 'bad' : '') + '" title="' + DISPATCH_BIG_TRUCK_DRIVER + ' only">' + DISPATCH_BIG_TRUCK_DRIVER.charAt(0) + '</b>' : '') + '</button>';
@@ -348,19 +525,32 @@ function drawMapData(){
     if(jobs.length) S.map.fitBounds(b, 60); else { S.map.setCenter(YARD_LATLNG); S.map.setZoom(10); }
   }
 }
-// Each driver's run as a line, yard to yard in the board's order. The picked driver's is bold.
+// The points of a driver's day that are on the map, in order: [{p, place, arrive, leave}].
+function runPoints(sim){
+  var out = [];
+  sim.timeline.forEach(function(ev){
+    if(typeof ev.place !== 'string' && String(ev.place.id) === String(S.hidden)) return;
+    var p = placePt(ev.place);
+    if(!p) return;
+    var last = out[out.length - 1];
+    if(last && placeKey(last.place) === placeKey(ev.place)){ last.leave = ev.leave; return; }
+    out.push({p: p, place: ev.place, arrive: ev.arrive, leave: ev.leave});
+  });
+  return out;
+}
+// Each driver's run as a line, through the dump and the yard the way the truck goes.
+// The focused driver's is bold.
 function drawRuns(){
   S.lines.forEach(function(l){ l.setMap(null); });
   S.lines = [];
   S.ctx.laneIds.forEach(function(id){
     var sim = S.sims[id], c = dispatchCrewById(id); if(!sim || !c) return;
-    var path = [YARD_LATLNG];
-    sim.steps.forEach(function(s){ var p = dispatchJobCoord(s.job); if(p && String(s.job.id) !== String(S.hidden)) path.push(p); });
-    path.push(YARD_LATLNG);
+    var path = runPoints(sim).map(function(x){ return x.p; });
     if(path.length < 3) return;
     var on = S.picked === id;
     S.lines.push(new google.maps.Polyline({map: S.map, path: path, clickable: false, strokeColor: colOf(c),
-      strokeOpacity: on ? .95 : (S.picked ? .2 : .6), strokeWeight: on ? 4 : 3, zIndex: on ? 2 : 1}));
+      strokeOpacity: on ? .95 : (S.picked ? .15 : .6), strokeWeight: on ? 4 : 3, zIndex: on ? 2 : 1,
+      icons: [{icon: {path: google.maps.SymbolPath.FORWARD_OPEN_ARROW, scale: 2.2, strokeOpacity: on || !S.picked ? .9 : .2}, offset: '60px', repeat: '140px'}]}));
   });
 }
 function placeAll(){
@@ -385,26 +575,32 @@ function onClick(e){
   if((el = e.target.closest('[data-playday]'))){ e.stopPropagation(); togglePlay(); return; }
   if((el = e.target.closest('[data-playstop]'))){ e.stopPropagation(); stopPlay(); return; }
   if((el = e.target.closest('[data-play]'))){ e.stopPropagation(); playRun(el.dataset.play); return; }
-  if((el = e.target.closest('[data-unwork]'))){ e.stopPropagation(); dispatchToggleWorking(el.dataset.unwork); return; }
+  if((el = e.target.closest('[data-help]'))){ S.help = !S.help; drawHead(); drawCol(); return; }
+  if((el = e.target.closest('[data-solo]'))){ e.stopPropagation(); S.menu.solo = !S.menu.solo; drawMenu(); return; }
+  if((el = e.target.closest('[data-give]'))){ e.stopPropagation(); var id = S.menu.id, solo = S.menu.solo; closeMenu(); give(id, el.dataset.give, !solo); return; }
   if((el = e.target.closest('[data-work]'))){ dispatchToggleWorking(el.dataset.work); return; }
-  if((el = e.target.closest('[data-job]'))){ e.stopPropagation(); assign(el.dataset.job); return; }
-  if((el = e.target.closest('[data-pick]'))){ pick(el.dataset.pick); return; }
+  if((el = e.target.closest('[data-job]'))){ e.stopPropagation(); if(S.menu && String(S.menu.id) === String(el.dataset.job)) closeMenu(); else openMenu(el.dataset.job, el); return; }
+  if((el = e.target.closest('[data-focus]'))){ focusDriver(el.dataset.focus); return; }
 }
-function pick(id){
-  if(S.picked === id) return;
-  S.picked = id;
+// Click a driver's name: the map shows only their run. Again: everyone.
+function focusDriver(id){
+  S.picked = S.picked === id ? null : id;
   drawCol(); drawHint();
-  if(S.map){ drawMapData(); }
-  guyPlay(id, 'wave', 2.2);
+  if(S.map) drawMapData();
+  if(S.picked) guyPlay(id, 'wave', 2.2);
 }
-async function assign(jobId){
+// The one move. withPartner: its partner follows when the two share a driver (a drag
+// always; the menu unless "Move only this stop" was pressed).
+async function give(jobId, to, withPartner){
   var j = find(jobId); if(!j) return;
-  if(!S.picked){ toast('Click a driver on the right first'); S.ctx.laneIds.forEach(function(id){ guyPlay(id, 'wave', 1.2); }); return; }
-  var from = curOf(j), to = from === S.picked ? '' : S.picked;
+  to = to || '';
+  var from = curOf(j);
+  if(from === to) return;
+  var partner = withPartner ? dispatchMovePartner(j) : null;
   var before = S.ctx.unassigned.length;
-  await dispatchAssignJob(j.id, to, j._isPickup ? 'pickup' : 'drop');
-  // dispatchAssignJob changes the job in place only once the box was answered yes; it
-  // has already asked for a redraw, which lands after this (it waits on the database).
+  await dispatchAssignJob(j.id, to, j._isPickup ? 'pickup' : 'dropoff', partner);
+  // dispatchAssignJob changes the job in place once it has saved (or the plan once
+  // it is edited); its redraw lands after this, as it reloads the day first.
   if(curOf(j) === to) S.pending = {id: j.id, to: to, from: from, before: before};
 }
 // Runs inside render, with the day reloaded from the database: only a change that
@@ -418,11 +614,10 @@ function takePending(){
 }
 function celebrate(hit){
   var p = hit.p, j = hit.j;
-  if(!p.to){ toast('Took it off ' + nameOf(p.from)); return; }
+  if(!p.to) return;
   S.newRow = j.id;
   guyPlay(p.to, 'cheer', 1.1);
-  toast(bigWarn(j, p.to) ? 'Heads up: only ' + DISPATCH_BIG_TRUCK_DRIVER + '\'s truck can pick up a loaded ' + binSizeLabel(j.binSize)
-    : (sizeN(j) ? sizeN(j) + ' yd ' : '') + (j._isPickup ? 'pickup' : 'drop') + ' in ' + (j.city || '?') + ' → ' + nameOf(p.to) + (p.from ? ' (was ' + nameOf(p.from) + ')' : ''));
+  if(bigWarn(j, p.to)) toast('Heads up: only ' + DISPATCH_BIG_TRUCK_DRIVER + '\'s truck can pick up a loaded ' + binSizeLabel(j.binSize), 'warn');
   var sets = p.before && !S.ctx.unassigned.length;
   var dest = dispatchJobCoord(j);
   if(!dest || !S.map){ if(sets) allSet(); return; }
@@ -430,7 +625,7 @@ function celebrate(hit){
   for(var i = k - 1; i >= 0; i--){ var c = dispatchJobCoord(sim.steps[i].job); if(c){ start = c; break; } }
   S.hidden = j.id;
   drawMapData();   // the new stop waits for its truck
-  drive(p.to, [start, dest], [j], function(){
+  drive(p.to, [start, dest], [j._isPickup ? null : {size: sizeN(j), loaded: false}], function(){
     S.hidden = null; S.pop = j.id; drawMapData();
     setTimeout(function(){ if(String(S.pop) === String(j.id)){ S.pop = null; drawMapData(); } }, 1400);
     if(sets) allSet();
@@ -443,22 +638,39 @@ function allSet(){
   setTimeout(function(){ s.remove(); }, 2900);
   S.ctx.laneIds.forEach(function(id, i){ setTimeout(function(){ guyPlay(id, 'cheer', 1.6); }, i * 120); });
 }
+// What the truck carries on the way to each point of its run (one bin at most):
+// to a drop, that drop's empty bin; to a pickup, nothing; to the dump, the full bin;
+// to the yard, whatever it still has.
+function runCarries(pts){
+  var bin = null, out = [];
+  for(var i = 1; i < pts.length; i++){
+    var pl = pts[i].place;
+    if(typeof pl !== 'string'){
+      out.push(pl._isPickup ? null : {size: sizeN(pl), loaded: false});
+      bin = pl._isPickup ? {size: sizeN(pl), loaded: true} : null;
+    } else {
+      out.push(bin);
+      if(pl === 'dump' && bin) bin = {size: bin.size, loaded: false};
+      if(pl === 'yard') bin = null;
+    }
+  }
+  return out;
+}
 function playRun(id){
   var sim = S.sims[id]; if(!sim || !S.map) return;
-  var pts = [YARD_LATLNG], stops = [];
-  sim.steps.forEach(function(s){ var p = dispatchJobCoord(s.job); if(p){ pts.push(p); stops.push(s.job); } });
-  pts.push(YARD_LATLNG); stops.push(null);
-  if(pts.length < 3) return;
-  toast(nameOf(id) + '\'s run, start to finish');
-  drive(id, pts, stops, function(){ toast(nameOf(id) + ' back at the yard' + (sim.anchored ? ' about ' + dispatchFmtClock(sim.endMins) : '')); });
+  var rp = runPoints(sim);
+  if(rp.length < 3) return;
+  toast(nameOf(id) + '\'s run, start to finish, with the dump and yard trips');
+  drive(id, rp.map(function(x){ return x.p; }), runCarries(rp), function(){ toast(nameOf(id) + ' back at the yard' + (sim.anchored ? ' about ' + dispatchFmtClock(sim.endMins) : '')); });
 }
 
-// ─── Play the day (Jake, 2026-12-10) ───
+// ─── Play the day (Jake, 2026-12-10; dump and yard trips 2026-12-17) ───
 // Every truck on one clock: press Play and the day runs from the first truck out to
 // the last one home, half an hour a second; drag the slider to any moment. Where a
-// truck is comes from the same walk as the cards (dispatchSimulateLane): it sits at
-// a stop from arrival to leaving and goes in a straight line between stops, along
-// the lines the map draws. Stops already done fade. Nothing is saved.
+// truck is comes from the same walk as the lists (the run's timeline): it sits at a
+// stop, the dump or the yard from arrival to leaving, and goes in a straight line
+// between them, along the lines the map draws. Its label says when it is at the dump
+// or the yard. Stops already done fade. Nothing is saved.
 var PLAY_MINS_PER_SEC = 30;
 function playLanes(){ return S.ctx.laneIds.filter(function(id){ return S.sims[id] && S.sims[id].steps.length; }); }
 function playRange(){
@@ -509,19 +721,18 @@ function tick(){
   el.querySelector('[data-playstop]').hidden = S.clock == null || S.playing;
 }
 function lerp(a, b, f){ return {lat: a.lat + (b.lat - a.lat) * f, lng: a.lng + (b.lng - a.lng) * f}; }
-// Where a driver's truck is at minute t of the day.
+// Where a driver's truck is at minute t of the day: {p, at} — `at` is 'dump' or
+// 'yard' while it is sitting there, else ''.
 function truckAt(id, t){
-  var sim = S.sims[id], prev = YARD_LATLNG, left = sim.startMins;
-  for(var i = 0; i < sim.steps.length; i++){
-    var s = sim.steps[i], p = dispatchJobCoord(s.job);
-    if(!p) continue;
-    if(t < s.start) return prev;
-    if(t < s.arrive) return lerp(prev, p, (t - s.start) / (s.arrive - s.start));
-    if(t < s.end) return p;
-    prev = p; left = s.end;
+  var pts = runPoints(S.sims[id]);
+  function sit(x){ return {p: x.p, at: typeof x.place === 'string' ? x.place : ''}; }
+  if(t <= pts[0].leave) return sit(pts[0]);
+  for(var i = 1; i < pts.length; i++){
+    var a = pts[i - 1], b = pts[i];
+    if(t < b.arrive) return {p: lerp(a.p, b.p, Math.max(0, t - a.leave) / Math.max(1, b.arrive - a.leave)), at: ''};
+    if(t < b.leave) return sit(b);
   }
-  if(t >= sim.endMins) return YARD_LATLNG;
-  return t <= left ? prev : lerp(prev, YARD_LATLNG, (t - left) / (sim.endMins - left));
+  return sit(pts[pts.length - 1]);
 }
 // The trucks and the faded stops for the clock; with the clock off, neither.
 function drawTrucks(){
@@ -535,10 +746,11 @@ function drawTrucks(){
     if(!el){
       el = document.createElement('div');
       el.className = 'dm-truck'; el.dataset.truck = id;
-      el.style.setProperty('--c', colOf(c)); el.textContent = c.name;
+      el.style.setProperty('--c', colOf(c));
       div.appendChild(el);
     }
-    var p = truckAt(id, S.clock);
+    var w = truckAt(id, S.clock), p = w.p;
+    el.textContent = c.name + (w.at === 'dump' ? ' · at the dump' : w.at === 'yard' && S.clock > S.sims[id].startMins && S.clock < S.sims[id].endMins ? ' · at the yard' : '');
     el.dataset.lat = p.lat; el.dataset.lng = p.lng;
     if(pr){ var q = pr.fromLatLngToDivPixel(new google.maps.LatLng(p.lat, p.lng)); el.style.left = q.x + 'px'; el.style.top = q.y + 'px'; }
     S.sims[id].steps.forEach(function(s){
@@ -549,7 +761,7 @@ function drawTrucks(){
   });
 }
 
-// ─── render: called by renderDispatch when the view is Map ───
+// ─── render: called by renderDispatch ───
 function render(host, ctx){
   S.ctx = ctx;
   if(S.playDate !== ctx.date){ S.playDate = ctx.date; S.clock = null; S.playing = false; }
@@ -558,6 +770,7 @@ function render(host, ctx){
   ctx.laneIds.forEach(function(id){ var l = ctx.byLane[id] || []; S.sims[id] = l.length ? dispatchSimulateLane(l) : null; });
   if(!S.root) buildRoot();
   if(S.root.parentNode !== host){ host.innerHTML = ''; host.appendChild(S.root); }
+  closeMenu();
   var hit = takePending();
   if(!hit) S.newRow = null;
   drawHead(); drawCol(); drawHint(); drawPlay();
@@ -852,10 +1065,11 @@ function build3d(canvas){
     hd.h.visible = false;
     return (trucks[id] = {hd: hd, slot: slot, riderObj: rider, rider: rider.userData, carry: null, pos: null, heading: 0});
   }
-  function setCarry(t, j, loaded){
+  // bin = {size, loaded} or null: what is on the back of the truck
+  function setCarry(t, bin){
     if(t.carry){ t.slot.remove(t.carry); t.carry = null; }
-    if(!j || !BIN_FT[sizeN(j)]) return;
-    t.carry = binModel(sizeN(j), loaded); t.carry.scale.setScalar(PX_FT); t.slot.add(t.carry);
+    if(!bin || !BIN_FT[bin.size]) return;
+    t.carry = binModel(bin.size, bin.loaded); t.carry.scale.setScalar(PX_FT); t.slot.add(t.carry);
   }
   function hideTrucks(){ Object.keys(trucks).forEach(function(k){ trucks[k].hd.h.visible = false; }); }
 
@@ -863,7 +1077,7 @@ function build3d(canvas){
           setCarry: setCarry, hideTrucks: hideTrucks, animGuy: animGuy};
 }
 
-// ─── a drive: along real roads, the bin on the back (a drop) or picked up at the stop (a pickup) ───
+// ─── a drive: along real roads, with what the truck carries on each leg (one bin at most) ───
 function metres(a, b){
   var k = Math.cos(a.lat * Math.PI / 180) * 111320;
   return Math.hypot((b.lng - a.lng) * k, (b.lat - a.lat) * 110574);
@@ -887,7 +1101,7 @@ async function roadLegs(pts){
   }
   return legs;
 }
-async function drive(id, pts, stops, done){
+async function drive(id, pts, carries, done){
   if(!X || !X.renderer || reduceMotion){ done(); return; }
   var legs;
   try { legs = await roadLegs(pts); }
@@ -896,7 +1110,7 @@ async function drive(id, pts, stops, done){
   clearTimeout(hideT);
   X.hideTrucks();
   var t = X.truck(id);
-  legs.forEach(function(l, i){ l.to = stops[i]; });
+  legs.forEach(function(l, i){ l.carry = carries[i]; });
   // keep the drive in view without jumping the map around
   var b = new google.maps.LatLngBounds(); pts.forEach(function(p){ b.extend(p); });
   S.map.panToBounds(b, 70);
@@ -906,8 +1120,8 @@ async function drive(id, pts, stops, done){
   kick();
 }
 function beginLeg(){
-  var l = drv.legs[drv.i], j = l.to;
-  X.setCarry(drv.t, j && !j._isPickup ? j : null, false);
+  var l = drv.legs[drv.i];
+  X.setCarry(drv.t, l.carry);
   l.ms = Math.max(1100, Math.min(3200, l.len / 1000 * 90));
   drv.t0 = performance.now(); drv.fresh = true;
 }
@@ -925,8 +1139,6 @@ function stepDrive(now, rr){
   }
   var R = t.rider.arms[1]; R.rotation.z = 2.2 + Math.sin(now / 70) * 0.45; t.rider.head.rotation.z = Math.sin(now / 140) * 0.1;   // waving the whole way
   if(k >= 1){
-    var j = l.to;
-    X.setCarry(t, j && j._isPickup ? j : null, true);
     drv.i++;
     if(drv.i < drv.legs.length) beginLeg(); else endDrive();
   }
