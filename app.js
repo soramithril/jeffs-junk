@@ -18859,13 +18859,54 @@ function _addNotesPage(pdfDoc, font, fontBold, j, notesText, heading) {
   for (var start = 0; start < lines.length; start += perPage) {
     var pg = pdfDoc.addPage([W, H]);
     pg.drawText(heading || 'JOB NOTES', { x: margin, y: H - 56, size: 20, font: fontBold, color: black });
-    var who = [j.id ? 'Job ' + j.id : '', j.name || '', j.address || ''].filter(Boolean).join('   ·   ');
+    var who = [j.name || '', j.address || ''].filter(Boolean).join('   ·   ');
     if (who) pg.drawText(who, { x: margin, y: H - 78, size: 11, font: font, color: black });
     pg.drawLine({ start: { x: margin, y: H - 92 }, end: { x: W - margin, y: H - 92 }, thickness: 1, color: black });
     lines.slice(start, start + perPage).forEach(function(l, i) {
       if (l) pg.drawText(l, { x: margin, y: H - top - i * lineHeight, size: size, font: font, color: black });
     });
   }
+}
+
+// The job's photos, big, four to a page at the end of the PDF (Jake, 2026-12-18). Added
+// AFTER the Office/Driver copies are made, so they print once, not twice. Cloudinary
+// sends each one as a JPEG (pdf-lib reads only JPEG and PNG). A photo that won't load
+// is left out and counted, so one bad photo never stops the crew's sheet printing.
+async function _addPhotoPages(pdfDoc, font, fontBold, j) {
+  var urls = j.photos || [], missed = 0;
+  if (!urls.length) return 0;
+  var black = PDFLib.rgb(0, 0, 0), grey = PDFLib.rgb(0.35, 0.35, 0.35);
+  var W = 612, H = 792, m = 40, gap = 14, cw = (W - m * 2 - gap) / 2, ch = 252;   // 3.5in tall
+  var day = (j.junkDate || j.date) ? new Date((j.junkDate || j.date) + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) : '';
+  var pg = null;
+  for (var i = 0; i < urls.length; i++) {
+    if (i % 4 === 0) {
+      pg = pdfDoc.addPage([W, H]);
+      pg.drawText('JOB PHOTOS', { x: m, y: H - 58, size: 20, font: fontBold, color: black });
+      var who = [j.name || '', (j.address || '') + (j.city ? ', ' + j.city : ''), day].filter(Boolean).join('   ·   ');
+      pg.drawText(who, { x: m, y: H - 78, size: 11, font: font, color: black });
+      pg.drawLine({ start: { x: m, y: H - 90 }, end: { x: W - m, y: H - 90 }, thickness: 1.5, color: black });
+    }
+    var col = i % 2, row = Math.floor((i % 4) / 2);
+    var x = m + col * (cw + gap), top = 106 + row * (ch + 34);
+    var src = urls[i].indexOf('/upload/') < 0 ? urls[i]
+      : urls[i].replace('/upload/', '/upload/f_jpg,q_75,w_1000' + (_cloudinaryIsPdf(urls[i]) ? ',pg_1' : '') + '/').replace(/\.pdf(\?|$)/i, '.jpg$1');
+    try {
+      var res = await fetch(src);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      var bytes = new Uint8Array(await res.arrayBuffer());
+      var img = (bytes[0] === 0x89 && bytes[1] === 0x50) ? await pdfDoc.embedPng(bytes) : await pdfDoc.embedJpg(bytes);
+      var s = Math.min(cw / img.width, ch / img.height), iw = img.width * s, ih = img.height * s;
+      pg.drawImage(img, { x: x + (cw - iw) / 2, y: H - top - ch + (ch - ih) / 2, width: iw, height: ih });
+    } catch (e) {
+      console.error('photo page: could not load', src, e);
+      missed++;
+      pg.drawRectangle({ x: x, y: H - top - ch, width: cw, height: ch, borderColor: grey, borderWidth: 1 });
+      pg.drawText('Photo would not load', { x: x + 12, y: H - top - 20, size: 10, font: font, color: grey });
+    }
+    pg.drawText('Photo ' + (i + 1) + ' of ' + urls.length, { x: x, y: H - top - ch - 14, size: 9, font: font, color: grey });
+  }
+  return missed;
 }
 
 // Shared helpers for form printing
@@ -19108,10 +19149,13 @@ async function printJunkRemoval(jobId) {
         p.drawText('$' + price.toFixed(2), { x: 525, y: H - 296, size: 10, font: font, color: black });
       });
     }
+    // Photos go last: the price above finds the Office copy by counting pages.
+    var missedPhotos = j.service === 'Junk Removal' ? await _addPhotoPages(pdfDoc, font, fontBold, j) : 0;
     var filledBytes = await pdfDoc.save();
     var blob = new Blob([filledBytes], { type: 'application/pdf' });
     w.location = URL.createObjectURL(blob);
-    toast('Both copies are in this one file (Office / Driver) - set your printer to 1 copy.');
+    toast('Both copies are in this one file (Office / Driver) - set your printer to 1 copy.'
+      + (missedPhotos ? ' ' + missedPhotos + (missedPhotos === 1 ? ' photo' : ' photos') + ' would not load.' : ''));
   } catch (err) {
     console.error('PDF generation error:', err);
     w.close();
@@ -19207,7 +19251,6 @@ async function printLandscaping(jobId){
   if(r.error || !r.data){ w.close(); toast('Job not found','error'); return; }
   var j = dbToJob(r.data);
   var name  = (j.names && j.names.length) ? j.names.join(', ') : (j.name || '');
-  var addr  = (j.address || '') + (j.city ? ', ' + j.city : '');
   var phone = (j.phones && j.phones.length) ? j.phones.map(function(p){return p.num+(p.ext?' ext.'+p.ext:'');}).join(', ') : (j.phone || '');
   var email = (j.emails && j.emails.length) ? j.emails.join(', ') : '';
   var when  = j.junkDate || j.date;
@@ -19216,104 +19259,108 @@ async function printLandscaping(jobId){
   var _lsCl = clients.find(function(c){ return c.cid === j.clientId; });
   var _lsBillable = !!(_lsCl && _lsCl.billable);
   var _lsShop = isShopJob(j);
-  function line(w){ return '<span class="fill" style="min-width:'+w+'">&nbsp;</span>'; }
-  var dateCell = when ? (fd(when)+(j.junkTime?' '+ft(j.junkTime):'')) : line('130px');
-  var jobNameCell = j.jobName ? escHtml(j.jobName) : line('260px');
-  var crewCell = j.crewSize ? j.crewSize : line('28px');
-  // Job details / scope come from the freeform Notes field (where landscaping jobs keep them).
-  var scopeHtml = j.notes ? '<div class="scope">'+escHtml(j.notes)+'</div>' : line('100%')+'<br><br>'+line('100%')+'<br><br>'+line('55%');
-  // Tools / equipment / materials come from the Items field (+ any Tools Needed).
-  var toolsList = items.slice();
-  if(j.toolsNeeded) toolsList = toolsList.concat(j.toolsNeeded.split(/\r?\n/).map(function(s){return s.trim();}).filter(Boolean));
-  var toolsHtml = toolsList.length ? '<div class="tlist">'+toolsList.map(function(t){return '<div>• '+escHtml(t)+'</div>';}).join('')+'</div>' : line('92%');
-  // Tasks entered on the job print as a ready checklist; blank rows follow for on-site extras.
-  var taskBlanks = (j.tasks||'').split(/\r?\n/).map(function(s){return s.trim();}).filter(Boolean)
-    .map(function(t){ return '<div class="task"><span class="cb"></span>'+escHtml(t)+'</div>'; }).join('');
-  var blankRows = taskBlanks ? 3 : 6;
-  for(var b=0;b<blankRows;b++) taskBlanks += '<div class="task"><span class="cb"></span>'+line('80%')+'</div>';
-  var photoEls = (j.photos||[]).map(function(url){ return '<img src="'+_cloudinaryDeliveryUrl(url,{width:600})+'">'; }).join('');
-  var photosBlock = photoEls || '<div class="pbox">Before</div><div class="pbox">After</div><div class="pbox">After</div>';
-  // One print = both copies: the sheet is built twice, Office then Driver,
-  // with the copy name in the header block and a page break between them.
+  var day = when ? new Date(when+'T12:00:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'}) : '';
+  var title = j.jobName || name || 'Extra job';
+  // Tasks and tools print as tick rows, with blank rows after them for on-site extras.
+  var tasks = (j.tasks||'').split(/\r?\n/).map(function(s){return s.trim();}).filter(Boolean);
+  var tools = items.slice();
+  if(j.toolsNeeded) tools = tools.concat(j.toolsNeeded.split(/\r?\n/).map(function(s){return s.trim();}).filter(Boolean));
+  function tickTable(head, rows){
+    var h = '<table><tr><th class="c">✓</th><th>'+head+'</th></tr>';
+    rows.concat(new Array(rows.length ? 2 : 6).fill('')).forEach(function(t){ h += '<tr><td class="c"><span class="bx"></span></td><td>'+escHtml(t)+'</td></tr>'; });
+    return h + '</table>';
+  }
+  var photos = j.photos || [];
+  // Laid out like the work orders the big field-service apps print (Jake, 2026-12-18):
+  // header block, the day's facts in one strip, customer and site side by side, tick
+  // tables, a crew time table and a sign-off box. Every field the old sheet printed is
+  // still here. No job number anywhere (Jake, 2026-12-18). One print = both copies,
+  // Office then Driver; the photos print ONCE, big, at the end.
   function woHtml(copy){
-    return '<div class="wo">'
-    + '<div class="hdr"><div class="brand"><img class="logo" src="'+JWG_LOGO_URL+'" onerror="this.style.display=\'none\'"><div><div class="co">JEFF WHITE GROUP</div><div class="divn">EXTRA JOBS</div></div></div>'
-      + '<div><div class="wt">CREW WORK ORDER</div><div class="wm">PO #:'+(j.poNumber?'<b>'+escHtml(j.poNumber)+'</b>':line('90px'))+'<br>Date: '+dateCell+'<br>Copy: <b>'+copy+'</b>'+(_bookedByText(j)?'<br>Booked by: <b>'+escHtml(_bookedByText(j))+'</b>':'')+'</div></div></div>'
-    + '<div class="jobbar"><div><div class="lbl">JOB NAME</div><div class="jobname">'+jobNameCell+(_lsShop?' <span class="shopstamp">SHOP</span>':'')+'</div></div>'
-      + '<div class="crewbox"><div class="lbl">CREW NEEDED</div><div class="n">'+crewCell+'</div></div></div>'
-    + (_lsBillable ? '<div class="billable">🧾 Billable account — no pre-authorization, invoiced after the job</div>' : '')
-    + '<div class="cols">'
-      // Our own shop work has no customer, so the whole customer column would print
-      // as empty labels. It says what it is instead.
+    return '<div class="ws">'
+    + '<div class="top"><div class="co"><img src="'+JWG_LOGO_URL+'" onerror="this.style.display=\'none\'"><div><b>JEFF WHITE GROUP</b><span>EXTRA JOBS · CREW WORK ORDER</span></div></div>'
+      + '<div class="no">'+copy+' COPY</div></div>'
+    + '<div class="name"><h1>'+escHtml(title)+'</h1>'+(_lsShop?'<span class="tag">SHOP</span>':'')+'</div>'
+    + '<div class="facts">'
+      + '<div><span class="lab">Date</span><b>'+(day||'&nbsp;')+'</b></div>'
+      + '<div><span class="lab">Start</span><b>'+(j.junkTime&&j.junkTime!=='anytime'?ft(j.junkTime):'&nbsp;')+'</b></div>'
+      + '<div><span class="lab">Crew needed</span><b>'+(j.crewSize||'&nbsp;')+'</b></div>'
+      + '<div><span class="lab">About</span><b>'+(dur||'&nbsp;')+'</b></div>'
+    + '</div>'
+    + '<div class="sub"><span><b>PO #</b> '+(j.poNumber?escHtml(j.poNumber):'________')+'</span>'+(_bookedByText(j)?'<span><b>Booked by</b> '+escHtml(_bookedByText(j))+'</span>':'')+'</div>'
+    + (_lsBillable ? '<div class="bill">🧾 BILLABLE ACCOUNT — NO PRE-AUTHORIZATION, INVOICED AFTER THE JOB</div>' : '')
+    + '<div class="cards">'
+      // Our own shop work has no customer, so the card says what it is instead.
       + (_lsShop
-        ? '<div class="col"><div class="sec">Customer &amp; Site</div><div class="kv">'
-          + '<div><b>Our shop — no customer.</b></div>'
-          + '<div>This is Jeff White Group\'s own work.</div>'
-        + '</div></div>'
-        : '<div class="col"><div class="sec">Customer &amp; Site</div><div class="kv">'
-          + '<div><span class="k">Name:</span> <b>'+escHtml(name)+'</b></div>'
-          + (j.businessName?'<div><span class="k">Business:</span> '+escHtml(j.businessName)+'</div>':'')
-          + '<div><span class="k">Phone:</span> '+escHtml(phone)+'</div>'
-          + (email?'<div><span class="k">Email:</span> '+escHtml(email)+'</div>':'')
-          + '<div><span class="k">Site:</span> '+escHtml(addr)+'</div>'
-        + '</div></div>')
-      + '<div class="col"><div class="sec">Schedule &amp; Crew</div><div class="kv">'
-        + (dur?'<div><span class="k">Est. duration:</span> <b>'+dur+'</b></div>':'')
-        + '<div><span class="k">Crew on site:</span> '+line('150px')+'</div>'
-        + '<div><span class="k">Time in:</span> '+line('62px')+' &nbsp; <span class="k">out:</span> '+line('62px')+'</div>'
-      + '</div></div>'
+        ? '<div class="card"><span class="lab">Customer</span><div class="v"><b>Our shop — no customer.</b><br>This is Jeff White Group\'s own work.</div></div>'
+        : '<div class="card"><span class="lab">Customer</span><div class="v"><b>'+escHtml(name)+'</b>'
+          + (j.businessName?'<br>'+escHtml(j.businessName):'')
+          + (phone?'<br>'+escHtml(phone):'')
+          + (email?'<br>'+escHtml(email):'')+'</div></div>')
+      + '<div class="card"><span class="lab">Job site</span><div class="v"><b>'+escHtml(j.address||'')+'</b>'+(j.city?'<br>'+escHtml(j.city):'')+'</div></div>'
     + '</div>'
-    + '<div class="sect"><div class="sec">Job details / scope</div>'+scopeHtml+'</div>'
-    + '<div class="cols"><div class="col"><div class="sec">Tools / equipment / materials</div>'+toolsHtml+'</div>'
-      + '<div class="col"><div class="sec">Tasks / checklist</div>'+taskBlanks+'</div></div>'
-    + '<div class="sect"><div class="sec">Reference photos</div><div class="photos">'+photosBlock+'</div></div>'
-    + '<div class="signoff"><div class="sec">Completion sign-off</div>'
-      + '<span class="cb"></span>Work completed &nbsp;&nbsp;&nbsp;<span class="cb"></span>Follow-up needed &nbsp;&nbsp;&nbsp;<span class="cb"></span>Ice melter applied &nbsp; Bags: '+line('46px')
-      + '<div style="margin-top:9px">Crew lead: '+line('150px')+' &nbsp; Signature: '+line('160px')+' &nbsp; Completed at: '+line('80px')+'</div>'
+    + '<h2>Job details</h2><div class="scope">'+escHtml(j.notes||'')+'</div>'
+    + '<div class="two"><div><h2>Tasks</h2>'+tickTable('Task', tasks)+'</div><div><h2>Tools &amp; materials</h2>'+tickTable('On the truck', tools)+'</div></div>'
+    + '<h2>Crew on site</h2><table class="crew"><tr><th>Name</th><th style="width:22%">Time in</th><th style="width:22%">Time out</th></tr>'
+      + '<tr><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td></tr></table>'
+    + '<div class="done">'
+      + '<div class="opts"><span><span class="bx"></span> Work completed</span><span><span class="bx"></span> Follow-up needed</span><span><span class="bx"></span> Ice melter applied · bags ____</span></div>'
+      + '<div class="sig"><span>Crew lead<div></div></span><span>Signature<div></div></span><span>Completed at<div></div></span></div>'
     + '</div>'
+    + '<div class="foot"><span>Printed '+new Date().toLocaleString('en-US',{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+'</span>'
+      + '<span>'+(photos.length ? photos.length+(photos.length===1?' photo':' photos')+' at the end' : '')+'</span></div>'
     + '</div>';
   }
-  w.document.write('<!DOCTYPE html><html><head><title>Work Order — '+j.id+'</title><style>'
-    + '@page{size:letter;margin:0.5in} html,body{margin:0;padding:0} body{font-family:Arial,Helvetica,sans-serif;color:#111}'
-    + '.wo{width:100%}'
-    + '.wo+.wo{page-break-before:always}'
-    + '.hdr{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:14px 18px;border-bottom:2px solid #111}'
-    + '.brand{display:flex;align-items:center;gap:12px}'
-    + '.logo{width:60px;height:60px;object-fit:contain}'
-    + '.co{font-size:20px;font-weight:bold;letter-spacing:.5px;line-height:1.05}'
-    + '.divn{font-size:10px;letter-spacing:2px;color:#555;margin-top:3px}'
-    + '.wt{font-size:15px;font-weight:bold;letter-spacing:1px;text-align:right}'
-    + '.wm{font-size:11px;color:#555;text-align:right;margin-top:5px;line-height:1.6}'
-    + '.jobbar{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 18px;border-bottom:1px solid #111}'
-    // Sits directly under the job name, high on the sheet. Black on white with a heavy
-    // left rule rather than a colour fill — these print on whatever is in the office
-    // printer, and a tint that reads as a warning on screen goes to flat grey on paper.
-    + '.billable{margin:0;padding:8px 18px;border-bottom:1px solid #111;border-left:6px solid #111;'
-      + 'font-size:11px;font-weight:bold;letter-spacing:.6px;text-transform:uppercase}'
-    + '.lbl{font-size:10px;letter-spacing:1.5px;color:#555}'
-    + '.jobname{font-size:19px;font-weight:bold;line-height:1.15}'
-    // Solid black fill, same reason as .billable: it has to survive whatever is in
-    // the office printer, and a tint would go to flat grey on paper.
-    + '.shopstamp{display:inline-block;vertical-align:3px;background:#111;color:#fff;'
-      + 'font-size:10px;font-weight:bold;letter-spacing:1.4px;padding:2px 8px;border-radius:3px}'
-    + '.crewbox{border:1.5px solid #111;border-radius:4px;padding:5px 16px;text-align:center}'
-    + '.crewbox .n{font-size:21px;font-weight:bold;line-height:1.15}'
-    + '.cols{display:flex;border-bottom:1px solid #ccc}'
-    + '.col{flex:1;padding:12px 18px} .col+.col{border-left:1px solid #ccc}'
-    + '.sec{font-size:10px;letter-spacing:1.5px;font-weight:bold;text-transform:uppercase;border-bottom:1px solid #999;padding-bottom:3px;margin-bottom:8px}'
-    + '.kv{font-size:12px;line-height:1.95} .kv .k{color:#666}'
-    + '.fill{display:inline-block;border-bottom:1px solid #999}'
-    + '.sect{padding:12px 18px;border-bottom:1px solid #ccc}'
-    + '.task{font-size:12px;line-height:2.15}'
-    + '.cb{display:inline-block;width:12px;height:12px;border:1.5px solid #111;border-radius:2px;vertical-align:-1px;margin-right:9px} .cb.blank{border-color:#bbb}'
-    + '.scope{font-size:13px;line-height:1.6;white-space:pre-wrap;min-height:38px}'
-    + '.tlist{font-size:12px;line-height:1.95}'
-    + '.photos{display:flex;flex-wrap:wrap;gap:7px;margin-top:6px}'
-    + '.photos img{width:1.7in;height:1.25in;object-fit:cover;border:1px solid #999;filter:grayscale(1);page-break-inside:avoid}'
-    + '.pbox{width:1.7in;height:1.25in;border:1px solid #bbb;background:#f2f2f2;display:flex;align-items:center;justify-content:center;color:#999;font-size:11px}'
-    + '.signoff{padding:12px 18px;background:#f5f5f5;font-size:12px}'
+  var photoHtml = photos.length ? '<div class="ws">'
+    + '<div class="top"><div class="co"><img src="'+JWG_LOGO_URL+'" onerror="this.style.display=\'none\'"><div><b>JEFF WHITE GROUP</b><span>JOB PHOTOS</span></div></div></div>'
+    + '<div class="name"><h1>'+escHtml(title)+'</h1></div>'
+    + '<div class="sub" style="margin-top:-4px"><span>'+escHtml((j.address||'')+(j.city?', '+j.city:''))+'</span><span>'+day+'</span></div>'
+    + '<div class="ph">'+photos.map(function(url, i){
+        return '<figure><img src="'+_cloudinaryDeliveryUrl(url,{width:1000})+'"><figcaption>Photo '+(i+1)+' of '+photos.length+'</figcaption></figure>';
+      }).join('')+'</div></div>' : '';
+  w.document.write('<!DOCTYPE html><html><head><title>Work Order — '+escHtml(title)+'</title><style>'
+    + '@page{size:letter;margin:0.45in} html,body{margin:0;padding:0}'
+    + '.ws{font-family:Arial,Helvetica,sans-serif;color:#111;font-size:13px}'
+    + '.ws+.ws{page-break-before:always}'
+    + '.top{display:flex;align-items:stretch;border:2px solid #111;border-radius:8px;overflow:hidden}'
+    + '.top .co{flex:1;display:flex;align-items:center;gap:14px;padding:10px 16px}'
+    + '.top .co img{width:54px;height:54px;object-fit:contain}'
+    + '.top .co b{display:block;font-size:21px;letter-spacing:.4px}'
+    + '.top .co span{font-size:11px;letter-spacing:2.5px;color:#444}'
+    // Solid black fills, not tints: these print on whatever is in the office printer.
+    + '.top .no{background:#111;color:#fff;padding:10px 18px;display:flex;align-items:center;font-size:15px;font-weight:bold;letter-spacing:1.5px;-webkit-print-color-adjust:exact;print-color-adjust:exact}'
+    + '.name{display:flex;align-items:center;gap:10px;margin:14px 0 9px}'
+    + '.name h1{margin:0;font-size:26px;line-height:1.1}'
+    + '.tag{background:#111;color:#fff;font-size:11px;font-weight:bold;letter-spacing:1.5px;padding:3px 8px;border-radius:3px;-webkit-print-color-adjust:exact;print-color-adjust:exact}'
+    + '.facts{display:grid;grid-template-columns:repeat(4,1fr);border:1.5px solid #111;border-radius:8px;overflow:hidden}'
+    + '.facts div{padding:7px 12px;border-right:1.5px solid #111} .facts div:last-child{border-right:0}'
+    + '.lab{font-size:10px;letter-spacing:1.5px;color:#555;text-transform:uppercase;font-weight:bold}'
+    + '.facts b{display:block;font-size:19px;margin-top:2px}'
+    + '.sub{display:flex;gap:22px;font-size:12px;color:#333;margin:7px 2px 0}'
+    + '.bill{margin-top:9px;border-left:6px solid #111;background:#f0f0f0;padding:7px 12px;font-size:12px;font-weight:bold;letter-spacing:.5px}'
+    + '.cards{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}'
+    + '.card{border:1.5px solid #bbb;border-radius:8px;padding:9px 12px}'
+    + '.card .v{font-size:14px;line-height:1.5;margin-top:3px} .card .v b{font-size:16px}'
+    + 'h2{font-size:12px;letter-spacing:1.5px;text-transform:uppercase;margin:14px 0 6px;display:flex;align-items:center;gap:8px}'
+    + 'h2:after{content:"";flex:1;border-top:1.5px solid #111}'
+    + '.scope{border:1.5px solid #bbb;border-radius:8px;padding:9px 12px;font-size:14px;line-height:1.5;white-space:pre-wrap;min-height:54px}'
+    + 'table{width:100%;border-collapse:collapse;font-size:13.5px}'
+    + 'th{background:#e9e9e9;text-align:left;font-size:10px;letter-spacing:1.3px;text-transform:uppercase;padding:5px 8px;border:1px solid #bbb}'
+    + 'td{border:1px solid #bbb;padding:6px 8px;height:20px} td.c{width:26px;text-align:center}'
+    + 'table.crew td{height:30px}'
+    + '.bx{display:inline-block;width:14px;height:14px;border:1.8px solid #111;border-radius:2px;vertical-align:-2px}'
+    + '.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}'
+    + '.done{border:2px solid #111;border-radius:8px;padding:11px 14px;margin-top:14px;page-break-inside:avoid}'
+    + '.done .opts{display:flex;gap:22px;font-size:14px;margin-bottom:10px}'
+    + '.done .sig{display:grid;grid-template-columns:1.2fr 1.4fr 1fr;gap:16px;font-size:12px;color:#444}'
+    + '.done .sig div{border-bottom:1.5px solid #111;height:28px}'
+    + '.foot{display:flex;justify-content:space-between;font-size:10.5px;color:#666;margin-top:8px}'
+    + '.ph{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}'
+    + '.ph figure{margin:0;page-break-inside:avoid}'
+    + '.ph img{width:100%;height:3.5in;object-fit:cover;border-radius:6px;border:1px solid #999;filter:grayscale(1)}'
+    + '.ph figcaption{font-size:11px;color:#555;margin-top:4px}'
     + '</style></head><body>'
-    + woHtml('Office') + woHtml('Driver')
+    + woHtml('OFFICE') + woHtml('DRIVER') + photoHtml
     + '<script>window.onload=function(){window.print();};<\/script>'
     + '</body></html>');
   w.document.close();
