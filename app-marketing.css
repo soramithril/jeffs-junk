@@ -43,7 +43,7 @@
 /* ── Quick lists: real buttons, with a "Use this list" pill so they never read as plain cards ── */
 .mk-section-title{margin:22px 2px 10px;font-size:15px;font-weight:800}
 .mk-section-title span{margin-left:8px;font-size:13px;font-weight:600;color:var(--muted)}
-.mk-quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:0 0 16px}
+.mk-quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:0 0 12px}
 .mk-quick-card{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:16px 18px 14px;border-radius:18px;border:1px solid var(--border);
   border-bottom:4px solid #e5e7eb;background:var(--surface);color:var(--text);font:inherit;text-align:left;cursor:pointer;box-shadow:var(--mk-lift);
   transition:transform .25s cubic-bezier(.2,.8,.2,1),box-shadow .25s,border-color .2s}
@@ -229,3 +229,64 @@
 .mk-people-toggle:hover{background:var(--mk-gl)}
 .mk-people-toggle:active{transform:translateY(2px);box-shadow:none}
 @media (max-width:900px){.mk-faces{display:none}.mk-fn-row{grid-template-columns:1fr 70px}.mk-fn-track{grid-column:1/-1;grid-row:2}}
+
+/* ── Little guys ── */
+.mk-guy{display:block;width:auto;object-fit:contain;filter:drop-shadow(0 4px 6px rgba(20,83,45,.18));user-select:none;pointer-events:none}
+
+/* ── What did they book: tiles with the little guys ── */
+.mk-svcs .mk-svc{padding:12px 8px 12px;gap:4px}
+.mk-svc .mk-guy{height:64px;transition:transform .35s cubic-bezier(.3,1.7,.5,1)}
+.mk-svc:hover .mk-guy{transform:translateY(-4px) rotate(-4deg)}
+.mk-svc.on .mk-guy{animation:mk-hop .5s cubic-bezier(.3,1.6,.5,1)}
+.mk-svc:not(.on) .mk-guy{filter:grayscale(1) opacity(.45)}
+.mk-svc small{font-size:11.5px;font-weight:700;color:var(--muted)}
+@keyframes mk-hop{0%{transform:translateY(0)}40%{transform:translateY(-10px) scale(1.06)}100%{transform:none}}
+
+/* ── Which towns ── */
+.mk-chip small{font-size:11px;font-weight:700;opacity:.65}
+.mk-chip-zone{background:var(--mk-ol);border-color:#fdba74;color:var(--mk-od);box-shadow:0 2px 0 #fdba74}
+.mk-chip-zone:hover{box-shadow:0 3px 0 var(--mk-o)}
+.mk-town-add{margin-top:10px}
+.mk-town-add input{width:100%;padding:10px 14px;border-radius:12px;border:1px dashed var(--border-strong);background:var(--surface2);font:inherit;font-size:13.5px;color:var(--text)}
+.mk-town-add input:focus{outline:none;border-style:solid;border-color:var(--mk-g);background:var(--surface);box-shadow:0 0 0 3px rgba(22,163,74,.15)}
+
+/* ── Saved lists ── */
+.mk-saved{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 16px}
+.mk-saved-title{font-size:13px;font-weight:800;color:var(--muted);margin-right:4px}
+.mk-saved-card{display:flex;align-items:stretch;border-radius:14px;background:var(--surface);border:1px solid var(--border);border-bottom:3px solid #fdba74;
+  box-shadow:var(--mk-lift);overflow:hidden;animation:mk-rise .4s cubic-bezier(.2,.8,.2,1) both;transition:transform .2s cubic-bezier(.2,.8,.2,1)}
+.mk-saved-card:hover{transform:translateY(-3px)}
+.mk-saved-card.on{border:2px solid var(--mk-o);border-bottom-width:3px;background:#fff7ed}
+.mk-saved-use{display:grid;grid-template-columns:auto auto;column-gap:8px;align-items:center;padding:9px 12px 9px 14px;border:0;background:none;font:inherit;text-align:left;cursor:pointer;color:var(--text)}
+.mk-saved-use svg{grid-row:span 2;color:var(--mk-o)}
+.mk-saved-use b{font-size:13.5px;font-weight:800}
+.mk-saved-use small{font-size:11px;color:var(--muted)}
+.mk-saved-x{border:0;border-left:1px solid var(--border);background:none;padding:0 12px;font-size:18px;color:var(--muted);cursor:pointer}
+.mk-saved-x:hover{background:var(--bad-soft);color:var(--bad)}
+.mk-saved-add{display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border-radius:14px;border:2px dashed #fdba74;background:transparent;
+  font:inherit;font-size:13.5px;font-weight:800;color:var(--mk-od);cursor:pointer;transition:background .2s,transform .15s}
+.mk-saved-add span{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--mk-o);color:#fff;font-size:16px;line-height:1;transition:transform .3s cubic-bezier(.3,1.7,.5,1)}
+.mk-saved-add:hover{background:var(--mk-ol)}
+.mk-saved-add:hover span{transform:rotate(90deg)}
+.mk-saved-add:active{transform:scale(.97)}
+.mk-saved-new{display:flex;align-items:center;gap:8px;animation:mk-rise .3s cubic-bezier(.2,.8,.2,1) both}
+.mk-saved-new input{width:280px;padding:10px 14px;border-radius:12px;border:2px solid var(--mk-o);font:inherit;font-size:13.5px;background:var(--surface);color:var(--text)}
+.mk-saved-new input:focus{outline:none;box-shadow:0 0 0 3px rgba(249,115,22,.2)}
+
+/* ── Nobody matches ── */
+.mk-empty{display:flex;align-items:center;gap:12px;flex-basis:100%;padding:4px 0 6px;animation:mk-rise .4s cubic-bezier(.2,.8,.2,1) both}
+.mk-empty .mk-guy{height:64px;animation:mk-hop 1.6s ease-in-out infinite}
+.mk-empty b{display:block;font-size:15px}
+.mk-empty span{font-size:13px;color:var(--muted)}
+
+/* ── Envelope guys ── */
+.mk-hero-guy{position:relative;flex:none;align-self:flex-end;margin:-8px 0 -18px}
+.mk-hero-guy .mk-guy{height:118px;transform-origin:50% 100%;animation:mk-wave-bob 2.6s ease-in-out infinite;filter:drop-shadow(0 8px 12px rgba(0,0,0,.3))}
+@keyframes mk-wave-bob{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg) translateY(-4px)}}
+.mk-saved > .mk-guy{height:60px;margin:-6px -2px -6px 0;animation:mk-hop 2.4s ease-in-out infinite}
+.mk-env .mk-guy{height:90px;filter:drop-shadow(0 8px 12px rgba(234,88,12,.3))}
+.mk-env{filter:none}
+@keyframes mk-env{0%{opacity:0;transform:translate(-40px,20px) scale(.6)}15%{opacity:1;transform:translate(0,0) scale(1)}
+  75%{opacity:1;transform:translate(260px,-120px) rotate(-6deg) scale(1)}100%{opacity:0;transform:translate(420px,-200px) rotate(-10deg) scale(.7)}}
+.mk-env{animation-duration:1.5s}
+@media (max-width:900px){.mk-hero-guy{display:none}}
