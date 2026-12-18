@@ -65,3 +65,26 @@
 .msg-fab-count{display:none;min-width:22px;height:22px;padding:0 7px;border-radius:99px;background:#dc2626;color:#fff;font-size:12px;font-weight:800;align-items:center;justify-content:center}
 @media(max-width:900px){.msg-chip{display:none}.msg-card{right:16px;bottom:84px}}
 @media(prefers-reduced-motion:reduce){.msg-chip,.msg-card,.msg-card.show{transition:none}}
+
+/* ── The corner chat (2026-12-18): the same list and conversation as the page, one at a
+   time like on a phone, in a panel over whatever page is open. Above pop-ups (the job form
+   is one) so it stays beside a job; lifted over the job form's sticky Save bar. */
+.msg-panel{position:fixed;right:24px;bottom:24px;z-index:520;width:380px;height:min(580px,calc(100vh - 48px));display:none;flex-direction:column;background:var(--surface);border:1px solid var(--border);border-radius:18px;box-shadow:0 18px 44px rgba(0,0,0,.25);overflow:hidden;font-family:'Inter',system-ui,sans-serif}
+.msg-panel.open{display:flex}
+body:has(#job-modal.open) .msg-panel{bottom:100px;height:min(580px,calc(100vh - 124px))}
+.msg-panel-bar{display:flex;align-items:center;gap:4px;padding:10px 10px 10px 16px;background:var(--accent);color:#fff;font-weight:700;font-size:15px}
+.msg-panel-bar span{flex:1}
+.msg-panel-bar button{border:none;background:rgba(255,255,255,.16);color:#fff;width:32px;height:32px;border-radius:8px;font-size:17px;line-height:1;cursor:pointer}
+.msg-panel-bar button:hover{background:rgba(255,255,255,.28)}
+.msg-panel-body{flex:1;min-height:0;display:flex;flex-direction:column}
+.msg-panel .msg-wrap{grid-template-columns:1fr;height:100%;min-height:0;gap:0}
+.msg-panel .msg-list,.msg-panel .msg-thread{border:none;border-radius:0;box-shadow:none}
+.msg-panel .msg-wrap .msg-thread{display:none}
+.msg-panel .msg-wrap.thread-open .msg-list{display:none}
+.msg-panel .msg-wrap.thread-open .msg-thread{display:flex}
+.msg-panel .msg-back{display:inline-block}
+.msg-panel .msg-head{padding:8px 12px}
+.msg-panel .msg-scroll{padding:12px}
+.msg-panel .msg-bubble{max-width:85%}
+.msg-panel .msg-compose textarea{resize:none}
+.msg-panel .msg-compose-row input{max-width:140px}

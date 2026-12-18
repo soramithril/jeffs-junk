@@ -17,6 +17,11 @@
 // with the unread count, the card got bigger, and a message that arrives live plays a
 // short ding when its card shows. Never while the job form is open (someone is
 // booking): the card and the ding wait until the form closes.
+//
+// Jake, 2026-12-18 (later): the Messages button and the card's "Open" open a chat
+// panel in the bottom-right corner over whatever page is open, so people keep working
+// while they message. The full page (sidebar, or the panel's expand button) stays.
+// Only one of the two is drawn at a time: they share element ids. Phones keep the page.
 (function(){
   'use strict';
 
@@ -27,7 +32,8 @@
   var _open = EVERYONE;    // the conversation on screen: EVERYONE or a person's id
   var _started = false;
 
-  function host(){ return document.getElementById('messages-page'); }
+  var _panelOn = false;    // the corner chat is open (and holds the messages markup)
+  function host(){ return document.getElementById(_panelOn ? 'msg-panel-body' : 'messages-page'); }
   function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
   function myId(){
     if(!currentUser || !currentUser.id) throw new Error('Messages need a signed-in user');
@@ -45,6 +51,14 @@
   function pageOpen(){
     var v = document.getElementById('view-messages');
     return !!(v && v.classList.contains('active'));
+  }
+  function chatOnScreen(){ return pageOpen() || _panelOn; }
+  // The open conversation is visible: always on the page (as before); in the corner
+  // chat only once a conversation is picked, not while it shows the list.
+  function threadVisible(){
+    if(pageOpen()) return true;
+    var wrap = document.getElementById('msg-wrap');
+    return _panelOn && !!wrap && wrap.classList.contains('thread-open');
   }
 
   // Which conversation a message belongs to, seen from me.
@@ -87,7 +101,14 @@
   }
 
   // ── Page ──
-  async function renderMessages(){
+  // The page (app.js calls this from go('messages')). The corner chat closes first:
+  // both draw the same element ids.
+  function renderMessages(){
+    if(_panelOn) closePanel();
+    return paint(false);
+  }
+
+  async function paint(showThread){
     var el = host(); if(!el) return;
     el.innerHTML = '<div class="msg-empty">Loading messages…</div>';
     try { await load(); }
@@ -111,7 +132,34 @@
     document.getElementById('msg-body').addEventListener('keydown', function(e){
       if(e.key==='Enter' && (e.ctrlKey||e.metaKey)){ e.preventDefault(); send(); }
     });
+    if(showThread) document.getElementById('msg-wrap').classList.add('thread-open');
     paintList(); paintThread(); markOpenRead(); paintCard();
+  }
+
+  // ── The corner chat ──
+  function openPanel(key){
+    if(window.innerWidth <= 900){ if(key) _open = key; go('messages'); return; }   // phones: the page
+    if(pageOpen()) return;   // the full page is already on screen
+    if(key) _open = key;
+    _panelOn = true;
+    document.getElementById('msg-panel').classList.add('open');
+    paint(!!key);
+  }
+  function closePanel(){
+    _panelOn = false;
+    document.getElementById('msg-panel').classList.remove('open');
+    document.getElementById('msg-panel-body').innerHTML = '';
+    paintCard();
+  }
+  // The Messages button: opens the corner chat on the newest unread conversation, or the list.
+  function togglePanel(){
+    if(_panelOn){ closePanel(); return; }
+    var unread = unreadList();
+    openPanel(unread.length ? threadOf(unread[unread.length-1]) : null);
+  }
+  function expandPanel(){
+    closePanel();
+    go('messages');
   }
 
   function paintList(){
@@ -180,6 +228,7 @@
 
   // Everything unread in the open conversation counts as read once it is on screen.
   async function markOpenRead(){
+    if(!threadVisible()) return;
     var unread = inThread(_open).filter(isUnread);
     if(!unread.length) return;
     var me = myId();
@@ -284,7 +333,7 @@
     chip.textContent = '\uD83D\uDCAC '+n+' new message'+(n===1?'':'s');
     chip.classList.toggle('show', n>0);
     var last = unread[n-1];
-    var show = n>0 && !pageOpen() && !bookingOpen() && last.id > Number(localStorage.getItem(cardKey())||0);
+    var show = n>0 && !chatOnScreen() && !bookingOpen() && last.id > Number(localStorage.getItem(cardKey())||0);
     if(show){
       var body = last.body.length>160 ? last.body.slice(0,159)+'…' : last.body;
       card.innerHTML =
@@ -306,21 +355,22 @@
   }
   function cardOpen(){
     var unread = unreadList();
-    if(unread.length) _open = threadOf(unread[unread.length-1]);
+    var key = unread.length ? threadOf(unread[unread.length-1]) : null;
     cardGotIt();
-    go('messages');
+    if(_panelOn){ if(key) open(key); return; }
+    openPanel(key);
   }
 
   function onInsert(payload){
     var m = payload.new;
     if(m.sender_id===myId()) return;     // my own, already on screen from send()
     if(!addMessage(m)) return;
-    if(pageOpen()){
+    if(chatOnScreen()){
       paintList();
-      if(threadOf(m)===_open){ paintThread(); markOpenRead(); return; }
+      if(threadOf(m)===_open && threadVisible()){ paintThread(); markOpenRead(); return; }
     }
     refreshBadge();
-    _ding = !pageOpen();   // the card never shows on the Messages page, so no ding to save for later
+    _ding = !chatOnScreen();   // the card never shows while the chat is on screen, so no ding to save for later
     paintCard();
   }
 
@@ -329,10 +379,16 @@
     _started = true;
     document.body.insertAdjacentHTML('beforeend',
       '<button type="button" id="msg-chip" class="msg-chip" onclick="MessagesPage.cardOpen()"></button>'+
-      '<button type="button" id="msg-fab" class="msg-fab" onclick="go(\'messages\')" aria-label="Messages">'+
+      '<button type="button" id="msg-fab" class="msg-fab" onclick="MessagesPage.togglePanel()" aria-label="Messages">'+
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>'+
         'Messages<span id="msg-fab-count" class="msg-fab-count"></span></button>'+
-      '<div id="msg-card" class="msg-card" role="status" aria-live="polite"></div>');
+      '<div id="msg-card" class="msg-card" role="status" aria-live="polite"></div>'+
+      '<div id="msg-panel" class="msg-panel" role="dialog" aria-label="Messages">'+
+        '<div class="msg-panel-bar"><span>Messages</span>'+
+          '<button type="button" onclick="MessagesPage.expandPanel()" title="Open the full Messages page" aria-label="Open the full Messages page">&#10530;</button>'+
+          '<button type="button" onclick="MessagesPage.closePanel()" title="Minimize" aria-label="Minimize">&#8211;</button></div>'+
+        '<div id="msg-panel-body" class="msg-panel-body"></div>'+
+      '</div>');
     document.addEventListener('pointerdown', unlockAudio, {once:true});
     // The job form closing lets a waiting card (and its ding) show; opening it hides the card.
     new MutationObserver(paintCard).observe(document.getElementById('job-modal'), {attributes:true, attributeFilter:['class']});
@@ -346,5 +402,6 @@
 
   window.renderMessages = renderMessages;
   window.startMessages = startMessages;
-  window.MessagesPage = { open:open, back:back, send:send, openJob:openJob, cardOpen:cardOpen, cardGotIt:cardGotIt };
+  window.MessagesPage = { open:open, back:back, send:send, openJob:openJob, cardOpen:cardOpen, cardGotIt:cardGotIt,
+    togglePanel:togglePanel, closePanel:closePanel, expandPanel:expandPanel };
 })();
