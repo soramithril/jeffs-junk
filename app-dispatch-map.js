@@ -42,8 +42,8 @@ function nameOf(id){ var c = dispatchCrewById(id); return c ? c.name : ''; }
 function hatOf(c){ return HATS[String(c.name || '').trim().toLowerCase()] || DEFAULT_HAT; }
 function sizeN(j){ var n = parseInt(j.binSize, 10); return isNaN(n) ? null : n; }
 function addrOf(j){ return escHtml(j.address || j.name || ('#' + j.id)); }
-function sizeHtml(j){ var n = sizeN(j); return '<span class="dm-size" style="background:' + binSizeColor(j.binSize) + '">' + (n || 'BIN') + (n ? '<small>YD</small>' : '') + '</span>'; }
-function legHtml(j){ return '<span class="dm-leg ' + (j._isPickup ? 'pick' : 'drop') + '">' + (j._isPickup ? '&uarr; Pickup' : '&darr; Drop') + '</span>'; }
+function sizeHtml(j){ if(j._isMaterial) return '<span class="dm-size" style="background:#b45309" title="' + escHtml(materialSummary(j)) + '">&#9968;&#65039;</span>'; var n = sizeN(j); return '<span class="dm-size" style="background:' + binSizeColor(j.binSize) + '">' + (n || 'BIN') + (n ? '<small>YD</small>' : '') + '</span>'; }
+function legHtml(j){ if(j._isMaterial) return '<span class="dm-leg drop">&darr; Material: ' + escHtml(materialSummary(j)) + '</span>'; return '<span class="dm-leg ' + (j._isPickup ? 'pick' : 'drop') + '">' + (j._isPickup ? '&uarr; Pickup' : '&darr; Drop') + '</span>'; }
 function bigWarn(j, crewId){ return dispatchNeedsBigTruck(j) && crewId && crewId !== dispatchBigTruckDriverId(); }
 function townOf(j){ return dispatchCityResolve(j.city) || String(j.city || '').trim(); }
 function plural(n, one, many){ return n + ' ' + (n === 1 ? one : (many || one + 's')); }
@@ -753,8 +753,8 @@ function stopCard(j, step, crewId, solo){
 }
 function tripRows(trips){
   return trips.map(function(tr){
-    var yard = tr.place === 'yard';
-    return '<div class="dm-trip"><i class="' + (yard ? 'yard' : 'dump') + '">' + (yard ? 'YARD' : 'DUMP') + '</i><span class="t">' + dispatchFmtClock(tr.arrive) + '</span><span>' + dispatchTripText(tr).replace(/^(Dump|Yard): (.)/, function(m, w, c){ return c.toUpperCase(); }) + ' &middot; ' + dispatchFmtTotal(tr.leave - tr.arrive) + '</span></div>';
+    var yard = tr.place === 'yard' || tr.place === 'carr';
+    return '<div class="dm-trip"><i class="' + (yard ? 'yard' : 'dump') + '">' + (tr.place === 'carr' ? 'CARR' : yard ? 'YARD' : 'DUMP') + '</i><span class="t">' + dispatchFmtClock(tr.arrive) + '</span><span>' + dispatchTripText(tr).replace(/^(Dump|Yard|CARR): (.)/, function(m, w, c){ return c.toUpperCase(); }) + ' &middot; ' + dispatchFmtTotal(tr.leave - tr.arrive) + '</span></div>';
   }).join('');
 }
 // Stops that travel together, clipped into one group you drag as one.
@@ -1050,7 +1050,7 @@ function pinHtml(j){
   var p = dispatchJobCoord(j);
   var tip = (sizeN(j) ? sizeN(j) + ' yd ' : '') + (j._isPickup ? 'pickup' : 'drop') + ' · ' + (j.address || '') + ', ' + (j.city || '') + ' · ' + (c ? c.name : 'needs a driver') + '. Click to give it to a driver.';
   return '<button type="button" draggable="true" class="' + cls + '" data-job="' + j.id + '" data-own="' + (owner || '') + '" data-lat="' + p.lat + '" data-lng="' + p.lng + '" style="--c:' + (c ? colOf(c) : '#64748b') + '" title="' + escHtml(tip) + '">'
-    + (sizeN(j) || '?') + '<i>' + (j._isPickup ? '&uarr;' : '&darr;') + '</i>'
+    + (j._isMaterial ? '&#9968;&#65039;' : (sizeN(j) || '?')) + '<i>' + (j._isPickup ? '&uarr;' : '&darr;') + '</i>'
     + (dispatchNeedsBigTruck(j) ? '<b class="' + (bigWarn(j, owner) ? 'bad' : '') + '" title="' + DISPATCH_BIG_TRUCK_DRIVER + ' only">' + DISPATCH_BIG_TRUCK_DRIVER.charAt(0) + '</b>' : '') + '</button>';
 }
 // Two 14s on one trip, on the map: a green chip over the two drops.
@@ -1260,7 +1260,7 @@ function runCarries(pts){
   for(var i = 1; i < pts.length; i++){
     var pl = pts[i].place;
     if(typeof pl !== 'string'){
-      out.push(pl._isPickup ? null : {size: sizeN(pl), loaded: false});
+      out.push(pl._isPickup || pl._isMaterial ? null : {size: sizeN(pl), loaded: false});
       bin = pl._isPickup ? {size: sizeN(pl), loaded: true} : null;
     } else {
       out.push(bin);
