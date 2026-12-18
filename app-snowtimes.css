@@ -70,6 +70,8 @@
 #view-jwgscheduler .snt-stop u{text-decoration:none;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
 #view-jwgscheduler .snt-code{display:inline-block;font:700 11px 'Inter',system-ui,sans-serif;background:var(--n3);color:var(--n11);border-radius:6px;padding:2px 6px;margin-right:6px}
 #view-jwgscheduler .snt-missed{margin:12px 14px;padding:10px 12px;border-radius:10px;background:#fdecec;color:#7f1d1d;font-size:12.5px;line-height:1.5}
+#view-jwgscheduler .snt-missed + .snt-missed{margin-top:-4px}
+#view-jwgscheduler .snt-missed.done{background:#e8f6ee;color:#14532d}
 
 /* site times */
 #view-jwgscheduler .snt-chips{display:flex;gap:5px;flex-wrap:wrap;margin-left:auto}

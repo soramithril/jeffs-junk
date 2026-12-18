@@ -59,6 +59,34 @@ function visitsOf(deviceId){ return VISITS.filter(function(v){ return v.device_i
 function event(){ return EVENTS.find(function(e){ return e.event_date === st.ev; }); }
 function seasonEvents(){ return EVENTS.filter(function(e){ return seasonOf(e.event_date) === st.season; }); }
 function isSalt(e){ return e.kind === 'salt'; }
+
+// What each site needs, from the snow book's "What we do here" (Jake, 2026-12-18).
+// Only the machines with a plow can plow a lot: the five tractors, the loader, and
+// the Chevy 2018 pickup (the one pickup with a plow: on last winter's plow nights it
+// alone did lots no tractor reached, 42 times). Any truck there counts for salting.
+var PLOWS = ['bE', 'bF', 'bC', 'bD', 'bB', 'b14', 'b1'];
+function does(l, re){
+  return W.locationServices.some(function(s){
+    if(s.location_id !== l.id) return false;
+    var t = W.serviceTypes.find(function(x){ return x.id === s.service_type_id; });
+    if(!t) throw new Error('Snow Times: site service with no service type: ' + s.service_type_id);
+    return re.test(t.name);
+  });
+}
+function wasAt(l, plowsOnly){
+  return VISITS.some(function(v){ return v.location_id === l.id && (!plowsOnly || PLOWS.indexOf(v.device_id) >= 0); });
+}
+// The open event's sites left undone, each with what was not done. A salt night only
+// asks for salting; a plow night asks for both.
+function undone(){
+  var salt = isSalt(event());
+  return sites().map(function(l){
+    var what = [];
+    if(!salt && does(l, /plough|plow/i) && !wasAt(l, true)) what.push('plowed');
+    if(does(l, /salt|ice melt/i) && !wasAt(l, false)) what.push('salted');
+    return {l: l, what: what};
+  }).filter(function(r){ return r.what.length; });
+}
 // Every event says which it was: the tractors plowed, or the trucks only salted.
 function kindTag(e){ return isSalt(e) ? '<em class="kind salt">Salting</em>' : '<em class="kind plow">Plowing</em>'; }
 function plowEvents(){ return seasonEvents().filter(function(e){ return !isSalt(e); }); }
@@ -96,8 +124,8 @@ function shell(){
     +   '<select id="snt-season" class="snt-select" aria-label="Winter">' + years.map(function(y){ return '<option value="' + y + '"' + (y === st.season ? ' selected' : '') + '>Winter ' + seasonName(y) + '</option>'; }).join('') + '</select>'
     +   '<div class="snt-stats" id="snt-stats"></div>'
     +   '<details class="snt-how"><summary>How to read this</summary><p>A snow event is any day the tractors go out. A salt run is when two or more trucks, out together, each did five or more sites and no tractors went out, day or night; it is in the same list, tagged Salting where a snow event is tagged Plowing, and is left out of the plow averages and Site times. Both are worked out from the trucks\' GPS each evening; nobody has to mark anything. '
-    +     'A machine counts as being at a site when its GPS is within 80 m of the site\'s pin for 3 minutes or more, so sites that sit side by side can borrow a little of each other\'s time. '
-    +     '"No stop recorded" means no machine\'s GPS showed that, which is a prompt to check, not proof the site was missed. '
+    +     'A machine counts as being at a site when its GPS is within 80 m of the site\'s pin for 3 minutes or more; the Hinos and the flatbed salt as they drive, so for them driving through counts too. Sites that sit side by side can borrow a little of each other\'s time. '
+    +     '"Not done" checks each site against what the snow book says we do there: a lot counts as plowed only when a tractor, the loader or the plow pickup was there, and as salted when any truck was. It is a prompt to check, not proof the site was missed. '
     +     'Snowfall is the Government of Canada\'s measured figure for that day plus the day before, from the nearest station that has reported.</p></details>'
     + '</div><div class="snt-body" id="snt-body"></div></div>';
 }
@@ -105,7 +133,7 @@ function eventsFrame(){
   return '<div class="snt-three">'
     + '<div class="snt-panel"><div class="snt-ph"><b>Snow events and salt runs</b><span class="snt-hint">newest first</span></div><div class="snt-scroll" id="snt-events"></div></div>'
     + '<div class="snt-panel"><div class="snt-ph" id="snt-evhead"></div><div id="snt-map"></div><div class="snt-info" id="snt-info"></div>'
-    +   '<div class="snt-legend"><span><i class="dot"></i>Stop, coloured by machine</span><span><i class="ring"></i>No stop recorded</span><span><i class="yard"></i>The yard</span></div></div>'
+    +   '<div class="snt-legend"><span><i class="dot"></i>Stop, coloured by machine</span><span><i class="ring"></i>Not done</span><span><i class="yard"></i>The yard</span></div></div>'
     + '<div class="snt-panel"><div class="snt-ph" id="snt-whohead"></div><div class="snt-scroll" id="snt-who"></div></div>'
     + '</div>';
 }
@@ -164,8 +192,12 @@ function paintEvent(fit){
     }).join('');
     return row;
   }).join('');
-  var missed = sites().filter(function(l){ return !VISITS.some(function(v){ return v.location_id === l.id; }); });
-  if(missed.length) h += '<div class="snt-missed"><b>No stop recorded at ' + missed.length + (missed.length === 1 ? ' site' : ' sites') + ':</b> ' + missed.map(function(l){ return esc(siteName(l)); }).join(', ') + '</div>';
+  var left = undone();
+  ['plowed', 'salted'].forEach(function(w){
+    var these = left.filter(function(r){ return r.what.indexOf(w) >= 0; });
+    if(these.length) h += '<div class="snt-missed"><b>Not ' + w + ' (' + these.length + '):</b> ' + these.map(function(r){ return esc(siteName(r.l)); }).join(', ') + '</div>';
+  });
+  if(!left.length) h += '<div class="snt-missed done"><b>Every site was done</b>, by what the snow book says we do there.</div>';
   var box = root.querySelector('#snt-who'), top = box.scrollTop;
   box.innerHTML = h;
   box.scrollTop = top;
@@ -203,11 +235,10 @@ function drawMap(fit){
   layer = L.layerGroup().addTo(map);
   var bounds = [YARD];
 
-  sites().forEach(function(l){
-    bounds.push([l.lat, l.lng]);
-    if(VISITS.some(function(v){ return v.location_id === l.id; })) return;
-    L.circleMarker([l.lat, l.lng], {radius: 6, weight: 2.5, color: '#dc2626', fillColor: '#ffffff', fillOpacity: 1})
-      .bindTooltip('<b>' + esc(siteName(l)) + '</b><br>No stop recorded').addTo(layer);
+  sites().forEach(function(l){ bounds.push([l.lat, l.lng]); });
+  undone().forEach(function(r){
+    L.circleMarker([r.l.lat, r.l.lng], {radius: 6, weight: 2.5, color: '#dc2626', fillColor: '#ffffff', fillOpacity: 1})
+      .bindTooltip('<b>' + esc(siteName(r.l)) + '</b><br>Not ' + r.what.join(' or ') ).addTo(layer);
   });
 
   MACH.forEach(function(m){
