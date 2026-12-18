@@ -12,6 +12,11 @@
 // "Open" goes to Messages; "Got it" puts the card away until a newer message
 // comes. Neither marks anything read: a message is read when its conversation is
 // on screen (markOpenRead), so the chip and the nav count stay until then.
+//
+// Jake, 2026-12-18: the Help "?" in the bottom-right corner became a Messages button
+// with the unread count, the card got bigger, and a message that arrives live plays a
+// short ding when its card shows. Never while the job form is open (someone is
+// booking): the card and the ding wait until the form closes.
 (function(){
   'use strict';
 
@@ -31,6 +36,11 @@
   function nameOf(id){
     for(var i=0;i<_people.length;i++) if(_people[i].id===id) return _people[i].name;
     return 'Someone';
+  }
+  function bookingOpen(){
+    var m = document.getElementById('job-modal');
+    if(!m) throw new Error('Messages: #job-modal is missing');
+    return m.classList.contains('open');
   }
   function pageOpen(){
     var v = document.getElementById('view-messages');
@@ -231,6 +241,34 @@
     var n = r.data || 0;
     el.textContent = n;
     el.style.display = n ? 'inline-flex' : 'none';
+    var fab = document.getElementById('msg-fab-count');
+    fab.textContent = n;
+    fab.style.display = n ? 'inline-flex' : 'none';
+  }
+
+  // ── The ding: two quick notes, made in the browser (no file to load) ──
+  // Browsers only allow sound after the person has clicked the page once, so the
+  // sound chip is opened on the first click after sign-in.
+  var _audio = null, _ding = false;
+  function unlockAudio(){
+    var C = window.AudioContext || window.webkitAudioContext;
+    if(!C) throw new Error('This browser has no Web Audio');
+    _audio = new C();
+  }
+  function note(freq, at, len){
+    var t = _audio.currentTime + at, o = _audio.createOscillator(), g = _audio.createGain();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.22, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    o.connect(g); g.connect(_audio.destination);
+    o.start(t); o.stop(t + len + 0.05);
+  }
+  function playDing(){
+    if(!_audio) return;   // nobody has clicked the page yet: the browser would block it
+    if(_audio.state === 'suspended') _audio.resume();
+    note(784, 0, .22); note(1175, .11, .4);
   }
 
   // ── The card that stays ──
@@ -246,7 +284,7 @@
     chip.textContent = '\uD83D\uDCAC '+n+' new message'+(n===1?'':'s');
     chip.classList.toggle('show', n>0);
     var last = unread[n-1];
-    var show = n>0 && !pageOpen() && last.id > Number(localStorage.getItem(cardKey())||0);
+    var show = n>0 && !pageOpen() && !bookingOpen() && last.id > Number(localStorage.getItem(cardKey())||0);
     if(show){
       var body = last.body.length>160 ? last.body.slice(0,159)+'…' : last.body;
       card.innerHTML =
@@ -258,6 +296,7 @@
           '<button type="button" class="msg-card-ok" onclick="MessagesPage.cardGotIt()">Got it</button></div>';
     }
     card.classList.toggle('show', show);
+    if(show && _ding){ _ding = false; playDing(); }
   }
   // Put the card away until something newer than what it showed arrives.
   function cardGotIt(){
@@ -281,6 +320,7 @@
       if(threadOf(m)===_open){ paintThread(); markOpenRead(); return; }
     }
     refreshBadge();
+    _ding = !pageOpen();   // the card never shows on the Messages page, so no ding to save for later
     paintCard();
   }
 
@@ -289,7 +329,13 @@
     _started = true;
     document.body.insertAdjacentHTML('beforeend',
       '<button type="button" id="msg-chip" class="msg-chip" onclick="MessagesPage.cardOpen()"></button>'+
+      '<button type="button" id="msg-fab" class="msg-fab" onclick="go(\'messages\')" aria-label="Messages">'+
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>'+
+        'Messages<span id="msg-fab-count" class="msg-fab-count"></span></button>'+
       '<div id="msg-card" class="msg-card" role="status" aria-live="polite"></div>');
+    document.addEventListener('pointerdown', unlockAudio, {once:true});
+    // The job form closing lets a waiting card (and its ding) show; opening it hides the card.
+    new MutationObserver(paintCard).observe(document.getElementById('job-modal'), {attributes:true, attributeFilter:['class']});
     refreshBadge();
     await load();
     paintCard();

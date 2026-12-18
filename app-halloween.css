@@ -25,10 +25,6 @@ html.jj-hw .lj-empty::after{content:"Eerily quiet.";display:block;margin-top:2px
   font-family:'Cinzel',Georgia,serif;font-weight:700;letter-spacing:1px;color:#9a3412}
 @keyframes hwGhost{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
 
-/* ── the jack-o'-lantern help button (every page) ── */
-html.jj-hw .help-fab{background:#ea580c url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 58'%3E%3Cpath d='M31 12C31 6 34 3 39 2' stroke='%233f5a22' stroke-width='4' fill='none' stroke-linecap='round'/%3E%3Cellipse cx='32' cy='34' rx='29' ry='22' fill='%23ffb15c'/%3E%3Cellipse cx='32' cy='34' rx='9' ry='22' fill='%23ffc47e'/%3E%3Cpath d='M18 29l6-8 6 8zM34 29l6-8 6 8z' fill='%237c2d12'/%3E%3Cpath d='M17 39c7 10 23 10 30 0l-4 1-3 4-3-4-4 5-3-5-4 4-3-4z' fill='%237c2d12'/%3E%3C/svg%3E") center/34px 31px no-repeat!important;
-  box-shadow:0 6px 20px rgba(234,88,12,.45)!important}
-html.jj-hw .help-fab > svg{visibility:hidden}
 
 /* ── "Day cleared" when the last Live Jobs leg is done ── */
 .hw-cleared{position:fixed;left:50%;bottom:calc(26px + env(safe-area-inset-bottom,0px));z-index:600;overflow:hidden;

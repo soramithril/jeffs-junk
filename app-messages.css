@@ -42,20 +42,26 @@
 }
 
 /* ── The card that stays (unread messages, over every page) ──
-   Sits above the Help button and the toast corner, under pop-ups. The chip rides in
+   Sits above the Messages button and the toast corner, under pop-ups. The chip rides in
    the page's top padding so it never covers a page's own buttons; phones have their
    own header there, so on a phone the count is on the card only. */
 .msg-chip{position:fixed;top:5px;right:40px;z-index:460;border:none;cursor:pointer;background:var(--warn);color:#fff;font:700 12px/1 'Inter',system-ui,sans-serif;border-radius:99px;padding:5px 11px;transform:scale(0);transition:transform .4s cubic-bezier(.2,.9,.25,1.15)}
 .msg-chip.show{transform:scale(1)}
-.msg-card{position:fixed;right:24px;bottom:88px;z-index:460;width:min(330px,calc(100vw - 32px));background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:14px;box-shadow:0 18px 40px rgba(0,0,0,.22);font-family:'Inter',system-ui,sans-serif;color:var(--text);transform:translateY(calc(100% + 120px));visibility:hidden;transition:transform .6s cubic-bezier(.2,.9,.25,1.15),visibility 0s .6s}
+.msg-card{position:fixed;right:24px;bottom:88px;z-index:460;width:min(420px,calc(100vw - 32px));background:var(--surface);border:2px solid var(--accent);border-radius:22px;padding:18px 20px;box-shadow:0 18px 40px rgba(0,0,0,.22);font-family:'Inter',system-ui,sans-serif;color:var(--text);transform:translateY(calc(100% + 120px));visibility:hidden;transition:transform .6s cubic-bezier(.2,.9,.25,1.15),visibility 0s .6s}
 .msg-card.show{transform:none;visibility:visible;transition:transform .6s cubic-bezier(.2,.9,.25,1.15)}
-.msg-card-who{display:flex;align-items:center;gap:10px;margin-bottom:6px}
-.msg-card-av{flex:none;width:36px;height:36px;border-radius:50%;background:var(--accent-light);color:var(--accent);font-weight:800;display:flex;align-items:center;justify-content:center;text-transform:uppercase}
-.msg-card b{font-size:15px;display:block}
-.msg-card small{color:var(--muted);font-size:12px;display:block}
-.msg-card p{margin:0 0 12px;font-size:15px;line-height:1.4;white-space:pre-wrap;word-wrap:break-word}
+.msg-card-who{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.msg-card-av{flex:none;width:50px;height:50px;font-size:21px;border-radius:50%;background:var(--accent-light);color:var(--accent);font-weight:800;display:flex;align-items:center;justify-content:center;text-transform:uppercase}
+.msg-card b{font-size:19px;display:block}
+.msg-card small{color:var(--muted);font-size:13px;display:block}
+.msg-card p{margin:0 0 14px;font-size:18px;line-height:1.45;white-space:pre-wrap;word-wrap:break-word}
 .msg-card-acts{display:flex;gap:8px}
-.msg-card-acts button{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:12px;padding:9px 14px;font:600 14px 'Inter',system-ui,sans-serif;cursor:pointer}
+.msg-card-acts button{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:12px;padding:11px 18px;font:700 15px 'Inter',system-ui,sans-serif;cursor:pointer}
 .msg-card-acts .msg-card-open{flex:1;background:var(--accent);border-color:var(--accent);color:#fff}
+/* The Messages button, bottom-right where the Help "?" used to be (2026-12-18). */
+.msg-fab{position:fixed;right:24px;bottom:24px;z-index:450;display:flex;align-items:center;gap:8px;height:52px;padding:0 20px;border:none;border-radius:99px;background:var(--accent);color:#fff;font:700 15px 'Inter',system-ui,sans-serif;cursor:pointer;box-shadow:0 6px 18px rgba(34,197,94,.4);transition:transform .18s cubic-bezier(.22,1,.36,1),box-shadow .2s}
+.msg-fab:hover{transform:translateY(-3px);box-shadow:0 14px 32px rgba(34,197,94,.5)}
+.msg-fab:active{transform:translateY(-1px) scale(.98)}
+.msg-fab svg{width:22px;height:22px}
+.msg-fab-count{display:none;min-width:22px;height:22px;padding:0 7px;border-radius:99px;background:#dc2626;color:#fff;font-size:12px;font-weight:800;align-items:center;justify-content:center}
 @media(max-width:900px){.msg-chip{display:none}.msg-card{right:16px;bottom:84px}}
 @media(prefers-reduced-motion:reduce){.msg-chip,.msg-card,.msg-card.show{transition:none}}

@@ -186,7 +186,7 @@ body:has(#view-dashboard.dk.active)::after{display:none!important}
 #view-dashboard.dk #dk-dock button{all:unset;position:relative;z-index:1;cursor:pointer;font:600 14px var(--f);color:#55635b;padding:11px 18px;border-radius:99px;transition:color .25s;white-space:nowrap}
 #view-dashboard.dk #dk-dock button.on{color:#fff}
 #view-dashboard.dk #dk-dock i{position:absolute;top:6px;bottom:6px;left:0;border-radius:99px;background:var(--ink);transition:transform .4s cubic-bezier(.3,1.35,.5,1),width .4s cubic-bezier(.3,1.35,.5,1)}
-body:has(#view-dashboard.dk.active) .help-fab{background:#101814!important}
+body:has(#view-dashboard.dk.active) .msg-fab{background:#101814!important}
 #view-dashboard.dk #dk-hero .land{bottom:58px}
 #view-dashboard.dk #dk-hero .near{position:absolute;left:0;right:0;bottom:0;height:92px;background:linear-gradient(#174a2c,#123d24)}
 #view-dashboard.dk #dk-hero .near::after{content:"";position:absolute;left:0;right:0;bottom:47px;height:3px;background:repeating-linear-gradient(90deg,#f4c45a 0 22px,transparent 22px 42px)}
