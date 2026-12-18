@@ -1975,20 +1975,6 @@
   </div>
 </div>
 
-<!-- Marketing: exporting blacklisted people asks first (app-marketing.js) -->
-<div class="modal-overlay" id="mk-bl-modal" onclick="if(event.target===this)mkBlacklistedAnswer(false)">
-  <div class="modal" role="alertdialog" aria-labelledby="mk-bl-title">
-    <div class="mk-bl-warn">
-      <div class="mk-bl-icon">⚠️</div>
-      <h2 id="mk-bl-title">Warning</h2>
-      <p>These people are not good past customers. Are you sure you want their emails exported?</p>
-    </div>
-    <div class="mk-bl-actions">
-      <button type="button" class="btn btn-ghost" onclick="mkBlacklistedAnswer(false)">No, leave them out</button>
-      <button type="button" class="btn mk-bl-yes" onclick="mkBlacklistedAnswer(true)">Yes, export them</button>
-    </div>
-  </div>
-</div>
 
 <!-- Saving a job onto a closed day asks first (app-closed-days.js) -->
 <div class="modal-overlay" id="closed-day-modal" onclick="if(event.target===this)resolveClosedDay(false)">
