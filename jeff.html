@@ -361,6 +361,7 @@ a:hover{color:#15803d}
       r.data = r.data.filter(function(j){ return j.junk_date < T || j.quote_bins != null; });
       var crewName = {};
       c.data.forEach(function(m){ crewName[m.id] = m.name; });
+      state.crewNames = crewName;
       r.data.forEach(function(j){ j.quotedBy = (j.assigned_crew_ids||[]).map(function(id){ return crewName[id]; }).filter(Boolean).join(', ') || 'Nobody named'; });
       var ids = r.data.filter(function(j){ return j.quote_job_id; }).map(function(j){ return j.quote_job_id; });
       return Promise.all([
@@ -743,15 +744,15 @@ a:hover{color:#15803d}
   // Junk Quote visits that are mine to do: my name is on them, or nobody's is yet.
   // The quote date wins over the booking date (same rule as the dashboard's jobSchedDate).
   function visitDay(j){ return j.junk_date || j.date; }
-  function myVisits(){
-    return (state.jobs||[]).filter(function(j){
-      if(j.service!=='Junk Quote') return false;
-      var crew = j.assigned_crew_ids || [];
-      return !state.crewId || !crew.length || crew.indexOf(state.crewId)>=0;
-    }).map(function(j){
-      var tm = j.junk_date ? j.junk_time : j.time;
+  // The Quotes tab shows the whole team's (Jake, 2026-12-17); home stays mine only.
+  function myVisits(){ return teamVisits().filter(function(v){ return v.mine; }); }
+  function teamVisits(){
+    return (state.jobs||[]).filter(function(j){ return j.service==='Junk Quote'; }).map(function(j){
+      var tm = j.junk_date ? j.junk_time : j.time, crew = j.assigned_crew_ids || [];
       return { id:j.job_id, day:visitDay(j), name:j.name||'Quote '+j.job_id, addr:[j.address,j.city].filter(Boolean).join(', '),
-               time:prettyTime(tm), tk:timeKey(tm), sent:j.quote_bins!=null };
+               time:prettyTime(tm), tk:timeKey(tm), sent:j.quote_bins!=null,
+               mine: !state.crewId || !crew.length || crew.indexOf(state.crewId)>=0,
+               who: crew.map(function(id){ return (state.crewNames||{})[id]; }).filter(Boolean) };
     }).sort(function(a,b){ return a.day===b.day ? a.tk-b.tk : (a.day<b.day?-1:1); });
   }
   function mapsUrl(addr){ return 'https://www.google.com/maps?q='+encodeURIComponent(addr); }
@@ -805,7 +806,7 @@ a:hover{color:#15803d}
   function quotesHTML(){
     var loaded = state.jobs!==null, T=todayISO();
     var pq = PQPhone.rows();
-    var visits = loaded ? myVisits().filter(function(v){ return v.day>=T; }) : [];
+    var visits = loaded ? teamVisits().filter(function(v){ return v.day>=T; }) : [];
     var byDay = {}, days = [];
     visits.forEach(function(v){ if(!byDay[v.day]){ byDay[v.day]=[]; days.push(v.day); } byDay[v.day].push(v); });
     var dayName = function(d){
@@ -818,7 +819,8 @@ a:hover{color:#15803d}
       : days.map(function(d){
           return '<div class="sec">'+esc(dayName(d))+'</div><div class="cardx">'+byDay[d].map(function(v){
             return '<div class="vrow pa" data-act="'+(v.sent?'pastOpen':'openVisit')+'" data-arg="'+esc(v.id)+'"><span class="tm">'+esc(v.time||'—')+'</span>'+
-              '<span style="flex:1;min-width:0"><b>'+esc(v.name)+'</b><small>'+esc(v.addr)+'</small></span>'+
+              '<span style="flex:1;min-width:0"><b>'+esc(v.name)+'</b><small>'+esc(v.addr)+'</small>'+
+              '<span class="npills">'+(v.who.length ? v.who.map(function(n){ return '<i class="v">'+esc(n)+'</i>'; }).join('') : '<i>Nobody yet</i>')+'</span></span>'+
               '<span class="st">'+(v.sent?'Sent ✓':'Start ›')+'</span></div>';
           }).join('')+'</div>';
         }).join('');
