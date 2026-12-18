@@ -1985,6 +1985,18 @@ body.startup-loading .gs-hint::after{content:'Loading clients…';font-size:13px
   gap:8px;
 }
 .photo-thumb-grid:not(:empty){ margin-bottom:10px; }
+/* Job photos: one big target to click, drag photos onto, or paste into (Ctrl+V). */
+.photo-drop-zone{
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px;
+  width:100%; min-height:110px; margin-bottom:12px; padding:18px;
+  border:2px dashed var(--blue); border-radius:14px;
+  background:rgba(59,130,246,.07); color:var(--text); cursor:pointer; font:inherit;
+  transition:background .15s, border-color .15s;
+}
+.photo-drop-zone:hover{ background:rgba(59,130,246,.13); }
+.photo-drop-zone.is-over{ background:rgba(59,130,246,.22); border-style:solid; }
+.photo-drop-zone-main{ font-size:20px; font-weight:700; }
+.photo-drop-zone-sub{ font-size:13px; color:var(--muted); }
 /* Landscaping detail: smaller thumbnails so job info isn't pushed off-screen */
 .photo-thumb-grid-sm{ grid-template-columns:repeat(auto-fill,minmax(64px,1fr)); gap:6px; }
 
