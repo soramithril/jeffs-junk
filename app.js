@@ -14487,6 +14487,7 @@ var NAV_TILE={
   "go('livejobs')":'liveJobs', "go('dispatch')":'dispatch', "go('vehicles')":'vehicles',
   "go('documents')":'documents', "go('writtenquotes')":'writtenQuotes', "go('suggestions')":'suggestions',
   "go('bookings')":'bookings', "go('emailtemplates')":'emailTemplates',
+  "go('marketing')":'emailTemplates',   // borrows the envelope until it has its own tile
   "go('ourprices')":'ourPrices', "openFurniturePrices()":'furniturePrices',
   "go('analytics')":'chart', "go('usage')":'usage',
   "go('team')":'team', "go('staffcheckin')":'staffCheckIn', "openUserManager()":'users',
