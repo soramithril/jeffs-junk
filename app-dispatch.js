@@ -176,8 +176,10 @@ function dispatchLegMins(st, j, two){
   function go(place, stay, what){ trips.push({place: place, drive: dispatchTravel(at, place), stay: stay, what: what}); at = place; }
   if(bin && bin.full){ go('dump', DISPATCH_DUMP_MINS, 'dump'); bin = {size: bin.size, full: false}; }
   if(j._isMaterial){
-    // A material delivery: the truck needs to be clear of any bin, then loads at CARR.
-    if(bin) go('yard', DISPATCH_DROP_HANDLE_MINS, 'leave');
+    // A material delivery: CARR tips it loose into an empty bin of ours, any size
+    // (Jake, 2026-12-18). The bin rides home with the truck; a customer who wants to
+    // keep one books a Bin Rental.
+    if(!bin && at !== 'yard') go('yard', DISPATCH_DROP_HANDLE_MINS, 'load');
     go('carr', DISPATCH_CARR_LOAD_MINS, 'carr');
   } else if(j._isPickup){
     if(bin) go('yard', DISPATCH_DROP_HANDLE_MINS, 'leave');
@@ -191,9 +193,11 @@ function dispatchLegMins(st, j, two){
   var pre = trips.reduce(function(s, t){ return s + t.drive + t.stay; }, 0);
   return {trips: trips, drive: drive, toSite: pre + drive, atSite: dispatchHandleMins(j)};
 }
-function dispatchAfterLeg(j, two){
+// st is the state the leg started from: after a material delivery the truck still has
+// the empty bin it went to CARR with ('' size when it took one from the yard, any size).
+function dispatchAfterLeg(j, two, st){
   var size = String(j.binSize || '');
-  return {at: j, bin: j._isMaterial ? null : j._isPickup ? {size: size, full: true} : two ? {size: size, full: false} : null, prev: j};
+  return {at: j, bin: j._isMaterial ? {size: st.bin ? st.bin.size : '', full: false} : j._isPickup ? {size: size, full: true} : two ? {size: size, full: false} : null, prev: j};
 }
 // The way home: a full bin is tipped at the dump first.
 function dispatchHomeLeg(st){
@@ -208,7 +212,7 @@ function dispatchTripText(tr){
   if(tr.what === 'leave') return 'Yard: leave the empty bin';
   if(tr.what === 'carr') return 'CARR: load the material';
   if(tr.what === 'stack') return 'Yard: load two 14 yd bins, one inside the other';
-  var size = parseInt(tr.forSize, 10), bin = isNaN(size) ? 'a bin' : 'a '+size+' yd';
+  var size = parseInt(tr.forSize, 10), bin = isNaN(size) ? 'an empty bin' : 'a '+size+' yd';
   return tr.what === 'swap' ? 'Yard: swap it for '+bin : 'Yard: load '+bin;
 }
 // Only Kevin's big truck can haul a loaded 4 or 7 yard bin away. Dropping one
@@ -542,7 +546,7 @@ function dispatchSimulateLane(laneJobs, startMins){
   // What a unit would take from a state, without moving. Returns the end state too.
   function tryUnit(u, from, at){
     var s = from, t = at;
-    u.members.forEach(function(m, i){ var two = u.two && i === 0, leg = dispatchLegMins(s, m, two); t += leg.toSite; t += waitFor(m, t) + leg.atSite; s = dispatchAfterLeg(m, two); });
+    u.members.forEach(function(m, i){ var two = u.two && i === 0, leg = dispatchLegMins(s, m, two); t += leg.toSite; t += waitFor(m, t) + leg.atSite; s = dispatchAfterLeg(m, two, s); });
     return {clock: t, state: s};
   }
   function place(u){
@@ -568,7 +572,7 @@ function dispatchSimulateLane(laneJobs, startMins){
       steps.push({job: m, start: clock, arrive: arrive, end: end, mins: end - clock, earlyPickup: earlyPickup,
                   drive: leg.drive, trips: dispatchTimeTrips(leg.trips, clock, m)});
       ordered.push(m);
-      clock = end; st = dispatchAfterLeg(m, two);
+      clock = end; st = dispatchAfterLeg(m, two, st);
     });
   }
   // Nearest next: from wherever the truck is, the flexible unit that adds the

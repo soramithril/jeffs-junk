@@ -1,13 +1,15 @@
 // ── MATERIAL DELIVERY (Jake, 2026-12-18) ───────────────────────────────────
-// Our truck picks the material up at CARR Landscape Depot (653 Dunlop St W, Barrie)
-// and dumps it at the customer. The list below is CARR's whole delivery catalogue
-// (checked 2026-12-18): loose material by the tonne or yard, or their 1-yard "Carr
-// Caddy" bags, 1 to 4 at a time. No prices: money lives in QuickBooks.
-// CARR delivers Monday to Friday, so a delivery date must be a weekday.
+// Our truck takes an empty bin to CARR Landscape Depot (653 Dunlop St W, Barrie), CARR
+// tips the material into it loose, and we dump it at the customer's and drive off with
+// the bin. (A customer who wants to keep a bin books a Bin Rental.) The list below is
+// CARR's loose delivery catalogue (checked 2026-12-18), by the tonne or yard. No Caddy
+// bags: we can't lift them in and out (Jake, 2026-12-18). No prices: money lives in
+// QuickBooks. CARR delivers Monday to Friday, so a delivery date must be a weekday.
 //
-// Stored on the job: material_form ('loose'|'bags'), material_product, material_qty,
-// dump_spot. Date and time live in junk_date / junk_time (the form's Job Schedule),
-// the driver in dropoff_crew_id (Dispatch), same as a bin drop.
+// Stored on the job: material_product, material_qty, dump_spot, material_paid_by
+// ('customer': they pay CARR and we charge our delivery fee, the usual way; 'us': we pay
+// CARR and bill it in our fee). Date and time live in junk_date / junk_time (the form's
+// Job Schedule), the driver in dropoff_crew_id (Dispatch), same as a bin drop.
 
 // Dispatch looks its position up from the address, like any stop.
 var CARR_DEPOT = { name: 'CARR Landscape Depot', address: '653 Dunlop St W, Barrie, ON' };
@@ -16,89 +18,76 @@ var MATERIAL_LOOSE = [
   { group: 'River rock',    unit: 'tonne', items: ['1" Riverstone', '2-3" River Stone', '3-5" River Stone', 'Pea Stone'] },
   { group: 'Soil & mulch',  unit: 'yard',  items: ['Screened Topsoil', 'Triple Mix', 'Black Mulch', 'Brown Mulch', 'Cedar Mulch', 'Shredded Pine Mulch'] }
 ];
-var MATERIAL_BAGS = ['Spring Start Up Bundle', 'Triple Mix', 'Screened Topsoil', 'Black Mulch', 'Brown Mulch', 'Shredded Pine Mulch',
-  'Cedar Mulch', '1" to 3" Riverstone', '2" Riverstone', '4" to 6" Riverstone', 'Peastone', '3/4 Clear Stone', 'HPB', 'A-Gravel',
-  'Limestone Screenings', 'Brick / Playground Sand'];
-var MATERIAL_BAG_MAX = 4;
+var MATERIAL_PAID_BY = { customer: 'Customer pays CARR', us: 'We pay CARR, bill it in our fee' };
 
-var _mat = { form: 'loose', product: '', qty: '', spot: '' };   // the form's state; redraws read from here
+var _mat = { product: '', qty: '', spot: '', paidBy: 'customer' };   // the form's state; redraws read from here
 
 function _matEsc(s){ return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); }
 
-// 'tonne' / 'yard' for loose, 'bag' for bags. Throws on a product CARR doesn't sell
-// loose: that would be a typo in the list above, not something to guess around.
-function materialUnit(form, product){
-  if(form === 'bags') return 'bag';
+// 'tonne' or 'yard'. Throws on a product not in the list: that would be a typo above,
+// not something to guess around.
+function materialUnit(product){
   var g = MATERIAL_LOOSE.find(function(x){ return x.items.indexOf(product) >= 0; });
-  if(!g) throw new Error('materialUnit: not a loose CARR product: ' + product);
+  if(!g) throw new Error('materialUnit: not a CARR product: ' + product);
   return g.unit;
 }
-// "6 tonne · 3/4 Crusher Run Limestone" / "2 Caddy bags · Triple Mix". '' when unset.
+// "6 tonnes · 3/4 Crusher Run Limestone". '' when unset.
 function materialSummary(j){
   if(!j.materialProduct) return '';
   var q = j.materialQty ? Number(j.materialQty) : '';
-  if(j.materialForm === 'bags') return (q ? q + (q === 1 ? ' Caddy bag' : ' Caddy bags') + ' · ' : 'Caddy bags · ') + j.materialProduct;
-  var u = materialUnit('loose', j.materialProduct);
-  return (q ? q + ' ' + u + (q === 1 ? '' : 's') + ' · ' : '') + j.materialProduct;
+  return (q ? q + ' ' + materialUnit(j.materialProduct) + (q === 1 ? '' : 's') + ' · ' : '') + j.materialProduct;
+}
+function materialPaidByText(v){
+  if(!MATERIAL_PAID_BY[v]) throw new Error('materialPaidByText: ' + v);
+  return MATERIAL_PAID_BY[v];
 }
 
 function _matPaint(){
   var wrap = document.getElementById('material-wrap');
   if(!wrap) throw new Error('_matPaint: #material-wrap missing');
-  var loose = _mat.form === 'loose';
   function btn(p){ return '<button type="button" class="btn btn-ghost' + (p === _mat.product ? ' on' : '') + '" onclick="materialPick(this.dataset.p)" data-p="' + _matEsc(p) + '">' + _matEsc(p) + '</button>'; }
-  var list = loose
-    ? MATERIAL_LOOSE.map(function(g){ return '<div class="mat-grp">' + g.group + ' · ' + g.unit + '</div><div class="mat-pick">' + g.items.map(btn).join('') + '</div>'; }).join('')
-    : '<div class="mat-grp">Bags · 1 yard each, up to ' + MATERIAL_BAG_MAX + '</div><div class="mat-pick">' + MATERIAL_BAGS.map(btn).join('') + '</div>';
-  var keep = _mat.qty;
-  var unit = !_mat.product ? '' : loose ? materialUnit('loose', _mat.product) + 's' : 'bags';
-  var how = loose
-    ? '<input id="f-mat-qty" type="number" min="0.5" step="0.5" placeholder="How many" value="' + _matEsc(keep) + '"><span class="mat-unit">' + unit + '</span>'
-    : '<div class="mat-bags">' + [1, 2, 3, 4].map(function(n){
-        return '<button type="button" class="btn btn-ghost' + (String(n) === keep ? ' on' : '') + '" onclick="materialBags(' + n + ')">' + n + '</button>';
-      }).join('') + '</div><input id="f-mat-qty" type="hidden" value="' + _matEsc(keep) + '">';
+  var list = MATERIAL_LOOSE.map(function(g){ return '<div class="mat-grp">' + g.group + ' · ' + g.unit + '</div><div class="mat-pick">' + g.items.map(btn).join('') + '</div>'; }).join('');
+  var unit = _mat.product ? materialUnit(_mat.product) + 's' : '';
+  var paid = Object.keys(MATERIAL_PAID_BY).map(function(k){
+    return '<button type="button" class="' + (k === _mat.paidBy ? 'on' : '') + '" onclick="materialSetPaidBy(\'' + k + '\')">' + MATERIAL_PAID_BY[k] + '</button>';
+  }).join('');
   wrap.innerHTML = '<div class="job-form-subsection-label"><span style="font-size:14px">⛰️</span> Material from CARR</div>'
-    + '<div class="mat-top"><div class="mat-seg"><button type="button" class="' + (loose ? 'on' : '') + '" onclick="materialSetForm(\'loose\')">Loose, dumped</button>'
-    + '<button type="button" class="' + (loose ? '' : 'on') + '" onclick="materialSetForm(\'bags\')">Carr Caddy bags (1 yard each)</button></div>'
-    + '<span class="mat-hint">' + (loose ? 'Gravel and rock by the tonne, soil and mulch by the yard' : 'CARR drops up to ' + MATERIAL_BAG_MAX + ' bags a trip') + '</span></div>'
+    + '<div class="mat-hint">Loose, tipped into our bin at CARR. Gravel and rock by the tonne, soil and mulch by the yard.</div>'
     + list
     + '<div class="field-error-msg" id="err-f-mat-product">Pick what CARR is sending.</div>'
-    + '<div class="mat-row"><div class="form-group"><label>How much <span class="req-mark">required</span></label><div class="mat-how">' + how + '</div>'
-    + '<div class="field-error-msg" id="err-f-mat-qty">' + (loose ? 'How much is missing.' : 'Pick 1 to ' + MATERIAL_BAG_MAX + ' bags.') + '</div></div>'
-    + '<div class="form-group"><label>Where to dump it</label><input id="f-dump-spot" type="text" placeholder="Driveway, left side by the garage" value="' + _matEsc(_mat.spot || '') + '"></div></div>';
+    + '<div class="mat-row"><div class="form-group"><label>How much <span class="req-mark">required</span></label><div class="mat-how">'
+    + '<input id="f-mat-qty" type="number" min="0.5" step="0.5" placeholder="How many" value="' + _matEsc(_mat.qty) + '"><span class="mat-unit">' + unit + '</span></div>'
+    + '<div class="field-error-msg" id="err-f-mat-qty">How much is missing.</div></div>'
+    + '<div class="form-group"><label>Where to dump it</label><input id="f-dump-spot" type="text" placeholder="Driveway, left side by the garage" value="' + _matEsc(_mat.spot || '') + '"></div></div>'
+    + '<div class="form-group mat-paid"><label>Who pays CARR for the material</label><div class="mat-top"><div class="mat-seg">' + paid + '</div>'
+    + '<span class="mat-hint">' + (_mat.paidBy === 'us' ? 'The material goes on our bill to the customer' : 'We only charge our delivery fee') + '</span></div></div>';
 }
 // Typed values go into _mat before any redraw throws the inputs away.
 function _matKeep(){
   var s = document.getElementById('f-dump-spot'); if(s) _mat.spot = s.value;
   var q = document.getElementById('f-mat-qty'); if(q) _mat.qty = q.value;
 }
-function materialSetForm(form){
-  if(form !== 'loose' && form !== 'bags') throw new Error('materialSetForm: ' + form);
-  if(form === _mat.form) return;
-  _matKeep();
-  _mat.form = form; _mat.product = ''; _mat.qty = '';
-  _matPaint();
-}
 function materialPick(p){ _matKeep(); _mat.product = p; _matPaint(); if(typeof clearErr === 'function') clearErr('f-mat-product'); }
-function materialBags(n){ _matKeep(); _mat.qty = String(n); _matPaint(); if(typeof clearErr === 'function') clearErr('f-mat-qty'); }
+function materialSetPaidBy(v){
+  if(!MATERIAL_PAID_BY[v]) throw new Error('materialSetPaidBy: ' + v);
+  _matKeep(); _mat.paidBy = v; _matPaint();
+}
 
 // Load a job into the form (or {} for a new one).
 function materialFill(j){
-  _mat = { form: j.materialForm || 'loose', product: j.materialProduct || '', qty: j.materialQty || '', spot: j.dumpSpot || '' };
+  _mat = { product: j.materialProduct || '', qty: j.materialQty || '', spot: j.dumpSpot || '', paidBy: j.materialPaidBy || 'customer' };
   _matPaint();
 }
 // What saveJob stores.
 function materialRead(){
   _matKeep();
-  return { materialForm: _mat.form, materialProduct: _mat.product, materialQty: _mat.qty, dumpSpot: (_mat.spot || '').trim() };
+  return { materialProduct: _mat.product, materialQty: _mat.qty, dumpSpot: (_mat.spot || '').trim(), materialPaidBy: _mat.paidBy };
 }
 // Problems that stop a save: [{id, msg}]. date is the delivery date ('YYYY-MM-DD').
 function materialProblems(date){
   var m = materialRead(), out = [];
   if(!m.materialProduct) out.push({ id: 'f-mat-product', msg: 'Pick what CARR is sending.' });
-  var q = Number(m.materialQty);
-  if(!(q > 0)) out.push({ id: 'f-mat-qty', msg: 'Say how much material.' });
-  else if(m.materialForm === 'bags' && (q > MATERIAL_BAG_MAX || q !== Math.round(q))) out.push({ id: 'f-mat-qty', msg: 'Caddy bags go 1 to ' + MATERIAL_BAG_MAX + ' at a time.' });
+  if(!(Number(m.materialQty) > 0)) out.push({ id: 'f-mat-qty', msg: 'Say how much material.' });
   if(date){
     var d = new Date(date + 'T12:00:00').getDay();
     if(d === 0 || d === 6) out.push({ id: 'f-junk-date', msg: 'CARR delivers Monday to Friday. Pick a weekday.' });
@@ -160,7 +149,7 @@ function _matDrawSheet(pg, font, bold, logo, j, copy, driverName){
   // Facts strip: date, time, driver, form.
   var day = j.junkDate ? new Date(j.junkDate + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) : '';
   var time = !j.junkTime ? '' : j.junkTime === 'anytime' ? 'Any time' : ft(j.junkTime);
-  var facts = [['DATE', day], ['TIME', time], ['DRIVER', driverName], ['HOW', j.materialForm === 'bags' ? 'Caddy bags' : 'Loose, dumped']];
+  var facts = [['DATE', day], ['TIME', time], ['DRIVER', driverName], ['CARR PAID BY', j.materialPaidBy === 'us' ? 'Us' : 'Customer']];
   var fw = (W - M * 2) / 4;
   box(M, 112, W - M * 2, 46, 1.5);
   facts.forEach(function(f, i){
@@ -175,7 +164,7 @@ function _matDrawSheet(pg, font, bold, logo, j, copy, driverName){
   box(M, 182, W - M * 2, 84, 2);
   t('MATERIAL', M + 12, 198, 8, bold, G);
   var q = j.materialQty ? Number(j.materialQty) : '';
-  var amount = j.materialForm === 'bags' ? (q ? q + (q === 1 ? ' BAG' : ' BAGS') : '') : (q ? q + ' ' + materialUnit('loose', j.materialProduct).toUpperCase() + (q === 1 ? '' : 'S') : '');
+  var amount = q ? q + ' ' + materialUnit(j.materialProduct).toUpperCase() + (q === 1 ? '' : 'S') : '';
   t(amount, M + 12, 236, 30, bold);
   var aw = amount ? bold.widthOfTextAtSize(amount, 30) + 24 : 12;
   wrap(j.materialProduct, 20, W - M * 2 - aw - 16).slice(0, 2).forEach(function(l, i){ t(l, M + aw, 230 + i * 22, 20, bold); });
