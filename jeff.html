@@ -210,6 +210,14 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
 .pchg{display:inline-block;margin-top:10px;font-size:13px;font-weight:700;letter-spacing:0;background:rgba(255,255,255,.14);border-radius:99px;padding:6px 14px;position:relative;z-index:1;cursor:pointer}
 .pprice{display:flex;gap:6px;margin-top:6px}.pprice span{flex:1;background:#f2f4f2;border-radius:12px;padding:6px 8px;font-size:10.5px;font-weight:700;color:#6f7d74;text-transform:uppercase;letter-spacing:.04em}
 .pprice b{display:block;font-size:17px;color:#14261b;letter-spacing:-.02em;text-transform:none}.pprice span.ok{background:#ddf3e4;color:#0f7a36}.pprice span.ok b{color:#0f7a36}
+.pscr{display:block;font-size:13px;font-weight:700;color:#0f7a36;margin-top:4px;cursor:pointer}
+#sheet .scr{gap:8px;padding-top:14px}#sheet .scrtop{display:flex;align-items:center;justify-content:space-between;gap:10px}#sheet .scrtop .o{padding:8px 14px}
+#sheet .scr h4{margin:10px 0 0;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#0f7a36}
+#sheet .scr q{display:block;font-size:17px;font-weight:600;line-height:1.35;quotes:none;color:#14261b}
+#sheet .scrq{background:#f2f4f2;border-radius:13px;padding:11px 13px;font-size:15px;font-weight:600}
+#sheet .scrp{background:#fff7ec;border-radius:13px;padding:11px 13px;font-size:15px}#sheet .scrp i{display:block;color:#a85f00;font-weight:700;margin-bottom:4px}
+#sheet .scrc{background:#ddf3e4;border-radius:13px;padding:12px 13px;font-size:16px;font-weight:700;color:#0f7a36}
+#sheet .scrwho{font-size:14px;color:#55625a}
 .phint{text-align:center;font-size:12.5px;color:#6f7d74;margin-top:-6px}
 #sheet:empty{display:none}
 #sheet{position:absolute;inset:0;z-index:85;background:rgba(10,18,13,.45);display:flex;align-items:flex-end}
@@ -309,7 +317,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     toast:'', busy:'', fleet:null, fleetErr:false, jobs:null, geo:null, syncedAt:'',
     authChecked:false, authed:false, me:null, crewId:null,
     pros:null, prosErr:false, logFor:null,  // Prospects tab: the round, and the door being logged
-    pall:null, pmode:null, ptowns:savedTowns(), pgo:savedTowns().length>0, pnear:null, pmore:false, logBack:false,  // Visit / Call (2026-12-17)
+    pall:null, pmode:null, ptowns:savedTowns(), pgo:savedTowns().length>0, pnear:null, pmore:false, logBack:false, scriptFor:null,  // Visit / Call (2026-12-17)
     qhist:null, qhistErr:false, qhistMore:false, qview:null, tpEdit:false, tpErr:'', tpShow:null  // Quotes tab: my past quote visits, and whether older ones show
   };
   var lastScreen = null;
@@ -807,6 +815,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     addPhoto:function(arg){ addPhoto(arg); },
     goQuotes:function(){ nav('quotes'); }, goPhotos:function(){ state.filter='all'; nav('photos'); },
     tab:function(arg){ nav(arg); },
+    scriptOpen:function(arg){ state.scriptFor=findPro(arg); renderSheet(); if(state.scriptFor) PhoneMotion.sheetIn(); }, scriptClose:scriptClose,
     logOpen:function(arg){ state.logFor=findPro(arg); renderSheet(); if(state.logFor) PhoneMotion.sheetIn(); }, logClose:logClose, logPick:logPick,
     retryPros:function(){ showToast('🔄 Trying again…'); loadPros(); },
     pMode:function(m){ setState({ pmode:m, pmore:false }); },
@@ -1088,7 +1097,9 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     return '<div class="door'+(r.due||isNewPermit(r)?' due':'')+'" data-key="'+r.src+'|'+esc(r.id)+'">'+
       '<div class="top">'+guyHTML(permit?'shingles':'shop')+'<div><b>'+esc(r.name)+'</b><span class="sb">'+esc(r.sub)+'</span></div>'+chip+'</div>'+
       (r.why?'<span class="ask"><b style="font-size:12px;color:#14261b">Why them:</b> '+esc(r.why)+'</span>':'')+
-      (r.opener?'<q>“'+esc(r.opener)+'”</q>':'')+(r.ask?'<span class="ask">Ask for: '+esc(r.ask)+'</span>':'')+said+
+      (r.opener?'<q>“'+esc(r.opener)+'”</q>':'')+
+      (!permit && JJProspects.script(r.cat) ? '<span class="pscr pa" data-act="scriptOpen" data-arg="p|'+esc(r.id)+'">📋 See the full script ›</span>' : '')+
+      (r.ask?'<span class="ask">Ask for: '+esc(r.ask)+'</span>':'')+said+
       // The bin price for their town, and how low the rental can go (the dashboard's card shows the same).
       (r.price && r.price.list ? '<div class="pprice"><span>14 yard<b>$'+r.price.list+'</b></span>'+
         (r.price.floor ? '<span class="ok">You can go to<b>$'+r.price.floor+'</b></span>' : '<span>Discount<b style="font-size:14px">Hold at list</b></span>')+
@@ -1271,6 +1282,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     // Typing a price: a redraw from a refresh must not wipe what is being typed.
     if(state.qview && state.tpEdit && document.getElementById('tp-price') && !state.tpErr) return;
     if(state.qview){ el.innerHTML=pastQuoteHTML(state.qview); return; }
+    if(state.scriptFor){ el.innerHTML=scriptHTML(state.scriptFor); return; }
     if(!r){ el.innerHTML=''; return; }
     var o=function(key,label,cls){ return '<div class="o pa'+(cls?' '+cls:'')+'" data-act="logPick" data-arg="'+key+'">'+label+'</div>'; };
     var permit = r.src==='l', noNum = permit && telOf(r).length<7;
@@ -1285,6 +1297,19 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
       (noNum ? o('hanger','Left a door hanger') : o('noanswer', permit ? 'No answer · try tomorrow' : 'Nobody in · try tomorrow'))+o('no','Not interested')+
       '<div class="o x pa" data-act="logClose">Cancel</div></div>';
   }
+  // The script for this business's trade, to read in the truck before walking in.
+  function scriptHTML(r){
+    var s=JJProspects.script(r.cat);
+    return '<div class="in qv scr"><div class="scrtop"><h3>'+esc(r.name)+'</h3><div class="o x pa" data-act="scriptClose">Done</div></div>'+
+      (r.ask?'<div class="scrwho">Ask for: <b>'+esc(r.ask)+'</b></div>':'')+
+      '<h4>1 · Open with</h4><q>“'+esc(s.open)+'”</q>'+
+      '<h4>2 · Get them talking</h4>'+s.ask.map(function(a){ return '<div class="scrq">'+esc(a)+'</div>'; }).join('')+
+      '<h4>3 · If they say…</h4>'+s.push.map(function(p){ return '<div class="scrp"><i>“'+esc(p[0])+'”</i><span>'+esc(p[1])+'</span></div>'; }).join('')+
+      '<h4>4 · Ask for it</h4><div class="scrc">“'+esc(s.close)+'”</div>'+
+      (r.price && r.price.list ? '<div class="scrwho">14 yard is <b>$'+r.price.list+'</b>'+(r.price.floor?' · you can go to <b>$'+r.price.floor+'</b>':' · hold at list')+'</div>':'')+
+      '</div>';
+  }
+  async function scriptClose(){ state.scriptFor=null; await PhoneMotion.sheetOut(); renderSheet(); }
   async function logClose(){ state.logFor=null; state.logBack=false; await PhoneMotion.sheetOut(); renderSheet(); }
   var STAMP = { booked:['Booked','#0f7a36'], callback:['Comes back','#a85f00'], noanswer:['Tomorrow','#0a6fd8'], no:['No thanks','#66716b'], hanger:['Hanger left','#0a6fd8'] };
   async function logPick(arg){
@@ -1756,7 +1781,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
   // address carries the server's date so the phone can't hand back the old copy, and
   // so the new copy never asks twice. Not while a price or a sheet is open.
   function freshCheck(){
-    if(document.querySelector('.pqp-panel') || state.logFor || state.qview) return;
+    if(document.querySelector('.pqp-panel') || state.logFor || state.scriptFor || state.qview) return;
     fetch('jeff.html', { method:'HEAD', cache:'no-store' }).then(function(r){
       var server = Date.parse(r.headers.get('Last-Modified'));
       if(!r.ok || !server) return;
