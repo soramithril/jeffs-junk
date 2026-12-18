@@ -312,7 +312,7 @@ function playFullTour(){
   closeM('help-modal');
   var steps = [];
   accessiblePages().forEach(function(p){ steps = steps.concat(_stepsFor(p)); });
-  steps.push({ view:null, sel:'#help-fab', title:'Help is always here', body:"That's the whole tour. Tap this button any time to reopen the guides, replay any page, or search for how to do something." });
+  steps.push({ view:null, sel:'.footer-help', title:'Help is always here', body:"That's the whole tour. Tap Help at the bottom of the menu any time to reopen the guides, replay any page, or search for how to do something." });
   setTimeout(function(){ playSequence(steps, 0); }, 200);
 }
 

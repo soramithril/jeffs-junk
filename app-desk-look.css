@@ -180,7 +180,7 @@ body:has(#view-dashboard.dk.active)::after{display:none!important}
 #view-dashboard.dk #dash-bins-out-sub span{color:#b3261e!important;font-weight:600!important}
 #view-dashboard.dk #dash-bookings-title .jj3d,
 #view-dashboard.dk #dash-bookings-title img{display:none}
-body:has(#view-dashboard.dk.active) .help-fab{background:#101814!important}
+body:has(#view-dashboard.dk.active) .msg-fab{background:#101814!important}
 #view-dashboard.dk #dk-hero .land{bottom:58px}
 #view-dashboard.dk #dk-hero .near{position:absolute;left:0;right:0;bottom:0;height:92px;background:linear-gradient(#174a2c,#123d24)}
 #view-dashboard.dk #dk-hero .near::after{content:"";position:absolute;left:0;right:0;bottom:47px;height:3px;background:repeating-linear-gradient(90deg,#f4c45a 0 22px,transparent 22px 42px)}
