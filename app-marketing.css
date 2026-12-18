@@ -18,36 +18,49 @@
 @keyframes mk-pop{0%{transform:scale(1)}40%{transform:scale(1.14)}100%{transform:scale(1)}}
 @keyframes mk-shine{from{background-position:0% 50%}to{background-position:200% 50%}}
 
-/* ── Header ── */
-.mk-hero{position:relative;overflow:hidden;display:flex;align-items:center;gap:24px;padding:26px 30px;border-radius:24px;color:#fff;
-  background:radial-gradient(120% 140% at 0% 0%,#22c55e 0%,#15803d 45%,#14532d 100%);
-  box-shadow:0 2px 0 rgba(255,255,255,.18) inset,0 -3px 0 rgba(0,0,0,.12) inset,0 14px 34px rgba(20,83,45,.30)}
+/* ── Header: deep green, the count, and the faces of who's in the list ── */
+.mk-hero{position:relative;overflow:hidden;display:flex;align-items:center;gap:28px;padding:26px 30px;border-radius:26px;color:#fff;
+  background:radial-gradient(90% 160% at 0% 0%,#1f7a45 0%,#14532d 45%,#0b3320 100%);
+  box-shadow:0 1px 0 rgba(255,255,255,.14) inset,0 -4px 0 rgba(0,0,0,.18) inset,0 18px 40px rgba(11,51,32,.38)}
 .mk-hero::before{content:"";position:absolute;inset:0;pointer-events:none;
-  background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.14) 45%,transparent 60%);background-size:200% 100%;animation:mk-shine 6s linear infinite}
-.mk-hero::after{content:"";position:absolute;right:-60px;top:-80px;width:260px;height:260px;border-radius:50%;background:rgba(255,255,255,.07);pointer-events:none}
-.mk-hero-text{flex:1;position:relative}
-.mk-hero h1{margin:0;font-size:30px;font-weight:900;letter-spacing:-.5px;text-shadow:0 2px 6px rgba(0,0,0,.18)}
-.mk-hero p{margin:4px 0 0;font-size:14.5px;opacity:.9}
-.mk-hero-count{position:relative;text-align:right}
-.mk-hero-count b{display:block;font-size:52px;font-weight:900;line-height:1;letter-spacing:-1.5px;font-variant-numeric:tabular-nums;text-shadow:0 3px 10px rgba(0,0,0,.22)}
-.mk-hero-count span{font-size:13px;opacity:.9}
+  background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.08) 45%,transparent 60%);background-size:200% 100%;animation:mk-shine 7s linear infinite}
+.mk-hero::after{content:"";position:absolute;left:-90px;bottom:-140px;width:320px;height:320px;border-radius:50%;background:rgba(34,197,94,.14);pointer-events:none}
+.mk-hero-text{position:relative;display:flex;flex-direction:column;min-width:220px}
+.mk-hero-text small{font-size:12px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:#86efac}
+.mk-hero-text b{font-size:64px;font-weight:900;line-height:1;margin:6px 0 4px;letter-spacing:-2px;font-variant-numeric:tabular-nums;text-shadow:0 4px 14px rgba(0,0,0,.3)}
+.mk-hero-text span{font-size:14px;color:#c8f0d6}
 .mk-bump{animation:mk-pop .45s cubic-bezier(.3,1.6,.5,1)}
-.mk-clear{position:relative;padding:10px 16px;border-radius:12px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;font:inherit;font-weight:700;cursor:pointer;transition:background .2s,transform .15s}
-.mk-clear:hover{background:rgba(255,255,255,.22)}
-.mk-clear:active{transform:scale(.95)}
+.mk-faces{position:relative;flex:1;display:flex;flex-wrap:wrap;justify-content:flex-end;align-content:center;gap:8px;max-height:132px;overflow:hidden;padding:4px}
+.mk-faces i{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:12px;font-weight:900;color:#14532d;
+  border:2px solid rgba(255,255,255,.7);box-shadow:0 3px 8px rgba(0,0,0,.25);
+  opacity:0;transform:scale(.2) translateY(10px);transition:opacity .35s,transform .5s cubic-bezier(.3,1.7,.5,1);transition-delay:calc(var(--f) * 22ms)}
+.mk-faces i.on{opacity:1;transform:none}
+.mk-clear{position:relative;align-self:flex-start;display:inline-flex;align-items:center;gap:7px;padding:10px 16px;border-radius:12px;border:1px solid rgba(255,255,255,.4);
+  background:rgba(255,255,255,.14);color:#fff;font:inherit;font-weight:800;cursor:pointer;box-shadow:0 3px 0 rgba(0,0,0,.25);transition:background .2s,transform .15s,box-shadow .15s}
+.mk-clear:hover{background:rgba(255,255,255,.24);transform:translateY(-1px)}
+.mk-clear:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(0,0,0,.25)}
 
-/* ── Quick cards ── */
-.mk-quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:16px 0}
-.mk-quick-card{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:16px 18px;border-radius:18px;border:1px solid var(--border);
-  background:var(--surface);color:var(--text);font:inherit;text-align:left;cursor:pointer;box-shadow:var(--mk-lift);transition:transform .25s cubic-bezier(.2,.8,.2,1),box-shadow .25s,border-color .2s}
-.mk-quick-card:hover{transform:translateY(-4px);box-shadow:0 2px 4px rgba(20,83,45,.06),0 14px 30px rgba(20,83,45,.14)}
-.mk-quick-card:active{transform:translateY(-1px) scale(.98)}
+/* ── Quick lists: real buttons, with a "Use this list" pill so they never read as plain cards ── */
+.mk-section-title{margin:22px 2px 10px;font-size:15px;font-weight:800}
+.mk-section-title span{margin-left:8px;font-size:13px;font-weight:600;color:var(--muted)}
+.mk-quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:0 0 16px}
+.mk-quick-card{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:16px 18px 14px;border-radius:18px;border:1px solid var(--border);
+  border-bottom:4px solid #e5e7eb;background:var(--surface);color:var(--text);font:inherit;text-align:left;cursor:pointer;box-shadow:var(--mk-lift);
+  transition:transform .25s cubic-bezier(.2,.8,.2,1),box-shadow .25s,border-color .2s}
+.mk-quick-card:hover{transform:translateY(-4px);border-color:#86efac;border-bottom-color:var(--mk-g);box-shadow:0 2px 4px rgba(20,83,45,.06),0 16px 32px rgba(20,83,45,.16)}
+.mk-quick-card:active{transform:translateY(1px);border-bottom-width:2px;margin-top:2px}
 .mk-quick-card b{font-size:16px;font-weight:800;margin-top:6px}
-.mk-quick-card span:last-child{font-size:12.5px;color:var(--muted)}
+.mk-quick-sub{font-size:12.5px;color:var(--muted)}
 .mk-quick-ico{display:grid;place-items:center;width:42px;height:42px;border-radius:13px;background:var(--mk-ol);color:var(--mk-od);transition:transform .3s cubic-bezier(.3,1.6,.5,1)}
 .mk-quick-card:hover .mk-quick-ico{transform:rotate(-8deg) scale(1.08)}
-.mk-quick-card.on{border:2px solid var(--mk-o);padding:15px 17px;background:linear-gradient(180deg,#fff, #fff7ed)}
+.mk-quick-use{display:inline-flex;align-items:center;gap:6px;margin-top:12px;padding:6px 12px;border-radius:99px;background:var(--mk-gl);color:var(--mk-gd);font-size:12.5px;font-weight:800;transition:background .2s,color .2s}
+.mk-quick-use svg{transition:transform .25s cubic-bezier(.3,1.6,.5,1)}
+.mk-quick-card:hover .mk-quick-use{background:var(--mk-g);color:#fff}
+.mk-quick-card:hover .mk-quick-use svg{transform:translateX(4px)}
+.mk-quick-card.on{border:2px solid var(--mk-o);border-bottom:4px solid var(--mk-od);padding:15px 17px 13px;background:linear-gradient(180deg,#fff,#fff7ed)}
 .mk-quick-card.on .mk-quick-ico{background:var(--mk-o);color:#fff}
+.mk-quick-card.on .mk-quick-use{background:var(--mk-o);color:#fff}
+.mk-quick-card.on .mk-quick-use::after{content:" · in use"}
 
 /* ── Main area ── */
 .mk-main{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(330px,1fr);gap:16px;align-items:start}
@@ -179,3 +192,39 @@
 .mk-bl-actions{display:flex;gap:10px;padding:20px 26px 24px}
 .mk-bl-actions .btn{flex:1;padding:13px;font-size:15px}
 .mk-bl-yes{background:var(--bad)!important;border-color:var(--bad)!important;color:#fff!important}
+
+/* ── How the list narrows ── */
+.mk-funnel{margin-top:16px}
+.mk-fn-row{display:grid;grid-template-columns:minmax(180px,260px) minmax(0,1fr) 110px;align-items:center;gap:14px;padding:5px 0}
+.mk-fn-label{font-size:13.5px;font-weight:700}
+.mk-fn-track{height:26px;border-radius:9px;background:var(--surface2);overflow:hidden;box-shadow:inset 0 1px 3px rgba(0,0,0,.08)}
+.mk-fn-bar{display:block;height:100%;border-radius:9px;background:linear-gradient(180deg,#4ade80,#16a34a);box-shadow:0 1px 0 rgba(255,255,255,.4) inset;
+  transition:width .8s cubic-bezier(.2,.8,.2,1)}
+.mk-fn-row.last .mk-fn-bar{background:linear-gradient(180deg,#fb923c,#ea580c)}
+.mk-fn-row.last .mk-fn-label{color:var(--mk-od)}
+.mk-fn-n{text-align:right;font-variant-numeric:tabular-nums}
+.mk-fn-n b{font-size:15px;font-weight:900}
+.mk-fn-n small{margin-left:8px;font-size:12px;font-weight:700;color:var(--bad)}
+
+/* ── The envelope that flies off Download ── */
+.mk-env{position:fixed;z-index:100000;pointer-events:none;filter:drop-shadow(0 6px 10px rgba(234,88,12,.35));animation:mk-env 1.2s cubic-bezier(.3,.6,.4,1) forwards}
+@keyframes mk-env{0%{opacity:0;transform:translate(0,10px) scale(.5)}15%{opacity:1;transform:translate(0,-10px) scale(1.15)}
+  70%{opacity:1;transform:translate(60px,-140px) rotate(18deg) scale(1.3)}100%{opacity:0;transform:translate(110px,-230px) rotate(32deg) scale(.6)}}
+
+/* ── Everything you can tap looks raised, and sinks when pressed ── */
+.mk-chip{background:var(--surface);box-shadow:0 2px 0 var(--border-strong);border-color:var(--border-strong)}
+.mk-chip:hover{transform:translateY(-1px);box-shadow:0 3px 0 var(--mk-g)}
+.mk-chip:active{transform:translateY(2px);box-shadow:0 0 0 var(--border-strong)}
+.mk-chip.on{box-shadow:0 3px 0 var(--mk-gd),0 6px 14px rgba(22,163,74,.3)}
+.mk-num{background:var(--surface);color:var(--text);box-shadow:0 2px 0 var(--border-strong)}
+.mk-num:active{transform:translateY(2px);box-shadow:none}
+.mk-num.in{box-shadow:0 2px 0 #86efac}
+.mk-num.end{box-shadow:0 3px 0 var(--mk-gd),0 4px 10px rgba(22,163,74,.35)}
+.mk-grid-year{padding:5px 6px;border:1px solid var(--border);background:var(--surface);box-shadow:0 2px 0 var(--border);text-align:center}
+.mk-grid-year:active{transform:translateY(1px);box-shadow:none}
+.mk-type{box-shadow:0 3px 0 var(--border-strong)}
+.mk-type.on{box-shadow:0 3px 0 var(--mk-gm),0 6px 16px rgba(22,163,74,.22)}
+.mk-people-toggle{padding:12px 16px;border:1px solid var(--border-strong);border-radius:14px;background:var(--surface2);box-shadow:0 2px 0 var(--border-strong);transition:background .2s,transform .15s}
+.mk-people-toggle:hover{background:var(--mk-gl)}
+.mk-people-toggle:active{transform:translateY(2px);box-shadow:none}
+@media (max-width:900px){.mk-faces{display:none}.mk-fn-row{grid-template-columns:1fr 70px}.mk-fn-track{grid-column:1/-1;grid-row:2}}

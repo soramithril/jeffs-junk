@@ -175,20 +175,29 @@ function _mkEmail(c){
 }
 function _mkBuild(inWindow){
   var s = _mkSet, cutoff = _mkWinbackCutoff();
-  var out = {people:[], noEmail:0, optedOut:0, blacklisted:0, sentBefore:0};
+  var out = {people:[], noEmail:0, optedOut:0, blacklisted:0, sentBefore:0, passed:[0,0,0,0,0,0,0,0]};
+  var pass = out.passed;   // how many are still in after each step, for the narrowing bars
   _mk.clients.forEach(function(c){
     var st = _mk.stats[c.cid];
     var total = st ? st.total : 0;
+    pass[0]++;
     if(inWindow && !inWindow[c.cid]) return;
     if(s.winback && !(st && st.lastDate && st.lastDate < cutoff)) return;
+    pass[1]++;
     if(!s.types[c.customer_type]) return;
+    pass[2]++;
     if(total < s.lo || (s.hi !== null && total > s.hi)) return;
+    pass[3]++;
     var email = _mkEmail(c);
     if(!email){ out.noEmail++; return; }
+    pass[4]++;
     if(c.do_not_email){ out.optedOut++; return; }
+    pass[5]++;
     if(c.blacklisted && !s.blacklisted){ out.blacklisted++; return; }
+    pass[6]++;
     var sent = _mk.sent[c.cid] || null;
     if(sent && s.onlyNew){ out.sentBefore++; return; }
+    pass[7]++;
     out.people.push({c:c, email:email, last:st ? st.lastDate : null, sent:sent});
   });
   // Longest since they booked first; never booked last.
@@ -235,14 +244,16 @@ function _mkLayout(){
   ];
   document.getElementById('marketing-page').innerHTML = '<div class="mk">'
     + '<header class="mk-hero mk-in" style="--d:0">'
-      + '<div class="mk-hero-text"><h1>Marketing</h1><p>Build a customer list, download it, drop it into Mailchimp.</p></div>'
-      + '<div class="mk-hero-count"><b id="mk-count">0</b><span id="mk-count-label">people in this list</span></div>'
-      + '<button type="button" class="mk-clear" onclick="mkClear()">Clear all</button>'
+      + '<div class="mk-hero-text"><small>Marketing · your list for Mailchimp</small><b id="mk-count">0</b><span id="mk-count-label">people in this list</span></div>'
+      + '<div class="mk-faces" id="mk-faces" aria-hidden="true"></div>'
+      + '<button type="button" class="mk-clear" onclick="mkClear()"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 12a8 8 0 1 0 3-6.2"/><path d="M4 4v4h4"/></svg>Clear all</button>'
     + '</header>'
+    + '<div class="mk-section-title mk-in" style="--d:1">Quick lists <span>Tap one to start from it, then change anything below</span></div>'
     + '<div class="mk-quick">' + quick.map(function(q, i){
         return '<button type="button" class="mk-quick-card mk-in" style="--d:' + (i+1) + '" data-quick="' + q.k + '" onclick="mkQuick(\'' + q.k + '\')">'
           + '<span class="mk-quick-ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + q.icon + '</svg></span>'
-          + '<b>' + q.title + '</b><span>' + escHtml(q.sub) + '</span></button>';
+          + '<b>' + q.title + '</b><span class="mk-quick-sub">' + escHtml(q.sub) + '</span>'
+          + '<span class="mk-quick-use">Use this list <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></button>';
       }).join('') + '</div>'
     + '<div class="mk-main">'
       + '<section class="mk-card mk-when mk-in" style="--d:5">'
@@ -271,6 +282,7 @@ function _mkLayout(){
         + '</section>'
       + '</div>'
     + '</div>'
+    + '<section class="mk-card mk-funnel mk-in" style="--d:10"><h2>How the list narrows</h2><div id="mk-funnel"></div></section>'
     + '<div class="mk-bar mk-in" style="--d:10" id="mk-bar"></div>'
     + '<section class="mk-card mk-people mk-in" style="--d:11" id="mk-people"></section>'
     + '<section class="mk-card mk-history mk-in" style="--d:12" id="mk-history"></section>'
@@ -447,6 +459,68 @@ function _mkPaintHistory(){
       : '<p class="mk-note">No exports yet. Every download shows up here, with who was in it.</p>');
 }
 
+// Up to 24 initials of people in the list, popping in and out as it changes.
+var MK_FACE_COLOURS = ['#86efac','#bbf7d0','#fdba74','#fed7aa','#d9f99d','#a7f3d0'];
+function _mkPaintFaces(res){
+  var box = document.getElementById('mk-faces');
+  if(!box.children.length){
+    var html = '';
+    for(var i = 0; i < 24; i++) html += '<i style="--f:' + i + ';background:' + MK_FACE_COLOURS[i % MK_FACE_COLOURS.length] + '"></i>';
+    box.innerHTML = html;
+  }
+  Array.prototype.forEach.call(box.children, function(el, i){
+    var p = res.people[i];
+    if(p){
+      var bits = String(p.c.name||'').trim().split(/\s+/);
+      el.textContent = ((bits[0]||'?').charAt(0) + (bits.length > 1 ? bits[bits.length-1].charAt(0) : '')).toUpperCase();
+    }
+    el.classList.toggle('on', !!p);
+  });
+}
+
+// Every step that takes people out, with how many are still in after it.
+function _mkPaintFunnel(res){
+  var s = _mkSet, p = res.passed;
+  var steps = [
+    {t:'Every customer', n:p[0]},
+    {t:s.winback ? 'Booked then, and not in the last year' : 'Booked in those months', n:p[1]},
+    {t:'Right kind of customer', n:p[2]},
+    {t:'Booked the right number of times', n:p[3]},
+    {t:'Has an email address', n:p[4]},
+    {t:'Not marked Do not email', n:p[5]}
+  ];
+  if(!s.blacklisted) steps.push({t:'Not blacklisted', n:p[6]});
+  if(s.onlyNew) steps.push({t:'Not sent to Mailchimp before', n:p[7]});
+  var top = Math.max(p[0], 1);
+  var box = document.getElementById('mk-funnel');
+  var old = {};
+  Array.prototype.forEach.call(box.querySelectorAll('.mk-fn-bar'), function(b){ old[b.dataset.t] = b.style.width; });
+  box.innerHTML = steps.map(function(st, i){
+    var w = st.n ? Math.max(1.5, 100 * st.n / top) : 0;
+    var gone = i ? steps[i-1].n - st.n : 0;
+    return '<div class="mk-fn-row' + (i === steps.length - 1 ? ' last' : '') + '"><span class="mk-fn-label">' + st.t + '</span>'
+      + '<span class="mk-fn-track"><span class="mk-fn-bar" data-t="' + st.t + '" data-w="' + w + '" style="width:' + (old[st.t] || '0%') + ';transition-delay:' + (i*70) + 'ms"></span></span>'
+      + '<span class="mk-fn-n"><b>' + st.n.toLocaleString() + '</b>' + (gone ? '<small>−' + gone.toLocaleString() + '</small>' : '') + '</span></div>';
+  }).join('');
+  requestAnimationFrame(function(){ requestAnimationFrame(function(){
+    Array.prototype.forEach.call(box.querySelectorAll('.mk-fn-bar'), function(b){ b.style.width = b.dataset.w + '%'; });
+  }); });
+}
+
+// The envelope that flies off the download button.
+function _mkFlyEnvelope(){
+  var go = document.getElementById('mk-go');
+  var env = document.createElement('span');
+  env.className = 'mk-env';
+  env.innerHTML = '<svg viewBox="0 0 24 24" width="30" height="30" fill="#fff" stroke="#ea580c" stroke-width="1.8" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="m3 6.5 9 6.5 9-6.5" fill="none"/></svg>';
+  // Pinned to the screen, not the bar: the bar redraws straight after the download.
+  var r = go.getBoundingClientRect();
+  env.style.left = (r.left + r.width/2 - 15) + 'px';
+  env.style.top = (r.top - 6) + 'px';
+  document.body.appendChild(env);
+  env.addEventListener('animationend', function(){ env.remove(); });
+}
+
 // ── Recount ──────────────────────────────────────────────────────────────────
 async function mkRecount(){
   var seq = ++_mkSeq, inWindow;
@@ -455,6 +529,8 @@ async function mkRecount(){
   if(seq !== _mkSeq) return;
   _mk.result = _mkBuild(inWindow);
   _mkRoll(_mk.result.people.length);
+  _mkPaintFaces(_mk.result);
+  _mkPaintFunnel(_mk.result);
   _mkPaintBar(_mk.result);
   _mkPaintPeople(_mk.result);
 }
@@ -625,6 +701,7 @@ async function mkExport(){
   }
   var slug = s.list.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   downloadCsv(_mkRows(res.people, fields), 'jeffs-junk-' + slug + '-' + run.batch + '.csv');
+  _mkFlyEnvelope();
   toast('Downloaded ' + run.people.toLocaleString() + (s.forMailchimp ? ' people, marked as sent to Mailchimp.' : ' people as a records copy.'));
   if(s.forMailchimp){
     var today = todayStr();
