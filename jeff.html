@@ -164,6 +164,32 @@ a:hover{color:#15803d}
 .stopx .w{flex:1;min-width:0}.stopx b{display:block;font-size:15.5px;letter-spacing:-.01em}.stopx small{display:block;font-size:12.5px;color:#5b6472;line-height:1.35}
 .stopx .r{display:flex;flex-direction:column;align-items:flex-end;gap:6px}.stopx a{font-size:12.5px;font-weight:800;color:#0f7a36;background:#e3f5e9;border-radius:99px;padding:4px 10px}
 .dayband .road{margin-top:2px;height:44px}.dayband .road img{width:62px!important}
+/* ── Motion everywhere (Jake, 2026-12-17) ── */
+@keyframes jjRise{from{opacity:0;transform:translateY(18px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes jjPop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.12)}100%{transform:scale(1);opacity:1}}
+@keyframes jjBob{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-3px) rotate(-2deg)}}
+@keyframes jjSheen{from{transform:translateX(-60%)}to{transform:translateX(60%)}}
+@keyframes jjFill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+#screen.enter>*>*{animation:jjRise .5s cubic-bezier(.2,.8,.2,1) both}
+#screen.enter>*>*:nth-child(2){animation-delay:55ms}
+#screen.enter>*>*:nth-child(3){animation-delay:110ms}
+#screen.enter>*>*:nth-child(4){animation-delay:165ms}
+#screen.enter>*>*:nth-child(5){animation-delay:220ms}
+#screen.enter>*>*:nth-child(6){animation-delay:275ms}
+#screen.enter>*>*:nth-child(7){animation-delay:330ms}
+#screen.enter>*>*:nth-child(8){animation-delay:385ms}
+#screen.enter>*>*:nth-child(9){animation-delay:440ms}
+#screen.enter>*>*:nth-child(10){animation-delay:495ms}
+#screen.enter>*>*:nth-child(11){animation-delay:550ms}
+#screen.enter>*>*:nth-child(n+12){animation-delay:600ms}
+.guy img{animation:jjBob 3.2s ease-in-out infinite}.door:nth-child(even) .guy img,.stopx:nth-child(even) .guy img{animation-delay:-1.6s}
+.guy em,.chipx.g,.lbl small,#tabs em{animation:jjPop .45s cubic-bezier(.2,.9,.3,1.4) both}
+.large .prog i.ok{transform-origin:0 50%;animation:jjFill .6s ease-out both}
+.large::before{content:"";position:absolute;inset:-40% -20%;pointer-events:none;background:linear-gradient(100deg,transparent 40%,rgba(255,255,255,.07) 50%,transparent 60%);animation:jjSheen 7s ease-in-out infinite alternate}
+a,button,.acts>*,.btns>*,.stopx a,.side,.chipx,#tabs div,.quiet,.vrow,.door,.calgr b,.calft span{transition:transform .14s ease,filter .14s ease,box-shadow .2s ease;-webkit-tap-highlight-color:transparent}
+a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:active,#tabs div:active,.quiet:active,.vrow:active,.calgr b:active,.calft span:active{transform:scale(.94);filter:brightness(.94)}
+.door:active{transform:scale(.985)}
+@media (prefers-reduced-motion: reduce) and (pointer: coarse){.guy img,.large::before,.guy em,.chipx.g,.lbl small,#tabs em,.large .prog i.ok{animation:none}}
 #sheet:empty{display:none}
 #sheet{position:absolute;inset:0;z-index:85;background:rgba(10,18,13,.45);display:flex;align-items:flex-end}
 #sheet .in{width:100%;background:#fff;border-radius:26px 26px 0 0;padding:18px 16px calc(env(safe-area-inset-bottom, 0px) + 18px);display:flex;flex-direction:column;gap:9px}
@@ -240,6 +266,7 @@ a:hover{color:#15803d}
 <script src="pq-phone.js?v=818"></script>
 <script src="phone-motion.js?v=810"></script>
 <script src="phone-truck3d.js?v=818"></script>
+<script src="phone-sounds.js?v=1"></script>
 <!-- The dashboard's own Prospects code: the Prospects tab shows its Today list and logs
      through it, so the phone and the dashboard can never rank or log differently. -->
 <script src="app-permit-leads.js?v=785"></script>
@@ -678,6 +705,7 @@ a:hover{color:#15803d}
     var job=(state.jobs||[]).filter(function(j){ return j.job_id===pend.jobId; })[0];
     if(job){ job.photos=pend.urls; }
     setBusy('');
+    JJSound.play('pop');
     showToast('✅ Photos saved to the job');
     render();
   }
@@ -749,6 +777,7 @@ a:hover{color:#15803d}
 
   var ACTS = {
     goHome:function(){ nav('home'); }, goJobs:function(){ nav('jobs'); }, goTrucks:function(){ nav('trucks'); },
+    soundToggle:function(){ JJSound.toggle(); render(); },
     openAlert:openAlert, onPrev:prevDay, onNext:nextDay, onPick:openDate, calMove:calMove, calPick:calPick, calClose:function(){ setState({cal:null}); }, calStay:function(){},
     setAll:function(){ setFilter('all'); }, setQuote:function(){ setFilter('Quote'); }, setLand:function(){ setFilter('Extra Jobs'); },
     pickTruck:function(arg){ pickTruck(arg); }, onLoc:refreshFleet,
@@ -846,6 +875,7 @@ a:hover{color:#15803d}
         '<div class="lbl">Next up</div>'+nextCard+
         truckRow+
         '<div class="wrapx">'+PQPhone.alertsRow()+'</div>'+
+        '<div class="quiet pa" data-act="soundToggle" style="justify-content:center;color:#55625b">Sounds '+(JJSound.on()?'on':'off')+'<span style="margin-left:6px">· tap to turn '+(JJSound.on()?'off':'on')+'</span></div>'+
       '</div></div>';
   }
 
@@ -1092,6 +1122,7 @@ a:hover{color:#15803d}
     var r = mine ? await db.from('quote_visit_prices').update(fields).eq('id', mine.id).select().single()
                  : await db.from('quote_visit_prices').insert(Object.assign({ job_id:j.job_id }, fields)).select().single();
     if(r.error){ PhoneMotion.notSent(btn); state.tpErr='Not saved: '+r.error.message; renderSheet(); return; }
+    JJSound.play('price');
     await PhoneMotion.sent(btn, money(lo));
     state.tpEdit=false; state.tpErr='';
     if(mine) j.team[j.team.indexOf(mine)] = r.data; else j.team.push(r.data);
@@ -1106,6 +1137,7 @@ a:hover{color:#15803d}
     if(r.error || !r.data.length){ showToast('⚠ Not saved: '+(r.error ? r.error.message : 'your sign-in can\'t change quotes')); return; }
     j.price = r.data[0].price;
     renderSheet();
+    JJSound.play('pop');
     showToast('✓ Quote price is now '+money(j.price));
   }
   function renderSheet(){
@@ -1135,6 +1167,7 @@ a:hover{color:#15803d}
       setBusy('');
       // Stamped only once it is really in the log.
       if(ok){
+        JJSound.play(out==='booked' ? 'booked' : 'log');
         var said = state.toast;
         if(out==='booked'){ await PhoneMotion.booked(r.name); showToast(said); }
         was = await PhoneMotion.stampOff(document.querySelector('.door[data-key="'+r.src+'|'+r.id+'"]'), STAMP[out][0], STAMP[out][1]);
@@ -1486,11 +1519,20 @@ a:hover{color:#15803d}
     renderBusy();
     if(viewKey!=='splash') animate(viewKey, from);
   }
+  // A screen opening: its cards rise in one after another (Jake, 2026-12-17).
+  var enterTimer = null;
+  function enterScreen(){
+    var el = document.getElementById('screen');
+    if(matchMedia('(prefers-reduced-motion: reduce) and (pointer: coarse)').matches) return;
+    el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter');
+    clearTimeout(enterTimer); enterTimer = setTimeout(function(){ el.classList.remove('enter'); }, 1200);
+  }
   // What the redraw that just happened should set in motion.
   function animate(viewKey, from){
     PhoneMotion.resume();
     if(from!==viewKey){
       roadAt = null;
+      if(viewKey!=='home' && from!==null) enterScreen();
       if(from!=='splash' && from!==null){
         var a = tabOf(from), b = tabOf(viewKey);
         if(a!==b) PhoneMotion.tabs(a, b, tabList().length);
