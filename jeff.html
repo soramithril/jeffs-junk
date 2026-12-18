@@ -884,6 +884,8 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
   function homeHTML(){
     var loaded = state.jobs!==null, T=todayISO();
     var visits = loaded ? myVisits().filter(function(v){ return v.day===T; }) : [];
+    // Every quote visit today, whoever is on it, so anyone can cover one (Jake, 2026-12-18).
+    var teamToday = loaded ? teamVisits().filter(function(v){ return v.day===T; }) : [];
     var toPrice = PQPhone.count(), stats = homeStats();
     var h=new Date().getHours(), hello = h<12?'Morning':h<17?'Afternoon':'Evening';
     var who = state.me && state.me.name ? state.me.name : '';
@@ -911,9 +913,18 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
         (toPrice ? '<div class="lbl">Needs your price <small>'+toPrice+' waiting</small></div><div class="reel">'+PQPhone.tiles()+'</div>'
           : PQPhone.ready() && PQPhone.quoting() ? '<div class="lbl">Needs your price</div><div class="emptyx allpriced"><img src="'+PhoneMotion.mascot('couch')+'" alt=""><b>All priced</b>Nothing is waiting on you.</div>' : '')+
         '<div class="lbl">Next up</div>'+nextCard+
+        (teamToday.length ? '<div class="lbl">Today\'s quotes<small>'+teamToday.length+'</small></div><div class="cardx">'+teamToday.map(visitRow).join('')+'</div>' : '')+
         truckRow+
         '<div class="wrapx">'+PQPhone.alertsRow()+'</div>'+
       '</div></div>';
+  }
+
+  // One quote visit row: the Quotes tab's list, and today's on the home screen.
+  function visitRow(v){
+    return '<div class="vrow pa" data-act="'+(v.sent?'pastOpen':'openVisit')+'" data-arg="'+esc(v.id)+'"><span class="tm">'+esc(v.time||'—')+'</span>'+
+      '<span style="flex:1;min-width:0"><b>'+esc(v.name)+'</b><small>'+esc(v.addr)+'</small>'+
+      '<span class="npills">'+(v.who.length ? v.who.map(function(n){ return '<i class="v">'+esc(n)+'</i>'; }).join('') : '<i>Nobody yet</i>')+'</span></span>'+
+      '<span class="st">'+(v.sent?'Sent ✓':'Start ›')+'</span></div>';
   }
 
   // Quotes tab: photos waiting on a price, then my quote visits for the week.
@@ -931,12 +942,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     var list = !loaded ? '<div class="emptyx">Loading…</div>'
       : !days.length ? '<div class="emptyx">No quote visits coming up. When the office books one, it shows here.</div>'
       : days.map(function(d){
-          return '<div class="sec">'+esc(dayName(d))+'</div><div class="cardx">'+byDay[d].map(function(v){
-            return '<div class="vrow pa" data-act="'+(v.sent?'pastOpen':'openVisit')+'" data-arg="'+esc(v.id)+'"><span class="tm">'+esc(v.time||'—')+'</span>'+
-              '<span style="flex:1;min-width:0"><b>'+esc(v.name)+'</b><small>'+esc(v.addr)+'</small>'+
-              '<span class="npills">'+(v.who.length ? v.who.map(function(n){ return '<i class="v">'+esc(n)+'</i>'; }).join('') : '<i>Nobody yet</i>')+'</span></span>'+
-              '<span class="st">'+(v.sent?'Sent ✓':'Start ›')+'</span></div>';
-          }).join('')+'</div>';
+          return '<div class="sec">'+esc(dayName(d))+'</div><div class="cardx">'+byDay[d].map(visitRow).join('')+'</div>';
         }).join('');
     return '<div class="hx screenpad" style="padding:0;gap:12px">'+
       '<div class="large">Quotes</div>'+
