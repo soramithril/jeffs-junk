@@ -10,12 +10,10 @@
    button and every render keeps working (they all find their boxes by id). Each card
    leaves a comment where it stood, which is how it finds its way home.
 
-   The choice is per computer (localStorage), and only on a screen wide enough for three
-   columns. Since the phone look (app-desk-look.js, 2026-12-17) this is the default: the
-   columns come dressed in that look, and "Classic layout" brings back today's page. Narrower than that the page is today's layout
-   whatever was picked, and the switch is hidden. */
+   Since the phone look (app-desk-look.js, 2026-12-17) the columns come dressed in that
+   look. It is the only layout on a screen wide enough for three columns (Jake removed the
+   Classic layout switch 2026-12-18); narrower than that the page is today's layout. */
 (function(){
-  var KEY = 'jj-layout';
   var WIDE = window.matchMedia('(min-width: 1400px)');
   var COLS = {
     left:  ['dash-needs-you', 'dash-review-followups', 'sec-bookings'],
@@ -28,8 +26,6 @@
   if (!search) throw new Error('app-layout.js: #global-search-input is missing from the dashboard');
   var SEARCH_LONG = search.placeholder;
   var SEARCH_SHORT = 'Customer calling? Name, phone or address';
-
-  function chosen(){ try { return localStorage.getItem(KEY) !== 'classic'; } catch (e) { return true; } }
 
   // Today's jobs and Waiting on a call are ids on the card INSIDE their row; the row is
   // what moves, so its spacing and entrance animation come along.
@@ -75,25 +71,9 @@
   }
 
   function apply(){
-    if (chosen() && WIDE.matches) on(); else off();
+    if (WIDE.matches) on(); else off();
     search.placeholder = document.getElementById('jjl-grid') ? SEARCH_SHORT : SEARCH_LONG;
-    var b = document.getElementById('jjl-toggle');
-    if (b) b.lastChild.textContent = chosen() ? 'Classic layout' : 'New layout';
   }
-
-  window.toggleDashLayout = function(){
-    try { localStorage.setItem(KEY, chosen() ? 'classic' : 'new'); } catch (e) {}
-    apply();
-  };
-
-  var strip = document.getElementById('dash-strip');
-  if (!strip) throw new Error('app-layout.js: #dash-strip is missing, the layout switch has nowhere to go');
-  var b = document.createElement('button');
-  b.type = 'button'; b.id = 'jjl-toggle'; b.className = 'jjl-toggle';
-  b.title = 'Switch the dashboard between today\'s layout and the three-column one. Only changes this computer.';
-  b.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18"/></svg><span></span>';
-  b.addEventListener('click', window.toggleDashLayout);
-  strip.appendChild(b);
 
   WIDE.addEventListener('change', apply);
   apply();
