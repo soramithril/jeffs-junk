@@ -18618,12 +18618,8 @@ async function printBinRental(jobId) {
     }
 
     // ── RIGHT COLUMN: Bin Info ──
-    // Job #: the same number on the Office and Driver copies, so the two can be matched up
-    // later (Jake, 2026-12-14). The template has no such row, so it is drawn one row above
-    // Bin # to match the printed ones.
-    drawLabel('Job #:', 360, 53.4);
-    drawText(j.id, 395, 50);
-    drawRule(390, 594, 53.4);
+    // No job number on the sheet: Jake doesn't want anyone outside the office seeing
+    // them (2026-12-18; added 12-14, taken off again).
     drawText(binNum, 395, 70);          // Bin #
     // Swap Out #: the bin this drop replaces. Its own bin would just repeat Bin #, so
     // the pickup half of a swap leaves the blank alone.
@@ -19124,7 +19120,7 @@ async function downloadQuoteInvite(jobId){
   function p2(n){ return String(n).padStart(2,'0'); }
   function icsDt(x){ return x.getFullYear()+p2(x.getMonth()+1)+p2(x.getDate())+'T'+p2(x.getHours())+p2(x.getMinutes())+'00'; }
   var loc = (j.address||'') + (j.city ? ', ' + j.city : '');
-  var desc = 'Job #' + j.id + (j.phone ? '\nPhone: ' + j.phone : '') + (j.notes ? '\n\n' + j.notes : '');
+  var desc = (j.phone ? 'Phone: ' + j.phone : '') + (j.notes ? (j.phone ? '\n\n' : '') + j.notes : '');
   var lines = [
     'BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Jeffs Junk//Dashboard//EN',
     'BEGIN:VEVENT',
@@ -19147,7 +19143,7 @@ async function downloadQuoteInvite(jobId){
   var blob = new Blob([lines.filter(Boolean).join('\r\n')+'\r\n'], {type:'text/calendar'});
   var a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = 'quote-'+j.id+'.ics';
+  a.download = 'quote-visit.ics';
   document.body.appendChild(a); a.click(); a.remove();
   var ovl=document.getElementById('quote-invite-overlay'); if(ovl) ovl.remove();
   toast('📅 Invite downloaded — open it to add the quote to Apple Calendar.');
@@ -19199,7 +19195,7 @@ async function printLandscaping(jobId){
   function woHtml(copy){
     return '<div class="wo">'
     + '<div class="hdr"><div class="brand"><img class="logo" src="'+JWG_LOGO_URL+'" onerror="this.style.display=\'none\'"><div><div class="co">JEFF WHITE GROUP</div><div class="divn">EXTRA JOBS</div></div></div>'
-      + '<div><div class="wt">CREW WORK ORDER</div><div class="wm">Job #'+j.id+'<br>PO #: '+(j.poNumber?'<b>'+escHtml(j.poNumber)+'</b>':line('90px'))+'<br>Date: '+dateCell+'<br>Copy: <b>'+copy+'</b>'+(_bookedByText(j)?'<br>Booked by: <b>'+escHtml(_bookedByText(j))+'</b>':'')+'</div></div></div>'
+      + '<div><div class="wt">CREW WORK ORDER</div><div class="wm">PO #:'+(j.poNumber?'<b>'+escHtml(j.poNumber)+'</b>':line('90px'))+'<br>Date: '+dateCell+'<br>Copy: <b>'+copy+'</b>'+(_bookedByText(j)?'<br>Booked by: <b>'+escHtml(_bookedByText(j))+'</b>':'')+'</div></div></div>'
     + '<div class="jobbar"><div><div class="lbl">JOB NAME</div><div class="jobname">'+jobNameCell+(_lsShop?' <span class="shopstamp">SHOP</span>':'')+'</div></div>'
       + '<div class="crewbox"><div class="lbl">CREW NEEDED</div><div class="n">'+crewCell+'</div></div></div>'
     + (_lsBillable ? '<div class="billable">🧾 Billable account — no pre-authorization, invoiced after the job</div>' : '')
