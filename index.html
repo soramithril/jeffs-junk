@@ -47,6 +47,7 @@
 <link rel="stylesheet" href="jwg-stamp.css?v=466">
 <link rel="stylesheet" href="app-brief.css?v=781">
 <link rel="stylesheet" href="app-messages.css?v=781">
+<link rel="stylesheet" href="app-material.css?v=1">
 <link rel="stylesheet" href="app-photo-quotes.css?v=775">
 <link rel="stylesheet" href="app-fun.css?v=706">
 <script>
@@ -640,6 +641,7 @@
             <button class="atab"        data-group="svc" data-val="Junk Quote"  onclick="setJobSvc('Junk Quote',this)">📋 Quote</button>
             <button class="atab"        data-group="svc" data-val="Furniture Pickup" onclick="setJobSvc('Furniture Pickup',this)">🛋️ Pickup</button>
             <button class="atab"        data-group="svc" data-val="Extra Jobs" onclick="setJobSvc('Extra Jobs',this)">🌿 Extra Jobs</button>
+            <button class="atab"        data-group="svc" data-val="Material Delivery" onclick="setJobSvc('Material Delivery',this)">⛰️ Material</button>
           </div>
         </div>
       </div>
@@ -712,6 +714,10 @@
     <div class="cat-section">
       <div class="cat-section-header landscaping" onclick="toggleCatSection(this)"><span class="collapse-arrow">▼</span><div class="cat-title">🌿 Extra Jobs</div><span class="cat-count" id="jobs-landscaping-count">0 jobs</span></div>
       <div class="table-wrap" style="overflow-x:auto"><table><thead><tr><th class="sortable-th" onclick="toggleJobSort('id')">ID</th><th>Job Name</th><th class="sortable-th" onclick="toggleJobSort('name')">Customer</th><th style="text-align:center">👷 Guys</th><th class="sortable-th" onclick="toggleJobSort('date')">Date</th><th class="sortable-th" onclick="toggleJobSort('address')">Address</th><th><span style="font-size:11px;color:var(--muted);font-weight:500">🚫&nbsp;Cancel &nbsp;·&nbsp; ✏️&nbsp;Edit &nbsp;·&nbsp; 🗑️&nbsp;Delete</span></th></tr></thead><tbody id="jobs-landscaping-tbody"></tbody></table></div>
+    </div>
+    <div class="cat-section">
+      <div class="cat-section-header material" onclick="toggleCatSection(this)"><span class="collapse-arrow">▼</span><div class="cat-title">⛰️ Material Deliveries</div><span class="cat-count" id="jobs-material-count">0 jobs</span></div>
+      <div class="table-wrap" style="overflow-x:auto"><table><thead><tr><th class="sortable-th" onclick="toggleJobSort('id')">ID</th><th class="sortable-th" onclick="toggleJobSort('name')">Customer</th><th class="sortable-th" onclick="toggleJobSort('service')">Service</th><th class="sortable-th" onclick="toggleJobSort('date')">Date</th><th class="sortable-th" onclick="toggleJobSort('address')">Address</th><th></th><th>Confirmed</th><th>Email</th><th><span style="font-size:11px;color:var(--muted);font-weight:500">🚫&nbsp;Cancel &nbsp;·&nbsp; ✏️&nbsp;Edit &nbsp;·&nbsp; 🗑️&nbsp;Delete</span></th></tr></thead><tbody id="jobs-material-tbody"></tbody></table></div>
     </div>
     <div id="jobs-cancelled-section" style="display:none">
       <div class="cat-section">
@@ -2008,12 +2014,13 @@
       <!-- ── SERVICE TYPE (segmented picker, color-coded per service) ── -->
       <div class="form-group" style="margin-bottom:16px">
         <label>Service Type <span class="req-mark">required</span></label>
-        <div id="f-svc-picker" style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px">
+        <div id="f-svc-picker" style="display:grid;grid-template-columns:repeat(6,1fr);gap:8px">
           <button type="button" data-svc="Bin Rental" data-color="#22c55e" onclick="pickSvc(this)" class="svc-pick-btn btn btn-ghost" style="justify-content:center;font-size:12px;font-weight:700;padding:11px 6px;color:#15803d;border-color:rgba(34,197,94,.4);text-align:center;line-height:1.25">🚛 Bin Rental</button>
           <button type="button" data-svc="Junk Removal" data-color="#eab308" onclick="pickSvc(this)" class="svc-pick-btn btn btn-ghost" style="justify-content:center;font-size:12px;font-weight:700;padding:11px 6px;color:#a16207;border-color:rgba(234,179,8,.4);text-align:center;line-height:1.25">🗑️ Junk Removal</button>
           <button type="button" data-svc="Junk Quote" data-color="#0d6efd" onclick="pickSvc(this)" class="svc-pick-btn btn btn-ghost" style="justify-content:center;font-size:12px;font-weight:700;padding:11px 6px;color:#1d4ed8;border-color:rgba(13,110,253,.4);text-align:center;line-height:1.25">📋 Junk Quote</button>
           <button type="button" data-svc="Furniture Pickup" data-color="#8b5cf6" onclick="pickSvc(this)" class="svc-pick-btn btn btn-ghost" style="justify-content:center;font-size:12px;font-weight:700;padding:11px 6px;color:#7c3aed;border-color:rgba(139,92,246,.4);text-align:center;line-height:1.25">🛋️ Furniture Pickup</button>
           <button type="button" data-svc="Extra Jobs" data-color="#65a30d" onclick="pickSvc(this)" class="svc-pick-btn btn btn-ghost" style="justify-content:center;font-size:12px;font-weight:700;padding:11px 6px;color:#4d7c0f;border-color:rgba(101,163,13,.4);text-align:center;line-height:1.25">🌿 Extra Jobs</button>
+          <button type="button" data-svc="Material Delivery" data-color="#b45309" onclick="pickSvc(this)" class="svc-pick-btn btn btn-ghost" style="justify-content:center;font-size:12px;font-weight:700;padding:11px 6px;color:#b45309;border-color:rgba(180,83,9,.4);text-align:center;line-height:1.25">⛰️ Material Delivery</button>
         </div>
         <input type="hidden" id="f-svc" value="">
         <div class="field-error-msg" id="err-f-svc">Please choose a service type.</div>
@@ -2232,6 +2239,9 @@
         <input type="hidden" id="f-recur-interval" value="">
         <div id="recurring-opts" style="display:none"></div>
       </div>
+
+      <!-- Material Delivery: the CARR picker, drawn by app-material.js -->
+      <div id="material-wrap" style="display:none"></div>
 
       <!-- Junk Schedule (Quote / Removal) -->
       <div id="junk-schedule-wrap" style="display:none;margin-bottom:14px">
@@ -3315,6 +3325,7 @@
 <script src="app-quote-followup.js?v=713"></script>
 <script src="app-quote-popup.js?v=801"></script>
 <script src="app-brief.js?v=784"></script>
+<script src="app-material.js?v=1"></script>
 <script src="qrcode.js?v=700"></script>
 <script src="app-review-text.js?v=773"></script>
 <script src="app-client-timeline.js?v=701"></script>

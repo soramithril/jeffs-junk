@@ -26,11 +26,13 @@ function iconTile(key, opts){
 // Canonical service-type -> icon key + the colour each screen already uses.
 var SVC_ICON = {
   'Bin Rental':'bins', 'Junk Removal':'junk', 'Junk Quote':'junkQuote',
-  'Furniture Pickup':'furniture', 'Furniture Delivery':'furniture', 'Extra Jobs':'landscaping'
+  'Furniture Pickup':'furniture', 'Furniture Delivery':'furniture', 'Extra Jobs':'landscaping',
+  'Material Delivery':'binDrop'
 };
 var SVC_ICON_COLOR = {
   'Bin Rental':'green', 'Junk Removal':'yellow', 'Junk Quote':'indigo',
-  'Furniture Pickup':'violet', 'Furniture Delivery':'orange', 'Extra Jobs':'olive'
+  'Furniture Pickup':'violet', 'Furniture Delivery':'orange', 'Extra Jobs':'olive',
+  'Material Delivery':'orange'
 };
 function svcTile(service, size){
   return iconTile(SVC_ICON[service], { size: size||18, color: SVC_ICON_COLOR[service] });
@@ -77,7 +79,8 @@ var JOB_KEY_MAP = {confirmed:'confirmed', emailSent:'email_sent', emailConfirmed
   clientId:'client_cid', assignedCrewIds:'assigned_crew_ids', binWillCall:'bin_will_call', wantedDate:'wanted_date',
   binLiveLoad:'bin_live_load',
   dropoffCrewId:'dropoff_crew_id', pickupCrewId:'pickup_crew_id', truckSize:'truck_size',
-  poNumber:'po_number'};
+  poNumber:'po_number', materialForm:'material_form', materialProduct:'material_product',
+  materialQty:'material_qty', dumpSpot:'dump_spot'};
 function _checkForUpdate(){
   fetch('version.txt?_='+Date.now(), {cache:'no-store'})
     .then(function(r){ return r.ok ? r.text() : null; })
@@ -1040,7 +1043,7 @@ var sizeOrder = {'4 yard':0,'7 yard':1,'14 yard':2,'20 yard':3};
 // photo upload adds to its list — without them Job details said "Photos (0)" and an upload
 // wiped the job's other photos (fixed 2026-10-27). Edit (openEdit) does its own fresh select('*').
 // Partial jobs in memory must only be saved via patchJob(), never saveSingleJob.
-var JOB_LIST_COLS = 'job_id,service,status,name,names,phone,phones,emails,address,city,date,time,price,quoted_amount,est_duration_min,paid,notes,items,referral,confirmed,email_sent,no_email,bin_size,bin_duration,bin_dropoff,bin_dropoff_time,bin_pickup,bin_pickup_time,bin_instatus,bin_side,bin_bid,bin_live_load,bin_will_call,wanted_date,deposit,deposit_paid,etransfer_refund_sent,created_at,updated_at,created_by,edited_by,created_by_email,edited_by_email,pay_method,recurring,recur_interval,material_type,tools_needed,email_confirmed,swap_count,business_name,fb_date,fb_time,junk_date,junk_time,completed_by_vehicle,client_cid,assigned_crew_ids,dropoff_crew_id,pickup_crew_id,job_name,crew_size,tasks,po_number,completed,completed_at,truck_size,review_ask,review_asked_at,photos,internal_notes';
+var JOB_LIST_COLS = 'job_id,service,status,name,names,phone,phones,emails,address,city,date,time,price,quoted_amount,est_duration_min,paid,notes,items,referral,confirmed,email_sent,no_email,bin_size,bin_duration,bin_dropoff,bin_dropoff_time,bin_pickup,bin_pickup_time,bin_instatus,bin_side,bin_bid,bin_live_load,bin_will_call,wanted_date,deposit,deposit_paid,etransfer_refund_sent,created_at,updated_at,created_by,edited_by,created_by_email,edited_by_email,pay_method,recurring,recur_interval,material_type,tools_needed,email_confirmed,swap_count,business_name,fb_date,fb_time,junk_date,junk_time,completed_by_vehicle,client_cid,assigned_crew_ids,dropoff_crew_id,pickup_crew_id,job_name,crew_size,tasks,po_number,completed,completed_at,truck_size,review_ask,review_asked_at,photos,internal_notes,material_form,material_product,material_qty,dump_spot';
 // Client columns. addresses MUST stay in this list: dbToClient falls back to deriving it from the
 // address text when it's absent, and any save writes that derivation back over the real list.
 var CLIENT_LIST_COLS ='cid,name,business_name,names,phone,phones,email,emails,address,addresses,city,referral,notes,internal_notes,photos,created_at,blacklisted,customer_type,do_not_email,contact_person,playbook,billing_note,no_confirmation_needed,billable';
@@ -1116,6 +1119,10 @@ function dbToJob(r) {
     crewSize:   r.crew_size != null ? r.crew_size : '',
     tasks:      r.tasks || '',
     poNumber:   r.po_number || '',
+    materialForm:    r.material_form || '',
+    materialProduct: r.material_product || '',
+    materialQty:     r.material_qty != null ? String(r.material_qty) : '',
+    dumpSpot:        r.dump_spot || '',
     completed:  r.completed || false,
     completedAt: r.completed_at || '',
     photos:        r.photos           || [],
@@ -1125,7 +1132,7 @@ function dbToJob(r) {
 // Return the effective scheduled date for a job (delivery/pickup/quote date, not created date)
 function jobSchedDate(j) {
   if (j.service === 'Furniture Delivery' || j.service === 'Furniture Pickup') return j.fbDate || j.date;
-  if (j.service === 'Junk Removal' || j.service === 'Junk Quote' || j.service === 'Extra Jobs') return j.junkDate || j.date;
+  if (j.service === 'Junk Removal' || j.service === 'Junk Quote' || j.service === 'Extra Jobs' || j.service === 'Material Delivery') return j.junkDate || j.date;
   return j.date;
 }
 
@@ -1134,7 +1141,7 @@ function jobSchedDate(j) {
 // is told when they book, so that is the one this returns.
 function jobSchedTime(j) {
   if (j.service === 'Furniture Delivery' || j.service === 'Furniture Pickup') return j.fbTime || j.time || '';
-  if (j.service === 'Junk Removal' || j.service === 'Junk Quote' || j.service === 'Extra Jobs') return j.junkTime || j.time || '';
+  if (j.service === 'Junk Removal' || j.service === 'Junk Quote' || j.service === 'Extra Jobs' || j.service === 'Material Delivery') return j.junkTime || j.time || '';
   return j.binDropoffTime || j.time || '';
 }
 
@@ -1297,6 +1304,10 @@ function jobToDb(j) {
     crew_size:   j.crewSize !== '' && j.crewSize != null ? parseInt(j.crewSize, 10) : null,
     tasks:       j.tasks || null,
     po_number:   j.poNumber || null,
+    material_form:    j.materialForm || null,
+    material_product: j.materialProduct || null,
+    material_qty:     j.materialQty !== '' && j.materialQty != null ? parseFloat(j.materialQty) : null,
+    dump_spot:        j.dumpSpot || null,
     completed:   j.completed || false,
     completed_at: j.completedAt || null,
     photos:      j.photos      || [],
@@ -3185,7 +3196,7 @@ function binSideLabel(side){
   return (s==='left'||s==='right') ? t+' Side' : t;
 }
 function stb(s){if(s==='Cancelled')return '<span class="badge badge-cancelled">⚪ Cancelled</span>';if(s==='Postponed')return '<span class="badge badge-postponed">⏸ Postponed</span>';if(s==='Maybe')return '<span class="badge badge-maybe">Maybe</span>';return '';}
-function sb(s){var cls={'Bin Rental':'svc-bin','Junk Removal':'svc-junk','Junk Quote':'svc-quote','Furniture Pickup':'svc-furn','Furniture Delivery':'svc-furn-del','Extra Jobs':'svc-landscaping'};return '<span class="service-badge '+(cls[s]||'')+'">'+s+'</span>';}
+function sb(s){var cls={'Bin Rental':'svc-bin','Junk Removal':'svc-junk','Junk Quote':'svc-quote','Furniture Pickup':'svc-furn','Furniture Delivery':'svc-furn-del','Extra Jobs':'svc-landscaping','Material Delivery':'svc-material'};return '<span class="service-badge '+(cls[s]||'')+'">'+s+'</span>';}
 function jid(id,svc){return '<span class="'+jobIdCls(id,svc)+'">'+id+'</span>';}
 
 // ─── DASHBOARD ───
@@ -4179,7 +4190,7 @@ async function refreshDashJobs(){
     db.from('jobs').select('*').eq('service','Bin Rental').eq('bin_pickup', dateS).neq('status','Cancelled'),
     db.from('jobs').select('*').eq('service','Bin Rental').neq('status','Cancelled').or('bin_dropoff.eq.'+dateS+',and(bin_dropoff.is.null,date.eq.'+dateS+')'),
     db.from('jobs').select('*').eq('service','Furniture Pickup').neq('status','Cancelled').or('fb_date.eq.'+dateS+',and(fb_date.is.null,date.eq.'+dateS+')'),
-    db.from('jobs').select('*').in('service',['Junk Removal','Junk Quote','Extra Jobs']).neq('status','Cancelled').or('junk_date.eq.'+dateS+',and(junk_date.is.null,date.eq.'+dateS+')')
+    db.from('jobs').select('*').in('service',['Junk Removal','Junk Quote','Extra Jobs','Material Delivery']).neq('status','Cancelled').or('junk_date.eq.'+dateS+',and(junk_date.is.null,date.eq.'+dateS+')')
   ]);
 
   var dayJobs      = (rJobs.data||[]).map(dbToJob);
@@ -4214,12 +4225,13 @@ async function refreshDashJobs(){
   var junkRemovals = dedup(dayJunk.filter(function(j){return j.service==='Junk Removal';}));
   var junkQuotes   = dedup(dayJunk.filter(function(j){return j.service==='Junk Quote';}));
   var landscaping  = dedup(dayJunk.filter(function(j){return j.service==='Extra Jobs'&&!j.completed;}));
+  var matDelivs    = dedup(dayJunk.filter(function(j){return j.service==='Material Delivery';}));
 
-  var allDay = dedup(dayDropoffs.concat(dayPickups).concat(junkRemovals).concat(junkQuotes).concat(landscaping).concat(furnPickups).concat(furnDelivs));
+  var allDay = dedup(dayDropoffs.concat(dayPickups).concat(junkRemovals).concat(junkQuotes).concat(landscaping).concat(furnPickups).concat(furnDelivs).concat(matDelivs));
   var total = allDay.length;
   // Calls to make = bin/furniture jobs still unconfirmed that day; emails = jobs whose email hasn't gone out
   var callsNeeded = allDay.filter(function(j){return (j.service==='Bin Rental'||j.service==='Furniture Pickup'||j.service==='Furniture Delivery')&&!j.confirmed;}).length;
-  var emailsNeeded = allDay.filter(function(j){return j.service!=='Extra Jobs' && !(j.emailSent||j.emailConfirmed);}).length;
+  var emailsNeeded = allDay.filter(function(j){return j.service!=='Extra Jobs' && j.service!=='Material Delivery' && !(j.emailSent||j.emailConfirmed);}).length;
   setDashJobCountBadge(total);
 
   // Update count subheading — same flashy chips as the today view (shared helper)
@@ -4247,7 +4259,7 @@ async function refreshDashJobs(){
       function getTm(j){
         if(j.service==='Bin Rental') return (isPickup ? j.binPickupTime : j.binDropoffTime) || '';
         if(j.service==='Furniture Delivery'||j.service==='Furniture Pickup') return j.fbTime||'';
-        if(j.service==='Junk Removal'||j.service==='Junk Quote'||j.service==='Extra Jobs') return j.junkTime||'';
+        if(j.service==='Junk Removal'||j.service==='Junk Quote'||j.service==='Extra Jobs'||j.service==='Material Delivery') return j.junkTime||'';
         return '';
       }
       var ta=getTm(a), tb=getTm(b);
@@ -4265,7 +4277,7 @@ async function refreshDashJobs(){
         var isPickLeg = isPickup || (isBin && j.binLiveLoad);
         var st = isBin ? (isPickup?j.binPickupTime:j.binDropoffTime)
                : (j.service==='Furniture Delivery'||j.service==='Furniture Pickup') ? j.fbTime
-               : (j.service==='Junk Removal'||j.service==='Junk Quote'||j.service==='Extra Jobs') ? j.junkTime : '';
+               : (j.service==='Junk Removal'||j.service==='Junk Quote'||j.service==='Extra Jobs'||j.service==='Material Delivery') ? j.junkTime : '';
         var timeStr = st ? ft(st) : '';
         var timeCell = timeStr ? '<span class="tjr2-time">'+timeStr+'</span>' : '';
         var cityChip = j.city ? '<span class="djj-city">'+escHtml(j.city)+'</span>' : '';
@@ -4274,6 +4286,7 @@ async function refreshDashJobs(){
         var durChip = durStr ? '<span class="djj-dur">⏱ '+durStr+'</span>' : '';
         // Landscaping: surface the job name + crew so jobs are distinguishable without tapping in.
         var landChip = '';
+        if(j.service==='Material Delivery') landChip += '<span class="djj-biz" style="color:#92400e;background:#fdf1dc">⛰️ '+escHtml(materialSummary(j))+'</span>';
         if(j.service==='Extra Jobs'){
           if(isShopJob(j)) landChip += shopBadgeHtml();
           if(j.jobName) landChip += '<span class="djj-biz" style="color:#3f6212;background:#eef5e0">🌿 '+escHtml(j.jobName)+'</span>';
@@ -4301,12 +4314,13 @@ async function refreshDashJobs(){
           : '<button class="djj-btn pickup" onclick="markPickedUp(\''+j.id+'\',event);event.stopPropagation()">→ Pick up</button>'; }
         if(!cfm && ((isBin&&isPickLeg)||j.service==='Furniture Pickup'||j.service==='Furniture Delivery'))
           btns+='<button class="djj-btn confirm" onclick="confirmJob(\''+j.id+'\',event);event.stopPropagation()">Confirm</button>';
-        if(j.service!=='Extra Jobs') btns+=(j.emailSent||j.emailConfirmed)
+        if(j.service!=='Extra Jobs' && j.service!=='Material Delivery') btns+=(j.emailSent||j.emailConfirmed)
           ? '<button class="djj-btn done" title="Email sent — view/resend" onclick="event.stopPropagation();openEmailModal(\''+j.id+'\')">✓ Sent</button>'
           : '<button class="djj-btn email" title="Send email" onclick="event.stopPropagation();openEmailModal(\''+j.id+'\')">Email</button>';
         // Print straight from the row — the morning's paperwork without opening each job.
         btns+='<button class="djj-btn print" title="Print the work order for this job" onclick="printJobForm(\''+j.id+'\',event)">'+lineIcon('print',14)+'</button>';
-        var crewLeg = isBin ? (isPickup?'pickup':'dropoff') : null;
+        // A delivery's driver rides in the drop-off slot, same as a bin drop (Dispatch sets it).
+        var crewLeg = isBin ? (isPickup?'pickup':'dropoff') : j.service==='Material Delivery' ? 'dropoff' : null;
         return '<div class="tjr2'+(timeStr?' fixed':'')+'" onclick="openDetail(\''+j.id+'\')">'
           +'<div style="display:flex;flex:none;align-items:center">'+jobCrewAvatarsHTML(j,crewLeg)+'</div>'+timeCell
           +'<div class="djj-main"><div style="display:flex;align-items:center;gap:8px;min-width:0"><span class="djj-name">'+escHtml(j.name)+'</span>'+(j.binLiveLoad?liveLoadBadge():'')+cityChip+bizChip+durChip+landChip+'</div>'+(addr?'<div class="djj-sub">'+escHtml(addr)+'</div>':'')+'</div>'
@@ -4327,7 +4341,8 @@ async function refreshDashJobs(){
     + makeCat('Junk Quotes',junkQuotes,false,tjCatGuy('computer'),'dcat-quotes',4),
     makeCat('Bin Pickups',dayPickups,true,tjCatGuy('bin','↑'),'dcat-pickups',2)
     + makeCat('Furniture Pickups',furnPickups,false,tjCatGuy('couch'),'dcat-furniture',5)
-    + makeCat('Extra Jobs',landscaping,false,tjCatGuy('dirt'),'dcat-extra',6));
+    + makeCat('Extra Jobs',landscaping,false,tjCatGuy('dirt'),'dcat-extra',6)
+    + makeCat('Material Deliveries',matDelivs,false,tjCatGuy('truck'),'dcat-material',7));
 
   // A newer click already went out while this one was fetching — its answer is the
   // one that belongs on screen, so drop this instead of overwriting the right day.
@@ -4362,7 +4377,7 @@ async function renderWeekCal(){
   var rByDropoff = db.from('jobs').select(JOB_LIST_COLS).eq('service','Bin Rental').gte('bin_dropoff',wsS).lte('bin_dropoff',weS).neq('status','Cancelled');
   var rByPickup = db.from('jobs').select(JOB_LIST_COLS).eq('service','Bin Rental').gte('bin_pickup',wsS).lte('bin_pickup',weS).neq('status','Cancelled');
   var rByFbDate = db.from('jobs').select(JOB_LIST_COLS).eq('service','Furniture Pickup').gte('fb_date',wsS).lte('fb_date',weS).neq('status','Cancelled');
-  var rByJunkDate = db.from('jobs').select(JOB_LIST_COLS).in('service',['Junk Removal','Junk Quote','Extra Jobs']).gte('junk_date',wsS).lte('junk_date',weS).neq('status','Cancelled');
+  var rByJunkDate = db.from('jobs').select(JOB_LIST_COLS).in('service',['Junk Removal','Junk Quote','Extra Jobs','Material Delivery']).gte('junk_date',wsS).lte('junk_date',weS).neq('status','Cancelled');
   var results = await Promise.all([rByDate, rByDropoff, rByPickup, rByFbDate, rByJunkDate]);
   var seen = {};
   var weekJobs = [];
@@ -4385,7 +4400,7 @@ async function renderWeekCal(){
   });
 
   var dayNames=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-  var clsMap={'Bin Rental':'svc-bin','Junk Removal':'svc-junk','Junk Quote':'svc-quote','Furniture Pickup':'svc-furn','Furniture Delivery':'svc-furn-del','Extra Jobs':'svc-landscaping'};
+  var clsMap={'Bin Rental':'svc-bin','Junk Removal':'svc-junk','Junk Quote':'svc-quote','Furniture Pickup':'svc-furn','Furniture Delivery':'svc-furn-del','Extra Jobs':'svc-landscaping','Material Delivery':'svc-material'};
   var hours=[];for(var h=8;h<=17;h++)hours.push(h);
 
   function evTime(ev){
@@ -4400,7 +4415,7 @@ async function renderWeekCal(){
     var icon='', label=j.name;
     if(ev.type==='pickup'){ icon='🚚 '; }
     else if(ev.type==='dropoff'){ icon='🚛 '; }
-    else { var iconMap={'Junk Removal':'🗑️ ','Junk Quote':'📋 ','Furniture Pickup':'🛋️ ','Furniture Delivery':'📦 ','Extra Jobs':'🌿 '};icon=iconMap[j.service]||''; }
+    else { var iconMap={'Junk Removal':'🗑️ ','Junk Quote':'📋 ','Furniture Pickup':'🛋️ ','Furniture Delivery':'📦 ','Extra Jobs':'🌿 ','Material Delivery':'⛰️ '};icon=iconMap[j.service]||''; }
     var chipCls = ev.type==='pickup' ? 'svc-pickup' : (clsMap[j.service]||'');
     var titleStr=(ev.type==='pickup'?'Bin Pickup':ev.type==='dropoff'?'Bin Drop-off':j.service)+' · '+j.name;
     var t=evTime(ev);
@@ -4845,7 +4860,7 @@ async function renderDash(bg){
     db.from('jobs').select('*').in('service',['Bin Rental','Furniture Pickup']).gte('date',todayS).lte('date',cutoff14S).neq('status','Cancelled').eq('confirmed',false).order('date').order('time'),
     // Furniture/junk by their scheduled dates for today
     db.from('jobs').select('*').eq('service','Furniture Pickup').neq('status','Cancelled').or('fb_date.eq.'+todayS+',and(fb_date.is.null,date.eq.'+todayS+')'),
-    db.from('jobs').select('*').in('service',['Junk Removal','Junk Quote','Extra Jobs']).neq('status','Cancelled').or('junk_date.eq.'+todayS+',and(junk_date.is.null,date.eq.'+todayS+')')
+    db.from('jobs').select('*').in('service',['Junk Removal','Junk Quote','Extra Jobs','Material Delivery']).neq('status','Cancelled').or('junk_date.eq.'+todayS+',and(junk_date.is.null,date.eq.'+todayS+')')
   ]);
 
   // Sidebar mini-stat: jobs this week
@@ -4893,10 +4908,11 @@ async function renderDash(bg){
   var todayJunkRemovals = dedup(todayJunkAll.filter(function(j){return j.service==='Junk Removal';}));
   var todayJunkQuotes   = dedup(todayJunkAll.filter(function(j){return j.service==='Junk Quote';}));
   var todayLandscaping  = dedup(todayJunkAll.filter(function(j){return j.service==='Extra Jobs'&&!j.completed;}));
+  var todayMatDelivs    = dedup(todayJunkAll.filter(function(j){return j.service==='Material Delivery';}));
   var todayFurnPickups  = dedup(todayFurnAll.filter(function(j){return j.service==='Furniture Pickup';}));
   var todayFurnDelivs   = dedup(todayFurnAll.filter(function(j){return j.service==='Furniture Delivery';}));
 
-  var allToday = dedup(todayBinDropoffs.concat(todayBinPickups).concat(todayJunkRemovals).concat(todayJunkQuotes).concat(todayLandscaping).concat(todayFurnPickups).concat(todayFurnDelivs));
+  var allToday = dedup(todayBinDropoffs.concat(todayBinPickups).concat(todayJunkRemovals).concat(todayJunkQuotes).concat(todayLandscaping).concat(todayFurnPickups).concat(todayFurnDelivs).concat(todayMatDelivs));
   var totalTodayCount = allToday.length;
   window._dashTodayCount = totalTodayCount; renderGreeting(); // hero summary line
   var unconfirmedToday = allToday.filter(function(j){return (j.service==='Bin Rental'||j.service==='Furniture Pickup'||j.service==='Furniture Delivery')&&!j.confirmed;}).length;
@@ -4923,7 +4939,7 @@ async function renderDash(bg){
   // Count line for sub-header — render as color-coded pill chips so it matches the
   // tinted job rows below and is scannable at a glance on heavy days.
   setDashJobCountBadge(allToday.length);
-  var emailsToday = allToday.filter(function(j){return j.service!=='Extra Jobs' && !(j.emailSent||j.emailConfirmed);}).length;
+  var emailsToday = allToday.filter(function(j){return j.service!=='Extra Jobs' && j.service!=='Material Delivery' && !(j.emailSent||j.emailConfirmed);}).length;
   var countEl = document.getElementById('dash-today-count');
   if(countEl) countEl.innerHTML = dashCountChipsHTML({
     dropoffs: todayBinDropoffs.length,
@@ -4948,7 +4964,7 @@ async function renderDash(bg){
       function getTm(j){
         if(j.service==='Bin Rental') return (isPickup ? j.binPickupTime : j.binDropoffTime) || '';
         if(j.service==='Furniture Delivery'||j.service==='Furniture Pickup') return j.fbTime||'';
-        if(j.service==='Junk Removal'||j.service==='Junk Quote'||j.service==='Extra Jobs') return j.junkTime||'';
+        if(j.service==='Junk Removal'||j.service==='Junk Quote'||j.service==='Extra Jobs'||j.service==='Material Delivery') return j.junkTime||'';
         return '';
       }
       var ta=getTm(a), tb=getTm(b);
@@ -4966,7 +4982,7 @@ async function renderDash(bg){
         var isPickLeg = isPickup || (isBin && j.binLiveLoad);
         var st = isBin ? (isPickup?j.binPickupTime:j.binDropoffTime)
                : (j.service==='Furniture Delivery'||j.service==='Furniture Pickup') ? j.fbTime
-               : (j.service==='Junk Removal'||j.service==='Junk Quote'||j.service==='Extra Jobs') ? j.junkTime : '';
+               : (j.service==='Junk Removal'||j.service==='Junk Quote'||j.service==='Extra Jobs'||j.service==='Material Delivery') ? j.junkTime : '';
         var timeStr = st ? ft(st) : '';
         var timeCell = timeStr ? '<span class="tjr2-time">'+timeStr+'</span>' : '';
         var cityChip = j.city ? '<span class="djj-city">'+escHtml(j.city)+'</span>' : '';
@@ -4975,6 +4991,7 @@ async function renderDash(bg){
         var durChip = durStr ? '<span class="djj-dur">⏱ '+durStr+'</span>' : '';
         // Landscaping: surface the job name + crew so jobs are distinguishable without tapping in.
         var landChip = '';
+        if(j.service==='Material Delivery') landChip += '<span class="djj-biz" style="color:#92400e;background:#fdf1dc">⛰️ '+escHtml(materialSummary(j))+'</span>';
         if(j.service==='Extra Jobs'){
           if(isShopJob(j)) landChip += shopBadgeHtml();
           if(j.jobName) landChip += '<span class="djj-biz" style="color:#3f6212;background:#eef5e0">🌿 '+escHtml(j.jobName)+'</span>';
@@ -5002,12 +5019,13 @@ async function renderDash(bg){
           : '<button class="djj-btn pickup" onclick="markPickedUp(\''+j.id+'\',event);event.stopPropagation()">→ Pick up</button>'; }
         if(!cfm && ((isBin&&isPickLeg)||j.service==='Furniture Pickup'||j.service==='Furniture Delivery'))
           btns+='<button class="djj-btn confirm" onclick="confirmJob(\''+j.id+'\',event);event.stopPropagation()">Confirm</button>';
-        if(j.service!=='Extra Jobs') btns+=(j.emailSent||j.emailConfirmed)
+        if(j.service!=='Extra Jobs' && j.service!=='Material Delivery') btns+=(j.emailSent||j.emailConfirmed)
           ? '<button class="djj-btn done" title="Email sent — view/resend" onclick="event.stopPropagation();openEmailModal(\''+j.id+'\')">✓ Sent</button>'
           : '<button class="djj-btn email" title="Send email" onclick="event.stopPropagation();openEmailModal(\''+j.id+'\')">Email</button>';
         // Print straight from the row — the morning's paperwork without opening each job.
         btns+='<button class="djj-btn print" title="Print the work order for this job" onclick="printJobForm(\''+j.id+'\',event)">'+lineIcon('print',14)+'</button>';
-        var crewLeg = isBin ? (isPickup?'pickup':'dropoff') : null;
+        // A delivery's driver rides in the drop-off slot, same as a bin drop (Dispatch sets it).
+        var crewLeg = isBin ? (isPickup?'pickup':'dropoff') : j.service==='Material Delivery' ? 'dropoff' : null;
         return '<div class="tjr2'+(timeStr?' fixed':'')+'" onclick="openDetail(\''+j.id+'\')">'
           +'<div style="display:flex;flex:none;align-items:center">'+jobCrewAvatarsHTML(j,crewLeg)+'</div>'+timeCell
           +'<div class="djj-main"><div style="display:flex;align-items:center;gap:8px;min-width:0"><span class="djj-name">'+escHtml(j.name)+'</span>'+(j.binLiveLoad?liveLoadBadge():'')+cityChip+bizChip+durChip+landChip+'</div>'+(addr?'<div class="djj-sub">'+escHtml(addr)+'</div>':'')+'</div>'
@@ -5024,7 +5042,8 @@ async function renderDash(bg){
     + makeTodayCat('Junk Quotes',todayJunkQuotes,false,tjCatGuy('computer'),'dcat-quotes',4),
     makeTodayCat('Bin Pickups',todayBinPickups,true,tjCatGuy('bin','↑'),'dcat-pickups',2)
     + makeTodayCat('Furniture Pickups',todayFurnPickups,false,tjCatGuy('couch'),'dcat-furniture',5)
-    + makeTodayCat('Extra Jobs',todayLandscaping,false,tjCatGuy('dirt'),'dcat-extra',6));
+    + makeTodayCat('Extra Jobs',todayLandscaping,false,tjCatGuy('dirt'),'dcat-extra',6)
+    + makeTodayCat('Material Deliveries',todayMatDelivs,false,tjCatGuy('truck'),'dcat-material',7));
 
   if(typeof mSetDaySummary==='function') mSetDaySummary({
     dropoffs: todayBinDropoffs.length, pickups: todayBinPickups.length,
@@ -5555,7 +5574,7 @@ function renderJobChips(){
   var box = document.getElementById('jobs-active-chips');
   if (!box) return;
   var chips = [];
-  var svcLbl = {'Bin Rental':'Bin','Junk Removal':'Junk','Junk Quote':'Quote','Furniture Pickup':'Furniture','Extra Jobs':'Extra Jobs'};
+  var svcLbl = {'Bin Rental':'Bin','Junk Removal':'Junk','Junk Quote':'Quote','Furniture Pickup':'Furniture','Extra Jobs':'Extra Jobs','Material Delivery':'Material'};
   if (jobSvcF !== 'all' && jobShowF !== 'Cancelled' && jobShowF !== 'Recurring' && jobShowF !== 'BinsOut' && jobShowF !== 'Completed')
     chips.push({txt:'Service: ' + (svcLbl[jobSvcF] || jobSvcF), clr:"setJobSvc('all',document.querySelector('#atabs-svc .atab'))"});
   if (jobDateF !== 'all')
@@ -6555,12 +6574,15 @@ function renderJobs(){
   if(svcF==='all'){
     document.getElementById('jobs-cat-view').style.display='block';document.getElementById('jobs-single-view').style.display='none';
     if(cancelledSection) cancelledSection.style.display='none';
-    ['jobs-bin-count','jobs-junk-count','jobs-quote-count','jobs-furn-count','jobs-landscaping-count'].forEach(function(id){var el=document.getElementById(id);if(el)el.closest('.cat-section').style.display='block';});
+    ['jobs-bin-count','jobs-junk-count','jobs-quote-count','jobs-furn-count','jobs-landscaping-count','jobs-material-count'].forEach(function(id){var el=document.getElementById(id);if(el)el.closest('.cat-section').style.display='block';});
     var br=all.filter(function(j){return j.service==='Bin Rental'&&j.status!=='Cancelled'&&m(j)&&matchStatus(j)&&matchDateFilter(j)&&matchBinDrop(j);});
     var jr=all.filter(function(j){return j.service==='Junk Removal'&&j.status!=='Cancelled'&&m(j)&&matchStatus(j)&&matchDateFilter(j);});
     var qr=all.filter(function(j){return j.service==='Junk Quote'&&j.status!=='Cancelled'&&m(j)&&matchStatus(j)&&matchDateFilter(j);});
     var fr=all.filter(function(j){return j.service==='Furniture Pickup'&&j.status!=='Cancelled'&&m(j)&&matchStatus(j)&&matchDateFilter(j);});
     var lr=all.filter(function(j){return j.service==='Extra Jobs'&&j.status!=='Cancelled'&&!j.completed&&m(j)&&matchStatus(j)&&matchDateFilter(j);});
+    var mr=all.filter(function(j){return j.service==='Material Delivery'&&j.status!=='Cancelled'&&m(j)&&matchStatus(j)&&matchDateFilter(j);});
+    document.getElementById('jobs-material-count').textContent=mr.length+' job'+(mr.length!==1?'s':'');
+    document.getElementById('jobs-material-tbody').innerHTML=mr.length?mr.map(makeJobRowWithSvc).join(''):emptyJobRow(9);
     document.getElementById('jobs-bin-count').textContent=br.length+' job'+(br.length!==1?'s':'');
     document.getElementById('jobs-junk-count').textContent=jr.length+' job'+(jr.length!==1?'s':'');
     document.getElementById('jobs-quote-count').textContent=qr.length+' quote'+(qr.length!==1?'s':'');
@@ -6573,7 +6595,7 @@ function renderJobs(){
     document.getElementById('jobs-landscaping-tbody').innerHTML=lr.length?lr.map(makeLandscapingRow).join(''):emptyJobRow(7);
   } else if(showingCancelled){
     document.getElementById('jobs-cat-view').style.display='block';document.getElementById('jobs-single-view').style.display='none';
-    ['jobs-bin-count','jobs-junk-count','jobs-quote-count','jobs-furn-count','jobs-landscaping-count'].forEach(function(id){var el=document.getElementById(id);if(el)el.closest('.cat-section').style.display='none';});
+    ['jobs-bin-count','jobs-junk-count','jobs-quote-count','jobs-furn-count','jobs-landscaping-count','jobs-material-count'].forEach(function(id){var el=document.getElementById(id);if(el)el.closest('.cat-section').style.display='none';});
     if(cancelledSection) cancelledSection.style.display='block';
     var cr=all.filter(function(j){return j.status==='Cancelled'&&m(j)&&matchDateFilter(j);});
     var crBin  =cr.filter(function(j){return j.service==='Bin Rental';});
@@ -6590,14 +6612,14 @@ function renderJobs(){
     document.getElementById('jobs-cancelled-furn-tbody').innerHTML=crFurn.length?crFurn.map(makeCancelledRowWithSvc).join(''):emptyJobRow(6);
   } else if(svcF==='Postponed'||svcF==='Maybe'){
     if(cancelledSection) cancelledSection.style.display='none';
-    ['jobs-bin-count','jobs-junk-count','jobs-quote-count','jobs-furn-count','jobs-landscaping-count'].forEach(function(id){var el=document.getElementById(id);if(el)el.closest('.cat-section').style.display='block';});
+    ['jobs-bin-count','jobs-junk-count','jobs-quote-count','jobs-furn-count','jobs-landscaping-count','jobs-material-count'].forEach(function(id){var el=document.getElementById(id);if(el)el.closest('.cat-section').style.display='block';});
     document.getElementById('jobs-cat-view').style.display='none';document.getElementById('jobs-single-view').style.display='block';
     // No date filter — postponed and maybe jobs have no schedule dates
     var pfilt=all.filter(function(j){return j.status===svcF&&m(j);});
     document.getElementById('jobs-tbody').innerHTML=pfilt.length?pfilt.map(makeJobRowWithSvc).join(''):emptyJobRow(8);
   } else if(svcF==='Recurring'){
     if(cancelledSection) cancelledSection.style.display='none';
-    ['jobs-bin-count','jobs-junk-count','jobs-quote-count','jobs-furn-count','jobs-landscaping-count'].forEach(function(id){var el=document.getElementById(id);if(el)el.closest('.cat-section').style.display='block';});
+    ['jobs-bin-count','jobs-junk-count','jobs-quote-count','jobs-furn-count','jobs-landscaping-count','jobs-material-count'].forEach(function(id){var el=document.getElementById(id);if(el)el.closest('.cat-section').style.display='block';});
     document.getElementById('jobs-cat-view').style.display='none';document.getElementById('jobs-single-view').style.display='block';
     var filt=all.filter(function(j){return j.recurring&&j.status!=='Cancelled'&&m(j)&&matchStatus(j)&&matchDateFilter(j);});
     document.getElementById('jobs-tbody').innerHTML=filt.length?filt.map(makeJobRowWithSvc).join(''):emptyJobRow(8);
@@ -6607,20 +6629,20 @@ function renderJobs(){
     // not the generic single-view that carries Bin / Pickup Confirmed / Email columns.
     if(cancelledSection) cancelledSection.style.display='none';
     document.getElementById('jobs-cat-view').style.display='block';document.getElementById('jobs-single-view').style.display='none';
-    ['jobs-bin-count','jobs-junk-count','jobs-quote-count','jobs-furn-count'].forEach(function(id){var el=document.getElementById(id);if(el)el.closest('.cat-section').style.display='none';});
+    ['jobs-bin-count','jobs-junk-count','jobs-quote-count','jobs-furn-count','jobs-material-count'].forEach(function(id){var el=document.getElementById(id);if(el)el.closest('.cat-section').style.display='none';});
     var lsel=document.getElementById('jobs-landscaping-count'); if(lsel)lsel.closest('.cat-section').style.display='block';
     var lrL=all.filter(function(j){return j.service==='Extra Jobs'&&j.status!=='Cancelled'&&!j.completed&&m(j)&&matchStatus(j)&&matchDateFilter(j);});
     document.getElementById('jobs-landscaping-count').textContent=lrL.length+' job'+(lrL.length!==1?'s':'');
     document.getElementById('jobs-landscaping-tbody').innerHTML=lrL.length?lrL.map(makeLandscapingRow).join(''):emptyJobRow(7);
   } else if(svcF==='Completed'){
     if(cancelledSection) cancelledSection.style.display='none';
-    ['jobs-bin-count','jobs-junk-count','jobs-quote-count','jobs-furn-count','jobs-landscaping-count'].forEach(function(id){var el=document.getElementById(id);if(el)el.closest('.cat-section').style.display='block';});
+    ['jobs-bin-count','jobs-junk-count','jobs-quote-count','jobs-furn-count','jobs-landscaping-count','jobs-material-count'].forEach(function(id){var el=document.getElementById(id);if(el)el.closest('.cat-section').style.display='block';});
     document.getElementById('jobs-cat-view').style.display='none';document.getElementById('jobs-single-view').style.display='block';
     var filtC=all.filter(function(j){return j.completed&&m(j)&&matchDateFilter(j);});
     document.getElementById('jobs-tbody').innerHTML=filtC.length?filtC.map(makeCompletedRow).join(''):emptyJobRow(9);
   } else {
     if(cancelledSection) cancelledSection.style.display='none';
-    ['jobs-bin-count','jobs-junk-count','jobs-quote-count','jobs-furn-count','jobs-landscaping-count'].forEach(function(id){var el=document.getElementById(id);if(el)el.closest('.cat-section').style.display='block';});
+    ['jobs-bin-count','jobs-junk-count','jobs-quote-count','jobs-furn-count','jobs-landscaping-count','jobs-material-count'].forEach(function(id){var el=document.getElementById(id);if(el)el.closest('.cat-section').style.display='block';});
     document.getElementById('jobs-cat-view').style.display='none';document.getElementById('jobs-single-view').style.display='block';
     var filt=all.filter(function(j){return j.service===svcF&&j.status!=='Cancelled'&&m(j)&&matchStatus(j)&&matchDateFilter(j)&&matchBinDrop(j);});
     document.getElementById('jobs-tbody').innerHTML=filt.length?filt.map(makeJobRowWithSvc).join(''):emptyJobRow(8);
@@ -10593,27 +10615,32 @@ function toggleBin(){
   var tnw=document.getElementById('tools-needed-wrap');if(tnw)tnw.style.display=(isJunk||svc==='Extra Jobs')?'block':'none';
   // PO numbers: bin rentals and junk removals need one for the accounts that ask for
   // it, same as Extra Jobs always has (Jake, 2026-08-24).
+  var isMat=svc==='Material Delivery';
   var pog=document.getElementById('po-number-group');
-  if(pog) pog.style.display=(isBin||isJunk||svc==='Extra Jobs')?'block':'none';
+  if(pog) pog.style.display=(isBin||isJunk||svc==='Extra Jobs'||isMat)?'block':'none';
+  document.getElementById('material-wrap').style.display=isMat?'block':'none';
   _placeScopeField(svc);
-  // Anytime is a Junk Removal-only designation (Jake 2026-08-02): rare and specific —
+  // Anytime is a Junk Removal designation (Jake 2026-08-02): rare and specific —
   // "we told them we can come whenever" — NOT a substitute for leaving the time blank.
+  // Material Delivery has it too (Jake 2026-12-18: "any time, or specific times").
   // The button hides (and clears) for every other service sharing this time input.
   var jtAny=document.getElementById('f-junk-time-any');
-  if(jtAny){ var showAnytime=(svc==='Junk Removal'); jtAny.style.display=showAnytime?'':'none'; if(!showAnytime) _setAnytime('f-junk-time',jtAny,false); }
-  // Show junk schedule section for Junk Quote, Junk Removal, and Landscaping (Landscaping reuses junk_date)
+  if(jtAny){ var showAnytime=(svc==='Junk Removal'||isMat); jtAny.style.display=showAnytime?'':'none'; if(!showAnytime) _setAnytime('f-junk-time',jtAny,false); }
+  // Show junk schedule section for Junk Quote, Junk Removal, Landscaping and Material
+  // Delivery (all of them keep their date in junk_date)
   var junkSchedWrap=document.getElementById('junk-schedule-wrap');
   if(junkSchedWrap){
-    var isJunkSched=svc==='Junk Quote'||svc==='Junk Removal'||svc==='Extra Jobs';
+    var isJunkSched=svc==='Junk Quote'||svc==='Junk Removal'||svc==='Extra Jobs'||isMat;
     junkSchedWrap.style.display=isJunkSched?'block':'none';
     if(isJunkSched){
       var isQuote=svc==='Junk Quote';
-      document.getElementById('junk-schedule-label').textContent=isQuote?'Quote Schedule':'Job Schedule';
-      document.getElementById('junk-date-label').textContent=isQuote?'Quote Date':'Job Date';
-      document.getElementById('junk-time-label').textContent=isQuote?'Quote Time':'Job Time';
+      document.getElementById('junk-schedule-label').textContent=isQuote?'Quote Schedule':isMat?'Delivery (Monday to Friday)':'Job Schedule';
+      document.getElementById('junk-date-label').firstChild.textContent=isQuote?'Quote Date ':isMat?'Delivery Date ':'Job Date ';
+      document.getElementById('junk-time-label').textContent=isQuote?'Quote Time':isMat?'Delivery Time':'Job Time';
       var qaw=document.getElementById('quote-amount-wrap');if(qaw)qaw.style.display=isQuote?'block':'none';
-      var jrpw=document.getElementById('junk-removal-pricing-wrap');if(jrpw)jrpw.style.display=isQuote?'none':'block';
-      var jdw=document.getElementById('junk-duration-wrap');if(jdw)jdw.style.display=isQuote?'none':'block';
+      // Material Delivery carries no money and no crew hours: it is one truck, one stop.
+      var jrpw=document.getElementById('junk-removal-pricing-wrap');if(jrpw)jrpw.style.display=(isQuote||isMat)?'none':'block';
+      var jdw=document.getElementById('junk-duration-wrap');if(jdw)jdw.style.display=(isQuote||isMat)?'none':'block';
       // Landscaping-only: offer a "no date yet" option (possible job)
       var lndWrap=document.getElementById('landscape-nodate-wrap');
       if(lndWrap){
@@ -11387,6 +11414,7 @@ function newJob(){
   document.getElementById('fb-schedule-wrap').style.display='none';
   document.getElementById('f-junk-date').value='';_fillTimeField('f-junk-time','');
   document.getElementById('junk-schedule-wrap').style.display='none';
+  materialFill({});
   var lndCbN=document.getElementById('f-landscape-nodate');if(lndCbN)lndCbN.checked=false;
   var lndWrapN=document.getElementById('landscape-nodate-wrap');if(lndWrapN)lndWrapN.style.display='none';
   var fjnN=document.getElementById('f-job-name');if(fjnN)fjnN.value='';
@@ -11929,17 +11957,19 @@ async function openEdit(id){
     document.getElementById('f-business-name').value=j.businessName||'';
     document.getElementById('f-fb-date').value=j.fbDate||'';_fillTimeField('f-fb-time',j.fbTime);
     document.getElementById('f-junk-date').value=j.junkDate||'';_fillTimeField('f-junk-time',j.junkTime);
-    var isJunkSchedEdit=j.service==='Junk Quote'||j.service==='Junk Removal'||j.service==='Extra Jobs';
+    var isMatEdit=j.service==='Material Delivery';
+    if(isMatEdit) materialFill(j);
+    var isJunkSchedEdit=j.service==='Junk Quote'||j.service==='Junk Removal'||j.service==='Extra Jobs'||isMatEdit;
     document.getElementById('junk-schedule-wrap').style.display=isJunkSchedEdit?'block':'none';
     if(isJunkSchedEdit){
       var isQEdit=j.service==='Junk Quote';
-      document.getElementById('junk-schedule-label').textContent=isQEdit?'Quote Schedule':'Job Schedule';
-      document.getElementById('junk-date-label').textContent=isQEdit?'Quote Date':'Job Date';
-      document.getElementById('junk-time-label').textContent=isQEdit?'Quote Time':'Job Time';
+      document.getElementById('junk-schedule-label').textContent=isQEdit?'Quote Schedule':isMatEdit?'Delivery (Monday to Friday)':'Job Schedule';
+      document.getElementById('junk-date-label').textContent=isQEdit?'Quote Date':isMatEdit?'Delivery Date':'Job Date';
+      document.getElementById('junk-time-label').textContent=isQEdit?'Quote Time':isMatEdit?'Delivery Time':'Job Time';
       var qawE=document.getElementById('quote-amount-wrap');if(qawE)qawE.style.display=isQEdit?'block':'none';
       var qaiE=document.getElementById('f-quote-amount');if(qaiE)qaiE.value=isQEdit?(j.price||''):'';
-      var jrpwE=document.getElementById('junk-removal-pricing-wrap');if(jrpwE)jrpwE.style.display=isQEdit?'none':'block';
-      var jdwE=document.getElementById('junk-duration-wrap');if(jdwE)jdwE.style.display=isQEdit?'none':'block';
+      var jrpwE=document.getElementById('junk-removal-pricing-wrap');if(jrpwE)jrpwE.style.display=(isQEdit||isMatEdit)?'none':'block';
+      var jdwE=document.getElementById('junk-duration-wrap');if(jdwE)jdwE.style.display=(isQEdit||isMatEdit)?'none':'block';
       // Landscaping-only "no date yet" toggle — pre-check when this is an undated possible job
       var lndWrapE=document.getElementById('landscape-nodate-wrap');
       var lndCbE=document.getElementById('f-landscape-nodate');
@@ -12162,6 +12192,7 @@ async function saveJob(e){
     'Junk Removal':      {id:'f-junk-date', label:'Job Date'},
     'Junk Quote':        {id:'f-junk-date', label:'Job Date'},
     'Extra Jobs':        {id:'f-junk-date', label:'Job Date'},
+    'Material Delivery': {id:'f-junk-date', label:'Delivery Date'},
     'Furniture Pickup':  {id:'f-fb-date',   label:'Pickup Date'},
     'Furniture Delivery':{id:'f-fb-date',   label:'Delivery Date'}
   };
@@ -12173,7 +12204,7 @@ async function saveJob(e){
   if(visibleDate) date = visibleDate;
 
   // Clear previous field errors
-  ['f-svc','f-names','f-date','f-referral','f-addr','f-city','f-bdrop','f-bpick','f-junk-date','f-fb-date','f-est-duration'].forEach(clearErr);
+  ['f-svc','f-names','f-date','f-referral','f-addr','f-city','f-bdrop','f-bpick','f-junk-date','f-fb-date','f-est-duration','f-mat-product','f-mat-qty'].forEach(clearErr);
 
   // Validate and collect errors
   var errs = [];
@@ -12209,6 +12240,12 @@ async function saveJob(e){
     if(!isMaybe && !document.getElementById('f-bpick').value && !_wcOn && !_llOn && document.getElementById('f-binstatus').value!=='pickedup'){
       showErr('f-bpick'); errs.push('Pick-up date is missing — choose a date, or press Will call if the customer will phone when the bin is ready.'); if(!firstErrField) firstErrField='f-bpick';
     }
+  }
+  // Material Delivery: what, how much, a street to dump it at, and a weekday (CARR
+  // delivers Monday to Friday). The truck needs every one of these.
+  if(svc==='Material Delivery'){
+    materialProblems(isMaybe ? '' : visibleDate).forEach(function(p){ showErr(p.id); errs.push(p.msg); if(!firstErrField) firstErrField=p.id==='f-mat-product'?'material-wrap':p.id; });
+    if(!document.getElementById('f-addr').value.trim()){ showErr('f-addr'); errs.push('The delivery address is required.'); if(!firstErrField) firstErrField='f-addr'; }
   }
   var timeVal=document.getElementById('f-time').value;
 
@@ -12377,6 +12414,9 @@ async function saveJob(e){
     assignedCrewIds: editId ? (jobs.find(function(j){return j.id===editId;})||{}).assignedCrewIds || [] : [],
     photos:    _formPhotos.slice(),
   };
+  // Material Delivery: the CARR picker (app-material.js). Blank on every other service.
+  var mat = svc==='Material Delivery' ? materialRead() : {materialForm:'', materialProduct:'', materialQty:'', dumpSpot:''};
+  Object.assign(job, mat);
 
   // An edit carries over every field the form has no box for. Their own buttons set them
   // (Confirm, email sent, deposit paid, completed, no-email...), and the edit save writes the
@@ -12395,9 +12435,11 @@ async function saveJob(e){
   if((svc==='Furniture Delivery'||svc==='Furniture Pickup') && !job.fbDate && job.date){
     job.fbDate = job.date;
   }
-  if((svc==='Junk Removal'||svc==='Junk Quote'||svc==='Extra Jobs') && !job.junkDate && job.date){
+  if((svc==='Junk Removal'||svc==='Junk Quote'||svc==='Extra Jobs'||svc==='Material Delivery') && !job.junkDate && job.date){
     job.junkDate = job.date;
   }
+  // A delivery's driver is set on Dispatch; the form has no box for it, so an edit keeps it.
+  if(svc==='Material Delivery' && prevJob) job.dropoffCrewId = prevJob.dropoffCrewId || null;
   // Undated landscaping "possible job" — store no scheduled date at all
   if(landscapeNoDate){ job.date=''; job.junkDate=''; job.junkTime=''; }
 
@@ -13073,7 +13115,12 @@ async function openDetail(id, returnCid){
     +(j.service==='Furniture Delivery'||j.service==='Furniture Pickup'?'<div class="detail-item"><label>'+(j.service==='Furniture Delivery'?'Delivery':'Pickup')+' Date</label><span>'+(j.fbDate?fd(j.fbDate):'—')+'</span></div><div class="detail-item"><label>'+(j.service==='Furniture Delivery'?'Delivery':'Pickup')+' Time</label><span>'+(j.fbTime?ft(j.fbTime):'—')+'</span></div>':'')
     +(j.service==='Junk Quote'||j.service==='Junk Removal'||j.service==='Extra Jobs'?'<div class="detail-item"><label>'+(j.service==='Junk Quote'?'Quote':'Job')+' Date</label><span>'+(j.junkDate?fd(j.junkDate):(isPossibleJob(j)?'<span style="color:#65a30d;font-style:italic">No date specified yet</span>':'—'))+'</span></div><div class="detail-item"><label>'+(j.service==='Junk Quote'?'Quote':'Job')+' Time</label><span>'+(j.junkTime?ft(j.junkTime):'—')+'</span></div>'+(j.service==='Junk Quote'&&j.price?'<div class="detail-item"><label>💰 Quoted Amount</label><span style="font-weight:700;color:var(--accent)">'+fm(j.price)+'</span></div>':'')+((j.service==='Junk Removal'||j.service==='Extra Jobs')?_renderJunkRemovalPricing(j):'')+((j.service==='Junk Removal'||j.service==='Extra Jobs')&&j.estDurationMin?'<div class="detail-item"><label>⏱️ Estimated Duration</label><span>'+fmtDur(j.estDurationMin)+'</span></div>':''):'')
     +((j.service==='Furniture Delivery'||j.service==='Furniture Pickup')&&j.estDurationMin?'<div class="detail-item"><label>⏱️ Estimated Duration</label><span>'+fmtDur(j.estDurationMin)+'</span></div>':'')
+    +(j.service==='Material Delivery'?'<div class="detail-item"><label>Delivery Date</label><span>'+(j.junkDate?fd(j.junkDate):'—')+'</span></div><div class="detail-item"><label>Delivery Time</label><span>'+(j.junkTime?ft(j.junkTime):'—')+'</span></div>'
+      +'<div class="detail-item"><label>Driver</label><span>'+escHtml(((crewMembers.find(function(c){return c.id===j.dropoffCrewId;})||{}).name)||'Not picked yet. Set it on Dispatch.')+'</span></div>':'')
     +'</div></div>':'')
+    +(j.service==='Material Delivery'?'<div class="detail-section"><div class="detail-section-title">⛰️ Material from CARR</div><div class="detail-grid">'
+      +'<div class="detail-item" style="grid-column:1/-1"><label>What</label><span style="font-size:16px;font-weight:800">'+escHtml(materialSummary(j)||'—')+'</span></div>'
+      +'<div class="detail-item" style="grid-column:1/-1"><label>Where to dump it</label><span>'+escHtml(j.dumpSpot||'—')+'</span></div></div></div>':'')
     +_renderItemsDetail(j)
     +bin
     +_renderJobPhotosDetail(j)
@@ -13121,6 +13168,7 @@ async function openDetail(id, returnCid){
     +(j.service==='Junk Quote'?'<button class="btn btn-ghost" onclick="printJunkQuote(\''+j.id+'\')" style="justify-content:center;border-color:var(--border-strong);color:var(--text-secondary)">'+lineIcon('print',14)+' Print Form</button>':'')
     +(j.service==='Junk Quote'?'<button class="btn btn-ghost" onclick="openQuoteInvite(\''+j.id+'\')" style="justify-content:center;border-color:rgba(13,110,253,.4);color:#0d6efd">📅 Calendar Invite</button>':'')
     +(j.service==='Extra Jobs'?'<button class="btn btn-ghost" onclick="printLandscaping(\''+j.id+'\')" style="justify-content:center;border-color:var(--border-strong);color:var(--text-secondary)">'+lineIcon('print',14)+' Print Form</button>':'')
+    +(j.service==='Material Delivery'?'<button class="btn btn-ghost" onclick="printMaterialDelivery(\''+j.id+'\')" style="justify-content:center;border-color:var(--border-strong);color:var(--text-secondary)">'+lineIcon('print',14)+' Print Form</button>':'')
     +(j.service==='Extra Jobs'&&!j.completed?'<button class="btn btn-ghost" onclick="printCrewSheet(\''+j.id+'\')" style="justify-content:center;border-color:var(--border-strong);color:var(--text-secondary)">'+lineIcon('print',14)+' Crew Sheet</button>':'')
     +(j.service==='Extra Jobs'?(j.completed
         ?'<button class="btn btn-ghost" onclick="reopenLandscapeJob(\''+j.id+'\')" style="justify-content:center;border-color:rgba(34,197,94,.5);color:#16a34a;background:rgba(34,197,94,.08);font-weight:700">✅ Completed'+(j.completedAt?' '+fd(String(j.completedAt).slice(0,10)):'')+' · Reopen</button>'
@@ -18779,6 +18827,7 @@ function printJobForm(id, e){
   else if(j.service==='Junk Removal') printJunkRemoval(id);
   else if(j.service==='Junk Quote') printJunkQuote(id);
   else if(j.service==='Extra Jobs') printLandscaping(id);
+  else if(j.service==='Material Delivery') printMaterialDelivery(id);
   else if(j.service==='Furniture Pickup') printFbPickup(id);
   else toast('No printed form for '+(j.service||'this job')+'.');
 }

@@ -1,0 +1,26 @@
+/* Material Delivery: the CARR material picker in the job form (app-material.js). */
+#material-wrap{margin-bottom:14px}
+.mat-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:4px 0 4px}
+.mat-seg{display:inline-flex;border:1px solid var(--border);border-radius:12px;padding:3px;background:var(--surface2);gap:3px}
+.mat-seg button{border:0;border-radius:9px;padding:9px 16px;font:700 13px 'Inter',sans-serif;background:transparent;color:var(--muted);cursor:pointer}
+.mat-seg button.on{background:var(--surface);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.mat-hint{font-size:12px;color:var(--muted)}
+.mat-grp{font-size:11px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--muted);margin:12px 0 6px}
+.mat-pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
+.mat-pick .btn{justify-content:flex-start;text-align:left;font-size:13px;padding:10px 12px;line-height:1.25}
+.mat-pick .btn.on,.mat-bags .btn.on{background:#b45309;color:#fff;border-color:#b45309}
+.mat-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.mat-row .form-group{margin:0}
+.mat-how{display:flex;align-items:center;gap:8px}
+.mat-how input{flex:1}
+.mat-unit{font-size:13px;font-weight:700;color:var(--muted);min-width:46px}
+.mat-bags{display:flex;gap:8px}
+.mat-bags .btn{width:52px;justify-content:center;font-size:16px;font-weight:800;padding:10px 0}
+#err-f-mat-product{margin-top:6px}
+@media(max-width:700px){.mat-row{grid-template-columns:1fr}}
+
+/* Material Delivery's colour everywhere a service shows (badges, week chips, dashboard). */
+:root{--c-material:#b45309}
+.svc-material{background:rgba(180,83,9,.1);color:var(--c-material)}
+.week-job-chip.svc-material{background:rgba(180,83,9,.12);color:var(--c-material)}
+.cat-section-header.material .cat-title{color:var(--c-material)}
