@@ -183,6 +183,15 @@ a:hover{color:#15803d}
 #sheet .qvtags .fb{background:#7c5cff;border-color:#7c5cff;color:#fff}#sheet .qvtags .fbm{background:#f1edff;border-color:#b9a8ff;color:#4b33c9}
 #sheet .qvnote{background:#f7f8f7;border-radius:15px;padding:12px 14px;font-size:14.5px;line-height:1.45}
 #sheet .qvnote div{white-space:pre-wrap;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}#sheet .qvnote.all div{display:block}
+.calx{position:fixed;inset:0;z-index:2000;background:rgba(15,25,20,.38);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);display:flex;align-items:flex-end;justify-content:center;animation:calfade .2s ease}
+.calin{width:100%;max-width:520px;background:#fff;border-radius:26px 26px 0 0;padding:18px 16px calc(env(safe-area-inset-bottom,0px) + 16px);box-shadow:0 -10px 30px rgba(0,0,0,.12);animation:calup .28s cubic-bezier(.2,.8,.2,1)}
+.calhd{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.calhd b{font-family:Geist,sans-serif;font-size:19px;color:#17223a;letter-spacing:-.02em}
+.calhd span{width:42px;height:42px;border-radius:50%;background:#f1f4f2;display:flex;align-items:center;justify-content:center;font-size:22px;color:#5b6472}
+.calwk,.calgr{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}.calwk i{font-style:normal;font-size:11px;font-weight:700;color:#aab1b9;padding:4px 0}
+.calgr b{height:44px;display:flex;align-items:center;justify-content:center;border-radius:14px;font-size:16px;font-weight:600;color:#17223a}
+.calgr b.td{box-shadow:inset 0 0 0 2px #16a34a;color:#16a34a}.calgr b.on{background:#16a34a;color:#fff;box-shadow:none}
+.calft{display:flex;gap:10px;margin-top:14px}.calft span{flex:1;text-align:center;padding:13px;border-radius:14px;background:#f1f4f2;font-weight:700;color:#17223a}.calft span:first-child{background:#16a34a;color:#fff}
+@keyframes calup{from{transform:translateY(100%)}to{transform:none}}@keyframes calfade{from{opacity:0}to{opacity:1}}
 #sheet .qvnote i{display:block;font-style:normal;font-weight:700;color:#0f7a36;margin-top:5px;cursor:pointer}
 </style>
 </head>
@@ -206,7 +215,6 @@ a:hover{color:#15803d}
 </div>
 
 <input id="jeff-photo-input" type="file" accept="image/*" multiple style="position:fixed;opacity:0;pointer-events:none;width:1px;height:1px">
-<input id="jeff-date-input" type="date" style="position:fixed;opacity:0;pointer-events:none;width:1px;height:1px">
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0"></script>
 <script src="pq-phone.js?v=818"></script>
@@ -229,7 +237,7 @@ a:hover{color:#15803d}
   var SCREENS = ['home','quotes','prospects','jobs','photos','trucks'];
   function startScreen(){ var h=location.hash.slice(1); return SCREENS.indexOf(h)>=0 ? h : 'home'; }
   var state = {
-    screen:startScreen(), dayOffset:0, truckIdx:0, filter:'all',
+    screen:startScreen(), dayOffset:0, cal:null, truckIdx:0, filter:'all',
     toast:'', busy:'', fleet:null, fleetErr:false, jobs:null, geo:null, syncedAt:'',
     authChecked:false, authed:false, me:null, crewId:null,
     pros:null, prosErr:false, logFor:null,  // Prospects tab: the round, and the door being logged
@@ -615,8 +623,26 @@ a:hover{color:#15803d}
   }
   function prevDay(){ goDay(state.dayOffset-1); }
   function nextDay(){ goDay(state.dayOffset+1); }
-  function openDate(){ var el=document.getElementById('jeff-date-input'); if(!el) return; el.value=ymd(dateFromOffset(state.dayOffset)); try{ if(el.showPicker) el.showPicker(); else el.click(); }catch(e){ el.click(); } }
-  function onDate(e){ var v=e.target.value; if(!v) return; var d=new Date(v+'T12:00:00'); var off=Math.round((d - dateFromOffset(0))/86400000); goDay(off); }
+  // The Day's 📅: a month calendar to tap any day on (Jake, 2026-12-17).
+  function openDate(){ var d=dateFromOffset(state.dayOffset); setState({ cal:{ y:d.getFullYear(), m:d.getMonth() } }); }
+  function calMove(n){ var m=state.cal.m+Number(n), y=state.cal.y+Math.floor(m/12); setState({ cal:{ y:y, m:((m%12)+12)%12 } }); }
+  function calPick(v){ var d=new Date(v+'T12:00:00'); state.cal=null; var off=Math.round((d - dateFromOffset(0))/86400000); if(off===state.dayOffset) render(); else goDay(off); }
+  function calHTML(){
+    if(!state.cal) return '';
+    var y=state.cal.y, m=state.cal.m, first=new Date(y,m,1), n=new Date(y,m+1,0).getDate();
+    var T=todayISO(), sel=ymd(dateFromOffset(state.dayOffset)), cells='';
+    for(var i=0;i<first.getDay();i++) cells+='<span></span>';
+    for(var d=1; d<=n; d++){
+      var v=y+'-'+String(m+1).padStart(2,'0')+'-'+String(d).padStart(2,'0');
+      cells+='<b class="pa'+(v===sel?' on':'')+(v===T?' td':'')+'" data-act="calPick" data-arg="'+v+'">'+d+'</b>';
+    }
+    return '<div class="calx pa" data-act="calClose"><div class="calin" data-act="calStay">'+
+      '<div class="calhd"><span class="pa" data-act="calMove" data-arg="-1">‹</span><b>'+esc(first.toLocaleDateString('en-US',{month:'long', year:'numeric'}))+'</b><span class="pa" data-act="calMove" data-arg="1">›</span></div>'+
+      '<div class="calwk"><i>S</i><i>M</i><i>T</i><i>W</i><i>T</i><i>F</i><i>S</i></div>'+
+      '<div class="calgr">'+cells+'</div>'+
+      '<div class="calft"><span class="pa" data-act="calPick" data-arg="'+T+'">Today</span><span class="pa" data-act="calClose">Close</span></div>'+
+    '</div></div>';
+  }
   function setFilter(f){ setState({filter:f}); }
   async function retryPhotoSave(){
     if(!_pendingPhotoSave) { setBusy(''); return; }
@@ -702,7 +728,7 @@ a:hover{color:#15803d}
 
   var ACTS = {
     goHome:function(){ nav('home'); }, goJobs:function(){ nav('jobs'); }, goTrucks:function(){ nav('trucks'); },
-    openAlert:openAlert, onPrev:prevDay, onNext:nextDay, onPick:openDate,
+    openAlert:openAlert, onPrev:prevDay, onNext:nextDay, onPick:openDate, calMove:calMove, calPick:calPick, calClose:function(){ setState({cal:null}); }, calStay:function(){},
     setAll:function(){ setFilter('all'); }, setQuote:function(){ setFilter('Quote'); }, setLand:function(){ setFilter('Extra Jobs'); },
     pickTruck:function(arg){ pickTruck(arg); }, onLoc:refreshFleet,
     stepTruck:function(arg){ stepTruck(arg); },
@@ -1188,7 +1214,7 @@ a:hover{color:#15803d}
           '<div class="pa" data-act="onNext" style="width:44px;height:44px;border-radius:50%;background:#f1f4f2;display:flex;align-items:center;justify-content:center;font-size:22px;color:#5b6472;cursor:pointer">›</div>'+
         '</div>'+
         '<div style="text-align:center;font-size:11px;color:#aab1b9;margin-top:8px;letter-spacing:.4px">‹ › to change day, or 📅 to jump to any date</div>'+
-      '</div>'+
+      '</div>'+calHTML()+
 
       dayRoad+
       '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px">'+
@@ -1482,7 +1508,6 @@ a:hover{color:#15803d}
     if(fn) fn(t.getAttribute('data-arg'));
   });
   document.getElementById('jeff-photo-input').addEventListener('change', onPhoto);
-  document.getElementById('jeff-date-input').addEventListener('change', onDate);
 
   // ---------- auth boot ----------
   // This app has no login of its own — it reuses the dashboard's. supabase-js shares the
@@ -1548,8 +1573,9 @@ a:hover{color:#15803d}
   db.auth.getSession().then(function(r){
     var sess = r.data && r.data.session;
     if(sess){
-      // Signed in on an iPhone: remember it, so this phone stays signed in (see index.html).
-      if(/iPhone/.test(navigator.userAgent)) try{ localStorage.setItem('jjPhoneApp','1'); }catch(e){}
+      // Signed in on a phone (iPhone or Android, not a tablet): remember it, so this phone
+      // stays signed in and always opens here (see index.html). Everyone's phone, 2026-12-17.
+      if(/iPhone|Android.+Mobile/.test(navigator.userAgent)) try{ localStorage.setItem('jjPhoneApp','1'); }catch(e){}
       onAuthed(sess);
     }
     else { toDashboardLogin(); }
