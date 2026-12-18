@@ -127,7 +127,6 @@ async function _jjbGather(){
 // outstanding on that line; a line with no ids left is done. A line is a tile: a picture,
 // the number, three or four words, and the one screen it opens.
 var JJB_LVL = { bad: 0, warn: 1, info: 2 };
-var JJB_SHOW = 3;
 function _jjbLines(d, who){
   var L = [], office = who === 'office', barb = who === 'barbara', rach = who === 'rachel';
   function line(key, em, lvl, ids, one, many, go){
@@ -198,16 +197,14 @@ function _jjbHello(){
   return (h < 12 ? 'Morning' : h < 17 ? 'Afternoon' : 'Evening') + ', ' + escHtml(_jjbName().trim().split(' ')[0]);
 }
 
-// Three tiles at most. Any others wait behind "+N more", which shows them in the same grid.
+// Every tile shows (Jake, 2026-12-18: "make everything bigger and not hide the others").
 function _jjbTilesHtml(rows){
-  var extra = rows.length - JJB_SHOW;
   return rows.map(function(r, i){
-    var more = i >= JJB_SHOW ? ' jjb-extra' : '', at = ' style="--i:' + Math.min(i, JJB_SHOW) + '"';
-    if(!r.open) return '<div class="jjb-tile jjb-ok' + more + '"' + at + '><span class="jjb-em">✅</span><b>Done</b><span>' + escHtml(r.label) + '</span></div>';
-    return '<button type="button" class="jjb-tile' + (i === 0 ? ' jjb-hot' : '') + more + '"' + at + ' onclick="jjbFollow(\'' + r.key + '\')">'
+    var at = ' style="--i:' + i + '"';
+    if(!r.open) return '<div class="jjb-tile jjb-ok"' + at + '><span class="jjb-em">✅</span><b>Done</b><span>' + escHtml(r.label) + '</span></div>';
+    return '<button type="button" class="jjb-tile' + (i === 0 ? ' jjb-hot' : '') + '"' + at + ' onclick="jjbFollow(\'' + r.key + '\')">'
       + '<span class="jjb-em">' + r.em + '</span><b>' + r.n + '</b><span>' + escHtml(r.label) + '</span></button>';
-  }).join('')
-    + (extra > 0 ? '<button type="button" class="jjb-tile jjb-more" style="--i:' + JJB_SHOW + '" onclick="this.parentNode.classList.add(\'jjb-all\')"><b>+' + extra + '</b><span>more</span></button>' : '');
+  }).join('');
 }
 
 function _jjbPaint(d, rows){

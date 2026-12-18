@@ -60,7 +60,7 @@ function start(){
 // The banner's markup. o = {tab, eyebrow, title, acts}: acts is the page's own buttons.
 function banner(o){
   var snow = season(o.tab) === 'winter';
-  return '<div class="jjs-ban' + (snow ? ' snow' : '') + '" data-tab="' + o.tab + '">'
+  return '<div class="jjs-ban' + (snow ? ' snow' : '') + '" data-scene="' + o.tab + '">'
     + '<div class="jjs-art"><canvas aria-hidden="true"></canvas></div>'
     + '<div class="jjs-ban-l"><div class="jjs-eye">' + (snow ? FLAKE : SUN) + o.eyebrow + '</div>'
     + '<h1>' + o.title + '</h1><div class="jjs-stats"></div></div>'
@@ -78,7 +78,7 @@ function stats(ban, list){
 // Draws the scene into the banner: from the top on arrival, carried on if the page was
 // redrawn mid-run, otherwise the finished scene straight away.
 function paint(ban){
-  var cv = ban.querySelector('canvas'), snow = ban.dataset.tab === 'winter';
+  var cv = ban.querySelector('canvas'), snow = ban.dataset.scene === 'winter';
   if(pending){ pending = false; began = performance.now(); }
   var playing = began && performance.now() - began < SECS * 1000;
   var r = cv.getBoundingClientRect(), D = Math.min(2, devicePixelRatio || 1), W = r.width, H = r.height;

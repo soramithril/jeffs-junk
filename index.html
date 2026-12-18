@@ -28,7 +28,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Jeff's Junk">
 <meta name="theme-color" content="#16a34a">
-<link rel="stylesheet" href="style.css?v=815">
+<link rel="stylesheet" href="style.css?v=833">
 <link rel="stylesheet" href="mobile.css?v=638">
 <link rel="stylesheet" href="login-art.css?v=724">
 <link rel="stylesheet" href="app-jwg-scheduler.css?v=765">
@@ -36,17 +36,19 @@
 <link rel="stylesheet" href="app-schedule.css?v=703">
 <link rel="stylesheet" href="app-winter-routes.css?v=765">
 <link rel="stylesheet" href="app-snow.css?v=829">
-<link rel="stylesheet" href="app-layout.css?v=799">
-<link rel="stylesheet" href="app-desk-look.css?v=828">
+<link rel="stylesheet" href="app-layout.css?v=831">
+<link rel="stylesheet" href="app-desk-look.css?v=833">
 <link rel="stylesheet" href="app-maybe.css?v=798">
 <link rel="stylesheet" href="app-closed-days.css?v=817">
-<link rel="stylesheet" href="app-marketing.css?v=828">
+<link rel="stylesheet" href="app-marketing.css?v=830">
 <link rel="stylesheet" href="app-snowtimes.css?v=779">
 <link rel="stylesheet" href="app-season.css?v=829">
 <link rel="stylesheet" href="icons.css?v=373">
 <link rel="stylesheet" href="jwg-stamp.css?v=466">
-<link rel="stylesheet" href="app-brief.css?v=781">
-<link rel="stylesheet" href="app-messages.css?v=781">
+<link rel="stylesheet" href="app-brief.css?v=833">
+<link rel="stylesheet" href="app-messages.css?v=833">
+<link rel="stylesheet" href="app-bins-eod.css?v=833">
+<link rel="stylesheet" href="app-material.css?v=833">
 <link rel="stylesheet" href="app-photo-quotes.css?v=775">
 <link rel="stylesheet" href="app-fun.css?v=706">
 <script>
@@ -56,8 +58,8 @@
   (function(){
     var d = new Date(), m = d.getMonth();
     window.JJ_SEASON = m === 9 ? 'halloween' : (m === 10 || (m === 11 && d.getDate() <= 26)) ? 'christmas' : '';
-    if (JJ_SEASON === 'halloween') document.write('<link rel="stylesheet" href="app-halloween.css?v=800">');
-    if (JJ_SEASON === 'christmas') document.write('<link rel="stylesheet" href="app-christmas.css?v=800">');
+    if (JJ_SEASON === 'halloween') document.write('<link rel="stylesheet" href="app-halloween.css?v=833">');
+    if (JJ_SEASON === 'christmas') document.write('<link rel="stylesheet" href="app-christmas.css?v=833">');
   })();
 </script>
 <link rel="stylesheet" href="app-busy-day.css?v=716">
@@ -640,6 +642,7 @@
             <button class="atab"        data-group="svc" data-val="Junk Quote"  onclick="setJobSvc('Junk Quote',this)">📋 Quote</button>
             <button class="atab"        data-group="svc" data-val="Furniture Pickup" onclick="setJobSvc('Furniture Pickup',this)">🛋️ Pickup</button>
             <button class="atab"        data-group="svc" data-val="Extra Jobs" onclick="setJobSvc('Extra Jobs',this)">🌿 Extra Jobs</button>
+            <button class="atab"        data-group="svc" data-val="Material Delivery" onclick="setJobSvc('Material Delivery',this)">⛰️ Material</button>
           </div>
         </div>
       </div>
@@ -712,6 +715,10 @@
     <div class="cat-section">
       <div class="cat-section-header landscaping" onclick="toggleCatSection(this)"><span class="collapse-arrow">▼</span><div class="cat-title">🌿 Extra Jobs</div><span class="cat-count" id="jobs-landscaping-count">0 jobs</span></div>
       <div class="table-wrap" style="overflow-x:auto"><table><thead><tr><th class="sortable-th" onclick="toggleJobSort('id')">ID</th><th>Job Name</th><th class="sortable-th" onclick="toggleJobSort('name')">Customer</th><th style="text-align:center">👷 Guys</th><th class="sortable-th" onclick="toggleJobSort('date')">Date</th><th class="sortable-th" onclick="toggleJobSort('address')">Address</th><th><span style="font-size:11px;color:var(--muted);font-weight:500">🚫&nbsp;Cancel &nbsp;·&nbsp; ✏️&nbsp;Edit &nbsp;·&nbsp; 🗑️&nbsp;Delete</span></th></tr></thead><tbody id="jobs-landscaping-tbody"></tbody></table></div>
+    </div>
+    <div class="cat-section">
+      <div class="cat-section-header material" onclick="toggleCatSection(this)"><span class="collapse-arrow">▼</span><div class="cat-title">⛰️ Material Deliveries</div><span class="cat-count" id="jobs-material-count">0 jobs</span></div>
+      <div class="table-wrap" style="overflow-x:auto"><table><thead><tr><th class="sortable-th" onclick="toggleJobSort('id')">ID</th><th class="sortable-th" onclick="toggleJobSort('name')">Customer</th><th class="sortable-th" onclick="toggleJobSort('service')">Service</th><th class="sortable-th" onclick="toggleJobSort('date')">Date</th><th class="sortable-th" onclick="toggleJobSort('address')">Address</th><th></th><th>Confirmed</th><th>Email</th><th><span style="font-size:11px;color:var(--muted);font-weight:500">🚫&nbsp;Cancel &nbsp;·&nbsp; ✏️&nbsp;Edit &nbsp;·&nbsp; 🗑️&nbsp;Delete</span></th></tr></thead><tbody id="jobs-material-tbody"></tbody></table></div>
     </div>
     <div id="jobs-cancelled-section" style="display:none">
       <div class="cat-section">
@@ -1975,20 +1982,6 @@
   </div>
 </div>
 
-<!-- Marketing: exporting blacklisted people asks first (app-marketing.js) -->
-<div class="modal-overlay" id="mk-bl-modal" onclick="if(event.target===this)mkBlacklistedAnswer(false)">
-  <div class="modal" role="alertdialog" aria-labelledby="mk-bl-title">
-    <div class="mk-bl-warn">
-      <div class="mk-bl-icon">⚠️</div>
-      <h2 id="mk-bl-title">Warning</h2>
-      <p>These people are not good past customers. Are you sure you want their emails exported?</p>
-    </div>
-    <div class="mk-bl-actions">
-      <button type="button" class="btn btn-ghost" onclick="mkBlacklistedAnswer(false)">No, leave them out</button>
-      <button type="button" class="btn mk-bl-yes" onclick="mkBlacklistedAnswer(true)">Yes, export them</button>
-    </div>
-  </div>
-</div>
 
 <!-- Saving a job onto a closed day asks first (app-closed-days.js) -->
 <div class="modal-overlay" id="closed-day-modal" onclick="if(event.target===this)resolveClosedDay(false)">
@@ -2022,12 +2015,13 @@
       <!-- ── SERVICE TYPE (segmented picker, color-coded per service) ── -->
       <div class="form-group" style="margin-bottom:16px">
         <label>Service Type <span class="req-mark">required</span></label>
-        <div id="f-svc-picker" style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px">
+        <div id="f-svc-picker" style="display:grid;grid-template-columns:repeat(6,1fr);gap:8px">
           <button type="button" data-svc="Bin Rental" data-color="#22c55e" onclick="pickSvc(this)" class="svc-pick-btn btn btn-ghost" style="justify-content:center;font-size:12px;font-weight:700;padding:11px 6px;color:#15803d;border-color:rgba(34,197,94,.4);text-align:center;line-height:1.25">🚛 Bin Rental</button>
           <button type="button" data-svc="Junk Removal" data-color="#eab308" onclick="pickSvc(this)" class="svc-pick-btn btn btn-ghost" style="justify-content:center;font-size:12px;font-weight:700;padding:11px 6px;color:#a16207;border-color:rgba(234,179,8,.4);text-align:center;line-height:1.25">🗑️ Junk Removal</button>
           <button type="button" data-svc="Junk Quote" data-color="#0d6efd" onclick="pickSvc(this)" class="svc-pick-btn btn btn-ghost" style="justify-content:center;font-size:12px;font-weight:700;padding:11px 6px;color:#1d4ed8;border-color:rgba(13,110,253,.4);text-align:center;line-height:1.25">📋 Junk Quote</button>
           <button type="button" data-svc="Furniture Pickup" data-color="#8b5cf6" onclick="pickSvc(this)" class="svc-pick-btn btn btn-ghost" style="justify-content:center;font-size:12px;font-weight:700;padding:11px 6px;color:#7c3aed;border-color:rgba(139,92,246,.4);text-align:center;line-height:1.25">🛋️ Furniture Pickup</button>
           <button type="button" data-svc="Extra Jobs" data-color="#65a30d" onclick="pickSvc(this)" class="svc-pick-btn btn btn-ghost" style="justify-content:center;font-size:12px;font-weight:700;padding:11px 6px;color:#4d7c0f;border-color:rgba(101,163,13,.4);text-align:center;line-height:1.25">🌿 Extra Jobs</button>
+          <button type="button" data-svc="Material Delivery" data-color="#b45309" onclick="pickSvc(this)" class="svc-pick-btn btn btn-ghost" style="justify-content:center;font-size:12px;font-weight:700;padding:11px 6px;color:#b45309;border-color:rgba(180,83,9,.4);text-align:center;line-height:1.25">⛰️ Material Delivery</button>
         </div>
         <input type="hidden" id="f-svc" value="">
         <div class="field-error-msg" id="err-f-svc">Please choose a service type.</div>
@@ -2246,6 +2240,9 @@
         <input type="hidden" id="f-recur-interval" value="">
         <div id="recurring-opts" style="display:none"></div>
       </div>
+
+      <!-- Material Delivery: the CARR picker, drawn by app-material.js -->
+      <div id="material-wrap" style="display:none"></div>
 
       <!-- Junk Schedule (Quote / Removal) -->
       <div id="junk-schedule-wrap" style="display:none;margin-bottom:14px">
@@ -2586,7 +2583,7 @@
 
 <!-- ═══════════ CHANGE BIN PICKUP DATE MODAL ═══════════ -->
 <div class="modal-overlay" id="binpickup-modal">
-  <div class="modal">
+  <div class="modal" style="width:560px">
     <div class="modal-header">
       <div class="modal-title">📅 Change Pickup Date</div>
       <button class="modal-close" onclick="closeM('binpickup-modal')">&#x2715;</button>
@@ -2598,11 +2595,11 @@
         <button type="button" class="bin-quick-dur" style="flex:1" onclick="bpdBump(2)">+2 Days</button>
         <button type="button" class="bin-quick-dur" style="flex:1" onclick="bpdBump(7)">+1 Week</button>
       </div>
-      <div class="form-grid">
-        <div class="form-group"><label>Pickup Date</label><input id="bpd-date" type="date" oninput="bpdShowDuration()"></div>
-        <div class="form-group"><label>Pickup Time <span style="font-weight:400;color:var(--muted)">— optional</span></label><input id="bpd-time" type="time"></div>
-      </div>
-      <div id="bpd-dur" style="display:none;align-items:center;gap:10px;margin:4px 0 14px;padding:10px 12px;border-radius:10px;background:rgba(34,197,94,.10);border:1px solid rgba(34,197,94,.35)"></div>
+      <!-- The month calendar (bpdPaintCal) is the date picker; #bpd-date holds the value. -->
+      <input id="bpd-date" type="hidden">
+      <div id="bpd-cal" class="bpd-cal"></div>
+      <div id="bpd-dur" style="display:none;align-items:center;gap:10px;margin:0 0 14px;padding:12px 14px;border-radius:12px;background:rgba(34,197,94,.10);border:1px solid rgba(34,197,94,.35)"></div>
+      <div class="form-group"><label>Pickup Time <span style="font-weight:400;color:var(--muted)">— optional</span></label><input id="bpd-time" type="time"></div>
       <div class="form-actions">
         <button type="button" class="btn btn-ghost" onclick="closeM('binpickup-modal')">Cancel</button>
         <button type="submit" class="btn btn-primary">Save Pickup</button>
@@ -3225,10 +3222,7 @@
 <button id="back-to-top" onclick="scrollToTop()" title="Back to top" aria-label="Back to top" style="display:none;position:fixed;bottom:90px;right:24px;z-index:400;width:46px;height:46px;border-radius:50%;border:1px solid var(--border-strong);background:var(--surface);color:var(--text);box-shadow:var(--shadow-md);cursor:pointer;align-items:center;justify-content:center;transition:background .15s,color .15s,transform .15s" onmouseover="this.style.background='var(--accent)';this.style.color='#fff';this.style.transform='translateY(-2px)'" onmouseout="this.style.background='var(--surface)';this.style.color='var(--text)';this.style.transform='translateY(0)'">
   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
 </button>
-<!-- ═══════════ ONBOARDING: help button, manual & spotlight tour (v=291) ═══════════ -->
-<button id="help-fab" class="help-fab" onclick="openHelp()" title="Help &amp; guides" aria-label="Help and guides">
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-</button>
+<!-- ═══════════ ONBOARDING: manual & spotlight tour (v=291); opened from the sidebar footer's Help ═══════════ -->
 <div class="modal-overlay" id="help-modal">
   <div class="modal" style="width:clamp(780px,50vw,1100px);max-width:96vw">
     <div class="modal-header">
@@ -3268,8 +3262,8 @@
 <script src="app-documents.js?v=697"></script>
 <script src="app-written-quotes.js?v=680"></script>
 <script src="app-drdcalc.js?v=791"></script>
-<script src="app-dispatch.js?v=828"></script>
-<script src="app-dispatch-map.js?v=828"></script>
+<script src="app-dispatch.js?v=833"></script>
+<script src="app-dispatch-map.js?v=833"></script>
 <script src="app-leaderboard.js?v=697"></script>
 <script src="app-analytics.js?v=813"></script>
 <!-- AI job search results -->
@@ -3294,10 +3288,10 @@
 <script src="jwg-stamp.js?v=466"></script>
 <script src="app-fun.js?v=706"></script>
 <script src="app-icons-3d.js?v=788"></script>
-<script src="app.js?v=829"></script>
+<script src="app.js?v=834"></script>
 <script src="app-maybe.js?v=817"></script>
 <script src="app-closed-days.js?v=817"></script>
-<script src="app-marketing.js?v=828"></script>
+<script src="app-marketing.js?v=830"></script>
 <script>
   /* In season only, see JJ_SEASON in the head. document.write keeps them running right
      here, after app.js and jwg-stamp.js, which both files rely on. */
@@ -3305,12 +3299,12 @@
   if (JJ_SEASON === 'christmas') document.write('<script src="app-christmas.js?v=716"><\/script>');
 </script>
 <script src="app-mobile.js?v=629"></script>
-<script src="app-desk-look.js?v=828"></script>
-<script src="app-layout.js?v=828"></script>
+<script src="app-desk-look.js?v=831"></script>
+<script src="app-layout.js?v=831"></script>
 <script src="app-jwg-inventory.js?v=682"></script>
   <script src="app-jwg-scheduler.js?v=829"></script>
 <script src="app-winter-routes.js?v=737"></script>
-<script src="app-season.js?v=829"></script>
+<script src="app-season.js?v=831"></script>
 <script src="app-snow.js?v=829"></script>
 <script src="app-snowtimes.js?v=779"></script>
 <script src="app-winter-siteplan.js?v=766"></script>
@@ -3320,15 +3314,17 @@
 <script src="app-ratings.js?v=638"></script>
 <script src="app-team.js?v=682"></script>
 <script src="app-suggestions.js?v=770"></script>
-<script src="app-messages.js?v=781"></script>
+<script src="app-messages.js?v=833"></script>
 <script src="app-photo-quotes.js?v=775"></script>
 <script src="app-fbcollect.js?v=792"></script>
 <script src="app-fbdoor.js?v=698"></script>
 <script src="app-quote-visit.js?v=713"></script>
-<script src="app-crew-sheet.js?v=714"></script>
-<script src="app-quote-followup.js?v=713"></script>
+<script src="app-crew-sheet.js?v=834"></script>
+<script src="app-quote-followup.js?v=833"></script>
 <script src="app-quote-popup.js?v=801"></script>
-<script src="app-brief.js?v=784"></script>
+<script src="app-brief.js?v=833"></script>
+<script src="app-bins-eod.js?v=833"></script>
+<script src="app-material.js?v=833"></script>
 <script src="qrcode.js?v=700"></script>
 <script src="app-review-text.js?v=773"></script>
 <script src="app-client-timeline.js?v=701"></script>
@@ -3336,7 +3332,7 @@
 <script src="app-prospects.js?v=828"></script>
 <script src="app-permit-leads.js?v=828"></script>
 <script src="liquid-nav.js?v=638"></script>
-<script src="app-onboarding.js?v=828"></script>
+<script src="app-onboarding.js?v=833"></script>
 <script src="app-busy-day.js?v=716"></script>
 <script src="app-shingles.js?v=794"></script>
 <script src="app-tv-idle.js?v=745"></script>

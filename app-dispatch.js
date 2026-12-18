@@ -77,17 +77,26 @@ var DISPATCH_DROP_HANDLE_MINS   = 5;    // setting a fresh bin down
 var DISPATCH_PICKUP_HANDLE_MINS = 10;   // hooking a loaded one
 var DISPATCH_DUMP_MINS      = 20;  // Jake's average time spent inside the dump
 var DISPATCH_YARD_DUMP_MINS = 7;   // shop <-> dump hop
+// Material Delivery (2026-12-18): the truck loads at CARR Landscape Depot and dumps the
+// material at the customer's. NOT MEASURED YET: these two are starting figures until
+// the first deliveries give real ones from the trucks' GPS.
+var DISPATCH_CARR_LOAD_MINS     = 15;  // waiting and loading at CARR
+var DISPATCH_MATERIAL_DUMP_MINS = 10;  // tipping the material where the customer wants it
+// CARR's spot comes from the geocoder like any address (CARR_DEPOT in app-material.js).
+function dispatchCarrCoord(){ return geoCache[CARR_DEPOT.address] || null; }
 var _dispatchMatrix = {key:'', idx:{}, dur:null};
 function _dispatchPtKey(p){ return p.lat.toFixed(5)+','+p.lng.toFixed(5); }
 function dispatchPoint(x){
   if(x === 'yard') return YARD_LATLNG;
   if(x === 'dump') return DUMP_LATLNG;
+  if(x === 'carr') return dispatchCarrCoord();
   return dispatchJobCoord(x);
 }
 // One request for the whole day. Reloaded only when the set of points changes
 // (a geocode landing, a job added), never per render.
 async function dispatchLoadTravelMatrix(jobsList){
   var pts = [YARD_LATLNG, DUMP_LATLNG], seen = {};
+  if(dispatchCarrCoord() && jobsList.some(function(j){ return j._isMaterial; })) pts.push(dispatchCarrCoord());
   pts.forEach(function(p){ seen[_dispatchPtKey(p)] = 1; });
   jobsList.forEach(function(j){
     var p = dispatchJobCoord(j);
@@ -120,6 +129,7 @@ function dispatchMatrixMins(a, b){
 function dispatchTownMins(x){
   if(x === 'yard') return 0;
   if(x === 'dump') return DISPATCH_YARD_DUMP_MINS;
+  if(x === 'carr') return dispatchCityMins('Barrie');
   return dispatchJobMins(x);
 }
 // Minutes from a to b, each a job or 'yard' / 'dump'.
@@ -137,6 +147,7 @@ function dispatchTravel(a, b){
 // shows and the weight the planner sorts by. In a lane the real figure comes
 // from dispatchSimulateLane, where it depends on what the truck did before.
 function dispatchEstimateMinutes(job){
+  if(job._isMaterial) return dispatchTravel('yard', 'carr') + DISPATCH_CARR_LOAD_MINS + dispatchTravel('carr', job) + dispatchHandleMins(job);
   var out = dispatchTravel('yard', job) + dispatchHandleMins(job);
   if(job._isPickup) out += dispatchTravel(job, 'dump') + DISPATCH_DUMP_MINS;
   return out;
@@ -159,12 +170,16 @@ function dispatchEstimateMinutes(job){
 // Returns {trips: [{place, drive, stay, what}], drive, toSite, atSite}; `what` is
 // 'dump', 'leave' (empty bin off at the yard), 'swap' or 'load' (a bin for the drop),
 // or 'stack' (two 14s for a double stack).
-function dispatchHandleMins(j){ return j._isPickup ? DISPATCH_PICKUP_HANDLE_MINS : DISPATCH_DROP_HANDLE_MINS; }
+function dispatchHandleMins(j){ return j._isMaterial ? DISPATCH_MATERIAL_DUMP_MINS : j._isPickup ? DISPATCH_PICKUP_HANDLE_MINS : DISPATCH_DROP_HANDLE_MINS; }
 function dispatchLegMins(st, j, two){
   var trips = [], at = st.at, bin = st.bin, size = String(j.binSize || '');
   function go(place, stay, what){ trips.push({place: place, drive: dispatchTravel(at, place), stay: stay, what: what}); at = place; }
   if(bin && bin.full){ go('dump', DISPATCH_DUMP_MINS, 'dump'); bin = {size: bin.size, full: false}; }
-  if(j._isPickup){
+  if(j._isMaterial){
+    // A material delivery: the truck needs to be clear of any bin, then loads at CARR.
+    if(bin) go('yard', DISPATCH_DROP_HANDLE_MINS, 'leave');
+    go('carr', DISPATCH_CARR_LOAD_MINS, 'carr');
+  } else if(j._isPickup){
     if(bin) go('yard', DISPATCH_DROP_HANDLE_MINS, 'leave');
   } else if(two){
     if(bin || at !== 'yard') go('yard', DISPATCH_DROP_HANDLE_MINS, 'stack');
@@ -178,7 +193,7 @@ function dispatchLegMins(st, j, two){
 }
 function dispatchAfterLeg(j, two){
   var size = String(j.binSize || '');
-  return {at: j, bin: j._isPickup ? {size: size, full: true} : two ? {size: size, full: false} : null, prev: j};
+  return {at: j, bin: j._isMaterial ? null : j._isPickup ? {size: size, full: true} : two ? {size: size, full: false} : null, prev: j};
 }
 // The way home: a full bin is tipped at the dump first.
 function dispatchHomeLeg(st){
@@ -191,6 +206,7 @@ function dispatchHomeLeg(st){
 function dispatchTripText(tr){
   if(tr.what === 'dump') return 'Dump: tip the bin';
   if(tr.what === 'leave') return 'Yard: leave the empty bin';
+  if(tr.what === 'carr') return 'CARR: load the material';
   if(tr.what === 'stack') return 'Yard: load two 14 yd bins, one inside the other';
   var size = parseInt(tr.forSize, 10), bin = isNaN(size) ? 'a bin' : 'a '+size+' yd';
   return tr.what === 'swap' ? 'Yard: swap it for '+bin : 'Yard: load '+bin;
@@ -337,7 +353,7 @@ function dispatchMarkPartners(jobsList){
     if(swaps[j.id] != null){ partnerId = swaps[j.id]; kind = j._isPickup ? 'swap-pickup-onsite' : 'swap-delivery-onsite'; }
     else if(stacks[j.id] != null){ partnerId = stacks[j.id]; kind = stackFirst(j.id) === j.id ? 'stack-first' : 'stack-second'; }
     else if(pairs[j.id] != null){ partnerId = pairs[j.id]; kind = j._isPickup ? 'pair-pickup' : 'pair-drop'; }
-    else kind = j._isPickup ? 'standalone-pickup' : 'standalone-delivery';
+    else kind = j._isMaterial ? 'material' : j._isPickup ? 'standalone-pickup' : 'standalone-delivery';
     j._kind = kind;
     j._partnerId = partnerId;
     j._unitIds = unitOf(j);
@@ -461,8 +477,8 @@ function dispatchSetStack(aId, bId, on){
 }
 // A promised time on either leg: the drop-off time on a drop, the pickup time on a
 // pickup. Both mean "there by then" (Jake, 2026-12-10). Minutes after midnight, or null.
-function dispatchApptOf(j){ return dispatchParseClock(j._isPickup ? j.binPickupTime : j.binDropoffTime); }
-function dispatchApptTxt(j){ return j._isPickup ? j.binPickupTime : j.binDropoffTime; }
+function dispatchApptOf(j){ return dispatchParseClock(dispatchApptTxt(j)); }
+function dispatchApptTxt(j){ return j._isMaterial ? j.junkTime : j._isPickup ? j.binPickupTime : j.binDropoffTime; }
 // Pickups are not done before 10 AM (Jake, 2026-12-10). Three exceptions: a far
 // town, where the truck may be out there early anyway (Collingwood is the example
 // he gave; "far" is 45+ minutes in the town table); a swap-out, whose pickup is the
@@ -605,10 +621,15 @@ function dispatchTimeline(start, steps, homeTrips, endMins, homeDrive){
   return tl;
 }
 async function dispatchLoadJobs(dateISO){
-  var r = await db.from('jobs').select('*').eq('service','Bin Rental').neq('status','Cancelled')
-    .or('bin_dropoff.eq.'+dateISO+',bin_pickup.eq.'+dateISO);
-  if(r.error){ console.error('Dispatch jobs error:', r.error); return []; }
-  return (r.data||[]).map(function(row){ var j = dbToJob(row); j.folderSheets = row.folder_sheets || {}; return j; });
+  var r = await Promise.all([
+    db.from('jobs').select('*').eq('service','Bin Rental').neq('status','Cancelled')
+      .or('bin_dropoff.eq.'+dateISO+',bin_pickup.eq.'+dateISO),
+    // Material deliveries keep their day in junk_date; a maybe has no day yet.
+    db.from('jobs').select('*').eq('service','Material Delivery').neq('status','Cancelled').neq('status','Maybe').eq('junk_date', dateISO)
+  ]);
+  var bad = r.find(function(x){ return x.error; });
+  if(bad){ console.error('Dispatch jobs error:', bad.error); return []; }
+  return r[0].data.concat(r[1].data).map(function(row){ var j = dbToJob(row); j.folderSheets = row.folder_sheets || {}; return j; });
 }
 // ─── Sheets in the drivers' folders (Jake, 2026-12-10) ───
 // The office prints a sheet for every stop and puts it in that driver's folder. Each
@@ -681,6 +702,7 @@ function dispatchFillMissingCoords(){
     var addr = dispatchJobAddrStr(j);
     if(addr && queue.indexOf(addr) < 0) queue.push(addr);
   });
+  if(!dispatchCarrCoord() && _dispatchJobsCache.some(function(j){ return j._isMaterial; })) queue.push(CARR_DEPOT.address);
   if(!queue.length) return;
   _dispatchGeoInflight = true;
   var i = 0, anyFilled = false;
@@ -813,6 +835,7 @@ async function dispatchLoadChosenDrivers(jobIds){
 }
 // Which leg of a job a visit on this date belongs to, and who is down for it.
 function dispatchLegOfDate(j){
+  if(j.service === 'Material Delivery') return 'dropoff';   // one visit, driver in the drop-off slot
   if(j.binPickup === _dispatchDate && j.binDropoff !== _dispatchDate) return 'pickup';
   if(j.binDropoff === _dispatchDate && j.binPickup !== _dispatchDate) return 'dropoff';
   return j.binDropoff === _dispatchDate ? 'dropoff' : 'pickup';   // a live load is one visit; call it the drop
@@ -932,8 +955,9 @@ function dispatchCrewDot(c){
   var col = c ? (c.color || crewAvatarColor(c.id)) : '#868e96';
   return '<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:'+col+';vertical-align:-1px;margin-right:6px"></span>';
 }
-function dispatchStopLabel(j){ return escHtml(j.name || j.city || ('#'+j.id))+' &middot; '+escHtml(j.city || '—')+' &middot; '+(j._isPickup ? 'pickup' : 'drop'); }
+function dispatchStopLabel(j){ return escHtml(j.name || j.city || ('#'+j.id))+' &middot; '+escHtml(j.city || '—')+' &middot; '+(j._isMaterial ? 'delivery' : j._isPickup ? 'pickup' : 'drop'); }
 function dispatchSizeTag(j){
+  if(j._isMaterial) return '<span title="'+escHtml(materialSummary(j))+'" style="display:inline-block;min-width:34px;text-align:center;font-size:13px;color:#fff;background:#b45309;border-radius:4px;padding:1px 5px">&#9968;&#65039;</span>';
   var n = parseInt(j.binSize, 10);
   return '<span style="display:inline-block;min-width:34px;text-align:center;font-family:\'Bebas Neue\',sans-serif;font-size:15px;letter-spacing:.5px;color:#fff;background:'+binSizeColor(j.binSize)+';border-radius:4px;padding:1px 5px">'+(isNaN(n) ? 'BIN' : n)+'</span>';
 }
@@ -968,7 +992,7 @@ function dispatchMoveSummaryHtml(job, fromId, toId){
   return h;
 }
 // One line for a stop in the box: "Collingwood drop".
-function dispatchStopName(j){ return escHtml(j.city || j.name || '#'+j.id)+' '+(j._isPickup ? 'pickup' : 'drop'); }
+function dispatchStopName(j){ return escHtml(j.city || j.name || '#'+j.id)+' '+(j._isMaterial ? 'delivery' : j._isPickup ? 'pickup' : 'drop'); }
 // The plan, spelled out: every stop that changes hands under the driver who gets it,
 // with where it came from, and each driver's day before and after. Shown in the
 // preview banner and in the check before Auto-assign / Replan write anything.
@@ -1765,8 +1789,11 @@ async function renderDispatch(){
   _dispatchVisits = await dispatchLoadVisits(_dispatchDate);
   _dispatchChosen = await dispatchLoadChosenDrivers(todayJobs.map(function(j){return j.id;}));
   todayJobs.forEach(function(j){
-    j._isPickup = (j.binPickup === _dispatchDate);
-    j._isDelivery = (j.binDropoff === _dispatchDate && !j._isPickup);
+    // A material delivery is one stop driven by its drop-off driver; it never pairs,
+    // stacks or swaps with a bin (both flags false keeps it out of all three).
+    j._isMaterial = j.service === 'Material Delivery';
+    j._isPickup = !j._isMaterial && (j.binPickup === _dispatchDate);
+    j._isDelivery = !j._isMaterial && (j.binDropoff === _dispatchDate && !j._isPickup);
     var g = _dispatchGeofences[j.id];
     if(g){
       if(g.lat != null && g.lng != null){ j._lat = g.lat; j._lng = g.lng; }

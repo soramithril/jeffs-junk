@@ -16,9 +16,8 @@
   var STILL = matchMedia('(prefers-reduced-motion: reduce) and (pointer: coarse)').matches;
   var SOFT = 'cubic-bezier(.2,.85,.25,1)';
   var TRUCK_W = 132;   // the truck's width on the road, app-desk-look.css .dday-truck
-  var TABS = [['Today’s jobs','card-today-jobs'],['Needs you','dash-needs-you'],['Waiting on call','card-will-call'],['Bins out','sec-binsout'],['Entered','sec-bookings']];
   var HELLO = { '':'Morning', noon:'Afternoon', eve:'Evening' };
-  var hero = null, sheet = null, dock = null, moved = [], watchers = [], timer = 0, opened = false;
+  var hero = null, sheet = null, moved = [], watchers = [], timer = 0, opened = false;
 
   function need(sel){
     var el = view.querySelector(sel);
@@ -79,19 +78,8 @@
     return truck;
   }
 
-  // ── the phone's tab bar, once the big numbers have scrolled away ──
-  function light(id){
-    var b = dock.querySelector('[data-target="' + id + '"]'), bar = dock.querySelector('i');
-    dock.querySelectorAll('button').forEach(function(x){ x.classList.toggle('on', x === b); });
-    bar.style.width = b.offsetWidth + 'px';
-    bar.style.transform = 'translateX(' + b.offsetLeft + 'px)';
-  }
   function onScroll(){
     if (!hero || !view.classList.contains('active')) return;
-    dock.classList.toggle('on', hero.getBoundingClientRect().bottom < 60);
-    var cur = TABS[0][1];
-    TABS.forEach(function(t){ var s = document.getElementById(t[1]); if (s && s.getBoundingClientRect().top <= 120) cur = t[1]; });
-    if (dock.classList.contains('on')) light(cur);
     // The side columns stay in view while the long jobs list scrolls by.
     view.querySelectorAll('.jjl-left,.jjl-right').forEach(function(c){ c.style.top = Math.min(84, innerHeight - c.offsetHeight - 24) + 'px'; });
   }
@@ -142,7 +130,6 @@
     if (hero) return;
     hero = el('<header id="dk-hero"><svg class="land" viewBox="0 0 1454 230" preserveAspectRatio="xMidYMax slice" aria-hidden="true"></svg><div class="near"></div><div class="dk-top"><div class="dk-hi"></div></div></header>');
     sheet = el('<div id="dk-sheet"></div>');
-    dock = el('<nav id="dk-dock" aria-label="Jump to"><i></i>' + TABS.map(function(t){ return '<button type="button" data-target="' + t[1] + '">' + t[0] + '</button>'; }).join('') + '</nav>');
     var hi = hero.querySelector('.dk-hi'), top = hero.querySelector('.dk-top');
     move(need('#dash-strip-date'), hi);
     hi.appendChild(document.createElement('h1'));
@@ -153,13 +140,7 @@
     hero.after(sheet);
     // Everything else the page has goes on the sheet.
     [].slice.call(view.children).forEach(function(n){ if (n !== hero && n !== sheet) move(n, sheet); });
-    view.appendChild(dock);
     view.classList.add('dk');
-    dock.addEventListener('click', function(e){
-      var b = e.target.closest('button'); if (!b) return;
-      light(b.dataset.target);
-      jumpTo(b.dataset.target);
-    });
     var ro = new ResizeObserver(land); ro.observe(hero); watchers.push(ro);
     watch(need('#dash-day-road'), { childList:true }, road);
     watch(document.getElementById('logged-in-username'), { childList:true, characterData:true, subtree:true }, function(){
@@ -178,8 +159,8 @@
     watchers.forEach(function(o){ o.disconnect(); }); watchers = [];
     clearInterval(timer);
     moved.reverse().forEach(function(m){ m[1].parentNode.replaceChild(m[0], m[1]); }); moved = [];
-    hero.remove(); sheet.remove(); dock.remove();
-    hero = sheet = dock = null;
+    hero.remove(); sheet.remove();
+    hero = sheet = null;
     view.classList.remove('dk');
     view.querySelectorAll('#dash-day-road .dday-stop').forEach(function(p){ p.remove(); });
     view.querySelectorAll('#dash-day-road .dday-truck[data-left]').forEach(function(t){ t.style.left = t.dataset.left; });

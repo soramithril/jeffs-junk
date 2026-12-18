@@ -36,7 +36,7 @@ function _crewSheetHtml(j){
     return '<img src="' + e(_cloudinaryDeliveryUrl(url, {width: 1000})) + '" alt="">';
   }).join('');
 
-  return '<!DOCTYPE html><html><head><title>Crew Sheet — ' + e(j.id) + '</title><style>'
+  return '<!DOCTYPE html><html><head><title>Crew Sheet — ' + e(j.jobName || 'Extra Job') + '</title><style>'
     + '@page{size:letter;margin:0.45in} html,body{margin:0;padding:0}'
     + 'body{font-family:Arial,Helvetica,sans-serif;color:#111}'
     + '.top{display:flex;justify-content:space-between;align-items:baseline;border-bottom:3px solid #111;padding-bottom:6px;font-size:12px;font-weight:bold;letter-spacing:2px}'
@@ -56,7 +56,7 @@ function _crewSheetHtml(j){
     + '.photos img{box-sizing:border-box;width:calc(50% - 4px);height:2.3in;object-fit:cover;border:1px solid #888;filter:grayscale(1);page-break-inside:avoid}'
     + '.done{display:flex;align-items:center;gap:10px;border-top:2px solid #111;margin-top:16px;padding-top:9px;font-size:14px;font-weight:bold;page-break-inside:avoid}'
     + '</style></head><body>'
-    + '<div class="top"><span>JEFF WHITE GROUP · EXTRA JOBS</span><span>CREW SHEET · #' + e(j.id) + '</span></div>'
+    + '<div class="top"><span>JEFF WHITE GROUP · EXTRA JOBS</span><span>CREW SHEET</span></div>'
     + '<div class="name">' + e(j.jobName || 'Extra Job') + '</div>'
     + (shop
       ? '<div class="addr">Our shop — no customer</div>'

@@ -9,8 +9,8 @@
    no cap on how many, how far back, or how often.
 
    Always left out: no email address, and anyone marked "Do not email" on their customer
-   file. Blacklisted people are left out unless Sam ticks "Export blacklisted people",
-   which asks first in a big red pop-up.
+   file, and anyone blacklisted. That last one is a hard rule (Jake, 2026-12-18): there is
+   no switch, so a blacklisted customer can never be downloaded or sent to Mailchimp.
 
    Every export is logged (marketing_export_runs + marketing_exports, written together by
    record_marketing_export): when, who, the settings, and who was in it. One going to
@@ -96,7 +96,7 @@ function _mkDefaults(){
     types:{homeowner:true, contractor:true, business:true},
     lo:0, hi:null, stripAnchor:null,
     services:{b:true, j:true, f:true}, towns:[], skipUpcoming:true,
-    onlyNew:false, blacklisted:false,
+    onlyNew:false,
     fields:{email:true, name:true, phone:false, last:false},
     forMailchimp:true, showPeople:false
   };
@@ -237,7 +237,7 @@ function _mkBuild(inWindow){
     pass.dne++;
     if(s.skipUpcoming && f.up){ out.upcoming++; return; }
     pass.upcoming++;
-    if(c.blacklisted && !s.blacklisted){ out.blacklisted++; return; }
+    if(c.blacklisted){ out.blacklisted++; return; }
     pass.bl++;
     var sent = _mk.sent[c.cid] || null;
     if(sent && s.onlyNew){ out.sentBefore++; return; }
@@ -335,8 +335,7 @@ function _mkLayout(){
         + '<section class="mk-card mk-in" style="--d:9"><h2>Leave out</h2>'
           + '<label class="mk-switch"><input type="checkbox" id="mk-upcoming" onchange="mkUpcoming(this.checked)"><i></i><span><b>People with a job coming up</b><small>No "we miss you" email to someone with a bin next week</small></span></label>'
           + '<label class="mk-switch"><input type="checkbox" id="mk-onlynew" onchange="mkOnlyNew(this.checked)"><i></i><span><b>People already sent to Mailchimp</b><small>Only new people</small></span></label>'
-          + '<label class="mk-switch mk-switch-bad"><input type="checkbox" id="mk-bl" onchange="mkBlacklisted(this)"><i></i><span><b>Export blacklisted people</b><small>Left out unless this is on</small></span></label>'
-          + '<p class="mk-note">Always left out: anyone with no email address, and anyone marked <b>Do not email</b> on their customer file.</p>'
+          + '<p class="mk-note">Always left out: anyone with no email address, anyone marked <b>Do not email</b> on their customer file, and anyone <b>blacklisted</b>.</p>'
         + '</section>'
       + '</div>'
     + '</div>'
@@ -473,7 +472,6 @@ function _mkPaintFields(){
 function _mkPaintSwitches(){
   document.getElementById('mk-upcoming').checked = _mkSet.skipUpcoming;
   document.getElementById('mk-onlynew').checked = _mkSet.onlyNew;
-  document.getElementById('mk-bl').checked = _mkSet.blacklisted;
 }
 
 // The count in the header rolls from where it was to where it is now.
@@ -507,7 +505,7 @@ function _mkPaintBar(res){
     + '<div class="mk-bar-info">'
       + '<div class="mk-bar-n"><b>' + n.toLocaleString() + '</b> ' + (n===1?'person':'people')
         + (sentCount ? '<span class="mk-pill">' + (n-sentCount).toLocaleString() + ' new · ' + sentCount.toLocaleString() + ' sent before</span>' : '')
-        + (s.blacklisted && res.people.some(function(p){ return p.c.blacklisted; }) ? '<span class="mk-pill mk-pill-bad">Blacklisted included</span>' : '') + '</div>'
+        + '</div>'
       + (leftOut.length ? '<div class="mk-bar-left">Left out: ' + leftOut.join(' · ') + '</div>' : '')
     + '</div>'
     + '<div class="mk-seg mk-dest" role="group" aria-label="Where the file is going">'
@@ -526,7 +524,7 @@ function _mkPaintPeople(res){
   if(!s.showPeople || !n){ document.getElementById('mk-people').innerHTML = head; return; }
   var one = {}; MK_TYPES.forEach(function(t){ one[t.k] = t.one; });
   var rows = res.people.slice(0, SHOW).map(function(p, i){
-    return '<tr style="--r:' + i + '"><td><b>' + escHtml(p.c.name) + '</b>' + (p.c.blacklisted ? ' <span class="mk-tag mk-tag-bl">Blacklisted</span>' : '') + '</td>'
+    return '<tr style="--r:' + i + '"><td><b>' + escHtml(p.c.name) + '</b></td>'
       + '<td>' + escHtml(p.email) + '</td><td>' + one[p.c.customer_type] + '</td>'
       + '<td>' + (p.last ? _mkNice(p.last) : 'Never booked') + '</td>'
       + '<td>' + (p.sent ? '<span class="mk-tag">Sent ' + _mkNice(p.sent) + '</span>' : '<span class="mk-new">New</span>') + '</td></tr>';
@@ -600,7 +598,7 @@ function _mkPaintFunnel(res){
   if(s.towns.length) steps.push({t:'In those towns', n:p.town});
   steps.push({t:'Has an email address', n:p.email}, {t:'Not marked Do not email', n:p.dne});
   if(s.skipUpcoming) steps.push({t:'No job coming up', n:p.upcoming});
-  if(!s.blacklisted) steps.push({t:'Not blacklisted', n:p.bl});
+  steps.push({t:'Not blacklisted', n:p.bl});
   if(s.onlyNew) steps.push({t:'Not sent to Mailchimp before', n:p.sent});
   var top = Math.max(p.all, 1);
   var box = document.getElementById('mk-funnel');
@@ -738,8 +736,7 @@ function mkUpcoming(on){ _mkSet.skipUpcoming = on; _mkChanged(); }
 
 // ── Saved lists ──────────────────────────────────────────────────────────────
 // What a saved list keeps. A preset like "Last year" is kept as the preset, so it
-// still means the last twelve months whenever it is opened. Blacklisted people are
-// never saved in: that always goes through the red warning.
+// still means the last twelve months whenever it is opened.
 function _mkSnapshot(){
   var s = _mkSet;
   return {preset:s.preset, months:s.preset ? null : s.months, mode:s.mode, winback:s.winback,
@@ -803,19 +800,6 @@ function mkQuick(which){
   _mkPaintAll(); mkRecount();
 }
 
-// Turning on "Export blacklisted people" asks first. Turning it off doesn't.
-function mkBlacklisted(box){
-  if(!box.checked){ _mkSet.blacklisted = false; _mkChanged(); return; }
-  box.checked = false;
-  openM('mk-bl-modal');
-}
-function mkBlacklistedAnswer(yes){
-  closeM('mk-bl-modal');
-  if(!yes) return;
-  _mkSet.blacklisted = true;
-  _mkPaintSwitches(); _mkChanged();
-}
-
 // ── Export ───────────────────────────────────────────────────────────────────
 function _mkBatchId(){
   var d = new Date(), p = function(n){ return (n<10?'0':'') + n; };
@@ -861,7 +845,7 @@ async function mkExport(){
       lo: s.lo, hi: s.hi,
       services: MK_SERVICES.filter(function(v){ return s.services[v.k]; }).map(function(v){ return v.k; }),
       towns: s.towns, skipUpcoming: s.skipUpcoming,
-      onlyNew: s.onlyNew, blacklisted: s.blacklisted
+      onlyNew: s.onlyNew
     },
     fields: fields,
     people: res.people.length,
@@ -1013,7 +997,7 @@ async function mkMcSend(){
       lo: s.lo, hi: s.hi,
       services: MK_SERVICES.filter(function(v){ return s.services[v.k]; }).map(function(v){ return v.k; }),
       towns: s.towns, skipUpcoming: s.skipUpcoming,
-      onlyNew: s.onlyNew, blacklisted: s.blacklisted,
+      onlyNew: s.onlyNew,
       mailchimp: {audience: audName, tag: tag}
     },
     fields: ['email', 'name'], people: n, for_mailchimp: true

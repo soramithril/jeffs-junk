@@ -5,7 +5,7 @@
 // They are written ONLY here, through patchJob, and are deliberately left out of
 // jobToDb: saving a quote in the booking form can never wipe them.
 //
-// Five places show it, all big on purpose (Jake: "big and clear so it's easily
+// Four places show it, all big on purpose (Jake: "big and clear so it's easily
 // noticeable"):
 //   - the Junk Quotes page (#jq-root): the year's tally and every quote, by outcome;
 //   - the dashboard's Needs you card: ONLY quotes visited in the last QF_FRESH_DAYS
@@ -13,7 +13,6 @@
 //     two-month-old quote is not a call anyone will make). renderNeedsYou in app.js
 //     reads them from qfFreshQuotes();
 //   - the Morning Brief (app-brief.js), one reminder line linking to the Junk Quotes page;
-//   - the 1 pm nudge card, once a day, for whatever is still due by then;
 //   - the box at the top of a quote's Job details (#det-quote-box).
 //
 // "Due" (Kelly, 2026-10-16: remind us about quotes that are neither booked nor
@@ -29,7 +28,6 @@
 var QF_START = '2026-01-01';   // the tally counts this year's quotes
 var QF_FRESH_DAYS = 14;        // how far back the dashboard looks
 var QF_SNOOZE_DAYS = 3;        // "Followed up" brings the quote back after this many days
-var QF_NUDGE_HOUR = 13;        // the afternoon nudge card, local time
 var QF_COLS = 'job_id,name,status,date,junk_date,price,address,city,quote_outcome,quote_job_id,quote_note,quote_followed_up_at,quote_bins,quote_bins_max,quote_crew,quote_hours';
 var _qfFresh = [];             // the dashboard's quote rows, filled by refreshQuoteNeedsYou
 var _qfTab = 'open';           // Junk Quotes page: which outcome is listed
@@ -71,7 +69,7 @@ async function _qfQuery(since){
   return (r.data || []).filter(function(q){ return _qfDay(q) >= since; });
 }
 
-// ── The due ones: Needs you, the morning brief and the 1 pm nudge all read this ──
+// ── The due ones: Needs you and the morning brief both read this ──
 async function qfDueQuotes(){
   var today = todayStr();
   var d = new Date(today + 'T12:00:00'); d.setDate(d.getDate() - QF_FRESH_DAYS);
@@ -82,7 +80,6 @@ async function qfDueQuotes(){
 async function refreshQuoteNeedsYou(){
   _qfFresh = await qfDueQuotes();
   renderNeedsYou();
-  if(document.getElementById('qf-nudge')) _qfNudgePaint();
 }
 function qfFreshQuotes(){ return _qfFresh; }
 
@@ -100,65 +97,6 @@ function qfNeedsYouRowHtml(q){
     + '</div>'
     + '<div id="qf-card-' + q.job_id + '"></div>'
   + '</div>';
-}
-
-// ── The 1 pm nudge ──
-// Once a day per browser, from QF_NUDGE_HOUR on, a card in the corner for the quotes
-// still due. Never over the booking form or the morning brief: it waits a minute and
-// asks again. Silent on purpose — sounds are for things a person just did.
-function _qfNudgeTick(){
-  if(!currentUser) return;
-  if(new Date().getHours() < QF_NUDGE_HOUR) return;
-  var today = todayStr();
-  if(localStorage.getItem('jjQuoteNudgeDay') === today) return;
-  if(document.getElementById('job-modal').classList.contains('open')) return;
-  if(document.getElementById('morning-brief-modal').classList.contains('open')) return;
-  localStorage.setItem('jjQuoteNudgeDay', today);   // checked = done for today, due or not
-  refreshQuoteNeedsYou().then(function(){ if(_qfFresh.length) _qfNudgePaint(); });
-}
-setInterval(_qfNudgeTick, 60000);
-
-var QF_NUDGE_ROWS = 3;   // more than this and it points at the Junk Quotes page instead
-function _qfNudgePaint(){
-  var el = document.getElementById('qf-nudge');
-  if(!_qfFresh.length){
-    if(!el) return;
-    el.innerHTML = '<div style="font-size:17px;font-weight:800;color:#15803d">All answered ✓</div>';
-    setTimeout(qfNudgeClose, 2500);
-    return;
-  }
-  if(!el){
-    el = document.createElement('div');
-    el.id = 'qf-nudge';
-    el.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:450;width:min(460px,calc(100vw - 32px));max-height:75vh;overflow-y:auto;'
-      + 'background:var(--surface);border:2px solid #f59e0b;border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.22);padding:16px 18px;'
-      + 'animation:jjPop 520ms cubic-bezier(.34,1.56,.64,1) both';
-    document.body.appendChild(el);
-  }
-  var n = _qfFresh.length;
-  var rows = _qfFresh.slice(0, QF_NUDGE_ROWS).map(function(q){
-    return '<div style="border-top:1px solid var(--border);padding-top:12px;margin-top:12px">'
-      + '<div style="cursor:pointer" onclick="openDetail(\'' + q.job_id + '\')">'
-        + '<div style="font-size:16px;font-weight:800">Did ' + escHtml(q.name || ('quote ' + q.job_id)) + ' book?</div>'
-        + '<div style="font-size:13px;color:var(--muted)">' + _qfMeta(q, todayStr()) + '</div>'
-        + _qfChased(q)
-      + '</div>'
-      + '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">' + _qfButtons(q.job_id, 'nudge', false) + '</div>'
-      + '<div id="qf-nudge-' + q.job_id + '"></div>'
-    + '</div>';
-  }).join('');
-  var more = n > QF_NUDGE_ROWS
-    ? '<button onclick="qfNudgeClose();go(\'junkquotes\')" style="margin-top:12px;background:none;border:none;padding:0;font-family:inherit;font-size:14px;font-weight:800;color:#b45309;text-decoration:underline;cursor:pointer">+ ' + (n - QF_NUDGE_ROWS) + ' more on the Junk Quotes page</button>'
-    : '';
-  el.innerHTML = '<div style="display:flex;align-items:flex-start;gap:10px">'
-      + '<div style="flex:1;font-size:18px;font-weight:900;color:#b45309">📞 ' + n + (n === 1 ? ' quote is' : ' quotes are') + ' still waiting on an answer</div>'
-      + '<button onclick="qfNudgeClose()" title="Later" style="flex:none;font-family:inherit;font-size:14px;font-weight:700;padding:6px 12px;border-radius:9px;border:1.5px solid var(--border);background:var(--surface);color:var(--muted);cursor:pointer">Later</button>'
-    + '</div>'
-    + rows + more;
-}
-function qfNudgeClose(){
-  var el = document.getElementById('qf-nudge');
-  if(el) el.remove();
 }
 
 // ── The Junk Quotes page ──
