@@ -11091,14 +11091,14 @@ async function printJobPhotos(jobId){
   var imgs = photos.map(function(url){
     return '<div class="ph"><img src="' + _cloudinaryDeliveryUrl(url, {width:1600}) + '"></div>';
   }).join('');
-  w.document.write('<!DOCTYPE html><html><head><title>Job ' + j.id + ' — Photos</title><style>'
+  w.document.write('<!DOCTYPE html><html><head><title>' + escHtml(name || 'Job') + ' — Photos</title><style>'
     + 'body{font-family:Arial,sans-serif;margin:0.4in;color:#000}'
     + '.hdr{font-size:14px;border-bottom:2px solid #000;padding-bottom:8px;margin-bottom:12px}'
     + '.hdr b{font-size:16px}'
     + '.ph{text-align:center;margin-bottom:12px;page-break-inside:avoid}'
     + '.ph img{max-width:100%;max-height:4.4in}'
     + '</style></head><body>'
-    + '<div class="hdr"><b>Job ' + j.id + '</b> — ' + escHtml(name) + (addr ? ' — ' + escHtml(addr) : '') + (when ? ' — ' + fd(when) : '') + ' — ' + photos.length + ' photo' + (photos.length === 1 ? '' : 's') + '</div>'
+    + '<div class="hdr"><b>' + escHtml(name) + '</b>' + (addr ? ' — ' + escHtml(addr) : '') + (when ? ' — ' + fd(when) : '') + ' — ' + photos.length + ' photo' + (photos.length === 1 ? '' : 's') + '</div>'
     + imgs
     + '<script>window.onload=function(){window.print();};<\/script>'
     + '</body></html>');
