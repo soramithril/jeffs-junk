@@ -513,9 +513,10 @@ function _mkPaintBar(res){
     + '<div class="mk-seg mk-dest" role="group" aria-label="Where the file is going">'
       + '<button type="button" class="' + (s.forMailchimp?'on':'') + '" onclick="mkDest(true)" title="Marks everyone in it as sent">Going to Mailchimp</button>'
       + '<button type="button" class="' + (!s.forMailchimp?'on':'') + '" onclick="mkDest(false)" title="Logged, but nobody is marked as sent">Records copy</button></div>'
-    + '<button type="button" class="mk-go" id="mk-go"' + (ready?'':' disabled') + ' onclick="mkExport()">'
+    + '<button type="button" class="mk-go' + (ready && s.forMailchimp ? ' mk-go-alt' : '') + '" id="mk-go"' + (ready?'':' disabled') + ' onclick="mkExport()">'
       + '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>'
-      + (ready ? 'Download CSV' : why) + '</button>';
+      + (!ready ? why : s.forMailchimp ? 'Download file instead' : 'Download CSV') + '</button>'
+    + (ready && s.forMailchimp ? '<button type="button" class="mk-mc-send" onclick="mkMcOpen()">' + _mkGuy('envelope-run', 34) + 'Send to Mailchimp</button>' : '');
 }
 
 function _mkPaintPeople(res){
@@ -547,6 +548,7 @@ function _mkFilterWords(f){
   if(f.services && f.services.length < MK_SERVICES.length) bits.push(MK_SERVICES.filter(function(v){ return f.services.indexOf(v.k) !== -1; }).map(function(v){ return v.one; }).join(', ') + ' customers');
   if(f.towns && f.towns.length) bits.push(f.towns.length > 4 ? f.towns.length + ' towns' : f.towns.join(', '));
   if(f.skipUpcoming) bits.push('no job coming up');
+  if(f.mailchimp) bits.push('sent to Mailchimp, tagged "' + f.mailchimp.tag + '"');
   if(f.onlyNew) bits.push('new people only');
   if(f.blacklisted) bits.push('blacklisted included');
   return bits.join(' · ');
@@ -909,4 +911,163 @@ async function mkWhoWasIn(i){
   var rows = [['Customer #', 'Name', 'Email Address']];
   all.forEach(function(e){ rows.push([e.cid, byCid[e.cid] ? byCid[e.cid].name : '(customer since removed)', e.email]); });
   downloadCsv(rows, 'export-' + run.batch + '-who.csv');
+}
+
+
+// ── Send to Mailchimp ────────────────────────────────────────────────────────
+// Adds the list to a Mailchimp audience with a tag, through the mailchimp-send edge
+// function (it holds the Mailchimp key). Nobody is emailed: Sam sends the campaign in
+// Mailchimp, to the tag. People already in Mailchimp are left as they are and only tagged.
+var MK_MC_CHUNK = 500;
+var _mkMc = null;
+
+async function _mkMcCall(body){
+  var r = await db.functions.invoke('mailchimp-send', {body: body});
+  if(r.error){
+    var detail = r.error.context && r.error.context.json ? await r.error.context.json() : null;
+    throw new Error(detail && detail.error ? detail.error : r.error.message);
+  }
+  if(r.data.error) throw new Error(r.data.error);
+  return r.data;
+}
+
+function _mkMcShow(html){
+  var ov = document.getElementById('mk-mc');
+  if(!ov){
+    ov = document.createElement('div');
+    ov.id = 'mk-mc'; ov.className = 'mk-mc-ov';
+    ov.onclick = function(e){ if(e.target === ov && !(_mkMc && _mkMc.busy)) mkMcClose(); };
+    document.body.appendChild(ov);
+  }
+  ov.innerHTML = '<div class="mk-mc-card">' + html + '</div>';
+}
+function mkMcClose(){ var ov = document.getElementById('mk-mc'); if(ov) ov.remove(); _mkMc = null; }
+
+function _mkMcHead(guy, small, title, line){
+  return '<div class="mk-mc-head">' + _mkGuy(guy, 120) + '<small>' + small + '</small><h3>' + title + '</h3><p>' + line + '</p></div>';
+}
+
+function _mkMcTag(){
+  var d = new Date(), mon = d.toLocaleString('en-CA', {month:'short'});
+  return (_mkSet.list === 'Custom' ? 'Marketing' : _mkSet.list) + ' ' + mon + ' ' + d.getFullYear();
+}
+
+async function mkMcOpen(){
+  var n = _mk.result.people.length;
+  _mkMc = {people:_mk.result.people.slice(), busy:false};
+  _mkMcShow(_mkMcHead('envelope-wave', 'Send to Mailchimp', 'Checking Mailchimp…', 'Getting your audiences.'));
+  var got;
+  try { got = await _mkMcCall({mode:'audiences'}); }
+  catch(e){
+    if(e.message === 'not_configured'){
+      _mkMcShow(_mkMcHead('envelope-list', 'Send to Mailchimp', 'Mailchimp isn\'t connected yet', 'It needs a Mailchimp key, set up once by Jake.')
+        + '<div class="mk-mc-body"><ol class="mk-mc-steps"><li>In Mailchimp: profile picture → <b>Profile</b> → <b>Extras</b> → <b>API keys</b> → <b>Create a key</b>.</li>'
+        + '<li>In Supabase: <b>Edge Functions</b> → <b>Secrets</b> → add <b>MAILCHIMP_API_KEY</b> with that key.</li></ol>'
+        + '<p class="mk-note">Until then, Download file instead works as before.</p></div>'
+        + '<div class="mk-mc-foot"><button type="button" class="mk-mc-cancel" onclick="mkMcClose()">Close</button></div>');
+      return;
+    }
+    _mkMcShow(_mkMcHead('envelope-list', 'Send to Mailchimp', 'Couldn\'t reach Mailchimp', escHtml(e.message))
+      + '<div class="mk-mc-foot"><button type="button" class="mk-mc-cancel" onclick="mkMcClose()">Close</button></div>');
+    return;
+  }
+  var last = localStorage.getItem('mkMcAudience');
+  var opts = got.audiences.map(function(a){
+    return '<option value="' + escHtml(a.id) + '"' + (a.id === last ? ' selected' : '') + '>' + escHtml(a.name) + ' (' + a.members.toLocaleString() + ' people)</option>';
+  }).join('');
+  _mkMcShow(_mkMcHead('envelope-list', 'Send to Mailchimp', n.toLocaleString() + ' people, ready to go', 'They go into your Mailchimp audience with a tag. Nobody gets an email yet.')
+    + '<div class="mk-mc-body">'
+      + '<div class="mk-mc-row"><label for="mk-mc-aud">Mailchimp audience</label><select id="mk-mc-aud">' + opts + '</select></div>'
+      + '<div class="mk-mc-row"><label for="mk-mc-tag">Tag them as</label><input id="mk-mc-tag" maxlength="100" value="' + escHtml(_mkMcTag()) + '">'
+        + '<div class="mk-mc-tagnote">In Mailchimp, send your campaign to this tag.</div></div>'
+      + '<div class="mk-mc-safe"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 2 4 6v6c0 5 3.5 8.5 8 10 4.5-1.5 8-5 8-10V6z"/><path d="m9 12 2 2 4-4"/></svg>'
+        + '<span><b>No emails are sent from here.</b> People already in Mailchimp keep their details and only get the tag. Anyone who unsubscribed stays unsubscribed.</span></div>'
+    + '</div>'
+    + '<div class="mk-mc-foot"><button type="button" class="mk-mc-cancel" onclick="mkMcClose()">Cancel</button>'
+      + '<button type="button" class="mk-mc-go" onclick="mkMcSend()">Add ' + n.toLocaleString() + ' to Mailchimp</button></div>');
+}
+
+function _mkMcPaintProgress(done, n, tag){
+  var pct = Math.round(done / n * 100);
+  _mkMcShow(_mkMcHead('envelope-wave', 'Send to Mailchimp', 'Delivering your list…', 'Tagging everyone as “' + escHtml(tag) + '”.')
+    + '<div class="mk-mc-body"><div class="mk-mc-track" style="--p:' + pct + '"><div class="mk-mc-road"></div><div class="mk-mc-box">MAIL<br>CHIMP</div>' + _mkGuy('envelope-run', 96) + '</div>'
+      + '<div class="mk-mc-bar"><i style="width:' + pct + '%"></i></div>'
+      + '<div class="mk-mc-prog"><span>' + done.toLocaleString() + ' of ' + n.toLocaleString() + ' added</span><span>' + pct + '%</span></div></div>');
+}
+
+async function mkMcSend(){
+  var aud = document.getElementById('mk-mc-aud'), tag = document.getElementById('mk-mc-tag').value.trim();
+  if(!tag){ toast('Give the tag a name', 'error'); return; }
+  var audName = aud.options[aud.selectedIndex].text.replace(/ \([\d,]+ people\)$/, '');
+  localStorage.setItem('mkMcAudience', aud.value);
+  var s = _mkSet, people = _mkMc.people, n = people.length;
+  _mkMc.busy = true;
+  _mkMcPaintProgress(0, n, tag);
+  // Logged first, sent second: nothing goes to Mailchimp that the history doesn't know about.
+  var run = {
+    batch: _mkBatchId(), made_by: currentUser.displayName, list: s.list,
+    filters: {
+      months: s.months ? _mkRuns(s.months) : null,
+      winback: s.winback, winbackBefore: s.winback ? _mkWinbackCutoff() : null,
+      types: MK_TYPES.filter(function(t){ return s.types[t.k]; }).map(function(t){ return t.k; }),
+      lo: s.lo, hi: s.hi,
+      services: MK_SERVICES.filter(function(v){ return s.services[v.k]; }).map(function(v){ return v.k; }),
+      towns: s.towns, skipUpcoming: s.skipUpcoming,
+      onlyNew: s.onlyNew, blacklisted: s.blacklisted,
+      mailchimp: {audience: audName, tag: tag}
+    },
+    fields: ['email', 'name'], people: n, for_mailchimp: true
+  };
+  var r = await db.rpc('record_marketing_export', {p_run: run, p_people: people.map(function(p){ return {cid:p.c.cid, email:p.email}; })});
+  if(r.error){ _mkMc.busy = false; _mkMcFail('Nothing was sent: it could not be logged (' + r.error.message + ').'); return; }
+  var tot = {added:0, existing:0, failed:[]};
+  for(var i = 0; i < n; i += MK_MC_CHUNK){
+    var chunk = people.slice(i, i + MK_MC_CHUNK).map(function(p){ return {email:p.email, name:p.c.name}; });
+    try {
+      var got = await _mkMcCall({mode:'add', audience:aud.value, tag:tag, people:chunk});
+      tot.added += got.added; tot.existing += got.existing; tot.failed = tot.failed.concat(got.failed);
+    } catch(e){
+      _mkMc.busy = false;
+      _mkMcFail('Stopped after ' + i.toLocaleString() + ' of ' + n.toLocaleString() + ': ' + e.message + '. The ones before that are in Mailchimp with the tag; sending again is safe.');
+      return;
+    }
+    _mkMcPaintProgress(Math.min(i + MK_MC_CHUNK, n), n, tag);
+  }
+  _mkMc.busy = false;
+  var today = todayStr();
+  people.forEach(function(p){ _mk.sent[p.c.cid] = today; });
+  _mkMcDone(tot, n, tag);
+  _mk.runs = await _mkLoadRuns();
+  _mkPaintHistory();
+  var top = document.querySelector('#mk-history tbody tr');
+  if(top) top.classList.add('mk-fresh');
+  await mkRecount();
+}
+
+function _mkMcFail(msg){
+  _mkMcShow(_mkMcHead('envelope-list', 'Send to Mailchimp', 'That didn\'t finish', escHtml(msg))
+    + '<div class="mk-mc-foot"><button type="button" class="mk-mc-cancel" onclick="mkMcClose()">Close</button></div>');
+}
+
+function _mkMcDone(tot, n, tag){
+  var bad = tot.failed.length;
+  var confetti = '';
+  for(var i = 0; i < 36; i++) confetti += '<i style="left:' + (i * 29 % 100) + '%;background:' + ['#16a34a','#f97316','#facc15','#86efac'][i % 4] + ';animation-delay:' + (i % 9) * 0.08 + 's"></i>';
+  _mkMcShow('<div class="mk-mc-body mk-mc-donebox"><div class="mk-mc-confetti">' + confetti + '</div>'
+      + '<div class="mk-mc-done">' + _mkGuy('envelope-list', 150) + '<h4>' + (n - bad).toLocaleString() + ' are in Mailchimp</h4>'
+      + '<div class="mk-mc-split"><div><b>' + tot.added.toLocaleString() + '</b><span>new to Mailchimp</span></div>'
+        + '<div class="o"><b>' + tot.existing.toLocaleString() + '</b><span>already there, just tagged</span></div>'
+        + '<div class="g"><b>' + bad.toLocaleString() + '</b><span>Mailchimp turned away</span></div></div>'
+      + '<span class="mk-mc-tagpill">🏷 ' + escHtml(tag) + '</span>'
+      + (bad ? '<button type="button" class="mk-chip" onclick="mkMcFailedFile()">Download the ' + bad + ' turned away</button>' : '')
+      + '<p class="mk-note">Saved in the history below, like a download.</p></div></div>'
+    + '<div class="mk-mc-foot"><button type="button" class="mk-mc-cancel" onclick="mkMcClose()">Close</button>'
+      + '<a class="mk-mc-go" href="https://admin.mailchimp.com/audience/" target="_blank" rel="noopener">Open in Mailchimp →</a></div>');
+  _mkMc.failed = tot.failed;
+}
+
+function mkMcFailedFile(){
+  var rows = [['Email Address', 'Why Mailchimp turned it away']];
+  _mkMc.failed.forEach(function(f){ rows.push([f.email, f.error]); });
+  downloadCsv(rows, 'mailchimp-turned-away-' + todayStr() + '.csv');
 }
