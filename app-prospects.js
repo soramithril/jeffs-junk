@@ -1647,7 +1647,7 @@
   // Save can simply be pressed again without counting the call twice. extra.recorded says
   // the record is already changed, so the strip stops offering an Undo it can't keep.
   async function logOutcome(src, id, out, extra){
-    if(src === 'l') return JJPermitLeads.outcome(+id, out);
+    if(src === 'l') return JJPermitLeads.outcome(+id, out, false, (extra || {}).back);
     var q = QUICK[out];
     if(!q) throw new Error('Unknown call outcome: ' + out);
     extra = extra || {};
@@ -1812,6 +1812,31 @@
     // same four outcomes, without this page around them.
     async phoneRows(){ return (await load()) ? todayRows(true) : null; },
     phoneLog: logOutcome,
+    // The phone's Visit and Call pages (Jake, 2026-12-17): every business still worth a
+    // visit, and every open permit, from what phoneRows just loaded. Called today = gone.
+    phoneAll(){
+      var t = today();
+      var biz = S.rows.filter(function(p){
+        var st = p.stage || 'new';
+        if(p.self_hauls || st === 'won' || st === 'lost') return false;
+        if(p.next_action_date && p.next_action_date > t) return false;       // set aside for a later day
+        return !calledOn(S.visits[p.id]);
+      }).map(function(p){
+        var due = !!(p.next_action_date && p.next_action_date <= t), lv = lastVisit(p.id);
+        return Object.assign(prospectRow(p, due), { town: p.city || 'No town', due: due, rank: priRank(p),
+          mins: minutesFor(p.city), last: lv ? { on: lv.visited_on, outcome: lv.outcome || '', note: lv.notes || '' } : null,
+          why: p.why_them || '', price: priceFor(p.city) });
+      });
+      var permits = leads().filter(function(x){
+        var i = JJPermitLeads.callInfo(x);
+        return i.open && !i.waiting && !calledOn(S.leadVisits[x.id]);
+      }).map(function(x){
+        var i = JJPermitLeads.callInfo(x);
+        return Object.assign(leadRow(x), { town: x.town, due: i.pot === 'due', past: i.past, hot: i.hot,
+          seen: x.first_seen, issued: x.issued_on, opener: JJPermitLeads.opener(x), mins: minutesFor(x.town) });
+      });
+      return { biz: biz, permits: permits };
+    },
     phoneDone(){ return { done: calledToday().length, goal: TODAY_SIZE }; },   // the same count as the ring
     // The number beside Prospects in the menu: follow-ups whose day has come.
     async badge(){

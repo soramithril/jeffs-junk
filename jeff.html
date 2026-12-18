@@ -194,6 +194,23 @@ a,button,.acts>*,.btns>*,.stopx a,.side,.chipx,#tabs div,.quiet,.vrow,.door,.cal
 a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:active,#tabs div:active,.quiet:active,.vrow:active,.calgr b:active,.calft span:active{transform:scale(.94);filter:brightness(.94)}
 .door:active{transform:scale(.985)}
 @media (prefers-reduced-motion: reduce) and (pointer: coarse){.guy img,.large::before,.guy em,.chipx.g,.lbl small,#tabs em,.large .prog i.ok{animation:none}}
+.pmode{display:flex;gap:8px;margin:14px 0 0;position:relative;z-index:1}
+.pmode div{flex:1;text-align:center;padding:10px 6px;border-radius:16px;font-size:16px;font-weight:800;letter-spacing:-.01em;color:rgba(255,255,255,.82);background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.13);position:relative;cursor:pointer}
+.pmode div small{display:block;font-size:11.5px;font-weight:600;letter-spacing:0;opacity:.75;margin-top:1px}
+.pmode div.on{background:#fff;color:#0e3a21;box-shadow:0 8px 18px -8px rgba(0,0,0,.45)}.pmode div.on small{color:#4d6b58}
+.pmode b{position:absolute;top:-9px;right:-4px;background:#ff9f0a;color:#fff;font-size:12px;letter-spacing:0;border-radius:99px;padding:2px 8px;box-shadow:0 0 0 2px #0e3a21}
+.pq{text-align:center;font-size:19px;font-weight:800;letter-spacing:-.02em;margin:4px 16px 0}.pq small{display:block;font-size:13px;font-weight:600;letter-spacing:0;color:#6f7d74;margin-top:2px}
+.tgrid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:0 16px}
+.tgrid div{background:#fff;border-radius:18px;padding:12px 8px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:1px;cursor:pointer;box-shadow:inset 0 1px 0 #fff,0 10px 22px -14px rgba(14,58,33,.4)}
+.tgrid div b{font-size:16px}.tgrid div small{font-size:12px;color:#6f7d74}.tgrid div i{font-style:normal;font-size:10.5px;font-weight:800;color:#0f7a36;text-transform:uppercase;letter-spacing:.06em}
+.tgrid div.on{background:linear-gradient(180deg,#22b85a,#15964a);color:#fff}.tgrid div.on small,.tgrid div.on i{color:rgba(255,255,255,.85)}
+.pnear{align-self:center;font-size:13.5px;font-weight:800;color:#0f7a36;background:#ddf3e4;border-radius:99px;padding:7px 14px;cursor:pointer}
+.pmore{text-align:center;font-weight:700;color:#0f7a36;font-size:14px;padding:4px;cursor:pointer}
+.pgo{position:sticky;bottom:96px;margin:4px 16px 0;text-align:center;padding:15px;border-radius:18px;background:linear-gradient(180deg,#22b85a,#15964a);color:#fff;font-weight:800;font-size:16px;cursor:pointer;z-index:3;box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 12px 24px -8px rgba(21,150,74,.7)}
+.pchg{display:inline-block;margin-top:10px;font-size:13px;font-weight:700;letter-spacing:0;background:rgba(255,255,255,.14);border-radius:99px;padding:6px 14px;position:relative;z-index:1;cursor:pointer}
+.pprice{display:flex;gap:6px;margin-top:6px}.pprice span{flex:1;background:#f2f4f2;border-radius:12px;padding:6px 8px;font-size:10.5px;font-weight:700;color:#6f7d74;text-transform:uppercase;letter-spacing:.04em}
+.pprice b{display:block;font-size:17px;color:#14261b;letter-spacing:-.02em;text-transform:none}.pprice span.ok{background:#ddf3e4;color:#0f7a36}.pprice span.ok b{color:#0f7a36}
+.phint{text-align:center;font-size:12.5px;color:#6f7d74;margin-top:-6px}
 #sheet:empty{display:none}
 #sheet{position:absolute;inset:0;z-index:85;background:rgba(10,18,13,.45);display:flex;align-items:flex-end}
 #sheet .in{width:100%;background:#fff;border-radius:26px 26px 0 0;padding:18px 16px calc(env(safe-area-inset-bottom, 0px) + 18px);display:flex;flex-direction:column;gap:9px}
@@ -292,11 +309,12 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     toast:'', busy:'', fleet:null, fleetErr:false, jobs:null, geo:null, syncedAt:'',
     authChecked:false, authed:false, me:null, crewId:null,
     pros:null, prosErr:false, logFor:null,  // Prospects tab: the round, and the door being logged
+    pall:null, pmode:null, ptowns:savedTowns(), pgo:savedTowns().length>0, pnear:null, pmore:false, logBack:false,  // Visit / Call (2026-12-17)
     qhist:null, qhistErr:false, qhistMore:false, qview:null, tpEdit:false, tpErr:'', tpShow:null  // Quotes tab: my past quote visits, and whether older ones show
   };
   var lastScreen = null;
   // What the trucks on the roads and in the bay last showed, so each only moves for news.
-  var lastTruck = null, roadAt = null, hiddenAt = 0;
+  var lastTruck = null, roadAt = null, hiddenAt = Date.now();
   var toastTimer = null, feedTimer = null, pendingJob = null;
   // Photos that uploaded fine but whose attach-to-job step failed, kept so the
   // retry only has to re-run that last quick step rather than re-shoot everything.
@@ -791,6 +809,13 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     tab:function(arg){ nav(arg); },
     logOpen:function(arg){ state.logFor=findPro(arg); renderSheet(); if(state.logFor) PhoneMotion.sheetIn(); }, logClose:logClose, logPick:logPick,
     retryPros:function(){ showToast('🔄 Trying again…'); loadPros(); },
+    pMode:function(m){ setState({ pmode:m, pmore:false }); },
+    pTown:function(t){ var i=state.ptowns.indexOf(t); if(i>=0) state.ptowns.splice(i,1); else state.ptowns.push(t); saveTowns(); render(); },
+    pGo:function(){ setState({ pgo:true }); document.getElementById('scroll').scrollTop=0; },
+    pChange:function(){ setState({ pgo:false, pmore:false }); },
+    pMore:function(){ setState({ pmore:true }); },
+    pNear:nearMe,
+    logBackOn:function(){ state.logBack=true; renderSheet(); }, logBackOff:function(){ state.logBack=false; renderSheet(); },
     openVisit:function(id){ location.href='quotes.html?from=jeff&back='+state.screen+'&q='+encodeURIComponent(id); },
     openDone:function(id){ PQPhone.openDone(Number(id)); },
     pastOpen:function(id){
@@ -983,40 +1008,138 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     if(!hasProspects()) return;
     return JJProspects.phoneRows().then(function(rows){
       if(rows===null){ setState({ prosErr:true }); return; }
+      state.pall = JJProspects.phoneAll();
+      // New permits in and no towns picked yet today: open on Call, where they are (Jake: new ones matter).
+      if(state.pmode===null) state.pmode = newPermitCount() && !state.ptowns.length ? 'call' : 'visit';
       setState({ pros:rows, prosErr:false });
     });
   }
+  // ── Prospects (Jake, 2026-12-17): two places. Visit = businesses, door to door, by town.
+  //    Call = permits with a number, new ones first. Made to be obvious at a glance.
+  // The towns picked for the day, kept on this phone until the day is over.
+  function savedTowns(){
+    try{ var v = JSON.parse(localStorage.getItem('jjProsTowns')||'null'); return v && v.day===todayISO() ? v.towns : []; }catch(e){ return []; }
+  }
+  function saveTowns(){ try{ localStorage.setItem('jjProsTowns', JSON.stringify({ day:todayISO(), towns:state.ptowns })); }catch(e){} }
+  // Rough middle of each town, only to put the towns in order for "Near me".
+  var TOWN_LL = { 'Barrie':[44.389,-79.690], 'Orillia':[44.608,-79.420], 'Collingwood':[44.500,-80.217], 'Innisfil':[44.300,-79.560],
+    'Midland':[44.750,-79.885], 'Alliston':[44.153,-79.868], 'Wasaga Beach':[44.520,-80.016], 'Bradford':[44.114,-79.566],
+    'Penetanguishene':[44.769,-79.934], 'Oro-Medonte':[44.500,-79.550], 'Angus':[44.318,-79.880], 'Stayner':[44.418,-80.095],
+    'Elmvale':[44.584,-79.866], 'Cookstown':[44.192,-79.700], 'Coldwater':[44.708,-79.643], 'Tiny':[44.740,-80.000],
+    'Anten Mills':[44.470,-79.820], 'Brechin':[44.543,-79.180], 'Midhurst':[44.443,-79.735], 'Ramara':[44.630,-79.250],
+    'Creemore':[44.327,-80.107], 'Springwater':[44.480,-79.780], 'Port Severn':[44.800,-79.720], 'Severn':[44.750,-79.500],
+    'Waubaushene':[44.756,-79.715], 'Tottenham':[44.024,-79.805], 'Thornton':[44.268,-79.725], 'Phelpston':[44.548,-79.860],
+    'Washago':[44.749,-79.334], 'Hillsdale':[44.580,-79.750], 'Gilford':[44.235,-79.550], 'Lefroy':[44.270,-79.560],
+    'Stroud':[44.320,-79.620], 'Beeton':[44.080,-79.780], 'Victoria Harbour':[44.750,-79.770], 'Oro':[44.480,-79.600],
+    'Tay':[44.720,-79.750], 'Port McNicoll':[44.748,-79.810], 'Gravenhurst':[44.920,-79.370] };
+  function kmTo(ll){ return ll && state.pnear ? Math.round(kmFromYardish(state.pnear, ll)) : null; }
+  function kmFromYardish(a, b){
+    var r=Math.PI/180, dLat=(b[0]-a[0])*r, dLng=(b[1]-a[1])*r;
+    var h=Math.sin(dLat/2)*Math.sin(dLat/2)+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dLng/2)*Math.sin(dLng/2);
+    return 6371*2*Math.atan2(Math.sqrt(h), Math.sqrt(1-h));
+  }
+  function nearMe(){
+    if(!navigator.geolocation){ showToast('⚠ This phone can\'t share where it is'); return; }
+    showToast('📍 Finding where you are…');
+    navigator.geolocation.getCurrentPosition(function(pos){
+      setState({ pnear:[pos.coords.latitude, pos.coords.longitude] });
+      showToast('✓ Closest towns first');
+    }, function(e){ showToast('⚠ Couldn\'t get your location: '+e.message); }, { enableHighAccuracy:false, timeout:10000, maximumAge:300000 });
+  }
+  // A permit's number, if it has one.
+  function telOf(r){ return String(r.phone||'').replace(/[^0-9+]/g,''); }
+  function isNewPermit(r){ return r.src==='l' && r.seen && (Date.now() - Date.parse(r.seen)) < 7*86400000; }
+  // Call: permits with a number. Call-backs due, then new (newest first), then hot, then the rest.
+  function callList(){
+    var key = function(r){ return r.due ? 0 : isNewPermit(r) ? 1 : r.past ? 2 : r.hot ? 3 : 4; };
+    return state.pall.permits.filter(function(r){ return telOf(r).length>=7; }).sort(function(a,b){
+      return key(a)-key(b) || String(b.seen||'').localeCompare(String(a.seen||'')) || String(b.issued||'').localeCompare(String(a.issued||''));
+    });
+  }
+  function newPermitCount(){ return state.pall ? callList().filter(isNewPermit).length : 0; }
+  // Visit: businesses in a town, go-backs first, then the best never visited.
+  function visitList(town){
+    return state.pall.biz.filter(function(r){ return r.town===town; }).sort(function(a,b){
+      return (b.due?1:0)-(a.due?1:0) || (a.last?1:0)-(b.last?1:0) || a.rank-b.rank || String(a.name).localeCompare(String(b.name));
+    });
+  }
+  function hangerList(town){ return state.pall.permits.filter(function(r){ return r.town===town && telOf(r).length<7; }); }
+  function townCards(){
+    var by = {};
+    state.pall.biz.forEach(function(r){ var t = by[r.town] = by[r.town] || { town:r.town, n:0, mins:r.mins }; t.n++; });
+    state.pall.permits.forEach(function(r){ if(telOf(r).length<7){ var t = by[r.town] = by[r.town] || { town:r.town, n:0, mins:r.mins }; t.n++; } });
+    var list = Object.keys(by).map(function(k){ var t=by[k]; t.km = kmTo(TOWN_LL[t.town]); return t; });
+    return list.sort(function(a,b){
+      if(state.pnear) return (a.km===null?9999:a.km)-(b.km===null?9999:b.km);
+      return (a.mins===null?9999:a.mins)-(b.mins===null?9999:b.mins) || b.n-a.n;
+    });
+  }
+
+  function doorHTML(r, main){
+    var tel = telOf(r), permit = r.src==='l';
+    // Businesses have only a town on file, so Maps is asked for the business by name in its town.
+    var where = permit ? r.addr : [r.name, r.addr].filter(Boolean).join(', ');
+    var dir = where ? '<a'+(main==='dir'?' class="go"':'')+' href="'+mapsUrl(where)+'" target="_blank" rel="noopener">Directions</a>' : '';
+    var call = tel ? '<a'+(main==='call'?' class="go"':'')+' href="tel:'+esc(tel)+'">Call</a>' : '';
+    var log = '<div class="pa" data-act="logOpen" data-arg="'+r.src+'|'+esc(r.id)+'">Log it</div>';
+    var chip = r.due ? '<span class="chipx o">'+(permit?'Call back':'Go back')+'</span>'
+      : isNewPermit(r) ? '<span class="chipx o">New</span>' : r.past ? '<span class="chipx g">Past customer</span>' : '';
+    var said = r.last && (r.last.note || r.last.outcome) ? '<span class="ask">Last time ('+esc(shortDay(r.last.on))+'): '+esc(r.last.note || r.last.outcome)+'</span>' : '';
+    return '<div class="door'+(r.due||isNewPermit(r)?' due':'')+'" data-key="'+r.src+'|'+esc(r.id)+'">'+
+      '<div class="top">'+guyHTML(permit?'shingles':'shop')+'<div><b>'+esc(r.name)+'</b><span class="sb">'+esc(r.sub)+'</span></div>'+chip+'</div>'+
+      (r.why?'<span class="ask"><b style="font-size:12px;color:#14261b">Why them:</b> '+esc(r.why)+'</span>':'')+
+      (r.opener?'<q>“'+esc(r.opener)+'”</q>':'')+(r.ask?'<span class="ask">Ask for: '+esc(r.ask)+'</span>':'')+said+
+      // The bin price for their town, and how low the rental can go (the dashboard's card shows the same).
+      (r.price && r.price.list ? '<div class="pprice"><span>14 yard<b>$'+r.price.list+'</b></span>'+
+        (r.price.floor ? '<span class="ok">You can go to<b>$'+r.price.floor+'</b></span>' : '<span>Discount<b style="font-size:14px">Hold at list</b></span>')+
+        (r.price.tonne ? '<span>Dump fee<b>$'+r.price.tonne+'/t</b></span>' : '')+'</div>' : '')+
+      '<div class="acts">'+(main==='call' ? call+log : dir+log+call)+'</div></div>';
+  }
   function prospectsHTML(){
-    var body, head = '';
-    if(state.pros===null) body = '<div class="emptyx'+(state.prosErr?' pa" data-act="retryPros">Couldn\'t load the round. Tap to try again.':'">Loading the round…')+'</div>';
-    else if(!state.pros.length) body = '<div class="emptyx allpriced"><img src="'+PhoneMotion.mascot('shop')+'" alt=""><b>Round done</b>Every door on the list is logged.</div>';
-    else {
-      var did = JJProspects.phoneDone();
-      var due = state.pros.filter(function(r){ return r.pill && r.pill[0]==='Follow-up due'; }).length;
-      head = '<small>'+state.pros.length+' door'+(state.pros.length!==1?'s':'')+(due?' · '+due+' follow-up'+(due!==1?'s':'')+' due':'')+' · '+did.done+' logged today</small>'+
-        '<div class="prog">'+Array.apply(null, Array(Math.max(did.goal,1))).map(function(_, i){ return '<i'+(i<did.done?' class="ok"':'')+'></i>'; }).join('')+'</div>';
-      body = state.pros.map(function(r){
-          var tel = String(r.phone||'').replace(/[^0-9+]/g,'');
-          var permit = r.src==='l', isDue = r.pill && r.pill[0]==='Follow-up due';
-          // Businesses are a visit, so Directions is the big button; permits are a call (Jake, 2026-12-17).
-          var dir = r.addr?'<a'+(permit?'':' class="go"')+' href="'+mapsUrl(r.addr)+'" target="_blank" rel="noopener">Directions</a>':'';
-          var call = tel?'<a'+(permit?' class="go"':'')+' href="tel:'+esc(tel)+'">Call</a>':'';
-          var log = '<div class="pa" data-act="logOpen" data-arg="'+r.src+'|'+esc(r.id)+'">Log it</div>';
-          return '<div class="door'+(isDue?' due':'')+'" data-key="'+r.src+'|'+esc(r.id)+'">'+
-            '<div class="top">'+guyHTML(permit?'shingles':'shop')+'<div>'+
-              '<b>'+esc(r.name)+'</b><span class="sb">'+esc(r.sub)+'</span></div>'+
-              (r.pill?'<span class="chipx'+(isDue?' o':'')+'">'+esc(r.pill[0])+'</span>':'<span class="chipx">'+(permit?'Permit':'Business')+'</span>')+'</div>'+
-            (r.opener?'<q>“'+esc(r.opener)+'”</q>':'')+
-            (r.ask?'<span class="ask">Ask for: '+esc(r.ask)+'</span>':'')+
-            '<div class="acts">'+(permit ? call+log+dir : dir+log+call)+'</div></div>';
-        }).join('');
+    var nNew = newPermitCount();
+    var two = '<div class="pmode">'+
+      '<div class="pa'+(state.pmode==='visit'?' on':'')+'" data-act="pMode" data-arg="visit">Visit<small>businesses</small></div>'+
+      '<div class="pa'+(state.pmode==='call'?' on':'')+'" data-act="pMode" data-arg="call">Call<small>permits</small>'+(nNew?'<b>'+nNew+' new</b>':'')+'</div></div>';
+    var head = '<div class="large">Prospects'+two+'</div>', body;
+    if(state.pall===null){
+      body = '<div class="emptyx'+(state.prosErr?' pa" data-act="retryPros">Couldn\'t load prospects. Tap to try again.':'">Loading…')+'</div>';
+    } else if(state.pmode==='call'){
+      var list = callList(), show = state.pmore ? list : list.slice(0, 15);
+      var nDue = list.filter(function(r){ return r.due; }).length;
+      body = !list.length ? '<div class="emptyx allpriced"><img src="'+PhoneMotion.mascot('couch')+'" alt=""><b>All called</b>No permits with a number left to call.</div>'
+        : '<div class="pq">'+(nNew ? nNew+' new permit'+(nNew!==1?'s':'')+' came in' : nDue ? nDue+' to call back today' : list.length+' permits to call')+
+            '<small>'+(nNew ? 'Call these first, while the job is fresh.' : 'Tap Call, then Log it to say how it went.')+'</small></div>'+
+          show.map(function(r){ return doorHTML(r, 'call'); }).join('')+
+          (list.length>show.length ? '<div class="pmore pa" data-act="pMore">Show all '+list.length+'</div>' : '');
+    } else if(!state.pgo || !state.ptowns.length){
+      var ts = townCards(), picked = state.ptowns, showT = state.pmore ? ts : ts.slice(0, 10);
+      var n = ts.filter(function(t){ return picked.indexOf(t.town)>=0; }).reduce(function(a,t){ return a+t.n; }, 0);
+      body = '<div class="pq">Where are you going today?<small>Tap the towns, then Go.</small></div>'+
+        '<div class="pnear pa" data-act="pNear">'+(state.pnear?'Closest to you first ✓':'📍 Near me')+'</div>'+
+        '<div class="tgrid">'+showT.map(function(t, i){
+          var on = picked.indexOf(t.town)>=0;
+          return '<div class="pa'+(on?' on':'')+'" data-act="pTown" data-arg="'+esc(t.town)+'">'+(i===0?'<i>Closest</i>':'')+'<b>'+esc(t.town)+'</b><small>'+t.n+' place'+(t.n!==1?'s':'')+
+            (t.km!==null ? ' · '+t.km+' km' : t.mins!==null ? ' · '+t.mins+' min' : '')+'</small></div>';
+        }).join('')+'</div>'+
+        (ts.length>showT.length ? '<div class="pmore pa" data-act="pMore">Show all '+ts.length+' towns</div>' : '')+
+        (picked.length ? '<div class="pgo pa" data-act="pGo">Go · '+n+' place'+(n!==1?'s':'')+' in '+esc(picked.join(', '))+'</div>' : '');
+    } else {
+      body = state.ptowns.map(function(town){
+        var v = visitList(town), h = hangerList(town);
+        return '<div class="lbl">'+esc(town)+'<small>'+(v.length+h.length)+'</small></div>'+
+          (v.length ? v.map(function(r){ return doorHTML(r, 'dir'); }).join('') : '<div class="emptyx">No businesses left to visit here.</div>')+
+          (h.length ? '<div class="lbl">Permits, no number<small>'+h.length+'</small></div><div class="phint">Leave a door hanger when you\'re close.</div>'+
+            h.map(function(r){ return doorHTML(r, 'dir'); }).join('') : '');
+      }).join('');
+      head = '<div class="large">Prospects'+two+'<div class="pchg pa" data-act="pChange">'+esc(state.ptowns.join(', '))+' · Change</div></div>';
     }
-    return '<div class="hx screenpad" style="padding:0;gap:11px"><div class="large">Prospects'+head+'</div>'+body+'</div>';
+    return '<div class="hx screenpad" style="padding:0;gap:11px">'+head+body+'</div>';
   }
   function guyHTML(name, arrow, size){ return '<span class="guy'+(size?' '+size:'')+'"><img src="'+PhoneMotion.mascot(name)+'" alt="">'+(arrow?'<em>'+arrow+'</em>':'')+'</span>'; }
   function findPro(arg){
     var bits=String(arg).split('|');
-    return (state.pros||[]).filter(function(r){ return r.src===bits[0] && String(r.id)===bits[1]; })[0] || null;
+    var all = state.pall ? state.pall.biz.concat(state.pall.permits) : [];
+    return all.concat(state.pros||[]).filter(function(r){ return r.src===bits[0] && String(r.id)===bits[1]; })[0] || null;
   }
   // A past quote visit, read-only (Jake, 2026-12-15): what was put in, without opening
   // the answer steps again. "Change the answers" opens them for a real change.
@@ -1150,19 +1273,28 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     if(state.qview){ el.innerHTML=pastQuoteHTML(state.qview); return; }
     if(!r){ el.innerHTML=''; return; }
     var o=function(key,label,cls){ return '<div class="o pa'+(cls?' '+cls:'')+'" data-act="logPick" data-arg="'+key+'">'+label+'</div>'; };
-    el.innerHTML='<div class="in"><h3>'+esc(r.name)+'</h3><p>How did it go? This goes in the same log as the dashboard.</p>'+
-      o('booked','Booked a bin','go')+o('callback','Come back in a week')+o('noanswer','Nobody in · try tomorrow')+o('no','Not interested')+
+    var permit = r.src==='l', noNum = permit && telOf(r).length<7;
+    if(state.logBack){
+      el.innerHTML='<div class="in"><h3>When should it come back?</h3><p>'+esc(r.name)+' comes back to the top of the list that day.</p>'+
+        o('callback|1','Tomorrow')+o('callback|7','Next week','go')+o('callback|14','In 2 weeks')+o('callback|30','In a month')+o('callback|90','In 3 months')+
+        '<div class="o x pa" data-act="logBackOff">Back</div></div>';
+      return;
+    }
+    el.innerHTML='<div class="in"><h3>'+esc(r.name)+'</h3><p>How did it go?</p>'+
+      o('booked','Booked a bin','go')+'<div class="o pa" data-act="logBackOn">Come back another day…</div>'+
+      (noNum ? o('hanger','Left a door hanger') : o('noanswer', permit ? 'No answer · try tomorrow' : 'Nobody in · try tomorrow'))+o('no','Not interested')+
       '<div class="o x pa" data-act="logClose">Cancel</div></div>';
   }
-  async function logClose(){ state.logFor=null; await PhoneMotion.sheetOut(); renderSheet(); }
-  var STAMP = { booked:['Booked','#0f7a36'], callback:['Next week','#a85f00'], noanswer:['Tomorrow','#0a6fd8'], no:['No thanks','#66716b'] };
-  async function logPick(out){
+  async function logClose(){ state.logFor=null; state.logBack=false; await PhoneMotion.sheetOut(); renderSheet(); }
+  var STAMP = { booked:['Booked','#0f7a36'], callback:['Comes back','#a85f00'], noanswer:['Tomorrow','#0a6fd8'], no:['No thanks','#66716b'], hanger:['Hanger left','#0a6fd8'] };
+  async function logPick(arg){
     var r=state.logFor; if(!r) return;
-    state.logFor=null;
+    var bits = String(arg).split('|'), out = bits[0], back = bits[1] ? Number(bits[1]) : undefined;
+    state.logFor=null; state.logBack=false;
     PhoneMotion.hold();
     var was = null, ok = false;
     try {
-      var saved = JJProspects.phoneLog(r.src, r.id, out);
+      var saved = JJProspects.phoneLog(r.src, r.id, out, back ? { back:back } : undefined);
       await PhoneMotion.sheetOut();
       renderSheet();
       setBusy('Saving…','');
@@ -1174,7 +1306,8 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
         var said = state.toast;
         if(out==='booked'){ await PhoneMotion.booked(r.name); showToast(said); }
         was = await PhoneMotion.stampOff(document.querySelector('.door[data-key="'+r.src+'|'+r.id+'"]'), STAMP[out][0], STAMP[out][1]);
-        state.pros = state.pros.filter(function(x){ return x!==r; });
+        state.pros = (state.pros||[]).filter(function(x){ return x.src!==r.src || x.id!==r.id; });
+        if(state.pall) state.pall = { biz:state.pall.biz.filter(function(x){ return x!==r; }), permits:state.pall.permits.filter(function(x){ return x!==r; }) };
       }
     } finally { setBusy(''); PhoneMotion.release(); }
     if(!ok) return;
