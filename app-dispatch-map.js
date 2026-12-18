@@ -9,8 +9,10 @@
 // worded button in the menu.
 // Every write goes through dispatchAssignJob, and every time comes from
 // dispatchSimulateLane, including the dump and yard trips between stops.
-// The 3D layer (three.js, loaded only here) is decoration: a crew guy on each driver's
-// column who waves and cheers, and a truck that drives a new stop's leg along real roads.
+// The little fellas (the website mascots) are the faces: the steering wheel is Haul, the
+// guide; a truck stands on each driver's column; the bin heads "Needs a driver". The 3D
+// layer (three.js, loaded the first time a truck drives) is only the truck that drives a
+// stop's leg along real roads, drawn over the map and nowhere else.
 (function(){
 'use strict';
 
@@ -18,11 +20,8 @@
 // public by design: locked to soramithril.github.io and to the Maps JavaScript API.
 var GMAPS_KEY = 'AIzaSyDP9mUAQ0DCWBt8GRQN6649senq4hIDIG8';
 var THREE_URL = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
-// Hats tell the guys apart (same skin for everyone; shirt = the driver's own colour).
-var HATS = {jordan: ['cap', '#1e3a8a'], kevin: ['hard', '#facc15'], neil: ['toque', '#7f1d1d'], max: ['bucket', '#57534e'], haul: ['hard', '#f97316']};
-// Haul, the guide in the top bar who says what to do next: Jeff's Junk green, orange hard hat.
-var GUIDE = '__guide', GUIDE_CREW = {id: GUIDE, name: 'Haul', color: '#16a34a'};
-var DEFAULT_HAT = ['cap', '#374151'];
+// Haul, the guide in the top bar who says what to do next: the steering-wheel fella.
+var GUIDE = '__guide';
 var DAY_MINS = DISPATCH_DAY_MINS;
 // A hand stack is offered only with 14 yd drops this close (twice what the page itself stacks).
 var NEED_WIDE_STOPS = 6;
@@ -39,7 +38,6 @@ function find(id){ return S.ctx.jobs.find(function(j){ return String(j.id) === S
 function curOf(j){ return dispatchProposedCrewId(j); }
 function colOf(c){ return c.color || crewAvatarColor(c.id); }
 function nameOf(id){ var c = dispatchCrewById(id); return c ? c.name : ''; }
-function hatOf(c){ return HATS[String(c.name || '').trim().toLowerCase()] || DEFAULT_HAT; }
 function sizeN(j){ var n = parseInt(j.binSize, 10); return isNaN(n) ? null : n; }
 function addrOf(j){ return escHtml(j.address || j.name || ('#' + j.id)); }
 function sizeHtml(j){ var n = sizeN(j); return '<span class="dm-size" style="background:' + binSizeColor(j.binSize) + '">' + (n || 'BIN') + (n ? '<small>YD</small>' : '') + '</span>'; }
@@ -84,7 +82,7 @@ var CSS = ''
 + '.dm-ghost b{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:rgba(255,255,255,.18);font-size:12px}'
 // Haul, the guide, says in plain words what to do next
 + '.dm-haul{flex:1 1 380px;min-width:300px;display:flex;align-items:center;gap:6px;margin:-14px 0 -10px}'
-+ '.dm-haul .dm-gslot{position:relative;left:auto;top:auto;flex:none;width:74px;height:92px}'
++ '.dm-haul .dm-gslot{position:relative;left:auto;top:auto;flex:none;width:80px;height:84px}'
 + '.dm-say{position:relative;flex:1;min-width:0;padding:9px 15px 10px;border-radius:16px;background:linear-gradient(180deg,#fff,#edf3ef);color:var(--ink);font-size:13.5px;line-height:1.4;font-weight:600;box-shadow:inset 0 1px 0 #fff,0 12px 24px -12px rgba(0,0,0,.85),0 2px 0 rgba(0,0,0,.25)}'
 + '.dm-say::before{content:"";position:absolute;left:-8px;top:50%;margin-top:-8px;border:8px solid transparent;border-left:0;border-right-color:#f6f9f7}'
 + '.dm-say .lbl{display:block;font-size:10.5px;font-weight:800;letter-spacing:1.1px;text-transform:uppercase;color:#15803d;margin-bottom:1px}'
@@ -192,8 +190,16 @@ var CSS = ''
 + '.dm-lh,.dm-nh{position:sticky;top:8px;z-index:3}'
 + '.dm-lh{padding:12px 14px 12px;border-radius:18px;border-top:7px solid var(--c);background:linear-gradient(180deg,#fff,#f1f5f2);color:var(--ink);cursor:pointer;box-shadow:inset 0 1px 0 #fff,0 12px 26px -14px rgba(0,0,0,.85),0 2px 4px rgba(0,0,0,.2)}'
 + '.dm-lane.on .dm-lh{box-shadow:inset 0 1px 0 #fff,0 0 0 3px var(--c),0 0 30px -4px var(--c)}'
-+ '.dm-gslot{position:absolute;left:2px;top:-2px;width:84px;height:104px;pointer-events:none}'
-+ '.dm-lhtop{min-height:88px;padding-left:80px}'
+// a little fella stands in the slot: driver columns put a truck on a disc of the driver's colour
++ '.dm-gslot{position:absolute;left:4px;top:10px;width:92px;height:72px;pointer-events:none;display:flex;align-items:flex-end;justify-content:center}'
++ '.dm-gslot img{position:relative;z-index:1;display:block;height:100%;width:auto;filter:drop-shadow(0 4px 4px rgba(0,0,0,.28));transform-origin:50% 100%}'
++ '.dm-lh .dm-gslot::before{content:"";position:absolute;left:8px;right:8px;bottom:-5px;height:16px;border-radius:50%;background:var(--c);opacity:.85;box-shadow:0 2px 0 rgba(0,0,0,.18)}'
++ '.dm-gslot.wave img{animation:dmWave .5s ease-in-out 4}'
++ '.dm-gslot.cheer img{animation:dmHop .42s ease-out 3}'
++ '@keyframes dmWave{0%,100%{transform:rotate(0)}30%{transform:rotate(-7deg)}70%{transform:rotate(7deg)}}'
++ '@keyframes dmHop{0%,100%{transform:translateY(0) scale(1)}40%{transform:translateY(-14px) scale(1.04)}70%{transform:translateY(0) scale(1.06,.94)}}'
++ '.dm-lhtop{min-height:84px;padding-left:100px}'
++ '.dm-nh{position:relative}.dm-nh .dm-nguy{float:right;margin:-6px -4px 0 8px;height:64px;pointer-events:none}.dm-nh .dm-nguy img{height:100%;width:auto;filter:drop-shadow(0 4px 4px rgba(0,0,0,.25))}'
 + '.dm-lname{display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-width:0}'
 + '.dm-lname>b{max-width:100%;font:800 20px/1.1 Poppins,Inter,system-ui,sans-serif;letter-spacing:-.4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
 + '.dm-hrs{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:6px;white-space:nowrap;line-height:1}'
@@ -379,7 +385,7 @@ var CSS = ''
 + '.dm-base{transform:translate(-50%,-50%);font:700 10px/1 Inter,system-ui,sans-serif;letter-spacing:1px;padding:4px 8px;border-radius:999px;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.5);pointer-events:none}'
 + '.dm-base.yard{background:#16a34a;transform:translate(-50%,-190%)}.dm-base.dump{background:#57534e;transform:translate(-130%,-50%)}'
 // the 3D layer: see-through, clicks pass straight through it
-+ '.dm-fx{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:6}'
++ '.dm-fx{position:absolute;left:0;top:0;display:none;pointer-events:none;z-index:6}'
 + '.dm-stamp{position:fixed;left:50%;top:45%;z-index:9999;font-family:"Bebas Neue",Impact,sans-serif;font-size:58px;letter-spacing:4px;color:#86efac;border:4px solid #86efac;border-radius:16px;padding:4px 24px 0;background:rgba(14,20,17,.85);transform:translate(-50%,-50%) rotate(-6deg);pointer-events:none;animation:dmStamp 2.8s ease forwards;white-space:nowrap}'
 + '@keyframes dmStamp{0%{opacity:0;transform:translate(-50%,-50%) rotate(-6deg) scale(2)}12%{opacity:1;transform:translate(-50%,-50%) rotate(-6deg) scale(1)}80%{opacity:1}100%{opacity:0}}'
 + '@media (max-width:900px){.dm{padding:12px;border-radius:20px}.dm-hero{grid-template-columns:1fr}.dm-mapc{height:52vh}.dm-board{grid-template-columns:1fr}.dm-lane.need.wide{grid-column:auto}.dm-lane.need.wide .dm-nstops{columns:1}.dm-haul{flex-basis:100%;min-width:0;order:9;margin:0}.dm-tlist{grid-template-columns:1fr}.dm-ti{flex-wrap:wrap}.dm-key{display:none}.dm-play{left:8px;right:8px}.dm-hint{display:none}.dm-top-r{margin-left:0}.dm-plbl{display:none}.dm-stamp{font-size:32px}}'
@@ -488,7 +494,7 @@ function drawTop(){
     + '<span>' + d.long + (d.rel ? '<small>' + d.rel + '</small>' : '') + '</span>'
     + '<button onclick="dispatchShiftDate(1)" title="Next day" aria-label="Next day">&rsaquo;</button></div>'
     + (d.today ? '' : '<button class="dm-ghost" onclick="_dispatchDate=null;renderDispatch()">Back to today</button>')
-    + '<div class="dm-haul"><span class="dm-gslot" data-guy="' + GUIDE + '"></span><div class="dm-say" aria-live="polite"><span class="lbl">Haul says</span>' + haulSays() + '</div></div>'
+    + '<div class="dm-haul"><span class="dm-gslot" data-guy="' + GUIDE + '">' + mascotHTML('wheel', 84) + '</span><div class="dm-say" aria-live="polite"><span class="lbl">Haul says</span>' + haulSays() + '</div></div>'
     + '<span class="dm-top-r">'
     + '<button class="dm-ghost" data-mapt title="' + (S.mapOpen ? 'Fold the map away to make room for the board' : 'Show the map again') + '">' + (S.mapOpen ? 'Hide the map' : 'Show the map') + '</button>'
     + '<button class="dm-ghost" onclick="dispatchUndoLastChange()" title="Puts back the last driver change YOU made on this day. It shows what it will undo first."><b>&#8630;</b>Undo my last change</button>'
@@ -789,8 +795,8 @@ function needLane(){
   var wide = un.length >= NEED_WIDE_STOPS && c.laneIds.length <= 3;
   var h = '<section class="dm-lane need' + (un.length ? '' : ' ok') + (wide ? ' wide' : '') + '" data-drop="" data-tour="dispatch-unassigned">';
   if(!c.jobs.length) return h + '<div class="dm-nh ok"><h3>No bin stops on this day</h3><small>Pick another day with the arrows at the top.</small></div></section>';
-  if(!un.length) return h + '<div class="dm-nh ok"><h3>&#10003; Every stop has a driver</h3><small>Drag a stop here to take it off its driver.</small><div class="dm-pv" data-pv=""></div></div></section>';
-  h += '<div class="dm-nh"><h3>Needs a driver <span class="n">' + un.length + '</span></h3><small>Click a stop to pick a driver, or drag it onto one.</small><div class="dm-pv" data-pv=""></div></div>';
+  if(!un.length) return h + '<div class="dm-nh ok"><span class="dm-nguy">' + mascotHTML('sticker', 64) + '</span><h3>&#10003; Every stop has a driver</h3><small>Drag a stop here to take it off its driver.</small><div class="dm-pv" data-pv=""></div></div></section>';
+  h += '<div class="dm-nh"><span class="dm-nguy">' + mascotHTML('bin', 64) + '</span><h3>Needs a driver <span class="n">' + un.length + '</span></h3><small>Click a stop to pick a driver, or drag it onto one.</small><div class="dm-pv" data-pv=""></div></div>';
   var seen = {};
   h += '<div class="dm-nstops">';
   un.forEach(function(j){
@@ -846,7 +852,7 @@ function driverLane(id){
   var url = sim ? dispatchMapsRouteUrl(sim.ordered) : null, d = S.delta[id];
   var h = '<section class="dm-lane' + (on ? ' on' : S.picked ? ' dim' : '') + '" data-drop="' + id + '" style="--c:' + colOf(c) + '">'
     + '<div class="dm-lh" data-focus="' + id + '" title="' + (on ? 'Show every driver on the map' : 'Show only ' + nm + '&rsquo;s run on the map') + '">'
-    + '<span class="dm-gslot" data-guy="' + id + '"></span>'
+    + '<span class="dm-gslot" data-guy="' + id + '">' + mascotHTML('truck', 56) + '</span>'
     + '<div class="dm-lhtop"><div class="dm-lname"><b>' + nm + '</b><span class="dm-hrs"><b>' + (sim ? dispatchFmtTotal(span) : '&ndash;') + '</b><small>on the road</small></span></div>'
     + '<div class="dm-lsub">' + plural(jobs.length, 'stop') + ' &middot; ' + plural(drops, 'drop') + ', ' + plural(picks, 'pickup') + '</div>'
     + '<div class="dm-when">' + when + '</div></div>'
@@ -1424,13 +1430,12 @@ function render(host, ctx){
   drawTop(); drawPanel(); drawNotes(); drawBoard(); drawHint(); drawPlay();
   if(S.mapOpen) ensureMap().then(function(){ if(hit) celebrate(hit); });
   else if(hit) celebrate(hit);
-  ensure3d();
 }
 
 // ═══════════════════ the 3D layer ═══════════════════
-// One see-through canvas over the board. Models stand on a ground plane tipped toward
-// the viewer, so a model placed at a pixel keeps that pixel and still looks 3D. It
-// draws only while something moves; the guys stand still until a person does something.
+// One see-through canvas, sized to the map, shown only while a truck is driving. The
+// truck stands on a ground plane tipped toward the viewer, so placed at a pixel it keeps
+// that pixel and still looks 3D. three.js loads the first time a truck drives.
 var X = null;           // everything three.js, built once it has loaded
 var raf = 0, drv = null, hideT = null;
 var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1447,12 +1452,20 @@ function loadThree(){
   return loadThree.p;
 }
 function ensure3d(){
-  if(X){ kick(); return; }
-  loadThree().then(function(){ if(!X) X = build3d(S.root.querySelector('.dm-fx')); kick(); })
-    .catch(function(e){ console.warn('Dispatch map: no 3D layer —', e.message); });
+  if(X) return Promise.resolve();
+  return loadThree().then(function(){ if(!X) X = build3d(S.root.querySelector('.dm-fx')); });
 }
 function kick(){ if(!raf && X && X.renderer) raf = requestAnimationFrame(frame); }
-function guyPlay(id, kind, secs){ if(!X || !X.renderer) return; X.guy(id).play(kind, secs); }
+// wave = picked; cheer = given a stop, or the day is set
+function guyPlay(id, kind, secs){
+  var el = S.root && S.root.querySelector('[data-guy="' + id + '"]');
+  if(!el || reduceMotion) return;
+  el.classList.remove('wave', 'cheer');
+  void el.offsetWidth;   // restart the animation if it is already playing
+  el.classList.add(kind);
+  clearTimeout(el._dmT);
+  el._dmT = setTimeout(function(){ el.classList.remove(kind); }, secs * 1000);
+}
 
 function build3d(canvas){
   var T = THREE, renderer;
@@ -1627,71 +1640,16 @@ function build3d(canvas){
     return g;
   }
 
-  // ---- scenes: crew guys on the cards, trucks on the map
-  var scene = new T.Scene(), mapScene = new T.Scene();
+  // ---- the scene: trucks on the map
+  var mapScene = new T.Scene();
   var cam = new T.OrthographicCamera(0, 1, 0, -1, -2000, 2000);
-  [scene, mapScene].forEach(function(sc){
-    sc.add(new T.HemisphereLight(0xf2f7ff, 0x3a4a3f, 0.95));
-    var sun = new T.DirectionalLight(0xfff4e0, 0.85); sun.position.set(-0.5, 0.9, 1.2); sc.add(sun);
-    var rimL = new T.DirectionalLight(0xbfe9ff, 0.35); rimL.position.set(1, 0.4, -0.6); sc.add(rimL);
-  });
-  var TIP = 52 * Math.PI / 180, GUY_TIP = 14 * Math.PI / 180;
+  mapScene.add(new T.HemisphereLight(0xf2f7ff, 0x3a4a3f, 0.95));
+  var sun = new T.DirectionalLight(0xfff4e0, 0.85); sun.position.set(-0.5, 0.9, 1.2); mapScene.add(sun);
+  var rimL = new T.DirectionalLight(0xbfe9ff, 0.35); rimL.position.set(1, 0.4, -0.6); mapScene.add(rimL);
+  var TIP = 52 * Math.PI / 180;
   function holder(tip, parent){ var h = new T.Group(), yaw = new T.Group(); h.rotation.x = tip; h.add(yaw); parent.add(h); return {h: h, yaw: yaw}; }
 
-  // ---- a little crew guy, built in code
-  var SKIN = 0xf1c9a5;
-  function soft(c, o){ return new T.MeshStandardMaterial(Object.assign({color: c, roughness: 0.62, metalness: 0}, o || {})); }
-  function sph(r, mat, x, y, z, p, sx, sy, sz){ var m = new T.Mesh(new T.SphereGeometry(r, 24, 18), mat); m.position.set(x, y, z); if(sx) m.scale.set(sx, sy, sz); p.add(m); return m; }
-  function cyl2(rt, rb, h, mat, x, y, z, p){ var m = new T.Mesh(new T.CylinderGeometry(rt, rb, h, 24), mat); m.position.set(x, y, z); p.add(m); return m; }
-  function buildGuy(c){
-    var hat = hatOf(c), g = new T.Group(), skin = soft(SKIN), shirt = soft(colOf(c)), pants = soft(0x2f3a48), boot = soft(0x3b2a1e), dark = soft(0x1f2937, {roughness: 0.3});
-    var hi = soft(0xe5e7eb, {roughness: 0.35, emissive: 0x222222});
-    var body = new T.Group(); g.add(body);
-    var legs = [], arms = [];
-    [-1, 1].forEach(function(s){ var L = new T.Group(); L.position.set(s * 0.17, 0.62, 0); body.add(L);
-      cyl2(0.13, 0.12, 0.44, pants, 0, -0.22, 0, L); sph(0.16, boot, 0, -0.48, 0.05, L, 1, 0.7, 1.35); legs.push(L); });
-    cyl2(0.34, 0.39, 0.62, shirt, 0, 0.98, 0, body); sph(0.39, shirt, 0, 0.7, 0, body, 1, 0.55, 1);
-    sph(0.34, shirt, 0, 1.28, 0, body, 1, 0.45, 1);
-    cyl2(0.352, 0.37, 0.07, hi, 0, 0.92, 0, body);
-    [-1, 1].forEach(function(s){ var A = new T.Group(); A.position.set(s * 0.4, 1.22, 0); body.add(A);
-      cyl2(0.1, 0.09, 0.44, shirt, 0, -0.2, 0, A); sph(0.11, skin, 0, -0.45, 0, A); A.rotation.z = s * 0.18; arms.push(A); });
-    var headG = new T.Group(); headG.position.set(0, 1.86, 0); body.add(headG);
-    sph(0.5, skin, 0, 0, 0, headG, 1, 0.94, 0.96);
-    [-1, 1].forEach(function(s){ sph(0.1, skin, s * 0.49, -0.02, 0, headG, 0.6, 1, 1);
-      sph(0.065, dark, s * 0.17, 0.02, 0.45, headG, 1, 1.25, 0.6); sph(0.02, soft(0xffffff), s * 0.17 + 0.02, 0.06, 0.48, headG);
-      sph(0.075, soft(0xf87171, {transparent: true, opacity: 0.5}), s * 0.27, -0.13, 0.4, headG, 1, 0.7, 0.4); });
-    var smile = new T.Mesh(new T.TorusGeometry(0.11, 0.022, 8, 20, Math.PI), dark); smile.position.set(0, -0.12, 0.45); smile.rotation.z = Math.PI; headG.add(smile);
-    var hc = soft(hat[1]);
-    if(hat[0] === 'cap'){ var d1 = new T.Mesh(new T.SphereGeometry(0.52, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), hc); d1.position.y = 0.06; headG.add(d1);
-      var brim = new T.Mesh(new T.CylinderGeometry(0.3, 0.3, 0.04, 24, 1, false, -Math.PI / 2, Math.PI), hc); brim.position.set(0, 0.07, 0.42); brim.scale.set(1.2, 1, 1); headG.add(brim);
-      sph(0.06, soft(0xffffff), 0, 0.57, 0, headG); }
-    if(hat[0] === 'hard'){ var d2 = new T.Mesh(new T.SphereGeometry(0.54, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), hc); d2.position.y = 0.08; headG.add(d2);
-      cyl2(0.66, 0.66, 0.05, soft(0xeab308), 0, 0.09, 0.04, headG); cyl2(0.06, 0.06, 0.06, soft(0xeab308), 0, 0.6, 0, headG).scale.set(1, 1, 5); }
-    if(hat[0] === 'toque'){ var d3 = new T.Mesh(new T.SphereGeometry(0.53, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), hc); d3.position.y = 0.06; d3.scale.set(1, 1.15, 1); headG.add(d3);
-      cyl2(0.54, 0.54, 0.16, hc, 0, 0.1, 0, headG); sph(0.15, soft(0xffffff), 0, 0.68, 0, headG); }
-    if(hat[0] === 'bucket'){ cyl2(0.38, 0.5, 0.36, hc, 0, 0.3, 0, headG); cyl2(0.72, 0.72, 0.04, hc, 0, 0.12, 0, headG); }
-    g.userData = {body: body, arms: arms, legs: legs, head: headG};
-    return g;
-  }
-  // wave = picked; cheer = given a stop, or the day is set
-  function animGuy(u, kind, t, k){
-    var L = u.arms[0], R = u.arms[1], f = Math.min(1, t * 4) * Math.min(1, (k - t) * 4 + 0.001);
-    u.body.position.y = 0; u.head.rotation.z = 0; L.rotation.z = -0.18; R.rotation.z = 0.18;
-    if(kind === 'wave'){ R.rotation.z = 0.18 + f * (2.15 + Math.sin(t * 14) * 0.4); u.head.rotation.z = Math.sin(t * 7) * 0.08 * f; u.body.position.y = Math.abs(Math.sin(t * 7)) * 0.05 * f; }
-    if(kind === 'cheer'){ var hop = Math.abs(Math.sin(t * Math.PI * 2.2)); u.body.position.y = hop * 0.35 * f;
-      L.rotation.z = -0.18 - f * 2.2; R.rotation.z = 0.18 + f * 2.2; u.head.rotation.z = Math.sin(t * 9) * 0.1 * f; }
-  }
-  var guys = {};
-  function guy(id){
-    if(guys[id]) return guys[id];
-    var c = id === GUIDE ? GUIDE_CREW : dispatchCrewById(id);
-    if(!c) return {play: function(){}};
-    var hd = holder(GUY_TIP, scene), m = buildGuy(c); m.scale.setScalar(id === GUIDE ? 27 : 30); hd.yaw.add(m);
-    var a = {id: id, hd: hd, m: m, anim: null, play: function(kind, secs){ a.anim = {kind: kind, t0: performance.now(), k: secs}; kick(); }};
-    return (guys[id] = a);
-  }
-
-  // ---- trucks: about 75 px long on the map, the driver popping out of the roof to wave
+  // ---- trucks: about 75 px long on the map
   var PX_FT = 3.3, truckTpl = {}, trucks = {}, shTex = null;
   function shadowTex(){
     if(shTex) return shTex;
@@ -1704,14 +1662,10 @@ function build3d(canvas){
     var c = dispatchCrewById(id), hd = holder(TIP, mapScene);
     var body = (truckTpl[id] = truckTpl[id] || bake(buildTruckModel(colOf(c)))).clone(); body.scale.setScalar(PX_FT); hd.yaw.add(body);
     var slot = new T.Group(); slot.position.set(-13.4 * PX_FT, 3.75 * PX_FT, 0); hd.yaw.add(slot);
-    var RS = 4.4 * PX_FT, rider = buildGuy(c); rider.scale.setScalar(RS); rider.position.set(6.2 * PX_FT, 9.6 * PX_FT - 1.15 * RS, 0);
-    rider.userData.legs.forEach(function(l){ l.visible = false; });
-    rider.rotation.order = 'YXZ'; rider.rotation.x = -(TIP - GUY_TIP);   // head and shoulders out of the roof, tipped toward you
-    hd.yaw.add(rider);
     var shadow = new T.Mesh(new T.PlaneGeometry(34 * PX_FT, 11 * PX_FT), new T.MeshBasicMaterial({map: shadowTex(), transparent: true, depthWrite: false}));
     shadow.rotation.x = -Math.PI / 2; shadow.position.set(-1 * PX_FT, 0.05, 0); hd.yaw.add(shadow);
     hd.h.visible = false;
-    return (trucks[id] = {hd: hd, slot: slot, riderObj: rider, rider: rider.userData, carry: null, pos: null, heading: 0});
+    return (trucks[id] = {hd: hd, slot: slot, carry: null, pos: null, heading: 0});
   }
   // bin = {size, loaded} or null: what is on the back of the truck
   function setCarry(t, bin){
@@ -1721,8 +1675,8 @@ function build3d(canvas){
   }
   function hideTrucks(){ Object.keys(trucks).forEach(function(k){ trucks[k].hd.h.visible = false; }); }
 
-  return {renderer: renderer, scene: scene, mapScene: mapScene, cam: cam, TIP: TIP, guys: guys, guy: guy, trucks: trucks, truck: truck,
-          setCarry: setCarry, hideTrucks: hideTrucks, animGuy: animGuy};
+  return {renderer: renderer, mapScene: mapScene, cam: cam, TIP: TIP, trucks: trucks, truck: truck,
+          setCarry: setCarry, hideTrucks: hideTrucks};
 }
 
 // ─── a drive: along real roads, with what the truck carries on each leg (one bin at most) ───
@@ -1750,8 +1704,11 @@ async function roadLegs(pts){
   return legs;
 }
 async function drive(id, pts, carries, done){
-  if(!X || !X.renderer || reduceMotion){ done(); return; }
+  if(reduceMotion){ done(); return; }
   var legs;
+  try { await ensure3d(); }
+  catch(e){ console.warn('Dispatch map: no 3D truck —', e.message); done(); return; }
+  if(!X.renderer){ done(); return; }
   try { legs = await roadLegs(pts); }
   catch(e){ console.warn('Dispatch map: no road for the truck —', e.message); done(); return; }
   if(drv) endDrive();
@@ -1785,7 +1742,6 @@ function stepDrive(now, rr){
     while(dh > Math.PI) dh -= 2 * Math.PI; while(dh < -Math.PI) dh += 2 * Math.PI;
     t.heading += dh * (drv.fresh ? 1 : 0.35); drv.fresh = false;
   }
-  var R = t.rider.arms[1]; R.rotation.z = 2.2 + Math.sin(now / 70) * 0.45; t.rider.head.rotation.z = Math.sin(now / 140) * 0.1;   // waving the whole way
   if(k >= 1){
     drv.i++;
     if(drv.i < drv.legs.length) beginLeg(); else endDrive();
@@ -1794,7 +1750,6 @@ function stepDrive(now, rr){
 function endDrive(){
   if(!drv) return;
   var d = drv; drv = null;
-  d.t.rider.arms[1].rotation.z = 0.18;
   d.done();
   hideT = setTimeout(function(){ d.t.hd.h.visible = false; kick(); }, 1600);
 }
@@ -1804,41 +1759,23 @@ function rel(el, rr){ var r = el.getBoundingClientRect(); return {left: r.left -
 function frame(){
   raf = 0;
   if(!S.root || !S.root.isConnected || !S.root.offsetParent) return;   // the board is not on screen
-  var now = performance.now(), rr = S.root.getBoundingClientRect(), W = rr.width, H = rr.height, R = X.renderer, pr = Math.min(2, window.devicePixelRatio || 1);
-  var canvas = R.domElement;
-  if(canvas.width !== Math.round(W * pr) || canvas.height !== Math.round(H * pr)){ R.setPixelRatio(pr); R.setSize(W, H, false); }
-  X.cam.left = 0; X.cam.right = W; X.cam.top = 0; X.cam.bottom = -H; X.cam.updateProjectionMatrix();
-  S.mapRect = S.root.querySelector('.dm-map').getBoundingClientRect();
-  var busy = false, mr = rel(S.root.querySelector('.dm-map'), rr);
-  // the guys stand in the column headers (Haul in the top bar), shown while on the page
-  Object.keys(X.guys).forEach(function(id){
-    var g = X.guys[id], el = S.root.querySelector('[data-guy="' + id + '"]');
-    if(!el){ g.hd.h.visible = false; return; }
-    var r = rel(el, rr);
-    g.hd.h.visible = r.width > 0 && r.bottom > 0 && r.top < H;
-    g.hd.h.position.set(r.left + r.width / 2, -(r.bottom - 8), 0);
-    if(g.anim){
-      var t = (now - g.anim.t0) / 1000;
-      if(t >= g.anim.k || reduceMotion){ X.animGuy(g.m.userData, g.anim.kind, 0, 1); g.anim = null; }
-      else { X.animGuy(g.m.userData, g.anim.kind, t, g.anim.k); busy = true; }
-    }
+  var R = X.renderer, canvas = R.domElement, mapEl = S.root.querySelector('.dm-map');
+  var on = Object.keys(X.trucks).filter(function(id){ return X.trucks[id].hd.h.visible && X.trucks[id].pos; });
+  if(!on.length || !S.mapOpen){ canvas.style.display = 'none'; return; }   // nothing drives: no canvas at all
+  var now = performance.now(), rr = S.root.getBoundingClientRect(), mr = rel(mapEl, rr), pr = Math.min(2, window.devicePixelRatio || 1);
+  // the canvas covers the map only; the camera keeps the board's pixels, so toBoard still places the truck
+  canvas.style.display = 'block';
+  canvas.style.left = mr.left + 'px'; canvas.style.top = mr.top + 'px'; canvas.style.width = mr.width + 'px'; canvas.style.height = mr.height + 'px';
+  if(canvas.width !== Math.round(mr.width * pr) || canvas.height !== Math.round(mr.height * pr)){ R.setPixelRatio(pr); R.setSize(mr.width, mr.height, false); }
+  X.cam.left = mr.left; X.cam.right = mr.right; X.cam.top = -mr.top; X.cam.bottom = -mr.bottom; X.cam.updateProjectionMatrix();
+  S.mapRect = mapEl.getBoundingClientRect();
+  if(drv) stepDrive(now, rr);
+  on.forEach(function(id){
+    var t = X.trucks[id], s = toBoard(t.pos, rr); if(!s) return;
+    t.hd.h.position.set(s.x, -s.y, 0); t.hd.yaw.rotation.y = t.heading;
   });
-  // every column's guy exists, even before he first moves
-  S.root.querySelectorAll('[data-guy]').forEach(function(el){ if(!X.guys[el.dataset.guy]){ X.guy(el.dataset.guy); busy = true; } });
-  if(drv){ stepDrive(now, rr); busy = true; }
-  Object.keys(X.trucks).forEach(function(id){
-    var t = X.trucks[id]; if(!t.hd.h.visible || !t.pos) return;
-    var s = toBoard(t.pos, rr); if(!s) return;
-    t.hd.h.position.set(s.x, -s.y, 0); t.hd.yaw.rotation.y = t.heading; t.riderObj.rotation.y = -t.heading;   // the driver always turns to wave at you
-  });
-  R.setScissorTest(false); R.clear();
-  R.autoClear = false;
-  R.setScissorTest(true);
-  if(S.mapOpen && mr.width){ R.setScissor(mr.left, H - mr.bottom, mr.width, mr.height); R.render(X.mapScene, X.cam); }
-  R.setScissorTest(false); R.render(X.scene, X.cam);
-  R.setScissorTest(false);
-  R.autoClear = true;
-  if(busy) kick();
+  R.render(X.mapScene, X.cam);
+  kick();   // keep drawing while a truck is on the map; it is hidden 1.6 s after its drive ends
 }
 
 window.DispatchMap = {render: render};

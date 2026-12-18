@@ -335,7 +335,7 @@ function emptyStateHTML(icon, title, text){
 // One of Jeff's Junk's little guys (the website mascots, assets/mascots). Only for
 // good-news moments — an empty list, a finished day — never as a row or button icon:
 // below ~80px their faces turn to mush, and on every row they'd be noise (v800).
-var MASCOT_SIZE = {junk:[237,240], bin:[399,240], truck:[392,240], 'truck-r':[392,240], couch:[285,240], computer:[240,240], dirt:[234,240]};
+var MASCOT_SIZE = {junk:[237,240], bin:[399,240], truck:[392,240], 'truck-r':[392,240], couch:[285,240], computer:[240,240], dirt:[234,240], wheel:[241,240], sticker:[213,240]};
 function mascotHTML(name, height){
   var sz = MASCOT_SIZE[name];
   if(!sz) throw new Error('mascotHTML: no little guy called ' + name);
