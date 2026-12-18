@@ -1,0 +1,69 @@
+/* Marketing page (app-marketing.js). */
+.mk-wrap{max-width:1180px;margin:0 auto;padding:4px 0 40px}
+.mk-loading,.mk-empty{padding:40px;text-align:center;color:var(--muted);font-size:14px}
+.mk-error{padding:24px;border-radius:12px;background:rgba(220,38,38,.08);border:1px solid rgba(220,38,38,.3);color:var(--bad);font-weight:600}
+.mk-head h1{margin:0;font-size:26px;font-weight:800;color:var(--text)}
+.mk-head p{margin:4px 0 18px;color:var(--muted);font-size:14px}
+
+.mk-quick{display:flex;gap:12px;flex-wrap:wrap;align-items:stretch;margin-bottom:18px}
+.mk-quick-btn{flex:1 1 260px;text-align:left;padding:16px 18px;border-radius:14px;border:1px solid var(--border);background:var(--surface);color:var(--text);cursor:pointer;font-family:inherit;transition:border-color .15s,background .15s}
+.mk-quick-btn b{display:block;font-size:16px;margin-bottom:3px}
+.mk-quick-btn span{font-size:13px;color:var(--muted)}
+.mk-quick-btn:hover{border-color:var(--accent)}
+.mk-quick-btn.on{border-color:var(--accent);background:var(--surface2);box-shadow:inset 0 0 0 1px var(--accent)}
+.mk-quick-reset{padding:0 16px;border-radius:14px;border:1px dashed var(--border);background:none;color:var(--muted);cursor:pointer;font-family:inherit;font-size:13px}
+
+.mk-grid{display:grid;grid-template-columns:minmax(300px,400px) 1fr;gap:18px;align-items:start}
+@media (max-width:900px){.mk-grid{grid-template-columns:1fr}}
+.mk-settings,.mk-result,.mk-history{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:16px 18px}
+.mk-settings section+section{margin-top:16px;padding-top:14px;border-top:1px solid var(--border)}
+.mk-wrap h2{margin:0 0 9px;font-size:12px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--muted)}
+.mk-says{margin:8px 0 0;font-size:12.5px;color:var(--muted);line-height:1.5}
+
+.mk-chips{display:flex;flex-wrap:wrap;gap:6px}
+.mk-chips+.mk-chips{margin-top:6px}
+.mk-chip{padding:7px 12px;border-radius:99px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-family:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.mk-chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.mk-dates{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+.mk-dates label{font-size:12.5px;color:var(--muted);display:flex;flex-direction:column;gap:3px}
+.mk-dates input{padding:7px 9px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);font-family:inherit}
+
+.mk-check{display:flex;gap:9px;align-items:flex-start;cursor:pointer;margin:6px 0}
+.mk-check input{margin-top:3px;width:16px;height:16px;flex:none}
+.mk-check b{display:block;font-size:13.5px;color:var(--text)}
+.mk-check small{display:block;font-size:12px;color:var(--muted)}
+#mk-bl:checked+span b{color:var(--bad)}
+
+.mk-count b{font-size:44px;font-weight:800;line-height:1;color:var(--accent)}
+.mk-count span{margin-left:8px;font-size:15px;font-weight:600;color:var(--text)}
+.mk-count-sub,.mk-left{margin-top:8px;font-size:13px;color:var(--muted)}
+.mk-bl-on{margin-top:10px;padding:8px 12px;border-radius:8px;background:rgba(220,38,38,.1);color:var(--bad);font-weight:700;font-size:13px}
+.mk-dest{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0 12px}
+.mk-dest label{flex:1 1 200px;display:flex;gap:9px;align-items:flex-start;padding:10px 12px;border:1px solid var(--border);border-radius:10px;cursor:pointer}
+.mk-dest input{margin-top:3px}
+.mk-dest b{display:block;font-size:13.5px;color:var(--text)}
+.mk-dest small{display:block;font-size:12px;color:var(--muted)}
+.mk-go{width:100%;padding:13px;font-size:15px}
+.mk-go:disabled{opacity:.5;cursor:not-allowed}
+
+.mk-preview{margin-top:18px;overflow-x:auto}
+.mk-preview-h{font-size:12px;color:var(--muted);margin-bottom:6px}
+.mk-wrap table{width:100%;border-collapse:collapse;font-size:13px}
+.mk-wrap th{text-align:left;font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);padding:6px 8px;border-bottom:1px solid var(--border)}
+.mk-wrap td{padding:7px 8px;border-bottom:1px solid var(--border);color:var(--text);vertical-align:top}
+.mk-wrap td small{display:block;color:var(--muted);font-size:11.5px}
+.mk-tag{display:inline-block;padding:2px 8px;border-radius:6px;background:var(--surface2);border:1px solid var(--border);font-size:11.5px;font-weight:700;color:var(--muted);white-space:nowrap}
+.mk-tag-bl{background:var(--bad-ink);border-color:var(--bad-ink);color:#fff}
+.mk-tag-rec{border-style:dashed}
+.mk-new{font-size:11.5px;font-weight:800;color:var(--accent)}
+.mk-history{margin-top:18px}
+
+/* The blacklist question: big and red on purpose. */
+#mk-bl-modal .modal{border:3px solid var(--bad);max-width:520px}
+.mk-bl-warn{padding:26px 24px 8px;text-align:center}
+.mk-bl-warn .mk-bl-icon{font-size:54px;line-height:1}
+.mk-bl-warn h2{margin:10px 0 8px;font-size:26px;font-weight:900;color:var(--bad);text-transform:uppercase;letter-spacing:1px}
+.mk-bl-warn p{margin:0;font-size:17px;font-weight:600;color:var(--text);line-height:1.5}
+.mk-bl-actions{display:flex;gap:10px;padding:18px 24px 22px}
+.mk-bl-actions .btn{flex:1;padding:12px;font-size:15px}
+.mk-bl-yes{background:var(--bad)!important;border-color:var(--bad)!important;color:#fff!important}
