@@ -84,6 +84,9 @@ a:hover{color:#15803d}
 .hero .dt{font:500 10.5px 'Geist Mono',ui-monospace,monospace;letter-spacing:.16em;text-transform:uppercase;color:#7fe0a2}
 .hero .hi{font-size:28px;font-weight:800;letter-spacing:-.035em;margin-top:3px;display:flex;justify-content:center;align-items:center;gap:10px}
 .hero .av{display:none}
+.hero .snd{position:absolute;left:16px;top:calc(env(safe-area-inset-top, 0px) + 16px);z-index:2;width:38px;height:38px;border-radius:50%;background:rgba(6,30,16,.42);border:1px solid rgba(255,255,255,.16);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.hero .snd svg{width:19px;height:19px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.guy.s{width:44px;height:44px}.guy.l{width:58px;height:58px}
 .av{flex:none;width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.2);font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;letter-spacing:0}
 .dash{display:inline-block;margin-top:8px;font-size:12px;font-weight:700;color:#b9f3cd;background:rgba(255,255,255,.1);border-radius:99px;padding:5px 11px;cursor:pointer}
 .stats{display:flex;gap:8px;margin-top:14px}
@@ -118,6 +121,7 @@ a:hover{color:#15803d}
 .glasspills b{display:block;font-size:23px;font-weight:800;letter-spacing:-.03em;line-height:1.1}.glasspills span{font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.7}
 .guy{position:relative;width:52px;height:52px;flex:none;display:flex;align-items:center;justify-content:center}.guy img{max-width:100%;max-height:100%;object-fit:contain;filter:drop-shadow(0 4px 5px rgba(14,58,33,.18))}
 .guy em{position:absolute;right:-2px;bottom:-2px;width:19px;height:19px;border-radius:50%;background:#14261b;color:#fff;font:800 12px/19px Geist,sans-serif;font-style:normal;text-align:center;box-shadow:0 0 0 2px #fff}
+.guy.s img,.guy.l img{animation-duration:3.6s}
 .chipx{flex:none;font-size:11.5px;font-weight:700;border-radius:99px;padding:3px 9px;background:#eef2ef;color:#55625b;white-space:nowrap}.chipx.o{background:#fff0dc;color:#b65a00}.chipx.g{background:#ddf3e4;color:#0f7a36}
 .cardx{margin:0 16px;background:#fff;border-radius:20px;overflow:hidden;box-shadow:inset 0 1px 0 #fff,0 12px 26px -14px rgba(14,58,33,.35),0 2px 5px rgba(14,58,33,.06)}
 .vrow{display:flex;align-items:center;gap:12px;padding:13px 15px;border-top:1px solid #eef1ee;cursor:pointer}
@@ -865,7 +869,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
       : '';
 
     return '<div class="hx screenpad" style="padding:0">'+
-      '<div class="hero '+(h<12?'':h<17?'noon':'eve')+'">'+PhoneMotion.scene(h<12?'':h<17?'noon':'eve')+'<div class="dt">'+esc(new Date().toLocaleDateString('en-US',{weekday:'short', month:'short', day:'numeric'}))+'</div>'+
+      '<div class="hero '+(h<12?'':h<17?'noon':'eve')+'">'+'<div class="snd pa" data-act="soundToggle" aria-label="'+(JJSound.on()?'Sounds on, tap to mute':'Sounds off, tap to turn on')+'">'+'<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/>'+(JJSound.on()?'<path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>':'<path d="M17 9l5 6M22 9l-5 6"/>')+'</svg></div>'+PhoneMotion.scene(h<12?'':h<17?'noon':'eve')+'<div class="dt">'+esc(new Date().toLocaleDateString('en-US',{weekday:'short', month:'short', day:'numeric'}))+'</div>'+
         '<div class="hi"><span>'+hello+(who?', '+esc(who):'')+'</span><span class="av">'+esc(who.charAt(0))+'</span></div>'+
         (showDash?'<span class="dash pa" data-act="goDash">⇄ Full dashboard</span>':'')+
         '<div class="stats">'+stats.map(function(x){ return '<div><b>'+x[0]+'</b><span>'+x[1]+'</span></div>'; }).join('')+'</div></div>'+
@@ -875,7 +879,6 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
         '<div class="lbl">Next up</div>'+nextCard+
         truckRow+
         '<div class="wrapx">'+PQPhone.alertsRow()+'</div>'+
-        '<div class="quiet pa" data-act="soundToggle" style="justify-content:center;color:#55625b">Sounds '+(JJSound.on()?'on':'off')+'<span style="margin-left:6px">· tap to turn '+(JJSound.on()?'off':'on')+'</span></div>'+
       '</div></div>';
   }
 
@@ -1010,7 +1013,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     }
     return '<div class="hx screenpad" style="padding:0;gap:11px"><div class="large">Prospects'+head+'</div>'+body+'</div>';
   }
-  function guyHTML(name, arrow){ return '<span class="guy"><img src="'+PhoneMotion.mascot(name)+'" alt="">'+(arrow?'<em>'+arrow+'</em>':'')+'</span>'; }
+  function guyHTML(name, arrow, size){ return '<span class="guy'+(size?' '+size:'')+'"><img src="'+PhoneMotion.mascot(name)+'" alt="">'+(arrow?'<em>'+arrow+'</em>':'')+'</span>'; }
   function findPro(arg){
     var bits=String(arg).split('|');
     return (state.pros||[]).filter(function(r){ return r.src===bits[0] && String(r.id)===bits[1]; })[0] || null;
@@ -1404,13 +1407,13 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     } else { locMain='No live GPS'; locSub='Not reporting to Geotab'; locDot=STC.muted; }
     var mapLink = t.device ? '<a href="https://www.google.com/maps?q='+t.device.lat+','+t.device.lng+'" target="_blank" rel="noopener" style="font-size:13px;color:#7fb2ff;font-weight:700;white-space:nowrap;text-decoration:none">Map ›</a>' : '';
     var locCard = '<div style="display:flex;align-items:center;gap:13px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.13);box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 12px 24px -16px rgba(0,0,0,.6);border-radius:20px;padding:14px 18px;margin-top:14px">'+
-        '<span style="width:9px;height:9px;border-radius:50%;background:'+locDot+';flex-shrink:0"></span>'+
-        '<div style="flex:1"><div style="font-size:15px;color:#e6e9ec;font-weight:700">'+esc(locMain)+'</div><div style="font-size:13px;color:#8b9299;margin-top:1px">'+esc(locSub)+'</div></div>'+
+        guyHTML('pin', '', 'l')+
+        '<div style="flex:1"><div style="font-size:15px;color:#e6e9ec;font-weight:700"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:'+locDot+';margin-right:6px;vertical-align:2px"></span>'+esc(locMain)+'</div><div style="font-size:13px;color:#8b9299;margin-top:1px">'+esc(locSub)+'</div></div>'+
         mapLink+
       '</div>';
 
     var driverCard = t.driver ? ('<div style="display:flex;align-items:center;gap:13px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.13);box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 12px 24px -16px rgba(0,0,0,.6);border-radius:20px;padding:14px 18px;margin-top:11px">'+
-        '<span style="font-size:20px">👤</span>'+
+        guyHTML('wheel', '', 'l')+
         '<div style="flex:1"><div style="font-size:13px;color:#8b9299">Today\'s driver</div><div style="font-size:15px;color:#e6e9ec;font-weight:700;margin-top:1px">'+esc(t.driver)+'</div></div>'+
       '</div>') : '';
 
@@ -1418,13 +1421,13 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     var life = function(left, colour){ return isNaN(left) ? '' : '<span class="life"><i style="width:'+Math.max(4, Math.min(100, left*100))+'%;background:'+colour+'"></i></span>'; };
     var oilC = STC[t.oil.state]||STC.muted, stC = STC[t.sticker.state]||STC.muted;
     var oilStk = '<div style="display:flex;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.13);box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 12px 24px -16px rgba(0,0,0,.6);border-radius:20px;padding:15px 0;margin-top:11px">'+
-        '<div style="flex:1;display:flex;align-items:center;gap:11px;padding:0 15px">'+
-          '<span style="font-size:19px">🛢️</span>'+
+        '<div style="flex:1;display:flex;align-items:center;gap:8px;padding:0 10px 0 12px">'+
+          guyHTML('oil', '', 's')+
           '<div style="flex:1;min-width:0"><div style="font-size:12px;color:'+oilC+';font-weight:700;text-transform:uppercase;letter-spacing:.3px">'+esc(t.oil.head)+'</div><div style="font-size:13px;color:#e6e9ec;font-weight:600;margin-top:2px">'+esc(t.oil.sub)+'</div>'+life(1-t.oil.days/180, oilC)+'</div>'+
         '</div>'+
         '<div style="width:1px;background:rgba(255,255,255,.1)"></div>'+
-        '<div style="flex:1;display:flex;align-items:center;gap:11px;padding:0 15px">'+
-          '<span style="font-size:19px">📋</span>'+
+        '<div style="flex:1;display:flex;align-items:center;gap:8px;padding:0 10px 0 12px">'+
+          guyHTML('sticker', '', 's')+
           '<div style="flex:1;min-width:0"><div style="font-size:12px;color:'+stC+';font-weight:700;text-transform:uppercase;letter-spacing:.3px">'+esc(t.sticker.head)+'</div><div style="font-size:13px;color:#e6e9ec;font-weight:600;margin-top:2px">'+esc(t.sticker.sub)+'</div>'+life(t.sticker.days/365, stC)+'</div>'+
         '</div>'+
       '</div>';
@@ -1434,16 +1437,16 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
       var svcC = STC[t.service.state]||STC.muted;
       var svcTextColor = (t.service.state==='ok'||t.service.state==='muted') ? '#e6e9ec' : svcC;
       svcCard = '<div style="display:flex;align-items:center;gap:13px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.13);box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 12px 24px -16px rgba(0,0,0,.6);border-radius:20px;padding:14px 18px;margin-top:11px">'+
-          '<span style="font-size:20px">🔧</span>'+
+          guyHTML('toolbox', '', 'l')+
           '<div style="flex:1"><div style="font-size:13px;color:#8b9299">Next service</div><div style="font-size:15px;color:'+svcTextColor+';font-weight:700;margin-top:1px">'+esc(t.service.text)+'</div></div>'+
         '</div>';
     }
 
     var S = t.stats, n0 = function(v){ return v==null ? '—' : Math.round(v).toLocaleString(); };
     var cell = function(v, l){ return '<div style="flex:1;text-align:center"><div style="font-size:19px;font-weight:800;color:#fff">'+v+'</div><div style="font-size:11px;color:#8b9299;font-weight:700;letter-spacing:.4px;margin-top:2px">'+l+'</div></div>'; };
-    var card = function(title, body){ return '<div style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.13);box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 12px 24px -16px rgba(0,0,0,.6);border-radius:20px;padding:13px 10px 14px;margin-top:11px"><div style="font-size:12px;color:#8b9299;font-weight:700;text-transform:uppercase;letter-spacing:.4px;padding:0 8px 10px">'+title+'</div>'+body+'</div>'; };
+    var card = function(title, body, guy){ return '<div style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.13);box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 12px 24px -16px rgba(0,0,0,.6);border-radius:20px;padding:13px 10px 14px;margin-top:11px"><div style="display:flex;align-items:center;gap:10px;font-size:12px;color:#8b9299;font-weight:700;text-transform:uppercase;letter-spacing:.4px;padding:0 8px 10px">'+(guy?guyHTML(guy,'','s'):'')+title+'</div>'+body+'</div>'; };
     var row3 = function(a){ return '<div style="display:flex">'+a.join('')+'</div>'; };
-    var kmCard = card('Km driven', row3([cell(n0(S.week),'THIS WEEK'), cell(n0(S.month),'30 DAYS'), cell(n0(S.year),'THIS YEAR')]));
+    var kmCard = card('Km driven', row3([cell(n0(S.week),'THIS WEEK'), cell(n0(S.month),'30 DAYS'), cell(n0(S.year),'THIS YEAR')]), 'gauge');
     var geoCard = S.days ? card('Last 30 days · Geotab ('+S.days+' days driven)',
         row3([cell(n0(S.km),'KM'), cell(n0(S.fuel),'FUEL L'), cell((S.idle/60).toFixed(1),'IDLE HOURS')])+
         '<div style="height:12px"></div>'+
@@ -1600,7 +1603,10 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     if(name==='Jake'){ isJake=true; try{ localStorage.setItem('jjDashUser','Jake'); }catch(e){} }
     render();
   }
+  // Once per sign-in: the saved session and the sign-in listener both report it on opening,
+  // and before 2026-12-17 each started the whole load (the app opened with 103 server calls).
   function onAuthed(session){
+    if(state.authed) return;
     state.authed=true; state.authChecked=true;
     render();
     loadMe(session.user);
@@ -1631,7 +1637,8 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     freshCheck();
     if(!state.authed) return;
     if(Date.now() - hiddenAt > 3600000){ PhoneMotion.reopen(); render(); }
-    loadAll();
+    // A glance at another app and back doesn't need everything read again.
+    if(Date.now() - hiddenAt > 60000) loadAll();
   });
 
   db.auth.getSession().then(function(r){
