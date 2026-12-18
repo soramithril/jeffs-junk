@@ -1,0 +1,344 @@
+/* Marketing page (app-marketing.js). Jeff's Junk green, white and orange, with depth:
+   raised cards, soft layered shadows, pressable buttons. The animations play whatever
+   the computer's reduce-motion setting says (Jake, 2026-12-17), so nothing here is
+   wrapped in a prefers-reduced-motion rule. */
+.mk{--mk-g:#16a34a;--mk-gd:#14532d;--mk-gm:#15803d;--mk-gl:#dcfce7;--mk-o:#f97316;--mk-od:#c2410c;--mk-ol:#ffedd5;
+  --mk-lift:0 1px 2px rgba(20,83,45,.06),0 6px 16px rgba(20,83,45,.08),0 18px 40px rgba(20,83,45,.06);
+  width:100%;padding:2px 0 40px;font-size:14px;color:var(--text)}
+.mk h2{margin:0 0 12px;font-size:15px;font-weight:800;color:var(--text);letter-spacing:-.1px}
+.mk-note{margin:10px 0 0;font-size:12.5px;line-height:1.5;color:var(--muted)}
+.mk-loading{display:flex;align-items:center;justify-content:center;gap:12px;padding:80px 0;color:var(--muted);font-size:15px}
+.mk-spin{width:22px;height:22px;border-radius:50%;border:3px solid var(--mk-gl);border-top-color:var(--mk-g);animation:mk-spin .8s linear infinite}
+.mk-error{padding:24px;border-radius:16px;background:var(--bad-soft);color:var(--bad);font-weight:700}
+
+/* ── Entrance: each block rises in, one after another ── */
+.mk-in{animation:mk-rise .6s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--d,0) * 55ms)}
+@keyframes mk-rise{from{opacity:0;transform:translateY(18px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes mk-spin{to{transform:rotate(360deg)}}
+@keyframes mk-pop{0%{transform:scale(1)}40%{transform:scale(1.14)}100%{transform:scale(1)}}
+@keyframes mk-shine{from{background-position:0% 50%}to{background-position:200% 50%}}
+
+/* ── Header: deep green, the count, and the faces of who's in the list ── */
+.mk-hero{position:relative;overflow:hidden;display:flex;align-items:center;gap:28px;padding:26px 30px;border-radius:26px;color:#fff;
+  background:radial-gradient(90% 160% at 0% 0%,#1f7a45 0%,#14532d 45%,#0b3320 100%);
+  box-shadow:0 1px 0 rgba(255,255,255,.14) inset,0 -4px 0 rgba(0,0,0,.18) inset,0 18px 40px rgba(11,51,32,.38)}
+.mk-hero::before{content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.08) 45%,transparent 60%);background-size:200% 100%;animation:mk-shine 7s linear infinite}
+.mk-hero::after{content:"";position:absolute;left:-90px;bottom:-140px;width:320px;height:320px;border-radius:50%;background:rgba(34,197,94,.14);pointer-events:none}
+.mk-hero-text{position:relative;display:flex;flex-direction:column;min-width:220px}
+.mk-hero-text small{font-size:12px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:#86efac}
+.mk-hero-text b{font-size:64px;font-weight:900;line-height:1;margin:6px 0 4px;letter-spacing:-2px;font-variant-numeric:tabular-nums;text-shadow:0 4px 14px rgba(0,0,0,.3)}
+.mk-hero-text span{font-size:14px;color:#c8f0d6}
+.mk-bump{animation:mk-pop .45s cubic-bezier(.3,1.6,.5,1)}
+.mk-faces{position:relative;flex:1;display:flex;flex-wrap:wrap;justify-content:flex-end;align-content:center;gap:8px;max-height:132px;overflow:hidden;padding:4px}
+.mk-faces i{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:12px;font-weight:900;color:#14532d;
+  border:2px solid rgba(255,255,255,.7);box-shadow:0 3px 8px rgba(0,0,0,.25);
+  opacity:0;transform:scale(.2) translateY(10px);transition:opacity .35s,transform .5s cubic-bezier(.3,1.7,.5,1);transition-delay:calc(var(--f) * 22ms)}
+.mk-faces i.on{opacity:1;transform:none}
+.mk-clear{position:relative;align-self:flex-start;display:inline-flex;align-items:center;gap:7px;padding:10px 16px;border-radius:12px;border:1px solid rgba(255,255,255,.4);
+  background:rgba(255,255,255,.14);color:#fff;font:inherit;font-weight:800;cursor:pointer;box-shadow:0 3px 0 rgba(0,0,0,.25);transition:background .2s,transform .15s,box-shadow .15s}
+.mk-clear:hover{background:rgba(255,255,255,.24);transform:translateY(-1px)}
+.mk-clear:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(0,0,0,.25)}
+
+/* ── Quick lists: real buttons, with a "Use this list" pill so they never read as plain cards ── */
+.mk-section-title{margin:22px 2px 10px;font-size:15px;font-weight:800}
+.mk-section-title span{margin-left:8px;font-size:13px;font-weight:600;color:var(--muted)}
+.mk-quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:0 0 12px}
+.mk-quick-card{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:16px 18px 14px;border-radius:18px;border:1px solid var(--border);
+  border-bottom:4px solid #e5e7eb;background:var(--surface);color:var(--text);font:inherit;text-align:left;cursor:pointer;box-shadow:var(--mk-lift);
+  transition:transform .25s cubic-bezier(.2,.8,.2,1),box-shadow .25s,border-color .2s}
+.mk-quick-card:hover{transform:translateY(-4px);border-color:#86efac;border-bottom-color:var(--mk-g);box-shadow:0 2px 4px rgba(20,83,45,.06),0 16px 32px rgba(20,83,45,.16)}
+.mk-quick-card:active{transform:translateY(1px);border-bottom-width:2px;margin-top:2px}
+.mk-quick-card b{font-size:16px;font-weight:800;margin-top:6px}
+.mk-quick-sub{font-size:12.5px;color:var(--muted)}
+.mk-quick-ico{display:grid;place-items:center;width:42px;height:42px;border-radius:13px;background:var(--mk-ol);color:var(--mk-od);transition:transform .3s cubic-bezier(.3,1.6,.5,1)}
+.mk-quick-card:hover .mk-quick-ico{transform:rotate(-8deg) scale(1.08)}
+.mk-quick-use{display:inline-flex;align-items:center;gap:6px;margin-top:12px;padding:6px 12px;border-radius:99px;background:var(--mk-gl);color:var(--mk-gd);font-size:12.5px;font-weight:800;transition:background .2s,color .2s}
+.mk-quick-use svg{transition:transform .25s cubic-bezier(.3,1.6,.5,1)}
+.mk-quick-card:hover .mk-quick-use{background:var(--mk-g);color:#fff}
+.mk-quick-card:hover .mk-quick-use svg{transform:translateX(4px)}
+.mk-quick-card.on{border:2px solid var(--mk-o);border-bottom:4px solid var(--mk-od);padding:15px 17px 13px;background:linear-gradient(180deg,#fff,#fff7ed)}
+.mk-quick-card.on .mk-quick-ico{background:var(--mk-o);color:#fff}
+.mk-quick-card.on .mk-quick-use{background:var(--mk-o);color:#fff}
+.mk-quick-card.on .mk-quick-use::after{content:" · in use"}
+
+/* ── Main area ── */
+.mk-main{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(330px,1fr);gap:16px;align-items:start}
+.mk-side{display:flex;flex-direction:column;gap:16px}
+.mk-card{background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:20px 22px;box-shadow:var(--mk-lift)}
+.mk-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.mk-card-head h2{margin:0}
+.mk-readback{margin-top:12px;padding:10px 14px;border-radius:12px;background:var(--mk-gl);color:var(--mk-gd);font-weight:700;font-size:13.5px}
+
+/* ── Chips and segmented buttons ── */
+.mk-chips{display:flex;flex-wrap:wrap;gap:8px}
+.mk-chip{display:inline-flex;align-items:center;gap:7px;padding:8px 15px;border-radius:99px;border:1px solid var(--border);background:var(--surface2);color:var(--text);
+  font:inherit;font-size:13px;font-weight:700;cursor:pointer;transition:background .2s,color .2s,border-color .2s,transform .15s,box-shadow .2s}
+.mk-chip:hover{border-color:var(--mk-g)}
+.mk-chip:active{transform:scale(.94)}
+.mk-chip.on{background:var(--mk-g);border-color:var(--mk-g);color:#fff;box-shadow:0 4px 12px rgba(22,163,74,.35)}
+.mk-chip-check i{width:15px;height:15px;border-radius:5px;border:2px solid currentColor;opacity:.5;transition:all .2s}
+.mk-chip-check.on i{opacity:1;background:#fff;box-shadow:inset 0 0 0 2px var(--mk-g)}
+.mk-seg{display:inline-flex;padding:4px;border-radius:12px;background:var(--surface2);border:1px solid var(--border);gap:2px}
+.mk-seg button{padding:7px 13px;border:0;border-radius:9px;background:transparent;color:var(--muted);font:inherit;font-size:13px;font-weight:700;cursor:pointer;transition:all .2s}
+.mk-seg button.on{background:var(--surface);color:var(--mk-gd);box-shadow:0 1px 2px rgba(0,0,0,.08),0 3px 8px rgba(0,0,0,.08)}
+
+/* ── Month grid ── */
+#mk-presets{margin-bottom:14px}
+.mk-grid{display:grid;grid-template-columns:52px repeat(12,minmax(0,1fr));gap:5px}
+.mk-grid-mon{text-align:center;font-size:11px;font-weight:800;color:var(--muted);padding-bottom:2px}
+.mk-grid-year{border:0;background:none;font:inherit;font-size:12.5px;font-weight:800;color:var(--muted);text-align:left;cursor:pointer;border-radius:8px;padding:0 4px;transition:color .15s,background .15s}
+.mk-grid-year:hover{color:var(--mk-gd);background:var(--mk-gl)}
+.mk-cell{position:relative;height:30px;border:0;border-radius:8px;cursor:pointer;padding:0;
+  transition:transform .18s cubic-bezier(.3,1.6,.5,1),box-shadow .2s,filter .2s}
+.mk-cell.h0{background:var(--surface2)}
+.mk-cell.h1{background:#dcfce7}
+.mk-cell.h2{background:#86efac}
+.mk-cell.h3{background:#22c55e}
+.mk-cell.h4{background:#15803d}
+.mk-cell:hover{transform:scale(1.16);z-index:2;box-shadow:0 4px 12px rgba(0,0,0,.18)}
+.mk-cell.pk{box-shadow:inset 0 0 0 3px var(--mk-o),0 2px 6px rgba(249,115,22,.35)}
+.mk-cell.pk::after{content:"";position:absolute;inset:0;border-radius:8px;background:rgba(249,115,22,.16)}
+.mk-cell.anchor{animation:mk-anchor 1s ease-in-out infinite}
+@keyframes mk-anchor{0%,100%{box-shadow:inset 0 0 0 3px var(--mk-o),0 0 0 0 rgba(249,115,22,.5)}50%{box-shadow:inset 0 0 0 3px var(--mk-o),0 0 0 7px rgba(249,115,22,0)}}
+.mk-cell-future{height:30px;border-radius:8px;background:repeating-linear-gradient(45deg,var(--surface2) 0 4px,transparent 4px 8px);opacity:.6}
+.mk-cell-in{animation:mk-cell-in .45s cubic-bezier(.3,1.5,.5,1) both;animation-delay:calc(300ms + var(--i) * 4ms)}
+@keyframes mk-cell-in{from{opacity:0;transform:scale(.4)}to{opacity:1;transform:none}}
+.mk-legend{display:flex;align-items:center;gap:5px;margin-top:12px;font-size:12px;color:var(--muted)}
+.mk-legend i{width:14px;height:14px;border-radius:4px}
+.mk-legend .h1{background:#dcfce7}.mk-legend .h2{background:#86efac}.mk-legend .h3{background:#22c55e}.mk-legend .h4{background:#15803d}
+.mk-legend .pk{background:rgba(249,115,22,.16);box-shadow:inset 0 0 0 2px var(--mk-o)}
+.mk-legend-pick{margin-left:auto;display:inline-flex;align-items:center;gap:6px}
+
+/* ── Customer type tiles ── */
+.mk-types{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.mk-type{position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 8px 14px;border-radius:16px;border:2px solid var(--border);
+  background:var(--surface);color:var(--muted);font:inherit;font-weight:800;font-size:13px;cursor:pointer;
+  transition:all .25s cubic-bezier(.3,1.4,.5,1)}
+.mk-type:hover{transform:translateY(-3px)}
+.mk-type:active{transform:scale(.95)}
+.mk-type.on{border-color:var(--mk-g);background:linear-gradient(180deg,#f0fdf4,#dcfce7);color:var(--mk-gd);box-shadow:0 6px 16px rgba(22,163,74,.22)}
+.mk-type.on svg{animation:mk-pop .4s cubic-bezier(.3,1.6,.5,1)}
+.mk-tick{position:absolute;top:8px;right:8px;width:18px;height:18px;border-radius:50%;background:var(--mk-g);transform:scale(0);transition:transform .3s cubic-bezier(.3,1.8,.5,1)}
+.mk-tick::after{content:"";position:absolute;left:6px;top:3px;width:4px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.mk-type.on .mk-tick{transform:scale(1)}
+
+/* ── Number strip ── */
+.mk-strip{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px;margin-top:14px;padding:5px;border-radius:14px;background:var(--surface2)}
+.mk-num{height:38px;border:0;border-radius:10px;background:transparent;color:var(--muted);font:inherit;font-weight:800;font-size:14px;cursor:pointer;transition:all .2s cubic-bezier(.3,1.5,.5,1)}
+.mk-num:hover{background:var(--surface);color:var(--text)}
+.mk-num.in{background:#bbf7d0;color:var(--mk-gd)}
+.mk-num.end{background:var(--mk-g);color:#fff;box-shadow:0 4px 10px rgba(22,163,74,.35);transform:scale(1.06)}
+.mk-num.anchor{background:var(--mk-o);color:#fff;animation:mk-pop .6s ease-in-out infinite}
+
+/* ── Switches ── */
+.mk-switch{display:flex;align-items:center;gap:12px;padding:10px 0;cursor:pointer}
+.mk-switch input{position:absolute;opacity:0;pointer-events:none}
+.mk-switch i{flex:none;position:relative;width:44px;height:26px;border-radius:99px;background:var(--border-strong);transition:background .25s}
+.mk-switch i::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.25);transition:transform .3s cubic-bezier(.3,1.6,.5,1)}
+.mk-switch input:checked+i{background:var(--mk-g)}
+.mk-switch input:checked+i::after{transform:translateX(18px)}
+.mk-switch-bad input:checked+i{background:var(--bad)}
+.mk-switch input:focus-visible+i{outline:2px solid var(--mk-o);outline-offset:2px}
+.mk-switch b{display:block;font-size:13.5px}
+.mk-switch small{display:block;font-size:12px;color:var(--muted)}
+
+/* ── Download bar: stays at the bottom of the screen while you scroll ── */
+.mk-bar{position:sticky;bottom:12px;z-index:5;display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-top:16px;padding:14px 16px 14px 22px;border-radius:20px;
+  background:rgba(255,255,255,.92);border:1px solid var(--border);box-shadow:0 10px 30px rgba(20,83,45,.18),0 2px 6px rgba(0,0,0,.06)}
+.mk-bar-info{flex:1;min-width:240px}
+.mk-bar-n{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:15px;font-weight:700}
+.mk-bar-n b{font-size:22px;font-weight:900;color:var(--mk-gd);font-variant-numeric:tabular-nums}
+.mk-bar-left{margin-top:3px;font-size:12.5px;color:var(--muted)}
+.mk-pill{padding:3px 10px;border-radius:99px;background:var(--mk-gl);color:var(--mk-gd);font-size:12px;font-weight:800}
+.mk-pill-bad{background:var(--bad-soft);color:var(--bad)}
+.mk-go{display:inline-flex;align-items:center;gap:9px;padding:14px 24px;border:0;border-radius:14px;background:linear-gradient(180deg,#fb923c,#ea580c);color:#fff;
+  font:inherit;font-size:15px;font-weight:900;cursor:pointer;box-shadow:0 2px 0 rgba(255,255,255,.3) inset,0 -3px 0 rgba(0,0,0,.15) inset,0 8px 20px rgba(234,88,12,.4);
+  transition:transform .2s cubic-bezier(.3,1.6,.5,1),box-shadow .2s,filter .2s}
+.mk-go:hover{transform:translateY(-2px);box-shadow:0 2px 0 rgba(255,255,255,.3) inset,0 -3px 0 rgba(0,0,0,.15) inset,0 14px 28px rgba(234,88,12,.45)}
+.mk-go:active{transform:translateY(1px) scale(.97)}
+.mk-go:disabled{filter:grayscale(1);opacity:.55;cursor:not-allowed;transform:none}
+
+/* ── Who's in it, and the history ── */
+.mk-people,.mk-history{margin-top:16px}
+.mk-people-toggle{display:flex;align-items:center;gap:12px;width:100%;padding:0;border:0;background:none;font:inherit;text-align:left;cursor:pointer;color:var(--text)}
+.mk-people-toggle span{font-size:15px;font-weight:800}
+.mk-people-toggle small{color:var(--muted);font-size:12.5px}
+.mk-chev{margin-left:auto;width:10px;height:10px;border:solid var(--muted);border-width:0 2.5px 2.5px 0;transform:rotate(45deg);transition:transform .3s}
+.mk-people-toggle[aria-expanded="true"] .mk-chev{transform:rotate(-135deg)}
+.mk-table{width:100%;border-collapse:collapse;font-size:13px;margin-top:14px}
+.mk-table th{text-align:left;font-size:11px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);padding:8px 10px;border-bottom:1px solid var(--border)}
+.mk-table td{padding:10px;border-bottom:1px solid var(--border);vertical-align:top}
+.mk-table td small{display:block;color:var(--muted);font-size:11.5px;margin-top:2px}
+.mk-people tbody tr{animation:mk-rise .4s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--r) * 18ms)}
+.mk-table tbody tr:hover{background:var(--surface2)}
+.mk-tag{display:inline-block;padding:3px 9px;border-radius:8px;background:var(--surface2);border:1px solid var(--border);font-size:11.5px;font-weight:800;color:var(--muted);white-space:nowrap}
+.mk-tag-bl{background:var(--bad-ink);border-color:var(--bad-ink);color:#fff}
+.mk-tag-mc{background:var(--mk-gl);border-color:#bbf7d0;color:var(--mk-gd)}
+.mk-tag-rec{border-style:dashed}
+.mk-new{font-size:12px;font-weight:900;color:var(--mk-od)}
+.mk-fresh{animation:mk-fresh 2.4s ease-out}
+@keyframes mk-fresh{0%,30%{background:var(--mk-ol)}100%{background:transparent}}
+
+@media (max-width:1100px){.mk-main{grid-template-columns:1fr}.mk-quick{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:640px){.mk-hero{flex-wrap:wrap}.mk-hero-count{text-align:left}.mk-quick{grid-template-columns:1fr}}
+
+/* ── The blacklist question: big and red on purpose ── */
+#mk-bl-modal .modal{border:3px solid var(--bad);max-width:520px;border-radius:24px}
+.mk-bl-warn{padding:30px 26px 8px;text-align:center}
+.mk-bl-warn .mk-bl-icon{font-size:60px;line-height:1;animation:mk-pop .8s ease-in-out 2}
+.mk-bl-warn h2{margin:12px 0 8px;font-size:28px;font-weight:900;color:var(--bad);text-transform:uppercase;letter-spacing:1px}
+.mk-bl-warn p{margin:0;font-size:17px;font-weight:600;color:var(--text);line-height:1.5}
+.mk-bl-actions{display:flex;gap:10px;padding:20px 26px 24px}
+.mk-bl-actions .btn{flex:1;padding:13px;font-size:15px}
+.mk-bl-yes{background:var(--bad)!important;border-color:var(--bad)!important;color:#fff!important}
+
+/* ── How the list narrows ── */
+.mk-left{display:flex;flex-direction:column;gap:16px;min-width:0}
+.mk-switch b,.mk-switch small{text-transform:none;letter-spacing:normal}
+.mk-fn-row{display:grid;grid-template-columns:minmax(150px,230px) minmax(0,1fr) 96px;align-items:center;gap:14px;padding:5px 0}
+.mk-fn-label{font-size:13.5px;font-weight:700}
+.mk-fn-track{height:26px;border-radius:9px;background:var(--surface2);overflow:hidden;box-shadow:inset 0 1px 3px rgba(0,0,0,.08)}
+.mk-fn-bar{display:block;height:100%;border-radius:9px;background:linear-gradient(180deg,#4ade80,#16a34a);box-shadow:0 1px 0 rgba(255,255,255,.4) inset;
+  transition:width .8s cubic-bezier(.2,.8,.2,1)}
+.mk-fn-row.last .mk-fn-bar{background:linear-gradient(180deg,#fb923c,#ea580c)}
+.mk-fn-row.last .mk-fn-label{color:var(--mk-od)}
+.mk-fn-n{text-align:right;font-variant-numeric:tabular-nums}
+.mk-fn-n b{font-size:15px;font-weight:900}
+.mk-fn-n small{margin-left:8px;font-size:12px;font-weight:700;color:var(--bad)}
+
+/* ── The envelope that flies off Download ── */
+.mk-env{position:fixed;z-index:100000;pointer-events:none;filter:drop-shadow(0 6px 10px rgba(234,88,12,.35));animation:mk-env 1.2s cubic-bezier(.3,.6,.4,1) forwards}
+@keyframes mk-env{0%{opacity:0;transform:translate(0,10px) scale(.5)}15%{opacity:1;transform:translate(0,-10px) scale(1.15)}
+  70%{opacity:1;transform:translate(60px,-140px) rotate(18deg) scale(1.3)}100%{opacity:0;transform:translate(110px,-230px) rotate(32deg) scale(.6)}}
+
+/* ── Everything you can tap looks raised, and sinks when pressed ── */
+.mk-chip{background:var(--surface);box-shadow:0 2px 0 var(--border-strong);border-color:var(--border-strong)}
+.mk-chip:hover{transform:translateY(-1px);box-shadow:0 3px 0 var(--mk-g)}
+.mk-chip:active{transform:translateY(2px);box-shadow:0 0 0 var(--border-strong)}
+.mk-chip.on{box-shadow:0 3px 0 var(--mk-gd),0 6px 14px rgba(22,163,74,.3)}
+.mk-num{background:var(--surface);color:var(--text);box-shadow:0 2px 0 var(--border-strong)}
+.mk-num:active{transform:translateY(2px);box-shadow:none}
+.mk-num.in{box-shadow:0 2px 0 #86efac}
+.mk-num.end{box-shadow:0 3px 0 var(--mk-gd),0 4px 10px rgba(22,163,74,.35)}
+.mk-grid-year{padding:5px 6px;border:1px solid var(--border);background:var(--surface);box-shadow:0 2px 0 var(--border);text-align:center}
+.mk-grid-year:active{transform:translateY(1px);box-shadow:none}
+.mk-type{box-shadow:0 3px 0 var(--border-strong)}
+.mk-type.on{box-shadow:0 3px 0 var(--mk-gm),0 6px 16px rgba(22,163,74,.22)}
+.mk-people-toggle{padding:12px 16px;border:1px solid var(--border-strong);border-radius:14px;background:var(--surface2);box-shadow:0 2px 0 var(--border-strong);transition:background .2s,transform .15s}
+.mk-people-toggle:hover{background:var(--mk-gl)}
+.mk-people-toggle:active{transform:translateY(2px);box-shadow:none}
+@media (max-width:900px){.mk-faces{display:none}.mk-fn-row{grid-template-columns:1fr 70px}.mk-fn-track{grid-column:1/-1;grid-row:2}}
+
+/* ── Little guys ── */
+.mk-guy{display:block;width:auto;object-fit:contain;filter:drop-shadow(0 4px 6px rgba(20,83,45,.18));user-select:none;pointer-events:none}
+
+/* ── What did they book: tiles with the little guys ── */
+.mk-svcs .mk-svc{padding:12px 8px 12px;gap:4px}
+.mk-svc .mk-guy{height:64px;transition:transform .35s cubic-bezier(.3,1.7,.5,1)}
+.mk-svc:hover .mk-guy{transform:translateY(-4px) rotate(-4deg)}
+.mk-svc.on .mk-guy{animation:mk-hop .5s cubic-bezier(.3,1.6,.5,1)}
+.mk-svc:not(.on) .mk-guy{filter:grayscale(1) opacity(.45)}
+.mk-svc small{font-size:11.5px;font-weight:700;color:var(--muted)}
+@keyframes mk-hop{0%{transform:translateY(0)}40%{transform:translateY(-10px) scale(1.06)}100%{transform:none}}
+
+/* ── Which towns ── */
+.mk-chip small{font-size:11px;font-weight:700;opacity:.65}
+.mk-chip-zone{background:var(--mk-ol);border-color:#fdba74;color:var(--mk-od);box-shadow:0 2px 0 #fdba74}
+.mk-chip-zone:hover{box-shadow:0 3px 0 var(--mk-o)}
+.mk-town-add{margin-top:10px}
+.mk-town-add input{width:100%;padding:10px 14px;border-radius:12px;border:1px dashed var(--border-strong);background:var(--surface2);font:inherit;font-size:13.5px;color:var(--text)}
+.mk-town-add input:focus{outline:none;border-style:solid;border-color:var(--mk-g);background:var(--surface);box-shadow:0 0 0 3px rgba(22,163,74,.15)}
+
+/* ── Saved lists ── */
+.mk-saved{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 16px}
+.mk-saved-title{font-size:13px;font-weight:800;color:var(--muted);margin-right:4px}
+.mk-saved-card{display:flex;align-items:stretch;border-radius:14px;background:var(--surface);border:1px solid var(--border);border-bottom:3px solid #fdba74;
+  box-shadow:var(--mk-lift);overflow:hidden;animation:mk-rise .4s cubic-bezier(.2,.8,.2,1) both;transition:transform .2s cubic-bezier(.2,.8,.2,1)}
+.mk-saved-card:hover{transform:translateY(-3px)}
+.mk-saved-card.on{border:2px solid var(--mk-o);border-bottom-width:3px;background:#fff7ed}
+.mk-saved-use{display:grid;grid-template-columns:auto auto;column-gap:8px;align-items:center;padding:9px 12px 9px 14px;border:0;background:none;font:inherit;text-align:left;cursor:pointer;color:var(--text)}
+.mk-saved-use svg{grid-row:span 2;color:var(--mk-o)}
+.mk-saved-use b{font-size:13.5px;font-weight:800}
+.mk-saved-use small{font-size:11px;color:var(--muted)}
+.mk-saved-x{border:0;border-left:1px solid var(--border);background:none;padding:0 12px;font-size:18px;color:var(--muted);cursor:pointer}
+.mk-saved-x:hover{background:var(--bad-soft);color:var(--bad)}
+.mk-saved-add{display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border-radius:14px;border:2px dashed #fdba74;background:transparent;
+  font:inherit;font-size:13.5px;font-weight:800;color:var(--mk-od);cursor:pointer;transition:background .2s,transform .15s}
+.mk-saved-add span{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--mk-o);color:#fff;font-size:16px;line-height:1;transition:transform .3s cubic-bezier(.3,1.7,.5,1)}
+.mk-saved-add:hover{background:var(--mk-ol)}
+.mk-saved-add:hover span{transform:rotate(90deg)}
+.mk-saved-add:active{transform:scale(.97)}
+.mk-saved-new{display:flex;align-items:center;gap:8px;animation:mk-rise .3s cubic-bezier(.2,.8,.2,1) both}
+.mk-saved-new input{width:280px;padding:10px 14px;border-radius:12px;border:2px solid var(--mk-o);font:inherit;font-size:13.5px;background:var(--surface);color:var(--text)}
+.mk-saved-new input:focus{outline:none;box-shadow:0 0 0 3px rgba(249,115,22,.2)}
+
+/* ── Nobody matches ── */
+.mk-empty{display:flex;align-items:center;gap:12px;flex-basis:100%;padding:4px 0 6px;animation:mk-rise .4s cubic-bezier(.2,.8,.2,1) both}
+.mk-empty .mk-guy{height:64px;animation:mk-hop 1.6s ease-in-out infinite}
+.mk-empty b{display:block;font-size:15px}
+.mk-empty span{font-size:13px;color:var(--muted)}
+
+/* ── Envelope guys ── */
+.mk-hero-guy{position:relative;flex:none;align-self:flex-end;margin:-8px 0 -18px}
+.mk-hero-guy .mk-guy{height:118px;transform-origin:50% 100%;animation:mk-wave-bob 2.6s ease-in-out infinite;filter:drop-shadow(0 8px 12px rgba(0,0,0,.3))}
+@keyframes mk-wave-bob{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg) translateY(-4px)}}
+.mk-saved > .mk-guy{height:60px;margin:-6px -2px -6px 0;animation:mk-hop 2.4s ease-in-out infinite}
+.mk-env .mk-guy{height:90px;filter:drop-shadow(0 8px 12px rgba(234,88,12,.3))}
+.mk-env{filter:none}
+@keyframes mk-env{0%{opacity:0;transform:translate(-40px,20px) scale(.6)}15%{opacity:1;transform:translate(0,0) scale(1)}
+  75%{opacity:1;transform:translate(260px,-120px) rotate(-6deg) scale(1)}100%{opacity:0;transform:translate(420px,-200px) rotate(-10deg) scale(.7)}}
+.mk-env{animation-duration:1.5s}
+@media (max-width:900px){.mk-hero-guy{display:none}}
+
+/* ── Send to Mailchimp ── */
+.mk-go.mk-go-alt{background:var(--surface);color:var(--mk-od);border:2px solid #fdba74;box-shadow:0 3px 0 #fdba74;font-size:13.5px;padding:10px 16px}
+.mk-mc-send{display:inline-flex;align-items:center;gap:10px;padding:13px 22px 13px 14px;border:0;border-radius:16px;font:inherit;font-size:15.5px;font-weight:800;color:#fff;cursor:pointer;
+  background:linear-gradient(180deg,#16a34a,#15803d);box-shadow:0 4px 0 #14532d,0 10px 22px rgba(21,128,61,.35);transition:transform .15s,box-shadow .15s}
+.mk-mc-send:hover{transform:translateY(-2px);box-shadow:0 6px 0 #14532d,0 14px 26px rgba(21,128,61,.4)}
+.mk-mc-send:active{transform:translateY(2px);box-shadow:0 2px 0 #14532d}
+.mk-mc-send .mk-guy{height:34px;margin:-8px 0}
+.mk-mc-ov{position:fixed;inset:0;z-index:10000;background:rgba(10,30,18,.55);backdrop-filter:blur(3px);display:grid;place-items:center;animation:mk-mc-fade .25s both}
+@keyframes mk-mc-fade{from{opacity:0}}
+.mk-mc-card{position:relative;width:560px;max-width:92vw;background:var(--surface);color:var(--text);border-radius:26px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.35);animation:mk-mc-pop .45s cubic-bezier(.2,1.4,.4,1) both}
+@keyframes mk-mc-pop{from{opacity:0;transform:translateY(24px) scale(.94)}}
+.mk-mc-head{position:relative;background:radial-gradient(120% 140% at 0 0,#1f7a45,#0f3d24);color:#fff;padding:22px 26px 20px 176px;min-height:118px}
+.mk-mc-head .mk-guy{position:absolute;left:22px;bottom:-10px;height:120px;filter:drop-shadow(0 8px 12px rgba(0,0,0,.35));animation:mk-mc-bob 2.4s ease-in-out infinite;transform-origin:50% 100%}
+@keyframes mk-mc-bob{50%{transform:rotate(4deg) translateY(-4px)}}
+.mk-mc-head small{display:block;font-size:11.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#86efac}
+.mk-mc-head h3{margin:4px 0;font-size:24px;font-weight:900;color:#fff}
+.mk-mc-head p{margin:0;font-size:13.5px;color:#d1fae5}
+.mk-mc-body{padding:22px 26px 8px}
+.mk-mc-row{display:grid;grid-template-columns:150px 1fr;align-items:center;gap:12px;margin-bottom:14px}
+.mk-mc-row label{font-size:13px;font-weight:800;color:var(--muted)}
+.mk-mc-row select,.mk-mc-row input{padding:11px 14px;border-radius:12px;border:1.5px solid #cfe3d6;font:inherit;font-size:14.5px;background:var(--surface2);color:var(--text)}
+.mk-mc-tagnote{grid-column:2;font-size:12px;color:var(--muted);margin-top:-8px}
+.mk-mc-safe{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:14px;background:#fefce8;border:1px solid #fde68a;font-size:13px;color:#713f12;margin-bottom:6px}
+.mk-mc-safe svg{flex:none;margin-top:1px}
+.mk-mc-steps{margin:0 0 10px;padding-left:20px;font-size:14px;line-height:1.6}
+.mk-mc-foot{display:flex;justify-content:flex-end;gap:10px;padding:16px 26px 22px}
+.mk-mc-cancel{padding:12px 18px;border-radius:14px;border:1.5px solid var(--border-strong);background:var(--surface);font:inherit;font-weight:800;color:var(--muted);cursor:pointer}
+.mk-mc-go{display:inline-block;padding:13px 22px;border:0;border-radius:14px;font:inherit;font-size:15px;font-weight:900;color:#fff;text-decoration:none;background:linear-gradient(180deg,#16a34a,#15803d);box-shadow:0 4px 0 #14532d;cursor:pointer}
+.mk-mc-go:active{transform:translateY(2px);box-shadow:0 2px 0 #14532d}
+.mk-mc-track{position:relative;height:130px;margin:10px 0 6px;border-radius:18px;background:linear-gradient(180deg,#f0fdf4,#dcfce7);overflow:hidden}
+.mk-mc-road{position:absolute;left:0;right:0;bottom:22px;border-top:3px dashed #86efac}
+.mk-mc-track .mk-guy{position:absolute;bottom:18px;height:96px;left:calc(var(--p) * .74%);transition:left .5s ease;animation:mk-mc-step .35s ease-in-out infinite alternate}
+@keyframes mk-mc-step{to{transform:translateY(-5px) rotate(-3deg)}}
+.mk-mc-box{position:absolute;right:14px;bottom:20px;width:64px;height:54px;border-radius:10px 10px 6px 6px;background:#ffe01b;border:3px solid #14261b;display:grid;place-items:center;font-weight:900;font-size:11px;text-align:center;line-height:1.05;color:#14261b}
+.mk-mc-bar{height:12px;border-radius:99px;background:#e5efe8;overflow:hidden}
+.mk-mc-bar i{display:block;height:100%;background:linear-gradient(90deg,#22c55e,#15803d);border-radius:99px;transition:width .5s ease}
+.mk-mc-prog{display:flex;justify-content:space-between;font-size:13px;font-weight:800;color:var(--muted);margin:8px 0 14px}
+.mk-mc-donebox{position:relative}
+.mk-mc-done{text-align:center;padding:8px 0 4px}
+.mk-mc-done .mk-guy{display:inline-block;height:150px;animation:mk-mc-bob 2s ease-in-out infinite}
+.mk-mc-done h4{margin:6px 0 12px;font-size:22px;font-weight:900}
+.mk-mc-split{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 0 12px;text-align:left}
+.mk-mc-split div{border-radius:16px;padding:12px 12px 10px;background:#f0fdf4;border:1px solid #bbf7d0;border-bottom:3px solid #86efac}
+.mk-mc-split b{display:block;font-size:24px;font-weight:900;color:#15803d;line-height:1.1}
+.mk-mc-split span{font-size:12px;font-weight:700;color:var(--muted)}
+.mk-mc-split .o{background:#fff7ed;border-color:#fed7aa;border-bottom-color:#fdba74}.mk-mc-split .o b{color:#c2410c}
+.mk-mc-split .g{background:#f8fafc;border-color:#e2e8f0;border-bottom-color:#cbd5e1}.mk-mc-split .g b{color:#64748b}
+.mk-mc-tagpill{display:inline-block;margin:0 6px 10px;padding:6px 12px;border-radius:99px;background:#dcfce7;color:#15803d;font-weight:800;font-size:13px}
+.mk-mc-confetti{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.mk-mc-confetti i{position:absolute;top:-10px;width:8px;height:12px;border-radius:2px;animation:mk-mc-fall 1.8s ease-in forwards}
+@keyframes mk-mc-fall{to{transform:translateY(560px) rotate(540deg);opacity:0}}

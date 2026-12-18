@@ -10,8 +10,9 @@
    button and every render keeps working (they all find their boxes by id). Each card
    leaves a comment where it stood, which is how it finds its way home.
 
-   The choice is per computer (localStorage), off until someone picks it, and only on a
-   screen wide enough for three columns. Narrower than that the page is today's layout
+   The choice is per computer (localStorage), and only on a screen wide enough for three
+   columns. Since the phone look (app-desk-look.js, 2026-12-17) this is the default: the
+   columns come dressed in that look, and "Classic layout" brings back today's page. Narrower than that the page is today's layout
    whatever was picked, and the switch is hidden. */
 (function(){
   var KEY = 'jj-layout';
@@ -28,7 +29,7 @@
   var SEARCH_LONG = search.placeholder;
   var SEARCH_SHORT = 'Customer calling? Name, phone or address';
 
-  function chosen(){ try { return localStorage.getItem(KEY) === 'new'; } catch (e) { return false; } }
+  function chosen(){ try { return localStorage.getItem(KEY) !== 'classic'; } catch (e) { return true; } }
 
   // Today's jobs and Waiting on a call are ids on the card INSIDE their row; the row is
   // what moves, so its spacing and entrance animation come along.
@@ -56,11 +57,13 @@
       grid.appendChild(c);
     });
     bar.parentNode.insertBefore(grid, bar.nextSibling);
+    DeskLook.on();
   }
 
   function off(){
     var grid = document.getElementById('jjl-grid');
     if (!grid) return;
+    DeskLook.off();
     var view = document.getElementById('view-dashboard');
     var walker = document.createTreeWalker(view, NodeFilter.SHOW_COMMENT);
     var marks = [], n;

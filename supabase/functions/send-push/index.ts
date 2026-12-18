@@ -21,6 +21,8 @@
 //                                  (fired by remind_quote_visits() every 5 min, 2026-12-15)
 //   visits-today                -> each of the quoting team: their own quote visits today, plus
 //                                  any nobody is assigned to (8 AM, morning_quote_visits())
+//   new-permits {call, other, towns} -> the Prospects team (Josh, Jake): permits that came in since
+//                                  yesterday, counted by new_permits_alert() at 8 AM (2026-12-17)
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
 
@@ -203,6 +205,16 @@ Deno.serve(async (req) => {
         msg = [j.junk_time, j.name, j.city].filter(Boolean).join(' · ');
       }
       subsQuery = subsQuery.in('user_id', to.length ? to : ['00000000-0000-0000-0000-000000000000']);
+    } else if (body.event === 'new-permits') {
+      const call = Number(body.call) || 0, other = Number(body.other) || 0;
+      title = call
+        ? `\u{1F4DE} ${call} new permit${call !== 1 ? 's' : ''} to call`
+        : `\u{1F3E0} ${other} new permit${other !== 1 ? 's' : ''} came in`;
+      msg = [body.towns, call && other ? `${other} more with no number` : ''].filter(Boolean).join(' · ');
+      url = './jeff.html#prospects';
+      const { data: team, error: tErr } = await db.from('user_profiles').select('id').in('username', ['Josh', 'Jake']);
+      if (tErr) throw tErr;
+      subsQuery = subsQuery.in('user_id', (team ?? []).map((u: { id: string }) => u.id));
     } else {
       return new Response('unknown event', { status: 400, headers: CORS });
     }

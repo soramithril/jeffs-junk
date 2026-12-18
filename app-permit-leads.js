@@ -479,7 +479,8 @@
     'new':    { state:'new' }
   };
   // quiet = an animation speaks for it, so no toast.
-  async function setOutcome(id, key, quiet){
+  // days: when it comes back, if not the outcome's usual (the phone asks).
+  async function setOutcome(id, key, quiet, days){
     var o = OUTCOME[key];
     if(!o) throw new Error('Unknown permit lead outcome: ' + key);
     var fresh = o.state === 'new';
@@ -489,7 +490,7 @@
       state: o.state,
       state_by: fresh ? null : me(),
       state_at: fresh ? null : new Date().toISOString(),
-      call_back: o.days ? plusDays(o.days) : null
+      call_back: o.days ? plusDays(days || o.days) : null
     });
     if(!ok) return false;
     if(o.log){
@@ -544,6 +545,7 @@
       };
     },
     outcome: setOutcome,
+    opener: opener,
 
     async mark(id, key){
       if(S.marking === id) return;                // a second tap while the first is saving

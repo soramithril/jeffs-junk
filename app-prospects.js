@@ -73,6 +73,70 @@
     ['other','Other — one-off','#94a3b8','', '']
   ];
 
+  // ── The script, per trade (Jake, 2026-12-17: "so Josh doesn't go in blind") ──
+  // The opener is CATS' line. Then two questions to get them talking, the two
+  // brush-offs heard most with what to say back, and the one thing to ask for.
+  // Nothing here promises more than we do today: a 14 yd that fits tight spots,
+  // a quick swap, one invoice, a local crew.
+  var SCRIPTS = {
+    roofing: {
+      ask: ['How many tear-offs are you doing a week right now?',
+            'When your bin guy is late, what does that cost you — a crew standing around?'],
+      push: [['We already have a bin guy.', 'Good — keep him. I just want to be the number you call when he can’t make it. Put me in your phone as the backup.'],
+             ['We use a dump trailer.', 'Makes sense on small jobs. On a full tear-off, how many trips is that? A 14 takes the whole roof and your guys stay on the roof.']],
+      close: 'Can I drop one on your next tear-off so you can see how we run?'
+    },
+    building: {
+      ask: ['What are you building right now, and where?',
+            'How do you handle demo waste on the tight lots — where does the bin go?'],
+      push: [['We already have a bin guy.', 'Keep him. When he can’t swap you the same week, call me. One job and you’ll know if we’re worth keeping.'],
+             ['We just throw it in the truck.', 'On a small reno, sure. On a gut job, that’s a guy driving to the dump instead of working. A 14 sits in the driveway till you’re done.']],
+      close: 'What’s your next demo date? Let me put a bin on it.'
+    },
+    restoration: {
+      ask: ['Who do you call for a bin at 7 at night on a flood job?',
+            'How fast do you usually need it there — next morning?'],
+      push: [['We have a contract with someone.', 'I’m not trying to replace it. I want to be the backup when they can’t get there next morning.'],
+             ['Insurance picks the vendor.', 'Fair. Who on your side makes the call on the day? I’ll get them my number so it’s there when they need it.']],
+      close: 'Can I get your after-hours number, and you put ours in your phone?'
+    },
+    property: {
+      ask: ['How many units turn over in a month?',
+            'When a tenant leaves a mess, how does the junk get out now?'],
+      push: [['We have a garbage contract already.', 'That’s your weekly pickup — I’m not after that. I’m for the turnovers and the reno pushes, one invoice per property.'],
+             ['The super handles that.', 'Great — can I get the super’s name? I’ll make it easy for them and you just get one invoice.']],
+      close: 'Next time a unit turns over, can I quote the clean-out?'
+    },
+    shopyard: {
+      ask: ['What builds up out back — pallets, scrap, old stock?',
+            'How do you get rid of it now, and how often?'],
+      push: [['We take it to the dump ourselves.', 'How long does that take someone? A bin out back once a season and nobody loses an afternoon.'],
+             ['There’s no room for a bin.', 'Our 14 fits in about one parking spot. We drop it, you fill it, call us and it’s gone.']],
+      close: 'Want me to come by and clean out that pile with one bin?'
+    },
+    public: {
+      ask: ['When does your spring clean-up and capital work start?',
+            'Who sets up the vendor list for small jobs like bins?'],
+      push: [['You need to be on our vendor list.', 'Understood — who do I talk to, and what do they need from me? I’ll get it in this week.'],
+             ['It goes out to tender.', 'No problem. Can you let me know when the next one is out? We’re local and we already work for the county.']],
+      close: 'Who’s the right person for me to send our info to?'
+    },
+    estate: {
+      ask: ['How often do you have a house that has to be empty by closing?',
+            'Who clears them out now?'],
+      push: [['The family usually handles it.', 'Sometimes they can’t — they’re out of town or it’s too much. Keep our number for those ones; we can do the bin or the whole clean-out.'],
+             ['We have someone.', 'Good. Keep us as the backup for when the closing date doesn’t move and they can’t make it.']],
+      close: 'Can I leave you a few cards for your clients?'
+    },
+    landscape: {
+      ask: ['How many dump runs do your guys make in a week?',
+            'What’s the worst job you’ve got coming for old sod, stone or brush?'],
+      push: [['We have our own trailer.', 'Every run is a guy off the job. On the big tear-outs, a 14 on the driveway keeps your crew billing.'],
+             ['It’s slow right now.', 'That’s why I’m here now. Put my number in for spring, when you’re too busy to drive to the dump.']],
+      close: 'Can I drop a bin on your first big job in the spring?'
+    }
+  };
+
   var STAGES = [
     ['new',       'Not called yet', '#64748b'],
     ['contacted', 'Spoken to',   '#38bdf8'],
@@ -1647,7 +1711,7 @@
   // Save can simply be pressed again without counting the call twice. extra.recorded says
   // the record is already changed, so the strip stops offering an Undo it can't keep.
   async function logOutcome(src, id, out, extra){
-    if(src === 'l') return JJPermitLeads.outcome(+id, out);
+    if(src === 'l') return JJPermitLeads.outcome(+id, out, false, (extra || {}).back);
     var q = QUICK[out];
     if(!q) throw new Error('Unknown call outcome: ' + out);
     extra = extra || {};
@@ -1812,6 +1876,36 @@
     // same four outcomes, without this page around them.
     async phoneRows(){ return (await load()) ? todayRows(true) : null; },
     phoneLog: logOutcome,
+    // The full script for a trade, for the phone's Script sheet: {open, ask[], push[[they say, you say]], close}.
+    script: function(key){
+      var s = SCRIPTS[key]; if(!s) return null;
+      return { open: catOf(key)[3], ask: s.ask, push: s.push, close: s.close };
+    },
+    // The phone's Visit and Call pages (Jake, 2026-12-17): every business still worth a
+    // visit, and every open permit, from what phoneRows just loaded. Called today = gone.
+    phoneAll(){
+      var t = today();
+      var biz = S.rows.filter(function(p){
+        var st = p.stage || 'new';
+        if(p.self_hauls || st === 'won' || st === 'lost') return false;
+        if(p.next_action_date && p.next_action_date > t) return false;       // set aside for a later day
+        return !calledOn(S.visits[p.id]);
+      }).map(function(p){
+        var due = !!(p.next_action_date && p.next_action_date <= t), lv = lastVisit(p.id);
+        return Object.assign(prospectRow(p, due), { town: p.city || 'No town', due: due, rank: priRank(p),
+          mins: minutesFor(p.city), last: lv ? { on: lv.visited_on, outcome: lv.outcome || '', note: lv.notes || '' } : null,
+          why: p.why_them || '', price: priceFor(p.city) });
+      });
+      var permits = leads().filter(function(x){
+        var i = JJPermitLeads.callInfo(x);
+        return i.open && !i.waiting && !calledOn(S.leadVisits[x.id]);
+      }).map(function(x){
+        var i = JJPermitLeads.callInfo(x);
+        return Object.assign(leadRow(x), { town: x.town, due: i.pot === 'due', past: i.past, hot: i.hot,
+          seen: x.first_seen, issued: x.issued_on, opener: JJPermitLeads.opener(x), mins: minutesFor(x.town) });
+      });
+      return { biz: biz, permits: permits };
+    },
     phoneDone(){ return { done: calledToday().length, goal: TODAY_SIZE }; },   // the same count as the ring
     // The number beside Prospects in the menu: follow-ups whose day has come.
     async badge(){
