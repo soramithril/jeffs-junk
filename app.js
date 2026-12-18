@@ -10756,15 +10756,32 @@ async function _uploadPhotoToCloudinary(file){
   if(!_cloudinaryConfigured()) throw new Error('Cloudinary not configured — fill in CLOUDINARY_CLOUD_NAME and CLOUDINARY_PRESET at the top of app.js');
   // PDFs go up untouched — the compressor draws to a canvas, which needs a bitmap and
   // throws on a document. Cloudinary takes the PDF and rasterises it on delivery.
-  var blob = file.type === 'application/pdf' ? file : await _compressImage(file);
+  // iPhone HEIC photos (often emailed to the office) and TIFF scans go up untouched too:
+  // Chrome and Edge can't decode them, so the compressor would throw. Cloudinary can, and
+  // we keep the link with a .jpg ending so every page, email and printout gets a JPEG.
+  var unshrinkable = _photoBrowserCantDecode(file);
+  var blob = (file.type === 'application/pdf' || unshrinkable) ? file : await _compressImage(file);
   var fd = new FormData();
   fd.append('file', blob);
   fd.append('upload_preset', CLOUDINARY_PRESET);
   var res = await fetch('https://api.cloudinary.com/v1_1/'+CLOUDINARY_CLOUD_NAME+'/image/upload', {method:'POST', body:fd});
-  if(!res.ok) throw new Error('Upload failed: HTTP '+res.status);
+  if(!res.ok){
+    var body = await res.json().catch(function(){ return {}; });
+    throw new Error('Cloudinary said HTTP '+res.status+(body.error && body.error.message ? ' — '+body.error.message : ''));
+  }
   var data = await res.json();
   if(!data.secure_url) throw new Error('Upload failed: no secure_url returned');
-  return data.secure_url;
+  return unshrinkable ? data.secure_url.replace(/\.[a-z0-9]+$/i, '.jpg') : data.secure_url;
+}
+
+// Emailed attachments often arrive with no file type, so the name's ending is checked too.
+function _photoBrowserCantDecode(file){
+  return /^image\/(heic|heif|tiff)$/i.test(file.type) || /\.(heic|heif|tiff?)$/i.test(file.name || '');
+}
+
+// The reason a photo failed, shown on screen — "❌ Failed" alone told nobody anything.
+function _photoFailToast(file, err){
+  toast('⚠ '+(file && file.name ? file.name : 'Photo')+' didn\'t upload: '+(err && err.message ? err.message : err), 'error');
 }
 
 function _cloudinaryIsPdf(url){ return /\.pdf(\?|$)/i.test(url||''); }
@@ -10872,6 +10889,7 @@ async function _addPhotosFromInput(inp){
       added++;
     } catch(err){
       console.error('photo upload failed:', err);
+      _photoFailToast(files[i], err);
       placeholder.textContent = '❌ Failed';
       (function(p){ setTimeout(function(){ p.remove(); }, 2500); })(placeholder);
       failed++;
@@ -10931,6 +10949,7 @@ async function _addClientPhotosFromInput(inp){
       added++;
     } catch(err){
       console.error('client photo upload failed:', err);
+      _photoFailToast(files[i], err);
       placeholder.textContent = '❌ Failed';
       (function(p){ setTimeout(function(){ p.remove(); }, 2500); })(placeholder);
       failed++;
@@ -11004,19 +11023,56 @@ function _renderJobPhotosDetail(j){
       + '<img src="'+thumb+'" alt="" loading="lazy">'
       + '</div>';
   }).join('');
+  // One big target: click it to pick files, drag photos onto it (from an email), or copy a
+  // photo and press Ctrl+V while the job is open (_jobPhotoPaste below).
   var addBtn = '<input type="file" id="photo-input-'+j.id+'" accept="image/*" multiple style="display:none" onchange="_addPhotosToJob(\''+j.id+'\',this)">'
-    + '<button type="button" class="btn btn-blue-solid btn-sm" style="margin-left:auto" onclick="document.getElementById(\'photo-input-'+j.id+'\').click()">📷 Add Photos</button>';
-  var printBtn = photos.length ? '<button type="button" class="btn btn-ghost btn-sm" style="margin-left:8px" onclick="printJobPhotos(\''+j.id+'\')">'+lineIcon('print',14)+' Print Photos</button>' : '';
+    + '<button type="button" class="photo-drop-zone" onclick="document.getElementById(\'photo-input-'+j.id+'\').click()"'
+    + ' ondragover="_photoDragOver(event,this)" ondragleave="this.classList.remove(\'is-over\')" ondrop="_jobPhotoDrop(event,\''+j.id+'\',this)">'
+    + '<span class="photo-drop-zone-main">📷 Add Photos</span>'
+    + '<span class="photo-drop-zone-sub">or drag them here from an email · or copy a photo and press Ctrl+V</span>'
+    + '</button>';
+  var printBtn = photos.length ? '<button type="button" class="btn btn-ghost btn-sm" style="margin-left:auto" onclick="printJobPhotos(\''+j.id+'\')">'+lineIcon('print',14)+' Print Photos</button>' : '';
   // Takes these photos to the Furniture Quote page (drdcQuoteFromJob in app-drdcalc.js).
   if(photos.length && (j.service==='Furniture Pickup' || j.service==='Junk Quote'))
     printBtn += '<button type="button" class="btn btn-ghost btn-sm" style="margin-left:8px" onclick="drdcQuoteFromJob(\''+j.id+'\')">🛋 Furniture quote from these</button>';
   // Landscaping detail can carry lots of photos — render them smaller so the info isn't pushed off-screen.
   var gridCls = (j.service==='Extra Jobs') ? 'photo-thumb-grid photo-thumb-grid-sm' : 'photo-thumb-grid';
   return '<div class="detail-section" id="detail-photos-'+j.id+'">'
-    + '<div class="detail-section-title" style="display:flex;align-items:center">📷 Photos ('+photos.length+')'+addBtn+printBtn+'</div>'
+    + '<div class="detail-section-title" style="display:flex;align-items:center">📷 Photos ('+photos.length+')'+printBtn+'</div>'
+    + addBtn
     + '<div class="'+gridCls+'" id="detail-photos-grid-'+j.id+'">'+thumbs+'</div>'
     + '</div>';
 }
+
+function _photoDragOver(e, zone){
+  e.preventDefault();
+  zone.classList.add('is-over');
+}
+
+function _jobPhotoDrop(e, jobId, zone){
+  e.preventDefault();
+  zone.classList.remove('is-over');
+  var files = [].slice.call(e.dataTransfer.files || []);
+  // Some mail programs hand over only a link to the picture, not the file itself.
+  if(!files.length){ toast('⚠ That came over as a link, not a photo — right-click the photo, Copy, then Ctrl+V here','error'); return; }
+  _addPhotoFilesToJob(jobId, files);
+}
+
+// Ctrl+V with a copied photo while a job's details are open puts it on that job.
+// Pasting into a text box is left alone.
+function _jobPhotoPaste(e){
+  var t = e.target;
+  if(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+  var files = [].slice.call((e.clipboardData && e.clipboardData.files) || []).filter(function(f){ return /^image\//.test(f.type); });
+  if(!files.length) return;
+  var section = [].slice.call(document.querySelectorAll('[id^="detail-photos-"]')).filter(function(el){
+    return el.offsetParent !== null && !/^detail-photos-grid-/.test(el.id);
+  })[0];
+  if(!section) return;
+  e.preventDefault();
+  _addPhotoFilesToJob(section.id.slice('detail-photos-'.length), files);
+}
+document.addEventListener('paste', _jobPhotoPaste);
 
 // Opens a print-friendly window with all job photos (2 per page) and triggers the print dialog.
 async function printJobPhotos(jobId){
@@ -11060,17 +11116,22 @@ async function _patchJobPhotos(jobId, photos){
   return true;
 }
 
+// The file picker; drag-in and paste call _addPhotoFilesToJob directly.
 async function _addPhotosToJob(jobId, inp){
   if(!inp.files || !inp.files.length) return;
-  if(!_cloudinaryConfigured()){
-    toast('⚠ Photo upload not yet configured','error');
-    inp.value = ''; return;
-  }
-  var job = jobs.find(function(j){ return j.id === jobId; });
-  if(!job){ inp.value = ''; return; }
-  var grid = document.getElementById('detail-photos-grid-'+jobId);
   var files = [].slice.call(inp.files);
   inp.value = '';
+  await _addPhotoFilesToJob(jobId, files);
+}
+
+async function _addPhotoFilesToJob(jobId, files){
+  if(!_cloudinaryConfigured()){
+    toast('⚠ Photo upload not yet configured','error');
+    return;
+  }
+  var job = jobs.find(function(j){ return j.id === jobId; });
+  if(!job) throw new Error('_addPhotoFilesToJob: job '+jobId+' not loaded');
+  var grid = document.getElementById('detail-photos-grid-'+jobId);
   _photoUploadStart(files.length);
   var uploads = _uploadPhotosPooled(files);
   var added = 0, failed = 0;
@@ -11101,6 +11162,7 @@ async function _addPhotosToJob(jobId, inp){
       } else { failed++; }
     } catch(err){
       console.error('photo upload failed:', err);
+      _photoFailToast(files[i], err);
       placeholder.textContent = '❌ Failed';
       (function(p){ setTimeout(function(){ p.remove(); }, 2500); })(placeholder);
       failed++;
@@ -11115,6 +11177,8 @@ window._openPhotoLightbox = _openPhotoLightbox;
 window.printJobPhotos = printJobPhotos;
 window._lightboxNav = _lightboxNav;
 window._addPhotosToJob = _addPhotosToJob;
+window._photoDragOver = _photoDragOver;
+window._jobPhotoDrop = _jobPhotoDrop;
 
 // ── Unassigned bin alert banner ──
 // Triggers on Bin Rental jobs whose scheduled dropoff was at least 1 day ago
