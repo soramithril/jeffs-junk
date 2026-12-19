@@ -180,3 +180,14 @@ upsert-on-save silently destroyed 88 jobs between April and July 2026 (all resto
 39546–39633 from the `job_changes` log). Brand-new records INSERT (fail loudly on a duplicate);
 upsert is only for updating records that already exist. `saveJob` also self-heals: quiet
 retries on connection blips, fresh number on a taken one (v454).
+
+**Never update every job in one go** (2026-12-18). `jobs` has per-row triggers: a
+geofence-sync HTTP call (`trg_geofence_job_update`, now only when job_id, service, status,
+date, address, city, bin_dropoff or bin_pickup change) and the `job_changes` log. On
+2026-12-18 a migration did `add column ... default 'customer'` and then
+`update jobs set ... = null where service <> 'Material Delivery'`, rewriting all 21,863
+jobs: 21,807 geofence-sync calls in an hour (normally ~15) and the database went 64 -> 108 MB.
+To add a column with a default, add it WITHOUT the default, then
+`alter column ... set default ...`: existing rows stay null and nothing is rewritten. If a
+backfill really must touch many jobs, say so to Jake first and limit it to the rows that need
+it.
