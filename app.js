@@ -79,7 +79,7 @@ var JOB_KEY_MAP = {confirmed:'confirmed', emailSent:'email_sent', emailConfirmed
   clientId:'client_cid', assignedCrewIds:'assigned_crew_ids', binWillCall:'bin_will_call', wantedDate:'wanted_date',
   binLiveLoad:'bin_live_load',
   dropoffCrewId:'dropoff_crew_id', pickupCrewId:'pickup_crew_id', truckSize:'truck_size',
-  poNumber:'po_number', materialForm:'material_form', materialProduct:'material_product',
+  poNumber:'po_number', materialPaidBy:'material_paid_by', materialProduct:'material_product',
   materialQty:'material_qty', dumpSpot:'dump_spot'};
 function _checkForUpdate(){
   fetch('version.txt?_='+Date.now(), {cache:'no-store'})
@@ -1043,7 +1043,7 @@ var sizeOrder = {'4 yard':0,'7 yard':1,'14 yard':2,'20 yard':3};
 // photo upload adds to its list — without them Job details said "Photos (0)" and an upload
 // wiped the job's other photos (fixed 2026-10-27). Edit (openEdit) does its own fresh select('*').
 // Partial jobs in memory must only be saved via patchJob(), never saveSingleJob.
-var JOB_LIST_COLS = 'job_id,service,status,name,names,phone,phones,emails,address,city,date,time,price,quoted_amount,est_duration_min,paid,notes,items,referral,confirmed,email_sent,no_email,bin_size,bin_duration,bin_dropoff,bin_dropoff_time,bin_pickup,bin_pickup_time,bin_instatus,bin_side,bin_bid,bin_live_load,bin_will_call,wanted_date,deposit,deposit_paid,etransfer_refund_sent,created_at,updated_at,created_by,edited_by,created_by_email,edited_by_email,pay_method,recurring,recur_interval,material_type,tools_needed,email_confirmed,swap_count,business_name,fb_date,fb_time,junk_date,junk_time,completed_by_vehicle,client_cid,assigned_crew_ids,dropoff_crew_id,pickup_crew_id,job_name,crew_size,tasks,po_number,completed,completed_at,truck_size,review_ask,review_asked_at,photos,internal_notes,material_form,material_product,material_qty,dump_spot';
+var JOB_LIST_COLS = 'job_id,service,status,name,names,phone,phones,emails,address,city,date,time,price,quoted_amount,est_duration_min,paid,notes,items,referral,confirmed,email_sent,no_email,bin_size,bin_duration,bin_dropoff,bin_dropoff_time,bin_pickup,bin_pickup_time,bin_instatus,bin_side,bin_bid,bin_live_load,bin_will_call,wanted_date,deposit,deposit_paid,etransfer_refund_sent,created_at,updated_at,created_by,edited_by,created_by_email,edited_by_email,pay_method,recurring,recur_interval,material_type,tools_needed,email_confirmed,swap_count,business_name,fb_date,fb_time,junk_date,junk_time,completed_by_vehicle,client_cid,assigned_crew_ids,dropoff_crew_id,pickup_crew_id,job_name,crew_size,tasks,po_number,completed,completed_at,truck_size,review_ask,review_asked_at,photos,internal_notes,material_paid_by,material_product,material_qty,dump_spot';
 // Client columns. addresses MUST stay in this list: dbToClient falls back to deriving it from the
 // address text when it's absent, and any save writes that derivation back over the real list.
 var CLIENT_LIST_COLS ='cid,name,business_name,names,phone,phones,email,emails,address,addresses,city,referral,notes,internal_notes,photos,created_at,blacklisted,customer_type,do_not_email,contact_person,playbook,billing_note,no_confirmation_needed,billable';
@@ -1119,7 +1119,7 @@ function dbToJob(r) {
     crewSize:   r.crew_size != null ? r.crew_size : '',
     tasks:      r.tasks || '',
     poNumber:   r.po_number || '',
-    materialForm:    r.material_form || '',
+    materialPaidBy:  r.material_paid_by || '',
     materialProduct: r.material_product || '',
     materialQty:     r.material_qty != null ? String(r.material_qty) : '',
     dumpSpot:        r.dump_spot || '',
@@ -1304,7 +1304,7 @@ function jobToDb(j) {
     crew_size:   j.crewSize !== '' && j.crewSize != null ? parseInt(j.crewSize, 10) : null,
     tasks:       j.tasks || null,
     po_number:   j.poNumber || null,
-    material_form:    j.materialForm || null,
+    material_paid_by: j.materialPaidBy || null,
     material_product: j.materialProduct || null,
     material_qty:     j.materialQty !== '' && j.materialQty != null ? parseFloat(j.materialQty) : null,
     dump_spot:        j.dumpSpot || null,
@@ -12479,7 +12479,7 @@ async function saveJob(e){
     photos:    _formPhotos.slice(),
   };
   // Material Delivery: the CARR picker (app-material.js). Blank on every other service.
-  var mat = svc==='Material Delivery' ? materialRead() : {materialForm:'', materialProduct:'', materialQty:'', dumpSpot:''};
+  var mat = svc==='Material Delivery' ? materialRead() : {materialPaidBy:'', materialProduct:'', materialQty:'', dumpSpot:''};
   Object.assign(job, mat);
 
   // An edit carries over every field the form has no box for. Their own buttons set them
@@ -13184,7 +13184,8 @@ async function openDetail(id, returnCid){
     +'</div></div>':'')
     +(j.service==='Material Delivery'?'<div class="detail-section"><div class="detail-section-title">⛰️ Material from CARR</div><div class="detail-grid">'
       +'<div class="detail-item" style="grid-column:1/-1"><label>What</label><span style="font-size:16px;font-weight:800">'+escHtml(materialSummary(j)||'—')+'</span></div>'
-      +'<div class="detail-item" style="grid-column:1/-1"><label>Where to dump it</label><span>'+escHtml(j.dumpSpot||'—')+'</span></div></div></div>':'')
+      +'<div class="detail-item" style="grid-column:1/-1"><label>Where to dump it</label><span>'+escHtml(j.dumpSpot||'—')+'</span></div>'
+      +'<div class="detail-item" style="grid-column:1/-1"><label>Who pays CARR</label><span>'+escHtml(materialPaidByText(j.materialPaidBy))+'</span></div></div></div>':'')
     +_renderItemsDetail(j)
     +bin
     +_renderJobPhotosDetail(j)
