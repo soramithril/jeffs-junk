@@ -15,7 +15,10 @@ window.PhoneTruck3D = (function(){
   var SHADOW = { l7:[8.8, 3.8], van:[8.0, 3.6] };
   // A photo truck: the side picture, its width in metres, and the boxes of lettering that are
   // turned back round on the far side so it still reads.
-  var WRAP = { cabover:{ src:'assets/trucks/hino195-side.webp?v=1', width:2.1, letters:[[440,70,760,205],[222,215,315,268]] } };
+  // front and rear are straight-on drawings (ChatGPT, from the side photo, 2026-12-18), with the
+  // columns of the body itself so the mirrors fall outside it.
+  var WRAP = { cabover:{ src:'assets/trucks/hino195-side.webp?v=1', width:2.35, letters:[[440,70,760,205],[222,215,315,268]],
+    front:{ src:'assets/trucks/hino195-front.webp?v=1', body:[33,428] }, rear:{ src:'assets/trucks/hino195-rear.webp?v=1', body:[0,397] } } };
   var still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   var loading = null, renderer, scene, camera, canvas, current = null, kindNow = null;
   var angle = -0.6, speed = 0, dragging = false, lastX = 0, lastT = 0, running = false;
@@ -55,19 +58,24 @@ window.PhoneTruck3D = (function(){
   function loadWrap(kind){
     if(fileLoads[kind]) return fileLoads[kind];
     var spec = WRAP[kind];
-    fileLoads[kind] = new Promise(function(ok, fail){
+    fileLoads[kind] = Promise.all([picture(spec.src), picture(spec.front.src), picture(spec.rear.src)])
+      .then(function(p){ return wrapTruck(p[0], p[1], p[2], spec); });
+    return fileLoads[kind];
+  }
+  function picture(src){
+    return new Promise(function(ok, fail){
       var img = new Image();
       img.onload = function(){ ok(img); };
-      img.onerror = function(){ fail(new Error('Did not load '+spec.src)); };
-      img.src = spec.src;
-    }).then(function(img){ return wrapTruck(img, spec); });
-    return fileLoads[kind];
+      img.onerror = function(){ fail(new Error('Did not load '+src)); };
+      img.src = src;
+    });
   }
 
   // The photo's outline (top and bottom of the truck in each column) becomes a flat-sided
-  // body: the photo on the near side, the mirrored photo on the far side, and the edges
-  // between them coloured from just inside the outline.
-  function wrapTruck(img, spec){
+  // body: the photo on the near side, the mirrored photo on the far side. The edges between
+  // them that face forward or back show the front and rear drawings; the rest (roof, under
+  // the chassis) are coloured from just inside the outline.
+  function wrapTruck(img, frontImg, rearImg, spec){
     var W = img.width, Hp = img.height, S = 1/100, D = spec.width;
     var cv = document.createElement('canvas'); cv.width = W; cv.height = Hp;
     var cx = cv.getContext('2d'); cx.drawImage(img, 0, 0);
@@ -102,24 +110,44 @@ window.PhoneTruck3D = (function(){
       if(mirror){ var ix = g.index.array; for(var j = 0; j < ix.length; j += 3){ var s = ix[j]; ix[j] = ix[j+2]; ix[j+2] = s; } g.computeVertexNormals(); }
       return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map:map, alphaTest:.5 }));
     }
-    var P = [], U = [], N = [];
+    // Front faces look along +X at the drawing (its left is -Z), rear faces along -X (its left is +Z).
+    var tall = Y(Math.min.apply(null, top.map(function(p){ return p[1]; })));
+    var ends = {
+      front:{ img:frontImg, body:spec.front.body, flip:false },
+      rear:{ img:rearImg, body:spec.rear.body, flip:true }
+    };
+    var faces = { edge:{ P:[], U:[], N:[] }, front:{ P:[], U:[], N:[] }, rear:{ P:[], U:[], N:[] } };
     for(var i = 0; i < pts.length; i++){
       var p = pts[i], q = pts[(i+1) % pts.length];
       var ax = X(p[0]), ay = Y(p[1]), bx = X(q[0]), by = Y(q[1]);
       var l = Math.hypot(bx-ax, by-ay) || 1, nx = -(by-ay)/l, ny = (bx-ax)/l;
-      var ua = [p[0]/W, 1-(p[1]+p[2]*5)/Hp], ub = [q[0]/W, 1-(q[1]+q[2]*5)/Hp];
-      [[ax,ay,D/2,ua],[bx,by,D/2,ub],[bx,by,-D/2,ub],[ax,ay,D/2,ua],[bx,by,-D/2,ub],[ax,ay,-D/2,ua]].forEach(function(v){
-        P.push(v[0], v[1], v[2]); U.push(v[3][0], v[3][1]); N.push(nx, ny, 0);
+      var which = nx < -.5 ? 'front' : nx > .5 ? 'rear' : 'edge', f = faces[which];
+      var uv;
+      if(which === 'edge'){
+        var ua = [p[0]/W, 1-(p[1]+p[2]*5)/Hp], ub = [q[0]/W, 1-(q[1]+q[2]*5)/Hp];
+        uv = function(x, y, z){ return x === ax && y === ay ? ua : ub; };
+      } else {
+        var e = ends[which], b0 = e.body[0]/e.img.width, b1 = e.body[1]/e.img.width;
+        uv = function(x, y, z){ var s = (e.flip ? -z : z)/D + .5; return [b0 + s*(b1-b0), y/tall]; };
+      }
+      [[ax,ay,D/2],[bx,by,D/2],[bx,by,-D/2],[ax,ay,D/2],[bx,by,-D/2],[ax,ay,-D/2]].forEach(function(v){
+        var t = uv(v[0], v[1], v[2]);
+        f.P.push(v[0], v[1], v[2]); f.U.push(t[0], t[1]); f.N.push(nx, ny, 0);
       });
     }
-    var eg = new THREE.BufferGeometry();
-    eg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-    eg.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
-    eg.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+    function mesh(f, mat){
+      var geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(f.P, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(f.U, 2));
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(f.N, 3));
+      return new THREE.Mesh(geo, mat);
+    }
 
     var g = new THREE.Group();
     g.add(side(D/2, false, near), side(-D/2, true, far),
-      new THREE.Mesh(eg, new THREE.MeshStandardMaterial({ map:near, roughness:.55, metalness:.1, side:THREE.DoubleSide })));
+      mesh(faces.edge, new THREE.MeshStandardMaterial({ map:near, roughness:.55, metalness:.1, side:THREE.DoubleSide })),
+      mesh(faces.front, new THREE.MeshBasicMaterial({ map:tex(frontImg), alphaTest:.5, side:THREE.DoubleSide })),
+      mesh(faces.rear, new THREE.MeshBasicMaterial({ map:tex(rearImg), alphaTest:.5, side:THREE.DoubleSide })));
     shadow(g, (top[top.length-1][0] - top[0][0]) * S * 1.15, D * 1.9);
     g.userData.sway = true;
     return g;
