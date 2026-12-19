@@ -2,8 +2,8 @@
    Drag sideways to spin it; on its own it turns slowly. With reduced motion (and the phone's
    own setting) it holds still at a three-quarter view.
    'cabover' (the Hino 195 bin trucks) is the real side photo wrapped onto a truck-shaped
-   body (Jake chose this 2026-12-18: it looks exactly like the photo, flat toward the
-   front). It sways round its side view and glides back after a drag. 'l7' (Hino L7) and
+   body, with straight-on front and back drawings on its ends (Jake chose this 2026-12-18:
+   it looks exactly like the photo). 'l7' (Hino L7) and
    'van' (Furniture Bank box van) are Blender models from scripts/blender/ until there are
    straight side photos of them; they load with three's GLTFLoader and keep spinning.
    Use: PhoneTruck3D.mount(bayElement, kind). One canvas is kept and moved into the new
@@ -149,7 +149,7 @@ window.PhoneTruck3D = (function(){
       mesh(faces.front, new THREE.MeshBasicMaterial({ map:tex(frontImg), alphaTest:.5, side:THREE.DoubleSide })),
       mesh(faces.rear, new THREE.MeshBasicMaterial({ map:tex(rearImg), alphaTest:.5, side:THREE.DoubleSide })));
     shadow(g, (top[top.length-1][0] - top[0][0]) * S * 1.15, D * 1.9);
-    g.userData.sway = true;
+    g.userData.start = .75;   // its front is at -X, so this is the three-quarter front view of the photo side
     return g;
   }
 
@@ -205,8 +205,7 @@ window.PhoneTruck3D = (function(){
     if(!canvas.isConnected || document.hidden){ running = false; return; }
     if(!dragging){
       speed *= .94;
-      if(current.userData.sway) angle += speed + (Math.sin(performance.now()/1430) * .45 - angle) * .03;
-      else angle += speed + (Math.abs(speed) < .004 ? .0045 : 0);
+      angle += speed + (Math.abs(speed) < .004 ? .0045 : 0);
     }
     draw();
     requestAnimationFrame(loop);
@@ -223,7 +222,7 @@ window.PhoneTruck3D = (function(){
         if(current) scene.remove(current);
         current = model;
         scene.add(current); kindNow = kind;
-        angle = current.userData.sway ? 0 : -0.6; speed = 0;
+        angle = current.userData.start || -0.6; speed = 0;
       }
       bay.appendChild(canvas);
       size();
