@@ -15,8 +15,7 @@
 
   var KINDS = [
     ['Bin Rental','bin','Bin rental'], ['Junk Removal','junk','Junk removal'], ['Junk Quote','truck','Junk quote'],
-    ['Furniture Pickup','couch','Furniture pickup'], ['Furniture Delivery','couch','Furniture delivery'],
-    ['Material Delivery','dirt','Material delivery'], ['Extra Jobs','shingles','Extra job']
+    ['Furniture Pickup','couch','Furniture pickup'],    ['Material Delivery','dirt','Material delivery'], ['Extra Jobs','shingles','Extra job']
   ];
 
   // The job, its bin, the drivers' names and the crew list, read the way the office pop-up reads them.
