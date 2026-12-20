@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '840';
+var APP_VERSION = '841';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -15372,7 +15372,8 @@ async function loadSignedInApp() {
   var mobileHome = (r.data && r.data.mobile_home) ? r.data.mobile_home : '';
   var askedForDashboard = false;
   try { askedForDashboard = localStorage.getItem('jjLayout') === 'dashboard'; } catch(e){}
-  if (mobileHome && !askedForDashboard && window.matchMedia
+  // Phone mode (app-phone-mode.js) is the phone app booking or editing here: stay.
+  if (mobileHome && !askedForDashboard && !window.JJPhoneMode && window.matchMedia
       && window.matchMedia('(pointer: coarse) and (max-width: 900px)').matches) {
     try { localStorage.removeItem('jjReturn'); } catch(e){}
     location.replace(mobileHome);
