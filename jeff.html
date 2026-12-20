@@ -340,7 +340,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
      through it, so the phone and the dashboard can never rank or log differently. -->
 <script src="app-permit-leads.js?v=828"></script>
 <script src="app-prospects.js?v=828"></script>
-<script src="phone-jobs.js?v=841"></script>
+<script src="phone-jobs.js?v=842"></script>
 <script>
 (function(){
   "use strict";
@@ -1499,9 +1499,10 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
       stops = '<div class="emptyx">Loading your day…</div>';
     } else if(arr.length){
       var quotes = arr.filter(function(s){ return /quote/i.test(s.label); });
-      var bins = arr.filter(function(s){ return s.label==='Drop' || s.label==='Pick'; });
-      var rest = arr.filter(function(s){ return quotes.indexOf(s)<0 && bins.indexOf(s)<0; });
-      stops = group('Quote visits', quotes)+group('Bins', bins)+group('Other jobs', rest);
+      var drops = arr.filter(function(s){ return s.label==='Drop'; });
+      var picks = arr.filter(function(s){ return s.label==='Pick'; });
+      var rest = arr.filter(function(s){ return quotes.indexOf(s)<0 && drops.indexOf(s)<0 && picks.indexOf(s)<0; });
+      stops = group('Quote visits', quotes)+group('Bin drop-offs', drops)+group('Bin pickups', picks)+group('Other jobs', rest);
     } else if(state.jobsErr){
       // Never claim a free day when the truth is a failed load.
       stops = '<div class="emptyx pa" data-act="retryJobs" style="box-shadow:0 0 0 2px #f0b27a"><b style="display:block;font-size:18px;color:#14261b">Couldn\'t load your day</b>No signal, or the server didn\'t answer. Tap to try again.</div>';

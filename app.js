@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '841';
+var APP_VERSION = '842';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -5083,7 +5083,7 @@ async function renderDash(bg){
   // Morning brief last, on the arrival render only: by here the job count and
   // the loose-end count are both in, so the greeting animates on finished text
   // instead of on a placeholder (the bug that made it look static).
-  if(!bg) maybeShowMorningBrief();
+  if(!bg && !window.JJPhoneMode) maybeShowMorningBrief();
 }
 
 // ─── POSSIBLE JOBS (undated Landscaping backlog) ───────────────────────────
@@ -15014,7 +15014,10 @@ db.auth.getSession().then(function(r) {
   var session = r.data && r.data.session;
   if (!session) return _showLoginScreen();
   return _askForSignedInTab(session.user.email).then(function(vouched) {
-    if (vouched) {
+    // The phone app's own book/edit screens (app-phone-mode.js) on a phone that stays
+    // signed in (jjPhoneApp, Jake 2026-12-15) use that phone's session, as jeff.html does.
+    var phoneApp = !!window.JJPhoneMode && localStorage.getItem('jjPhoneApp') === '1';
+    if (vouched || phoneApp) {
       // Joining, not signing in: no JJLoginArt.advance() — the artwork moves on only
       // when someone actually types their password.
       currentUser = session.user;
