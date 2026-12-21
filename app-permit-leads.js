@@ -73,6 +73,10 @@
     var p = String(d||'').slice(0,10).split('-');
     return p.length === 3 ? MONTHS[+p[1]-1] + ' ' + (+p[2]) : '';
   }
+  // Ramara's report gives the month only; issued_on is that month's last day.
+  function issuedWhen(x){
+    return x.town === 'Ramara' ? 'in ' + MONTHS[+String(x.issued_on).slice(5,7)-1] : fdate(x.issued_on) + ' · ' + ago(x.issued_on);
+  }
   function daysAgo(d){
     var p = String(d||'').slice(0,10).split('-');
     var t = today().split('-');
@@ -352,7 +356,7 @@
         + fact('The job', esc(x.work))
         + fact('Bin to offer', BIN)
         + (x.value ? fact('Job value', money(x.value)) : '')
-        + fact('Permit issued', esc(fdate(x.issued_on)) + ' · ' + esc(ago(x.issued_on)))
+        + fact('Permit issued', esc(issuedWhen(x)))
         + fact('Where', esc(x.town) + (m !== null ? ' · ' + m + ' min from the yard' : ''))
       + '</div>'
       + '<textarea class="jpl-note" placeholder="Note for whoever picks this up next…" '
