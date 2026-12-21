@@ -122,7 +122,12 @@ a:hover{color:#15803d}
 .guy{position:relative;width:52px;height:52px;flex:none;display:flex;align-items:center;justify-content:center}.guy img{max-width:100%;max-height:100%;object-fit:contain;filter:drop-shadow(0 4px 5px rgba(14,58,33,.18))}
 .guy em{position:absolute;right:-2px;bottom:-2px;width:19px;height:19px;border-radius:50%;background:#14261b;color:#fff;font:800 12px/19px Geist,sans-serif;font-style:normal;text-align:center;box-shadow:0 0 0 2px #fff}
 .guy.s img,.guy.l img{animation-duration:3.6s}
-.chipx{flex:none;font-size:11.5px;font-weight:700;border-radius:99px;padding:3px 9px;background:#eef2ef;color:#55625b;white-space:nowrap}.chipx.o{background:#fff0dc;color:#b65a00}.chipx.g{background:#ddf3e4;color:#0f7a36}
+.chipx{flex:none;font-size:11.5px;font-weight:700;border-radius:99px;padding:3px 9px;background:#eef2ef;color:#55625b;white-space:nowrap}.chipx.o{background:#fff0dc;color:#b65a00}.chipx.g{background:#ddf3e4;color:#0f7a36}.chipx.r{background:#fde8e8;color:#b42318}
+.pcard .tel{font-size:15px;font-weight:800;color:#0f7a36;text-decoration:none}
+.pcard .why{background:#eef8f1;border-radius:14px;padding:9px 11px;font-size:13.5px;line-height:1.4;color:#14261b;margin-top:6px}
+.pcard .why b{display:block;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#0f7a36;margin-bottom:2px}
+.pcard .facts{display:flex;gap:6px;margin-top:6px}.pcard .facts span{flex:1;min-width:0;background:#f4f6f4;border-radius:12px;padding:7px 8px;font-size:11px;color:#74807a;line-height:1.25}.pcard .facts span b{display:block;font-size:14px;color:#14261b}
+.pcard .nonum{background:#fff4e5;border-radius:14px;padding:9px 11px;font-size:13px;color:#7a4a00;margin-top:6px;line-height:1.4}
 .cardx{margin:0 16px;background:#fff;border-radius:20px;overflow:hidden;box-shadow:inset 0 1px 0 #fff,0 12px 26px -14px rgba(14,58,33,.35),0 2px 5px rgba(14,58,33,.06)}
 .vrow{display:flex;align-items:center;gap:12px;padding:13px 15px;border-top:1px solid #eef1ee;cursor:pointer}
 .vrow:first-child{border-top:none}
@@ -1173,7 +1178,37 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     });
   }
 
+  // A permit's call card (Jake, 2026-12-21): who to call and their number up top, then why
+  // they need a bin, the work / value / distance, where and when, and what to say.
+  function permitCardHTML(r){
+    var tel = telOf(r), isNew = isNewPermit(r);
+    // A demolition or a new build, or any permit worth $50,000 or more.
+    var big = r.kind==='demo' || r.kind==='build' || (+r.value >= 50000);
+    var lab = r.past ? 'Past customer · call them' : tel ? 'Call the contractor' : r.company ? 'Contractor on the permit' : 'No number yet';
+    var chip = r.due ? '<span class="chipx o">Call back</span>' : r.past && r.lastJob ? '<span class="chipx g">Had us in '+esc(String(r.lastJob).slice(0,4))+'</span>'
+      : big ? '<span class="chipx r">Big job</span>' : isNew ? '<span class="chipx o">New</span>' : '';
+    var why = r.past ? 'Used us before'+(r.lastJob ? ' ('+esc(String(r.lastJob).slice(0,4))+')' : '')+'. Now there\'s a permit at their place: '+esc(r.work || r.kindLabel)
+      : esc(r.work || r.kindLabel)+(isNew ? '. The permit just came out.' : '');
+    var fact = function(k, v){ return '<span>'+k+'<b>'+v+'</b></span>'; };
+    var facts = fact('Work', esc(r.kindLabel||'—'))+fact('Job value', r.value!=null && r.value!=='' ? '$'+Math.round(+r.value).toLocaleString('en-CA') : '—')+
+      fact('From yard', r.mins!=null ? r.mins+' min' : '—');
+    var seen = new Date(r.seen).toLocaleDateString('en-US',{month:'short', day:'numeric'});
+    var said = r.last && (r.last.note || r.last.outcome) ? '<span class="ask">Last time ('+esc(shortDay(r.last.on))+'): '+esc(r.last.note || r.last.outcome)+'</span>' : '';
+    var dir = '<a'+(tel?'':' class="go"')+' href="'+mapsUrl(r.addr)+'" target="_blank" rel="noopener">Directions</a>';
+    var log = '<div class="pa" data-act="logOpen" data-arg="l|'+esc(r.id)+'">Log it</div>';
+    var find = r.company ? '<a href="https://www.google.com/search?q='+encodeURIComponent(r.company+' '+r.town)+'" target="_blank" rel="noopener">Find their number</a>' : '';
+    return '<div class="door pcard'+(r.due||isNew?' due':'')+'" data-key="l|'+esc(r.id)+'">'+
+      '<div class="top">'+guyHTML(r.past?'couch':'shingles')+'<div><span class="k" style="color:'+(tel?'#0f7a36':'#b45309')+'">'+lab+'</span><b>'+esc(r.name)+'</b>'+
+        (tel ? '<a class="tel" href="tel:'+esc(tel)+'">'+esc(r.phone)+'</a>' : '')+'</div>'+chip+'</div>'+
+      '<div class="why"><b>Why call</b>'+why+'</div>'+
+      '<div class="facts">'+facts+'</div>'+
+      '<span class="ask" style="margin-top:4px">📍 '+esc(r.addr)+' · Issued '+esc(shortDay(r.issued))+' · on our list '+esc(seen)+'</span>'+
+      (tel ? '' : '<div class="nonum">The permit has no phone. Leave a door hanger when a truck is close'+(r.company?', or look up the contractor':'')+'.</div>')+
+      (r.opener && tel ? '<q>“'+esc(r.opener)+'”</q>' : '')+said+
+      '<div class="acts">'+(tel ? '<a class="go" href="tel:'+esc(tel)+'">Call</a>'+log+dir : dir+find+log)+'</div></div>';
+  }
   function doorHTML(r, main){
+    if(r.src==='l') return permitCardHTML(r);
     var tel = telOf(r), permit = r.src==='l';
     // Businesses have only a town on file, so Maps is asked for the business by name in its town.
     var where = permit ? r.addr : [r.name, r.addr].filter(Boolean).join(', ');

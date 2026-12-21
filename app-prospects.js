@@ -1902,7 +1902,10 @@
       }).map(function(x){
         var i = JJPermitLeads.callInfo(x);
         return Object.assign(leadRow(x), { town: x.town, due: i.pot === 'due', past: i.past, hot: i.hot,
-          seen: x.first_seen, issued: x.issued_on, opener: JJPermitLeads.opener(x), mins: minutesFor(x.town) });
+          seen: x.first_seen, issued: x.issued_on, opener: JJPermitLeads.opener(x), mins: minutesFor(x.town),
+          // The phone's call card (jeff.html permitCardHTML): who to call and why.
+          work: x.work || '', value: x.value, kind: x.kind, kindLabel: i.kindLabel,
+          company: x.company || '', lastJob: x.client_last_job || '' });
       });
       return { biz: biz, permits: permits };
     },

@@ -535,6 +535,7 @@
         title: titleOf(x),
         phone: (x.client_name ? x.client_phone : x.company_phone) || '',
         past: !!x.client_name, pot: x.pot, hot: worth(x) === 'hot', open: isOpen(x), age: ago(x.issued_on),
+        kindLabel: KIND_LABEL[x.kind],
         // Set aside for a later day: a call back whose date has not come yet.
         waiting: x.pot === 'wait',
         // The line under its name in the Prospects card.
