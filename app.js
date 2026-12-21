@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '842';
+var APP_VERSION = '843';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -15771,6 +15771,8 @@ function showDeskLock() {
 // lock went up, so the caller knows to stop.
 function lockScreenIfDue() {
   if (!currentUser) return false;
+  // The 4:15 desk handover is for office desks; the phone app stays signed in (Jake 2026-12-15).
+  if (window.JJPhoneMode) return false;
   if (!sessionOverdue()) return false;
   showDeskLock();
   return true;

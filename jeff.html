@@ -1172,9 +1172,12 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     var log = '<div class="pa" data-act="logOpen" data-arg="'+r.src+'|'+esc(r.id)+'">Log it</div>';
     var chip = r.due ? '<span class="chipx o">'+(permit?'Call back':'Go back')+'</span>'
       : isNewPermit(r) ? '<span class="chipx o">New</span>' : r.past ? '<span class="chipx g">Past customer</span>' : '';
+    // When the town issued it and when it reached our list: towns post late (Innisfil a month).
+    var dates = permit ? '<span class="sb">Issued '+esc(shortDay(r.issued))+' · on our list '+
+      esc(new Date(r.seen).toLocaleDateString('en-US',{month:'short', day:'numeric'}))+'</span>' : '';
     var said = r.last && (r.last.note || r.last.outcome) ? '<span class="ask">Last time ('+esc(shortDay(r.last.on))+'): '+esc(r.last.note || r.last.outcome)+'</span>' : '';
     return '<div class="door'+(r.due||isNewPermit(r)?' due':'')+'" data-key="'+r.src+'|'+esc(r.id)+'">'+
-      '<div class="top">'+guyHTML(permit?'shingles':'shop')+'<div><b>'+esc(r.name)+'</b><span class="sb">'+esc(r.sub)+'</span></div>'+chip+'</div>'+
+      '<div class="top">'+guyHTML(permit?'shingles':'shop')+'<div><b>'+esc(r.name)+'</b><span class="sb">'+esc(r.sub)+'</span>'+dates+'</div>'+chip+'</div>'+
       (r.why?'<span class="ask"><b style="font-size:12px;color:#14261b">Why them:</b> '+esc(r.why)+'</span>':'')+
       (r.opener?'<q>“'+esc(r.opener)+'”</q>':'')+
       (!permit && JJProspects.script(r.cat) ? '<span class="pscr pa" data-act="scriptOpen" data-arg="p|'+esc(r.id)+'">📋 See the full script ›</span>' : '')+
@@ -1518,8 +1521,8 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
         '<span class="side pa" data-act="onPrev" style="left:16px" aria-label="Day before">‹</span>'+
         '<span class="side pa" data-act="onNext" style="right:16px" aria-label="Day after">›</span>'+
         '<div class="daylab pa" data-act="onPick" style="cursor:pointer;position:relative;z-index:1">'+esc(lab)+'<small>'+esc(dateStr)+'</small></div>'+
-        '<div class="pa" data-act="onPick" style="position:relative;z-index:1;display:inline-flex;align-items:center;gap:6px;margin-top:8px;background:rgba(255,255,255,.12);border-radius:99px;padding:5px 12px;font-size:12.5px;font-weight:700;letter-spacing:0;cursor:pointer">'+
-          '<span class="side" style="position:static;width:auto;height:auto;background:none;border:0">'+cal.replace('<svg','<svg style="width:15px;height:15px"')+'</span>Pick a day</div>'+
+        '<div class="pa" data-act="onPick" style="position:relative;z-index:1;display:inline-flex;align-items:center;gap:7px;margin-top:10px;background:#fff;color:#0f5c2c;border-radius:99px;padding:8px 16px;font-size:14.5px;font-weight:800;letter-spacing:0;box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer">'+
+          cal.replace('<svg','<svg style="width:18px;height:18px;fill:none;stroke:#0f7a36;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round"')+'Pick a date<span style="font-size:12px;opacity:.7">▾</span></div>'+
         '<div class="glasspills">'+
           '<div><b'+dn+'>'+(loaded?arr.length:'·')+'</b><span>Stops</span></div>'+
           '<div><b'+dn+'>'+(loaded?nDrops:'·')+'</b><span>Drops</span></div>'+
