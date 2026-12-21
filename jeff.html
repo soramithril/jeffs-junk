@@ -1172,9 +1172,12 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     var log = '<div class="pa" data-act="logOpen" data-arg="'+r.src+'|'+esc(r.id)+'">Log it</div>';
     var chip = r.due ? '<span class="chipx o">'+(permit?'Call back':'Go back')+'</span>'
       : isNewPermit(r) ? '<span class="chipx o">New</span>' : r.past ? '<span class="chipx g">Past customer</span>' : '';
+    // When the town issued it and when it reached our list: towns post late (Innisfil a month).
+    var dates = permit ? '<span class="sb">Issued '+esc(shortDay(r.issued))+' · on our list '+
+      esc(new Date(r.seen).toLocaleDateString('en-US',{month:'short', day:'numeric'}))+'</span>' : '';
     var said = r.last && (r.last.note || r.last.outcome) ? '<span class="ask">Last time ('+esc(shortDay(r.last.on))+'): '+esc(r.last.note || r.last.outcome)+'</span>' : '';
     return '<div class="door'+(r.due||isNewPermit(r)?' due':'')+'" data-key="'+r.src+'|'+esc(r.id)+'">'+
-      '<div class="top">'+guyHTML(permit?'shingles':'shop')+'<div><b>'+esc(r.name)+'</b><span class="sb">'+esc(r.sub)+'</span></div>'+chip+'</div>'+
+      '<div class="top">'+guyHTML(permit?'shingles':'shop')+'<div><b>'+esc(r.name)+'</b><span class="sb">'+esc(r.sub)+'</span>'+dates+'</div>'+chip+'</div>'+
       (r.why?'<span class="ask"><b style="font-size:12px;color:#14261b">Why them:</b> '+esc(r.why)+'</span>':'')+
       (r.opener?'<q>“'+esc(r.opener)+'”</q>':'')+
       (!permit && JJProspects.script(r.cat) ? '<span class="pscr pa" data-act="scriptOpen" data-arg="p|'+esc(r.id)+'">📋 See the full script ›</span>' : '')+
