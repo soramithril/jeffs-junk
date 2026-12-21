@@ -306,7 +306,17 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
 #sheet .jvempty{margin:30px 16px;background:#fff;border-radius:20px;padding:26px 18px;text-align:center;color:#74807a;font-size:14px}#sheet .jvempty b{display:block;color:#14261b;font-size:17px;margin-bottom:4px}#sheet .jvempty .o{margin-top:14px}
 #sheet .jvkinds{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:4px 16px 0}
 #sheet .jvkinds a{background:#fff;border-radius:20px;padding:16px 8px 13px;display:flex;flex-direction:column;align-items:center;gap:8px;color:#14261b;box-shadow:inset 0 1px 0 #fff,0 12px 26px -14px rgba(14,58,33,.4)}
-#sheet .jvkinds a:last-child{grid-column:1/-1}#sheet .jvkinds b{font-size:15.5px;letter-spacing:-.01em}
+#sheet .jvkinds b{font-size:15.5px;letter-spacing:-.01em}
+/* Book a job: the cards rise in one after another, then the little guys take turns hopping. */
+#sheet .jvkinds a{animation:jjRise .45s cubic-bezier(.2,.9,.3,1.2) both}
+#sheet .jvkinds .guy img{animation:jvHop 2.4s ease-in-out infinite}
+@keyframes jvHop{0%,60%,100%{transform:none}70%{transform:translateY(-10px) rotate(-7deg)}80%{transform:none}86%{transform:translateY(-3px) rotate(3deg)}92%{transform:none}}
+#sheet .jvkinds a:nth-child(2){animation-delay:.05s}#sheet .jvkinds a:nth-child(2) .guy img{animation-delay:.4s}
+#sheet .jvkinds a:nth-child(3){animation-delay:.1s}#sheet .jvkinds a:nth-child(3) .guy img{animation-delay:.8s}
+#sheet .jvkinds a:nth-child(4){animation-delay:.15s}#sheet .jvkinds a:nth-child(4) .guy img{animation-delay:1.2s}
+#sheet .jvkinds a:nth-child(5){animation-delay:.2s}#sheet .jvkinds a:nth-child(5) .guy img{animation-delay:1.6s}
+#sheet .jvkinds a:nth-child(6){animation-delay:.25s}#sheet .jvkinds a:nth-child(6) .guy img{animation-delay:2s}
+@media (prefers-reduced-motion: reduce) and (pointer: coarse){#sheet .jvkinds a,#sheet .jvkinds .guy img{animation:none}}
 #sheet .jvnote{text-align:center;font-size:13px;color:#6f7d74;margin:6px 20px 0}
 </style>
 </head>
