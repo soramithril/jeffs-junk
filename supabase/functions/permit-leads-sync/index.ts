@@ -1,5 +1,5 @@
 /**
- * Supabase Edge Function: permit-leads-sync (v3, 2026-11-20)
+ * Supabase Edge Function: permit-leads-sync (v4, 2026-12-21)
  *
  * Pulls the building permits the towns publish into public.permit_leads, which
  * the Prospects page shows as "Permit leads". Called once a morning by pg_cron
@@ -12,6 +12,10 @@
  *             Before that the page says "no report found", which is normal.
  *   Oro-Medonte  the township's permit layer on the County's map server, fed
  *             from its permit system the same day a permit is issued.
+ *   Ramara    v4: a monthly PDF list (permit no., address, type of work), posted
+ *             about three weeks after the month ends. The list has no day, only
+ *             the month, so issued_on is the month's LAST day and the pages say
+ *             "Issued in <month>" for Ramara. No value, no company.
  *
  * What is kept: the address, the work, the value, the date and - v2, on Jake's
  * word - the COMPANY named on the permit (Oro-Medonte only; the builder first,
@@ -39,12 +43,14 @@
  */
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { extractText, getDocumentProxy } from "npm:unpdf@1";
 
 const BARRIE_URL =
   "https://gispublic.barrie.ca/arcgis/rest/services/Open_Data/APLI/MapServer/1/query";
 const INNISFIL_URL = "https://eservices.innisfil.ca/BuildingIssuedReports/GetReport";
 const ORO_URL =
   "https://maps2.simcoe.ca/arcgis/rest/services/SimcoeCounty/Oro_Medonte_Building_Permits/MapServer/0/query";
+const RAMARA_PAGE = "https://www.ramara.ca/en/municipal-office/building-permit-reports.aspx";
 const BARRIE_LOOKBACK_DAYS = 45;
 const ORO_LOOKBACK_DAYS = 45;
 
@@ -305,6 +311,58 @@ async function innisfil(today: Date): Promise<Lead[]> {
   return leads;
 }
 
+/** Ramara: the report PDFs for this month and the two before it. Each month's
+ *  file sits behind a random link (/media/<hash>/cw-1126-building-report.pdf),
+ *  so the links are read off the reports page; a month not posted yet has none. */
+async function ramara(today: Date): Promise<Lead[]> {
+  const res = await fetch(RAMARA_PAGE, { headers: { "User-Agent": "Mozilla/5.0 (compatible; permit-leads)" } });
+  if (!res.ok) throw new Error(`Ramara page answered ${res.status}`);
+  const page = await res.text();
+  const leads: Lead[] = [];
+  for (let back = 0; back < 3; back++) {
+    const d = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - back, 1));
+    const mmyy = String(d.getUTCMonth() + 1).padStart(2, "0") + String(d.getUTCFullYear()).slice(2);
+    const link = new RegExp(`href="(/media/[a-z0-9]+/c[pw]-${mmyy}[^"]*\\.pdf)"`, "i").exec(page);
+    if (!link) continue;
+    const lastDay = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).toISOString().slice(0, 10);
+    leads.push(...await ramaraMonth(`https://www.ramara.ca${link[1]}`, lastDay));
+  }
+  return leads;
+}
+
+/** One month's PDF. A row is "PRM-2026-0233 4150 GLEN CEDAR DRIVE Garage - New/ Repair":
+ *  the address is in capitals, the work starts at the first Capital-lowercase
+ *  pair. The header's "Permits Issued <last year> <this year>" must equal the
+ *  rows read, or the layout changed and the month is refused. */
+async function ramaraMonth(url: string, issuedOn: string): Promise<Lead[]> {
+  const res = await fetch(url, { headers: { "User-Agent": "Mozilla/5.0 (compatible; permit-leads)" } });
+  if (!res.ok) throw new Error(`Ramara ${url} answered ${res.status}`);
+  const pdf = await getDocumentProxy(new Uint8Array(await res.arrayBuffer()));
+  const { text } = await extractText(pdf, { mergePages: true });
+  const rows = [...text.matchAll(/(PRM-\d{4}-\d{3,5})\s+([\s\S]+?)(?=PRM-\d{4}-\d{3,5}|$)/g)];
+  const count = /Permits Issued\s+(\d+)\s+(\d+)/.exec(text);
+  if (!count) throw new Error(`Ramara ${issuedOn.slice(0, 7)}: no "Permits Issued" count in the report`);
+  if (Number(count[2]) !== rows.length) {
+    throw new Error(`Ramara ${issuedOn.slice(0, 7)}: report says ${count[2]} permits, ${rows.length} rows read`);
+  }
+  return rows.map((m) => {
+    const rest = clean(m[2]);
+    const cut = rest.search(/[A-Z][a-z]/);
+    if (cut < 1) throw new Error(`Ramara ${m[1]}: cannot split address from work in "${rest}"`);
+    return {
+      town: "Ramara",
+      permit_no: m[1],
+      address: rest.slice(0, cut).trim(),
+      work: rest.slice(cut).trim(),
+      value: null,
+      issued_on: issuedOn,
+      company: null,
+      company_role: null,
+      company_site: null,
+    };
+  });
+}
+
 async function callerIsDatabase(req: Request): Promise<boolean> {
   const { data, error } = await supabase
     .from("cron_config").select("value").eq("key", "edge_secret").single();
@@ -328,7 +386,7 @@ Deno.serve(async (req) => {
     const summary: Record<string, unknown> = {};
     const leads: Lead[] = [];
     const failures: string[] = [];
-    for (const [town, fetchTown] of [["Barrie", barrie], ["Innisfil", innisfil], ["Oro-Medonte", oroMedonte]] as const) {
+    for (const [town, fetchTown] of [["Barrie", barrie], ["Innisfil", innisfil], ["Oro-Medonte", oroMedonte], ["Ramara", ramara]] as const) {
       try {
         const got = await fetchTown(today);
         summary[town] = got.length;

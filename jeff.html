@@ -353,7 +353,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
 <script src="phone-sounds.js?v=828"></script>
 <!-- The dashboard's own Prospects code: the Prospects tab shows its Today list and logs
      through it, so the phone and the dashboard can never rank or log differently. -->
-<script src="app-permit-leads.js?v=844"></script>
+<script src="app-permit-leads.js?v=845"></script>
 <script src="app-prospects.js?v=844"></script>
 <script src="phone-jobs.js?v=842"></script>
 <script>
@@ -1202,7 +1202,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
         (tel ? '<a class="tel" href="tel:'+esc(tel)+'">'+esc(r.phone)+'</a>' : '')+'</div>'+chip+'</div>'+
       '<div class="why"><b>Why call</b>'+why+'</div>'+
       '<div class="facts">'+facts+'</div>'+
-      '<span class="ask" style="margin-top:4px">📍 '+esc(r.addr)+' · Issued '+esc(shortDay(r.issued))+' · on our list '+esc(seen)+'</span>'+
+      '<span class="ask" style="margin-top:4px">📍 '+esc(r.addr)+' · Issued '+esc(r.town==='Ramara' ? 'in '+new Date(r.issued+'T12:00:00').toLocaleDateString('en-US',{month:'long'}) : shortDay(r.issued))+' · on our list '+esc(seen)+'</span>'+
       (tel ? '' : '<div class="nonum">The permit has no phone. Leave a door hanger when a truck is close'+(r.company?', or look up the contractor':'')+'.</div>')+
       (r.opener && tel ? '<q>“'+esc(r.opener)+'”</q>' : '')+said+
       '<div class="acts">'+(tel ? '<a class="go" href="tel:'+esc(tel)+'">Call</a>'+log+dir : dir+find+log)+'</div></div>';
