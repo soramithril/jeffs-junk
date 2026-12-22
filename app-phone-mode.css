@@ -9,6 +9,11 @@ html.jj-phone .mobile-tabbar,html.jj-phone .medit-banner,html.jj-phone #mcreate-
 html.jj-phone body:not(:has(.modal-overlay.open))::before{content:"Opening…";position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
   font:800 22px Geist,system-ui,sans-serif;letter-spacing:-.02em;color:#fff;background:radial-gradient(420px 220px at 15% 0%,#2a7a49,transparent 70%),linear-gradient(165deg,#0e3a21,#0a2a17)}
 
+/* index.html starts with the sign-in screen up and takes it down once the session checks out.
+   Here the phone is already signed in, so "Opening…" shows instead; the sign-in screen only
+   comes up if app.js really asks for it (_showLoginScreen adds needs-login). */
+html.jj-phone:not(.needs-login) #login-screen{display:none !important}
+
 /* The pop-up fills the phone, green like the app. */
 html.jj-phone .modal-overlay.fullpage{background:transparent;padding:0}
 html.jj-phone .modal-overlay.fullpage>.modal{width:100%;max-width:none;height:100%;max-height:none;margin:0;border:0;border-radius:0;box-shadow:none;
