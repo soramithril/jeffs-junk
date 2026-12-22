@@ -267,10 +267,10 @@ window.WinterBook = (function(){
   // the address, and the code finds the page. One sheet: the rows shrink as sites are added.
   function contents(groups, bySite){
     var units = groups.reduce(function(n, g){ return n + bySite[g.code].length + 1.6; }, 0);
-    return '<section class="page contents" style="--u:' + Math.min(2.6, 98 / units).toFixed(3) + 'cqw">'
+    return '<section class="page contents" style="--u:' + Math.min(2.6, 90 / units).toFixed(3) + 'cqw">'
       + '<div class="class">WINTER OPS // CREW EYES ONLY</div>'
       + '<div class="ct-body"><div class="ct-title">Find your site</div>'
-      + '<p>The codes are only for finding the page. They are <b>not an order</b>. ' + CREW_PICKS + '</p>'
+      + '<p>The codes are only for finding the page. They are <b>not an order</b>.</p>' + CREW_CALL
       + '<div class="ct-r ct-h"><b>Page</b><span>What we call it</span><span>Address</span></div>'
       + groups.map(function(g){
           return '<div class="ct-g" style="background:' + g.color + '">' + g.code + ' · ' + esc(g.name) + '</div>'
@@ -280,14 +280,15 @@ window.WinterBook = (function(){
         }).join('') + '</div>'
       + '<div class="foot"><span>Jeff White Group</span><span>Winter operations</span><span>Contents</span></div></section>';
   }
-  var CREW_PICKS = 'Your crew decides which sites to do first and how to split them up.';
+  // On the contents and every area page, in a box nobody can miss (Jake, 2026-12-22).
+  var CREW_CALL = '<div class="call"><b>Your crew’s call</b><span>There is no set order. Start at any site, go where you want next, and split the sites up however works for your crew.</span></div>';
 
   function divider(g, stops){
     return '<section class="page divider" style="--g:' + g.color + '">'
       + '<div class="class">WINTER OPS // CREW EYES ONLY</div>'
       + '<div class="dv-body"><div class="dv-code">' + g.code + '</div><div class="dv-name">' + esc(g.name) + '</div>'
-      + '<div class="dv-count">' + stops.length + ' site' + (stops.length === 1 ? '' : 's') + ' · in any order</div>'
-      + '<p class="dv-say">' + CREW_PICKS + '</p>'
+      + '<div class="dv-count">' + stops.length + ' site' + (stops.length === 1 ? '' : 's') + '</div>'
+      + CREW_CALL
       + '<ol class="dv-list">' + stops.map(function(l){
           return '<li><b>' + WinterRoutes.code(l) + '</b><span>' + esc(l.address) + (l.client_name && l.client_name !== l.address ? ' <i>· ' + esc(l.client_name) + '</i>' : '') + '</span></li>';
         }).join('') + '</ol></div>'
@@ -445,10 +446,11 @@ window.WinterBook = (function(){
     '.ct-r{display:grid;grid-template-columns:8cqw 30cqw minmax(0,1fr);gap:2cqw;align-items:center;height:var(--u);border-bottom:1px solid #d8e0db;white-space:nowrap}',
     '.ct-r b{font-family:var(--mono)}.ct-r .nk{font-weight:700}.ct-h{color:#56655d;border:0}.ct-h b{font-family:var(--ui);font-weight:400}',
     '.ct-g{height:calc(var(--u)*1.2);margin-top:calc(var(--u)*.4);display:flex;align-items:center;padding:0 1cqw;color:#fff;font-weight:700}',
-    '.dv-say{font-size:2.1cqw;font-weight:600;color:var(--deep);margin:-2.6cqw 0 3.4cqw}',
+    '.call{background:var(--pile);color:#14201a;border:.4cqw solid #14201a;padding:1.3cqw 2cqw;display:grid;grid-template-columns:auto minmax(0,1fr);gap:2.4cqw;align-items:center;font-size:1.9cqw;font-weight:600;line-height:1.3}',
+    '.call b{font-family:var(--condensed);font-weight:400;font-size:4.4cqw;line-height:1;white-space:nowrap}.divider .call{margin:-1.6cqw 0 3cqw}.contents .call{margin-bottom:.8cqw}',
     // group divider page: the group's colour as a wide band, its sites listed under it
-    '.divider .dv-body{flex:1;padding:10cqw 8cqw 4cqw;border-left:5cqw solid var(--g)}',
-    '.dv-code{font-family:var(--stencil);font-size:22cqw;line-height:.9;color:var(--g)}',
+    '.divider .dv-body{flex:1;padding:5cqw 8cqw 2cqw;border-left:5cqw solid var(--g)}',
+    '.dv-code{font-family:var(--stencil);font-size:18cqw;line-height:.9;color:var(--g)}',
     '.dv-name{font-weight:800;font-size:5cqw;color:var(--deep);margin-top:1cqw}',
     '.dv-count{font-family:var(--mono);font-size:1.5cqw;letter-spacing:.14em;text-transform:uppercase;color:var(--forest);margin:1.5cqw 0 4cqw}',
     '.dv-list{list-style:none;display:grid;gap:1.2cqw;font-size:2cqw}',
