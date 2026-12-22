@@ -3,9 +3,14 @@
 // the "Dossier" style he picked from the mockups — white paper, Jeff White Group
 // green and logo, the site's aerial photo with its numbered drop zones (DZ-01...)
 // and the sidewalks we plow (SW-01..., blue lines). The book opens with a black
-// "Snow & Ice · Task Force" cover, then pages run in route order, and each group
-// opens with a divider page listing its stops, so the binder reads front to back
-// the way the trucks drive.
+// "Snow & Ice · Task Force" cover, then a contents page (every site by code,
+// nickname and address), then the sites area by area behind a divider page.
+// The codes only find a page: the crew picks the order (Jake, 2026-12-22).
+//
+// Swapping pages: when pages go into the books, "These are in the books now" saves
+// what each one said (jwg_winter_book_pages). choose() compares today's pages with
+// those and offers only the ones that differ. Who changed what, and when, is
+// written by database triggers into jwg_winter_book_log and shown under History.
 //
 // It opens as a preview in its own window with a Print button on top, so the
 // dashboard behind it is untouched. Photos come from the private 'winter-sites' bucket through signed
@@ -18,30 +23,142 @@ window.WinterBook = (function(){
   function season(d){ var y = d.getMonth() >= 6 ? d.getFullYear() : d.getFullYear() - 1; return y + '–' + String(y + 1).slice(2); }
   function isoDay(d){ return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 
-  // Group picker: the whole book, or one group's pages.
-  function choose(){
+  // The history started this day; a site not changed since then shows it as its date.
+  var LOG_START = '2026-12-22T12:00:00';
+
+  function sitesByGroup(W, groups){
+    var by = {};
+    groups.forEach(function(g){
+      by[g.code] = W.locations.filter(function(l){ return l.winter_group === g.code && l.winter_stop; })
+        .sort(function(a, b){ return a.winter_stop - b.winter_stop; });
+    });
+    return by;
+  }
+  function nickOf(l){ return l.client_name && l.client_name !== l.address ? l.client_name : ''; }
+
+  // ── what each page says ──
+  // JSON with its keys sorted: the database hands marks back in its own key order.
+  function stable(v){
+    if(Array.isArray(v)) return '[' + v.map(stable).join(',') + ']';
+    if(v && typeof v === 'object') return '{' + Object.keys(v).sort().map(function(k){ return JSON.stringify(k) + ':' + stable(v[k]); }).join(',') + '}';
+    return JSON.stringify(v === undefined ? null : v);
+  }
+  // Every page of the whole book in binder order: {page, code, label, snap}. snap is
+  // what the page shows, under the words used to say what changed.
+  function pagesOf(W){
+    var by = sitesByGroup(W, W.groups), s = season(new Date()), out = [];
+    var row = function(l){ return [WinterRoutes.code(l), nickOf(l), l.address]; };
+    out.push({page: 'cover', code: 'Cover', label: 'Front cover', snap: {'Season': s, 'Site count': stable(W.groups.map(function(g){ return [g.code, g.name, by[g.code].length]; }))}});
+    out.push({page: 'contents', code: 'Contents', label: 'The list of every site', snap: {'Site list': stable(W.groups.map(function(g){ return [g.code, g.name, by[g.code].map(row)]; }))}});
+    W.groups.forEach(function(g){
+      out.push({page: 'area-' + g.code, code: g.code, label: g.name + ' area page', snap: {'Area name': g.name, 'Site list': stable(by[g.code].map(row))}});
+      by[g.code].forEach(function(l){
+        out.push({page: l.id, code: WinterRoutes.code(l), label: nickOf(l) || l.address, snap: {
+          'Season': s, 'Page code': WinterRoutes.code(l), 'Area name': g.name, 'Nickname': nickOf(l), 'Address': l.address, 'City': l.city || '', 'Notes': l.notes || '',
+          'Services': stable(servicesOf(l, W)), 'Map marks': stable(l.site_marks || []), 'Photo': l.photo_path || ''
+        }});
+      });
+    });
+    return out;
+  }
+  // printed: rows of jwg_winter_book_pages. Returns {swap: [page + why], out: [rows with no page any more]}.
+  function compare(pages, printed){
+    var was = {}, now = {};
+    printed.forEach(function(r){ was[r.page] = r; });
+    var swap = [];
+    pages.forEach(function(p){
+      now[p.page] = true;
+      var old = was[p.page];
+      if(!old){ swap.push(Object.assign({why: 'New page'}, p)); return; }
+      var diff = Object.keys(p.snap).filter(function(k){ return p.snap[k] !== old.snap[k]; });
+      if(diff.length) swap.push(Object.assign({why: diff.join(', ') + ' changed'}, p));
+    });
+    return {swap: swap, out: printed.filter(function(r){ return !now[r.page]; })};
+  }
+
+  // The pages to swap, on top of the chooser.
+  function swapHtml(pages, printed){
+    if(!printed.length) return '<div class="wb-note">Print the whole book once and press "These are in the books now". After that, this window lists only the pages that changed.</div>';
+    var d = compare(pages, printed);
+    if(!d.swap.length && !d.out.length) return '<div class="wb-note ok">The books are up to date. Nothing to reprint.</div>';
+    return '<div class="wb-note warn">' + (d.swap.length ? d.swap.length + ' page' + (d.swap.length === 1 ? '' : 's') + ' changed since the books were printed' : 'Pages to take out of the books') + '</div>'
+      + '<div class="wb-swap">' + d.swap.map(function(p){
+          return '<label><input type="checkbox" class="wb-pg" value="' + esc(p.page) + '" checked><b>' + esc(p.code) + '</b><span>' + esc(p.label) + '<small>' + esc(p.why) + '</small></span></label>';
+        }).join('')
+      + d.out.map(function(r){ return '<div class="gone"><b>Take out</b><span>' + esc(r.label) + '<small>No longer in the book</small></span></div>'; }).join('') + '</div>'
+      + (d.swap.length ? '<button class="si-action-btn" onclick="WinterBook.printPicked()">Print the ticked pages</button>'
+          : '<button class="si-action-btn" onclick="WinterBook.tookOut()">They are out of the books</button>');
+  }
+
+  // Print window: the pages to swap, the whole book, or one group's pages.
+  async function choose(){
     var W = JWG.WIN;
-    var count = function(c){ return W.locations.filter(function(l){ return l.winter_group === c && l.winter_stop; }).length; };
-    var total = W.locations.filter(function(l){ return l.winter_group && l.winter_stop; }).length;
+    var printed;
+    try { printed = await JWG.sbF('GET', 'jwg_winter_book_pages?select=*'); }
+    catch(e){ JWG.toast('Could not check which pages changed: ' + e.message, 'error'); throw e; }
+    var by = sitesByGroup(W, W.groups);
+    var count = function(c){ return by[c].length; };
+    var total = W.groups.reduce(function(n, g){ return n + count(g.code); }, 0);
     // A site without a code has no place in a run, so it has no page. Name them so
     // the book never quietly drifts from the site list.
     var missing = W.locations.filter(function(l){ return !(l.winter_group && l.winter_stop); });
     JWG.openModal('<div style="display:flex;flex-direction:column;gap:8px">'
       + '<h3 style="margin-bottom:6px">Print the winter book</h3>'
-      + '<div style="font-size:13px;color:var(--fg-muted);margin-bottom:6px">One page per site, in route order. It opens in a new window to look over, with a Print button on top.</div>'
+      + '<div style="font-size:13px;color:var(--fg-muted);margin-bottom:6px">One page per site, grouped by area. It opens in a new window to look over, with a Print button on top.</div>'
       + (missing.length ? '<div style="font-size:13px;font-weight:600;color:#c2410c;margin-bottom:6px">Not in the book — no code yet: ' + missing.map(function(l){ return esc(l.client_name); }).join(', ') + '. Place the pin on the Route map or pick a group in Edit.</div>' : '')
-      + '<button class="si-action-btn" onclick="WinterBook.print(null)">Whole book · ' + total + ' sites</button>'
+      + swapHtml(pagesOf(W), printed)
+      + '<button class="si-action-btn' + (printed.length ? ' secondary' : '') + '" onclick="WinterBook.print(null)">Whole book · ' + total + ' sites</button>'
       + W.groups.map(function(g){
           return '<button class="si-action-btn secondary wb-pick" onclick="WinterBook.print(\'' + g.code + '\')"><span class="wr-code" style="background:' + g.color + '">' + g.code + '</span> ' + esc(g.name) + ' · ' + count(g.code) + '</button>';
         }).join('')
       + '<button class="si-action-btn secondary wb-pick" onclick="WinterBook.print(null, true)">Test print · the cover and one site page</button>'
       + '<div style="font-size:12.5px;color:var(--fg-muted)">Two pages, to check the printer settings before the whole book goes through.</div>'
-      + '<div class="si-modal-actions"><button class="modal-cancel" onclick="JWG.closeModal()">Cancel</button></div></div>', '440px');
+      + '<div class="si-modal-actions"><button class="modal-cancel" onclick="WinterBook.history()">History</button><button class="modal-cancel" onclick="JWG.closeModal()">Cancel</button></div></div>', '460px');
+  }
+
+  // Every change to the sites, newest first.
+  async function history(){
+    var rows;
+    try { rows = await JWG.sbF('GET', 'jwg_winter_book_log?select=*&order=changed_at.desc,id.desc&limit=200'); }
+    catch(e){ JWG.toast('Could not load the history: ' + e.message, 'error'); throw e; }
+    JWG.openModal('<h3 style="margin-bottom:6px">Winter book history</h3>'
+      + '<div style="font-size:13px;color:var(--fg-muted);margin-bottom:10px">What changed on each site, newest first' + (rows.length === 200 ? ' (the last 200)' : '') + '.</div>'
+      + '<div class="wb-log">' + (rows.map(function(r){
+          var d = new Date(r.changed_at);
+          var what = r.old_value === null && r.new_value === null ? (r.what === 'Photo' ? 'Photo changed' : r.what)
+            : r.what === 'Service' ? (r.new_value ? r.new_value + ' added' : r.old_value + ' taken off')
+            : r.what + ': ' + (r.old_value === r.new_value ? 'redrawn' : (r.old_value || 'blank') + ' → ' + (r.new_value || 'blank'));
+          return '<div><b>' + esc(r.code || '—') + '</b><span>' + esc(r.site_name) + '<small>' + esc(what) + '</small></span><i>' + d.toLocaleDateString('en-CA', {month: 'short', day: 'numeric'}) + '<br>' + esc(r.changed_by) + '</i></div>';
+        }).join('') || '<p>No changes yet.</p>') + '</div>'
+      + '<div class="si-modal-actions"><button class="modal-cancel" onclick="WinterBook.choose()">Back</button></div>', '520px');
+  }
+
+  function printPicked(){
+    var picked = [].map.call(document.querySelectorAll('.wb-pg:checked'), function(b){ return b.value; });
+    if(!picked.length){ JWG.toast('Tick at least one page.', 'error'); return; }
+    return print(null, false, picked);
+  }
+
+  // ── the books now hold these pages ──
+  async function saveInBooks(pages, clearOut){
+    if(pages.length) await JWG.sbF('POST', 'jwg_winter_book_pages?on_conflict=page', pages.map(function(p){
+      return {page: p.page, label: (p.code + ' ' + p.label).trim(), snap: p.snap, printed_at: new Date().toISOString()};
+    }));
+    if(clearOut) await clearGone();
+  }
+  async function clearGone(){
+    var gone = compare(pagesOf(JWG.WIN), await JWG.sbF('GET', 'jwg_winter_book_pages?select=*')).out;
+    for(var r of gone) await JWG.sbF('DELETE', 'jwg_winter_book_pages?page=eq.' + encodeURIComponent(r.page));
+  }
+  async function tookOut(){
+    try { await clearGone(); } catch(e){ JWG.toast('Could not save that: ' + e.message, 'error'); throw e; }
+    await choose();
   }
 
   // test: only the cover and one site page (Jake, 2026-11-20), so a printer's
   // settings can be tried on two sheets, not on the whole book.
-  async function print(groupCode, test){
+  // picked: only these pages of the whole book (the ones that changed).
+  async function print(groupCode, test, picked){
     // Opened inside the click so the browser allows the window; filled once the
     // photos are ready.
     var win = window.open('', '_blank');
@@ -51,25 +168,43 @@ window.WinterBook = (function(){
     try {
       var W = JWG.WIN;
       var groups = W.groups.filter(function(g){ return !groupCode || g.code === groupCode; });
-      var bySite = {};
-      groups.forEach(function(g){
-        bySite[g.code] = W.locations.filter(function(l){ return l.winter_group === g.code && l.winter_stop; })
-          .sort(function(a, b){ return a.winter_stop - b.winter_stop; });
-      });
+      var bySite = sitesByGroup(W, groups);
       var sites = [].concat.apply([], groups.map(function(g){ return bySite[g.code]; }));
       // The test page is the first site that has a photo: it shows the most.
       var sample = test ? (sites.find(function(l){ return l.photo_path; }) || sites[0]) : null;
       if(test && !sample) throw new Error('there is no site with a stop number to print');
-      var photos = await loadPhotos(test ? [sample] : sites);
+      var wanted = function(page){ return !picked || picked.indexOf(page) >= 0; };
+      var photos = await loadPhotos(test ? [sample] : sites.filter(function(l){ return wanted(l.id); }));
+      var last = {};
+      (await JWG.sbF('GET', 'jwg_winter_book_last?select=*')).forEach(function(r){ last[r.location_id] = r.changed_at; });
+      var updated = function(l){ return isoDay(new Date(last[l.id] || LOG_START)); };
       var today = new Date();
       var sampleGroup = sample && groups.find(function(g){ return g.code === sample.winter_group; });
-      var pages = test ? cover(groups, bySite, sites.length, today) + sitePage(sample, sampleGroup, bySite[sampleGroup.code].length, photos[sample.id], W, today)
-        : cover(groups, bySite, sites.length, today) + groups.map(function(g){
-        return divider(g, bySite[g.code], W) + bySite[g.code].map(function(l){ return sitePage(l, g, bySite[g.code].length, photos[l.id], W, today); }).join('');
+      var pages = test ? cover(groups, bySite, sites.length, today) + sitePage(sample, sampleGroup, photos[sample.id], W, today, updated(sample))
+        : (wanted('cover') ? cover(groups, bySite, sites.length, today) : '')
+        // one area's book has its divider for a list, so only the whole book has contents
+        + (!groupCode && wanted('contents') ? contents(groups, bySite) : '')
+        + groups.map(function(g){
+        return (wanted('area-' + g.code) ? divider(g, bySite[g.code]) : '')
+          + bySite[g.code].filter(function(l){ return wanted(l.id); }).map(function(l){ return sitePage(l, g, photos[l.id], W, today, updated(l)); }).join('');
       }).join('');
+      // What goes in the books if these are kept, as it reads now. One area's cover
+      // lists only that area, so it never stands in for the book's cover.
+      var kept = test ? [] : pagesOf(W).filter(function(p){
+        if(!groupCode) return wanted(p.page);
+        return p.page === 'area-' + groupCode || bySite[groupCode].some(function(l){ return l.id === p.page; });
+      });
       win.document.open();
-      win.document.write(bookHtml(pages, test ? 'Test print' : groupCode ? groups[0].name : 'Whole book', sites.length, test));
+      win.document.write(bookHtml(pages, test ? 'Test print' : picked ? 'Changed pages' : groupCode ? groups[0].name : 'Whole book', sites.length, test, picked && picked.length));
       win.document.close();
+      // The preview's own button. Printing cannot tell us it worked (Cancel looks the
+      // same), so a person says when the pages are in the binders.
+      win.inBooks = async function(btn){
+        btn.disabled = true;
+        btn.textContent = 'Saving…';
+        try { await saveInBooks(kept, !groupCode); btn.textContent = 'Saved ✓'; }
+        catch(e){ btn.disabled = false; btn.textContent = 'Not saved. Try again'; throw e; }
+      };
       win.focus();
     } catch(e){
       win.close();
@@ -111,7 +246,7 @@ window.WinterBook = (function(){
   // book lists just that group.
   function cover(groups, bySite, n, today){
     var one = groups.length === 1 ? groups[0] : null;
-    var pages = n + groups.length + 1;
+    var pages = n + groups.length + (one ? 1 : 2);   // the cover, and the whole book's contents
     return '<section class="page cover">'
       + '<div class="cv-band"></div><div class="cv-band thin"></div><div class="cv-band line"></div>'
       + '<div class="cv-head"><span>JEFF WHITE GROUP</span><span>SEASON ' + season(today) + (one ? ' · GROUP ' + one.code : '') + '</span></div>'
@@ -128,11 +263,31 @@ window.WinterBook = (function(){
       + '</section>';
   }
 
-  function divider(g, stops, W){
+  // Contents (Jake, 2026-12-22): regulars know a site by its nickname, new guys need
+  // the address, and the code finds the page. One sheet: the rows shrink as sites are added.
+  function contents(groups, bySite){
+    var units = groups.reduce(function(n, g){ return n + bySite[g.code].length + 1.6; }, 0);
+    return '<section class="page contents" style="--u:' + Math.min(2.6, 98 / units).toFixed(3) + 'cqw">'
+      + '<div class="class">WINTER OPS // CREW EYES ONLY</div>'
+      + '<div class="ct-body"><div class="ct-title">Find your site</div>'
+      + '<p>The codes are only for finding the page. They are <b>not an order</b>. ' + CREW_PICKS + '</p>'
+      + '<div class="ct-r ct-h"><b>Page</b><span>What we call it</span><span>Address</span></div>'
+      + groups.map(function(g){
+          return '<div class="ct-g" style="background:' + g.color + '">' + g.code + ' · ' + esc(g.name) + '</div>'
+            + bySite[g.code].map(function(l){
+                return '<div class="ct-r"><b style="color:' + g.color + '">' + WinterRoutes.code(l) + '</b><span class="nk">' + (esc(nickOf(l)) || '—') + '</span><span>' + esc(l.address) + '</span></div>';
+              }).join('');
+        }).join('') + '</div>'
+      + '<div class="foot"><span>Jeff White Group</span><span>Winter operations</span><span>Contents</span></div></section>';
+  }
+  var CREW_PICKS = 'Your crew decides which sites to do first and how to split them up.';
+
+  function divider(g, stops){
     return '<section class="page divider" style="--g:' + g.color + '">'
       + '<div class="class">WINTER OPS // CREW EYES ONLY</div>'
       + '<div class="dv-body"><div class="dv-code">' + g.code + '</div><div class="dv-name">' + esc(g.name) + '</div>'
-      + '<div class="dv-count">' + stops.length + ' site' + (stops.length === 1 ? '' : 's') + ' · in driving order from the shop</div>'
+      + '<div class="dv-count">' + stops.length + ' site' + (stops.length === 1 ? '' : 's') + ' · in any order</div>'
+      + '<p class="dv-say">' + CREW_PICKS + '</p>'
       + '<ol class="dv-list">' + stops.map(function(l){
           return '<li><b>' + WinterRoutes.code(l) + '</b><span>' + esc(l.address) + (l.client_name && l.client_name !== l.address ? ' <i>· ' + esc(l.client_name) + '</i>' : '') + '</span></li>';
         }).join('') + '</ol></div>'
@@ -150,11 +305,11 @@ window.WinterBook = (function(){
   // tall is turned a quarter turn clockwise so its long side runs down the sheet, which
   // prints it about 70% bigger than the old across-the-middle slot. Services, key and
   // notes sit in a column beside it.
-  function sitePage(l, g, groupSize, photo, W, today){
+  function sitePage(l, g, photo, W, today, updated){
     var code = WinterRoutes.code(l);
     var marks = l.site_marks || [];
     var svc = servicesOf(l, W);
-    var nick = l.client_name && l.client_name !== l.address ? l.client_name : '';
+    var nick = nickOf(l);
     // With a site boundary drawn, the page shows only the box round it (fr, as shares of
     // the photo), so the site itself fills the map. No boundary: the whole photo.
     var fr = WinterSitePlan.frame(marks, photo ? photo.ar : 1);
@@ -185,7 +340,7 @@ window.WinterBook = (function(){
       // Long multi-number addresses step the type down so they stay on two lines.
       + '<div class="sad"><b' + (l.address.length > 32 ? ' class="long"' : '') + '>' + esc(l.address) + '</b>'
       + '<span>' + esc((l.city || '').toUpperCase()) + ' · <span class="area">' + esc(g.name.toUpperCase()) + '</span>' + (nick ? ' · ' + esc(nick.toUpperCase()) : '') + '</span></div>'
-      + '<div class="sfile"><b>FILE</b> JWG-W-' + code + '<br><b>STOP</b> ' + l.winter_stop + ' OF ' + groupSize + ' · ' + g.code + '<br><b>INTEL</b> ' + isoDay(today) + '</div></div>'
+      + '<div class="sfile"><b>FILE</b> JWG-W-' + code + '<br><b>UPDATED</b> ' + updated + '</div></div>'
       + '<div class="sbody"><div class="smap">' + (photo
           ? '<div class="grid">' + letters('gx', 'ABCDEF'.split('')) + letters('gy', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
             + '<div class="photo' + (turned ? ' turned' : '') + '" style="--r:' + r + '"><img src="' + photo.url + '" alt="" style="' + pic + '">' + zones + '<i class="brk"></i></div></div>'
@@ -201,17 +356,17 @@ window.WinterBook = (function(){
       + said.map(function(n){ return '<p><b>' + n.code + '</b> ' + esc(n.text) + '</p>'; }).join('')
       + '<div class="lines">' + new Array(11).join('<i></i>') + '</div></div>'
       + (photo ? '<div class="credit">Imagery © Google</div>' : '') + '</div></div>'
-      + '<div class="foot"><span>File JWG-W-' + code + '</span><span>Base: 92 Davidson St</span><span>Stop ' + l.winter_stop + ' of ' + groupSize + ' · ' + g.code + '</span></div></section>';
+      + '<div class="foot"><span>File JWG-W-' + code + '</span><span>Base: 92 Davidson St</span><span>Updated ' + updated + '</span></div></section>';
   }
 
   // The book opens as a preview; the bar on top prints it and never prints itself.
-  function bookHtml(pages, label, n, test){
+  function bookHtml(pages, label, n, test, nPicked){
     return '<!doctype html><html><head><meta charset="utf-8"><title>Winter book · ' + esc(label) + '</title>'
       + '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;700;800&family=Saira+Stencil+One&family=Bebas+Neue&family=IBM+Plex+Mono:wght@500;600&display=swap">'
       + '<style>' + BOOK_CSS + '</style></head><body>'
-      + '<div class="bar"><b>Winter book · ' + esc(label) + '</b><span>' + (test ? 'The cover and one site page.' : n + ' site page' + (n === 1 ? '' : 's') + ' plus a cover and a divider for each group.')
+      + '<div class="bar"><b>Winter book · ' + esc(label) + '</b><span>' + (test ? 'The cover and one site page.' : nPicked ? nPicked + ' page' + (nPicked === 1 ? '' : 's') + ' to swap into the books.' : n + ' site page' + (n === 1 ? '' : 's') + ' plus the front pages and one for each area.')
       + ' Letter paper, Margins: None, Background graphics: on. For colour right to the edge of the paper, turn on Borderless in your printer settings.</span>'
-      + '<button onclick="print()">Print</button></div>'
+      + '<button onclick="print()">Print</button>' + (test ? '' : '<button class="done" onclick="inBooks(this)">These are in the books now</button>') + '</div>'
       + pages + '</body></html>';
   }
 
@@ -227,6 +382,7 @@ window.WinterBook = (function(){
     '.bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:16px;padding:12px 20px;background:var(--deep);color:#e6f2ea;font:14px var(--ui)}',
     '.bar span{flex:1;opacity:.8}',
     '.bar button{font:700 14px var(--ui);background:#22c55e;color:#012b1f;border:0;border-radius:8px;padding:9px 22px;cursor:pointer}',
+    '.bar .done{background:#fff;white-space:nowrap}.bar .done:disabled{opacity:.75;cursor:default}',
     '@media print{html,body{background:#fff}.page{margin:0;box-shadow:none}.bar{display:none}}',
     // The safe zone (Jake, 2026-11-20: "WINTER OPS at the top was cut off"). A desk
     // printer cannot print the outer quarter inch of a sheet, and the first and last
@@ -283,7 +439,14 @@ window.WinterBook = (function(){
     '.notes{flex:1;min-height:0;overflow:hidden}.notes p{margin-bottom:.65cqw;font-size:1.42cqw}.lines{display:grid;gap:2.6cqw;margin-top:1.9cqw}.lines i{display:block;border-bottom:1px solid #b9c4be}',
     '.credit{flex:none;font-size:1cqw;color:#7d8984}',
     '.foot{display:flex;justify-content:space-between;gap:2cqw;padding:1.1cqw 5.5cqw;border-top:.5cqw double var(--forest);color:var(--forest);font-family:var(--mono);font-size:1.15cqw;letter-spacing:.16em;text-transform:uppercase;font-weight:600}',
-    // group divider page: the group's colour as a wide band, its stops listed in order
+    // contents page: --u is one row's height
+    '.ct-body{flex:1;min-height:0;padding:3cqw 6cqw 1cqw;font-size:calc(var(--u)*.72)}',
+    '.ct-title{font-weight:800;font-size:4.6cqw;line-height:1.1;color:var(--deep)}.ct-body p{font-size:1.75cqw;margin:.6cqw 0 1cqw}',
+    '.ct-r{display:grid;grid-template-columns:8cqw 30cqw minmax(0,1fr);gap:2cqw;align-items:center;height:var(--u);border-bottom:1px solid #d8e0db;white-space:nowrap}',
+    '.ct-r b{font-family:var(--mono)}.ct-r .nk{font-weight:700}.ct-h{color:#56655d;border:0}.ct-h b{font-family:var(--ui);font-weight:400}',
+    '.ct-g{height:calc(var(--u)*1.2);margin-top:calc(var(--u)*.4);display:flex;align-items:center;padding:0 1cqw;color:#fff;font-weight:700}',
+    '.dv-say{font-size:2.1cqw;font-weight:600;color:var(--deep);margin:-2.6cqw 0 3.4cqw}',
+    // group divider page: the group's colour as a wide band, its sites listed under it
     '.divider .dv-body{flex:1;padding:10cqw 8cqw 4cqw;border-left:5cqw solid var(--g)}',
     '.dv-code{font-family:var(--stencil);font-size:22cqw;line-height:.9;color:var(--g)}',
     '.dv-name{font-weight:800;font-size:5cqw;color:var(--deep);margin-top:1cqw}',
@@ -311,5 +474,5 @@ window.WinterBook = (function(){
     '.cv-foot{display:flex;justify-content:space-between;width:100%;font-family:var(--mono);font-weight:600;font-size:1.15cqw;letter-spacing:.22em;color:#9a9a9a;margin-top:3.2cqw;border-top:.25cqw solid var(--logo);padding-top:1.5cqw}'
   ].join('\n');
 
-  return {choose: choose, print: print};
+  return {choose: choose, print: print, printPicked: printPicked, history: history, tookOut: tookOut};
 })();

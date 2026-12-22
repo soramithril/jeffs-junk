@@ -2585,14 +2585,14 @@ function winterGroupField(current,locId){
       </select>
     </div>
     <div class="si-form-group">
-      <label class="si-form-label">Stop in run</label>
+      <label class="si-form-label">Page in the book</label>
       <select class="si-form-input" id="win-stop">${winterStopOptions(current,locId)}</select>
     </div>`;
 }
 // The stops a site can take in a group's run: before each site already there, or at
 // the end. A site being edited in its own group starts on the stop it has.
 function winterStopOptions(group,locId){
-  const best=`<option value="">Best spot by driving</option>`;
+  const best=`<option value="">Pick for me</option>`;
   if(!group)return best;
   const self=WIN.locations.find(l=>l.id===locId);
   const run=WIN.locations.filter(l=>l.winter_group===group&&l.winter_stop&&l.id!==locId).sort((a,b)=>a.winter_stop-b.winter_stop);

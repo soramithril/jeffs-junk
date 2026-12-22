@@ -5,7 +5,7 @@
 //                photo, with the setup checklist and the facts under it.
 //   Site plans   build them: every site as a tile showing what is missing.
 //   Snow night   run one: the gauges, the areas, the Google map and the picked
-//                area's stops in driving order.
+//                area's sites (the crew picks the order).
 //   Snow times   look back: what every machine did on each snow event, and how
 //                long each site takes (app-snowtimes.js draws it).
 // Nothing the Desk did was cut; it was sorted into the tab whose job it is.
@@ -35,7 +35,7 @@ window.SnowDesk = (function(){
   function plural(n, word){ return n + ' ' + word + (n === 1 ? '' : 's'); }
   function codeHtml(loc, big){
     var code = WinterRoutes.code(loc), g = groupOf(loc.winter_group);
-    return '<span class="sx-code' + (big ? ' big' : '') + (code ? '' : ' none') + '"' + (code ? ' style="background:' + g.color + '"' : '') + '>' + (code || (big ? 'No stop yet' : '—')) + '</span>';
+    return '<span class="sx-code' + (big ? ' big' : '') + (code ? '' : ' none') + '"' + (code ? ' style="background:' + g.color + '"' : '') + '>' + (code || (big ? 'No code yet' : '—')) + '</span>';
   }
 
   // What can be wrong with a site. The list, the tiles and the gauges all filter on these.
@@ -60,7 +60,7 @@ window.SnowDesk = (function(){
     return [
       {label: 'Address and nickname', done: true},
       {label: 'Pin on the map', done: WinterRoutes.located(loc), act: 'move', go: 'Place it'},
-      {label: 'Area and stop number', done: !!WinterRoutes.code(loc), act: 'edit', go: 'Set them'},
+      {label: 'Area and page code', done: !!WinterRoutes.code(loc), act: 'edit', go: 'Set them'},
       {label: 'Aerial photo', done: !!loc.photo_path, act: 'plan', go: 'Add photo'},
       {label: 'Marks drawn on the photo', done: nMarks(loc) > 0, act: 'plan', go: 'Draw marks'},
       {label: 'Contract confirmed', done: loc.winter_contract === 'confirmed', act: 'confirm', go: 'Confirm'}
@@ -243,9 +243,9 @@ window.SnowDesk = (function(){
   }
   function paintRun(){
     var box = root.querySelector('#sx-run'), g = st.night ? groupOf(st.night) : null;
-    if(!g){ box.innerHTML = '<div class="sx-none">Pick an area on the left, or a pin on the map, to see its stops in driving order.</div>'; return; }
+    if(!g){ box.innerHTML = '<div class="sx-none">Pick an area on the left, or a pin on the map, to see its sites.</div>'; return; }
     var stops = W.locations.filter(function(l){ return onRun(l) && l.winter_group === g.code; }).sort(function(a, b){ return a.winter_stop - b.winter_stop; });
-    box.innerHTML = '<div class="sx-grp">' + esc(g.name) + ' · ' + plural(stops.length, 'stop') + ', in driving order</div>'
+    box.innerHTML = '<div class="sx-grp">' + esc(g.name) + ' · ' + plural(stops.length, 'site') + '</div>'
       + stops.map(function(loc){
           var names = W.locationServices.filter(function(s){ return s.location_id === loc.id; })
             .map(function(s){ var t = W.serviceTypes.find(function(x){ return x.id === s.service_type_id; }); return t ? t.name.split(' — ')[0] : ''; })
@@ -343,7 +343,7 @@ window.SnowDesk = (function(){
   }
   function frame(){
     root.innerHTML = '<div class="sx-page">'
-      + JJSeason.banner({tab: 'winter', title: 'Snow &amp; Ice', eyebrow: 'Winter · stops in driving order from the shop',
+      + JJSeason.banner({tab: 'winter', title: 'Snow &amp; Ice', eyebrow: 'Winter · the crew picks the order',
           acts: '<button type="button" data-book>Print book</button><button type="button" data-types>Service list</button>'
               + '<button type="button" class="go" data-add>+ Add site</button>'})
       + '<div class="sx-tabs" id="sx-tabs"></div><div id="sx-body"></div></div>';
