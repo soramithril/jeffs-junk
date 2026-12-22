@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '845';
+var APP_VERSION = '846';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -1757,7 +1757,7 @@ async function loadAllFromSupabase() {
     document.body.classList.remove('dash-booting');
     JJStartup.home = Math.round(performance.now() - t0);
     console.log('[startup] dashboard drawn ' + JJStartup.home + ' ms after sign-in');
-    toast('✓ Dashboard ready');
+    if(!window.JJPhoneMode) toast('✓ Dashboard ready');
   } catch(e) {
     document.body.classList.remove('dash-booting');
     console.error('Load error:', e);
@@ -15041,6 +15041,7 @@ db.auth.getSession().then(function(r) {
 function _showLoginScreen() {
   var scr = document.getElementById('login-screen');
   if (scr) scr.style.display = 'flex';
+  document.documentElement.classList.add('needs-login');   // phone mode keeps it hidden until now (app-phone-mode.css)
   var reason = null;
   try { reason = sessionStorage.getItem('jjSignOutReason'); sessionStorage.removeItem('jjSignOutReason'); } catch(e) {}
   var err = document.getElementById('login-error');
