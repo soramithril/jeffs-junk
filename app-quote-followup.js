@@ -281,6 +281,7 @@ async function qfConvert(id){
     jobs.push(dbToJob(r.data));
   }
   convertQuoteToJob(id);
+  qvFormBox(id);
   // The phone quote's hours fill the new job's estimated time (the form keeps minutes
   // for Junk Removal). Crew, bins and the harder ticks stay on the quote and show on
   // the job through renderFromQuoteBox and the printed sheet.
@@ -295,6 +296,7 @@ async function renderFromQuoteBox(jobId){
   var el = document.getElementById('det-fromquote-box');
   if(!el) return;
   var q = await qvForJob(jobId);
+  var x = qvHas(q) ? await qvExtras(q.job_id) : null;
   if(document.getElementById('det-fromquote-box') !== el || el.dataset.jid !== jobId) return;   // another job opened meanwhile
   if(!q){ el.innerHTML = ''; return; }
   var qid = q.job_id;
@@ -302,7 +304,7 @@ async function renderFromQuoteBox(jobId){
     + '<div style="flex:1 1 auto;font-size:15px;font-weight:800;color:#b45309">📋 Booked from quote ' + escHtml(qid) + '</div>'
     + '<button class="djj-btn" onclick="openDetail(\'' + escHtml(qid) + '\')" style="font-size:14px;padding:10px 18px;border-radius:10px;border:2px solid #f59e0b;background:var(--surface);color:#b45309;font-weight:800">Open quote ' + escHtml(qid) + '</button>'
   + '</div>'
-  + (qvHas(q) ? qvBoxHtml(q, 'From the quote' + (qvWho(q) ? ' · ' + qvWho(q) : '')) : '');
+  + (qvHas(q) ? qvBoxHtml(q, x, true) : '');
 }
 
 // The box at the top of a quote's Job details.
@@ -312,10 +314,11 @@ async function renderQuoteDetailBox(id){
   var r = await db.from('jobs').select(QF_COLS + ',quote_flags,quote_fb,quote_visit_note,assigned_crew_ids,photos').eq('job_id', id).single();
   if(r.error) throw new Error('Quote box query failed: ' + r.error.message);
   var q = r.data;
+  var x = qvHas(q) ? await qvExtras(id) : null;
   if(document.getElementById('det-quote-box') !== el || el.dataset.qid !== id) return;   // another job opened meanwhile
   if(q.status === 'Cancelled'){ el.innerHTML = ''; return; }
   // The phone answers sit above whichever box follows (open, booked or not going ahead).
-  var visit = qvHas(q) ? qvBoxHtml(q, qvWho(q) ? 'From ' + qvWho(q) + '\'s visit' : 'From the visit') : '';
+  var visit = qvHas(q) ? qvBoxHtml(q, x, true) : (q.quote_outcome ? '' : qvEmptyHtml());
   var note = q.quote_note
     ? '<div style="font-size:14px;margin-top:8px;color:var(--text-secondary)">' + (q.quote_followed_up_at ? '📞 ' + _qfShortDate(q.quote_followed_up_at.slice(0, 10)) + ': ' : '') + escHtml(q.quote_note) + '</div>'
     : '';
