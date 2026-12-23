@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '848';
+var APP_VERSION = '849';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -1745,9 +1745,10 @@ function _renderAfterStartup(name){
   });
 }
 
-// Phone mode (app-phone-mode.js) opens one form, not the dashboard. It waits for the home
-// data, the dashboard's jobs (the "3 left" bin counts and the double-booking check read
-// them) and the price lists. All clients (8 MB) and then the old quote emails (3 MB) come
+// Phone mode (app-phone-mode.js) opens one form, not the dashboard, so the dashboard is
+// never drawn. It waits for the home data, every bin that is out or booked
+// (refreshDashBinStats: the "3 left" counts and the double-booking check read them) and
+// the price lists. All clients (8 MB) and then the old quote emails (3 MB) come
 // in behind the open form. The form's customer search asks the database itself; saveJob
 // waits for needAllClients(), so the same-name check always sees everyone.
 var _phoneFormReady = false, _phoneFormResolve = null;
@@ -1758,7 +1759,7 @@ async function loadForPhoneMode() {
   var allClients = needAllClients();
   allClients.catch(function(e){ console.error('Client list load error:', e); });
   try {
-    await Promise.all([loadHomeData().then(function(){ return renderDash(); }), loadPriceLists()]);
+    await Promise.all([loadHomeData().then(refreshDashBinStats), loadPriceLists()]);
   } catch(e) {
     console.error('Load error:', e);
     toast('⚠ Could not load everything for this form. Close it and open it again.', 'error');
