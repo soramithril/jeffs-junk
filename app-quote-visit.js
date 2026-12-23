@@ -43,33 +43,101 @@ function qvShortLine(q){
   return qvBins(q) + ' · ' + q.quote_crew + ' guys · ' + qvHours(q.quote_hours) + ' h';
 }
 
-// The box on the quote (title "From Josh's visit") and on the booked job ("From the quote").
-function qvBoxHtml(q, title){
+// Who sent the answers from the phone and when (from the job history), and the team's
+// own prices (jeff.html, quote_visit_prices), which the desktop never showed before v850.
+async function qvExtras(quoteId){
+  var rr = await Promise.all([
+    db.from('job_changes').select('changed_by,changed_at').eq('job_id', quoteId).eq('field_name', 'Quote: Bins').order('changed_at', {ascending: false}).limit(1),
+    db.from('quote_visit_prices').select('quoter_name,price,price_high,note').eq('job_id', quoteId).order('created_at')
+  ]);
+  if(rr[0].error) throw new Error('Quote visit history for ' + quoteId + ' failed: ' + rr[0].error.message);
+  if(rr[1].error) throw new Error('Team prices for ' + quoteId + ' failed: ' + rr[1].error.message);
+  return {sent: rr[0].data[0] || null, team: rr[1].data};
+}
+function _qvMoney(n){ return '$' + Number(n).toLocaleString('en-CA', {maximumFractionDigits: 2}); }
+
+// The quote visit box: a solid green band that says what it is and where it came from
+// (Rachel could not find the old one, whose only title was a 12px "FROM JOSH'S VISIT";
+// Jake, 2026-12-23). Drawn on the quote's Job details, on the job it was booked as, and at
+// the top of the form when a quote is edited or turned into a job. x is qvExtras' answer;
+// below is true where the job's photos section is on the same screen.
+function qvBoxHtml(q, x, below){
+  var edge = 'border:1px solid color-mix(in oklab,var(--surface) 70%,#16a34a)';
   var tile = function(big, small){
-    return '<div style="background:var(--surface2);border-radius:10px;padding:8px 10px;min-width:0">'
-      + '<div style="font-size:26px;font-weight:900;line-height:1">' + escHtml(big) + '</div>'
-      + '<div style="font-size:12px;font-weight:700;color:var(--muted)">' + small + '</div></div>';
+    return '<div style="background:var(--surface);' + edge + ';border-radius:12px;padding:10px 12px;min-width:0">'
+      + '<div style="font-size:30px;font-weight:900;line-height:1">' + escHtml(big) + '</div>'
+      + '<div style="font-size:13px;font-weight:700;color:var(--muted);margin-top:2px">' + escHtml(small) + '</div></div>';
   };
-  var flags = (q.quote_flags || []).map(function(f){
-    return '<span style="font-size:13px;font-weight:700;background:var(--surface2);border-radius:99px;padding:4px 10px">' + escHtml(f) + '</span>';
-  }).join('');
+  var chip = function(t){ return '<span style="font-size:13px;font-weight:700;background:var(--surface);' + edge + ';border-radius:99px;padding:4px 10px">' + t + '</span>'; };
+  var who = qvWho(q);
+  var flags = (q.quote_flags || []).map(function(f){ return chip(escHtml(f)); }).join('');
   var fb = q.quote_fb === 'maybe'
     ? '<div style="background:#fff7ed;color:#9a3412;border-radius:10px;padding:9px 12px;font-size:14px;font-weight:700">Furniture Bank: maybe. Ask the customer when you call.</div>'
     : '<div style="font-size:14px;font-weight:700;color:' + (q.quote_fb === 'yes' ? '#6d28d9' : 'var(--muted)') + '">Furniture Bank: ' + qvFb(q) + '</div>';
+  var sent = x.sent
+    ? 'Filled in on the phone' + (x.sent.changed_by ? ' by ' + escHtml(x.sent.changed_by) : '') + ' · '
+      + new Date(x.sent.changed_at).toLocaleString('en-CA', {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'})
+    : 'Filled in on the phone at the customer\'s place';
+  var team = x.team.map(function(p){
+    return chip('<b>' + escHtml(p.quoter_name) + '</b> ' + _qvMoney(p.price) + (p.price_high != null ? '–' + _qvMoney(p.price_high) : '')
+      + (p.note ? ' <span style="font-weight:500;color:var(--muted)">' + escHtml(p.note) + '</span>' : ''));
+  }).join('');
   var nPhotos = (q.photos || []).length;
-  return '<div style="background:var(--surface);border:2px solid #16a34a;border-radius:14px;padding:14px 16px;margin-bottom:14px;display:flex;flex-direction:column;gap:10px">'
-    + '<div style="font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#15803d">' + escHtml(title) + '</div>'
-    + '<div style="display:grid;grid-template-columns:repeat(' + (q.price != null ? 4 : 3) + ',minmax(0,1fr));gap:8px">'
-      + tile(qvBinsNum(q), qvBinsWord(q))
-      + tile(String(q.quote_crew), 'guys')
-      + tile(qvHours(q.quote_hours), 'hours')
-      + (q.price != null ? tile('$' + Number(q.price).toLocaleString('en-CA', {maximumFractionDigits: 2}), 'quoted') : '')
-    + '</div>'
-    + (flags ? '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span style="font-size:13px;font-weight:700;color:var(--muted)">Harder:</span>' + flags + '</div>' : '')
-    + fb
-    + (q.quote_visit_note ? '<div style="font-size:14px;line-height:1.45;white-space:pre-line;background:var(--surface2);border-radius:10px;padding:9px 12px"><b>Notes:</b> ' + escHtml(q.quote_visit_note) + '</div>' : '')
-    + (nPhotos ? '<div style="font-size:13px;color:var(--muted)">' + nPhotos + ' photo' + (nPhotos === 1 ? '' : 's') + ' on the quote</div>' : '')
-  + '</div>';
+  return '<div class="qv-box" style="border:2px solid #15803d;border-radius:16px;overflow:hidden;margin-bottom:14px;background:color-mix(in oklab,var(--surface) 93%,#16a34a)">'
+    + '<div style="display:flex;align-items:center;gap:12px;background:#15803d;color:#fff;padding:12px 16px">'
+      + '<span style="font-size:26px;line-height:1">📱</span>'
+      + '<div style="flex:1;min-width:0"><div style="font-size:19px;font-weight:900">QUOTE VISIT: what ' + (who ? escHtml(who) : 'they') + ' found</div>'
+      + '<div style="font-size:13px;font-weight:600;opacity:.92">' + sent + '</div></div></div>'
+    + '<div style="padding:14px 16px;display:flex;flex-direction:column;gap:10px">'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px">'
+        + tile(qvBinsNum(q), qvBinsWord(q))
+        + tile(String(q.quote_crew), 'guys')
+        + tile(qvHours(q.quote_hours), 'hours')
+        + (q.price != null ? tile(_qvMoney(q.price), who ? who + '\'s price' : 'quoted') : '')
+      + '</div>'
+      + (flags ? '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span style="font-size:13px;font-weight:700;color:var(--muted)">Makes it harder:</span>' + flags + '</div>' : '')
+      + fb
+      + (q.quote_visit_note ? '<div style="font-size:14px;line-height:1.45;white-space:pre-line;background:var(--surface);' + edge + ';border-radius:10px;padding:9px 12px"><b>' + (who ? escHtml(who) + '\'s notes' : 'Visit notes') + ':</b> ' + escHtml(q.quote_visit_note) + '</div>' : '')
+      + (team ? '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span style="font-size:13px;font-weight:700;color:var(--muted)">Team prices:</span>' + team + '</div>' : '')
+      + (nPhotos ? '<div style="font-size:13px;font-weight:700;color:#15803d">📷 ' + nPhotos + ' photo' + (nPhotos === 1 ? '' : 's') + ' from the visit' + (below ? (nPhotos === 1 ? ' is' : ' are') + ' below, under Photos' : '') + '</div>' : '')
+    + '</div></div>';
+}
+
+// Where the box will be, before anyone has done the visit on the phone.
+function qvEmptyHtml(){
+  return '<div class="qv-box" style="border:2px dashed var(--border-strong);border-radius:16px;padding:14px 16px;margin-bottom:14px;display:flex;align-items:center;gap:12px;color:var(--muted)">'
+    + '<span style="font-size:24px;line-height:1;filter:grayscale(1)">📱</span>'
+    + '<div><div style="font-size:15px;font-weight:800;color:var(--text-secondary)">QUOTE VISIT: not filled in yet</div>'
+    + '<div style="font-size:13px">When the visit is done on the phone, the bins, guys, hours, price and notes show here.</div></div></div>';
+}
+
+// The quote's own row, with what the box and the printed form need.
+async function qvOwn(quoteId){
+  var r = await db.from('jobs').select('job_id,price,junk_date,date,status,' + QV_COLS).eq('job_id', quoteId).single();
+  if(r.error) throw new Error('Could not load quote ' + quoteId + ': ' + r.error.message);
+  return r.data;
+}
+
+// The same box at the top of the booking form: while a quote is being edited, and while
+// one is being turned into a job. '' clears it (newJob, and every other job's edit).
+async function qvFormBox(quoteId){
+  var el = document.getElementById('f-quote-visit-box');
+  el.dataset.qid = quoteId || '';
+  el.innerHTML = '';
+  if(!quoteId) return;
+  var q = await qvOwn(quoteId);
+  var x = qvHas(q) ? await qvExtras(quoteId) : null;
+  if(el.dataset.qid !== quoteId) return;   // another job opened meanwhile
+  el.innerHTML = qvHas(q) ? qvBoxHtml(q, x, false) : (q.status === 'Cancelled' ? '' : qvEmptyHtml());
+}
+
+// What the printed Junk Quote form gets: the whole visit at the top of its notes box. Its
+// template is not the Junk Removal one, so nothing is placed by position. Plain WinAnsi text.
+function qvQuoteNote(q){
+  var l = qvSheetLines(q);
+  return ['QUOTE VISIT' + (l.by ? ' - ' + l.by.replace('(quoted ', '(') : '') + ': ' + l.head,
+          l.sub ? 'Harder / other: ' + l.sub : '',
+          q.quote_visit_note ? 'Visit notes: ' + q.quote_visit_note.trim() : ''].filter(Boolean).join('\n');
 }
 
 // The quote a job was booked as, with its visit answers, or null.

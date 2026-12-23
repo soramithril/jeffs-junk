@@ -97,7 +97,7 @@
     var chips = [];
     if(j.status==='Cancelled') chips.push('<span class="r">Cancelled</span>');
     if(j.status==='Postponed') chips.push('<span class="w">Postponed</span>');
-    if(j.status==='Maybe') chips.push('<span class="w">Maybe</span>');
+    if(j.status==='Maybe') chips.push('<span class="w">Waiting on customer</span>');
     if(j.email_sent || j.email_confirmed) chips.push('<span>✓ Email sent</span>');
     else if(!isExtra) chips.push('<span class="w">Email not sent</span>');
     if(j.confirmed) chips.push('<span>✓ '+(j.service==='Furniture Delivery'?'Drop-off':'Pickup')+' confirmed</span>');

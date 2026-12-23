@@ -7,7 +7,7 @@
 <!-- The phone app books and edits through this page's own form (phone mode). Read first,
      so the redirect below leaves those visits here. -->
 <script src="app-phone-mode.js?v=848"></script>
-<link rel="stylesheet" href="app-phone-mode.css?v=847">
+<link rel="stylesheet" href="app-phone-mode.css?v=849">
 <script>
   /* Layout switch (Jake only): if Jake last chose the mobile layout on this
      device, land straight on jeff.html. Gated by jjDashUser (set only on Jake's
@@ -43,7 +43,7 @@
 <link rel="stylesheet" href="app-snow.css?v=829">
 <link rel="stylesheet" href="app-layout.css?v=831">
 <link rel="stylesheet" href="app-desk-look.css?v=833">
-<link rel="stylesheet" href="app-maybe.css?v=798">
+<link rel="stylesheet" href="app-maybe.css?v=849">
 <link rel="stylesheet" href="app-closed-days.css?v=817">
 <link rel="stylesheet" href="app-marketing.css?v=830">
 <link rel="stylesheet" href="app-snowtimes.css?v=779">
@@ -372,7 +372,7 @@
     <!-- Maybe jobs: opens the folder instead of jumping (app-maybe.js). Hidden while empty. -->
     <button type="button" class="djj-seg" id="jb-maybe-seg" style="display:none" onclick="openMaybeFolder(this)">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
-      Maybe <span class="djj-seg-badge mbf-seg-badge" id="jb-maybe">0</span>
+      Waiting on customer <span class="djj-seg-badge mbf-seg-badge" id="jb-maybe">0</span>
     </button>
     <button type="button" class="djj-seg" data-target="sec-binsout" onclick="jumpTo('sec-binsout',this)">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
@@ -466,8 +466,8 @@
   <div id="sec-maybe" class="dash-section dash-s2" style="margin-bottom:24px;display:none">
     <div class="chart-card mbf-card" id="card-maybe-jobs" role="button" tabindex="0" onclick="openMaybeFolder(document.getElementById('mbf-tile'))" onkeydown="if(event.key==='Enter')openMaybeFolder(document.getElementById('mbf-tile'))" title="Open the Maybe folder">
       <div class="mbf-head">
-        <div class="card-head" style="margin:0">Maybe</div>
-        <div class="mbf-head-sub">Waiting on the customer to say yes · not booked yet</div>
+        <div class="card-head" style="margin:0">Waiting on customer</div>
+        <div class="mbf-head-sub">We have their details · they haven't said yes yet · not booked</div>
       </div>
       <div class="mbf-body">
         <div class="mbf-tile" id="mbf-tile"></div>
@@ -622,7 +622,7 @@
         <button class="lb-period-btn"        data-status="Completed" onclick="setJobShow('Completed',this)">Completed (extra jobs)</button>
         <button class="lb-period-btn"        data-status="Cancelled" onclick="setJobShow('Cancelled',this)">Cancelled</button>
         <button class="lb-period-btn"        data-status="Postponed" onclick="setJobShow('Postponed',this)">⏸ Postponed</button>
-        <button class="lb-period-btn"        data-status="Maybe" onclick="setJobShow('Maybe',this)" title="Jobs waiting on the customer to say yes. Not on the schedule.">Maybe</button>
+        <button class="lb-period-btn"        data-status="Maybe" onclick="setJobShow('Maybe',this)" title="Jobs waiting on the customer to say yes. Not on the schedule.">Waiting on customer</button>
         <button class="lb-period-btn"        data-status="BinsOut"   onclick="setJobShow('BinsOut',this)">Bins out</button>
         <button class="lb-period-btn"        data-status="Recurring" onclick="setJobShow('Recurring',this)">Recurring<span id="jobs-recur-chip"></span></button>
       </div>
@@ -1948,7 +1948,7 @@
 <!-- Maybe folder, opened (app-maybe.js). Click outside the panel to close. -->
 <div class="modal-overlay mbf-overlay" id="maybe-modal" onclick="if(event.target===this)closeM('maybe-modal')">
   <div class="mbf-open">
-    <div class="mbf-title">Maybe</div>
+    <div class="mbf-title">Waiting on customer</div>
     <div class="mbf-title-sub" id="mbf-title-sub"></div>
     <div class="mbf-panel" id="mbf-panel"></div>
     <button type="button" class="mbf-close" onclick="closeM('maybe-modal')">Close</button>
@@ -2037,6 +2037,8 @@
       <!-- Sections are wrapped in containers (v576) so they can sit side by side on a
            wide screen. Customer is 373px and Wrap-Up 495px on EVERY service — that is
            961px of identical content that used to stack under the service block. -->
+      <!-- The phone quote visit, while a quote is edited or turned into a job (qvFormBox, app-quote-visit.js). -->
+      <div id="f-quote-visit-box"></div>
       <div class="jf-cols">
       <section class="jf-sec jf-sec-customer">
       <!-- ── ⓪ WHO IS THIS FOR? (Extra Jobs only, v633) ──
@@ -2492,10 +2494,15 @@
 
       <div id="job-form-errors" style="display:none;background:rgba(220,38,38,.1);border:1px solid rgba(220,38,38,.4);border-radius:8px;padding:10px 14px;margin-bottom:12px;font-size:13px;color:var(--bad);"></div>
       <div class="form-actions job-form-actions-sticky">
-        <label id="f-maybe-wrap" class="mbf-tick" title="Waiting on the customer to say yes. Saved off the schedule: it takes no bin and no time slot, and sends no email. The date stays as the day they want.">
-          <input type="checkbox" id="f-maybe" onchange="syncMaybeForm()">
-          <span>Maybe, waiting on the customer</span>
-        </label>
+        <!-- Booked, or waiting on the customer's yes (app-maybe.js). The hidden box is what saveJob reads. -->
+        <div id="f-maybe-wrap" class="mbf-pick">
+          <input type="checkbox" id="f-maybe" hidden>
+          <div class="mbf-seg">
+            <button type="button" id="f-maybe-no" onclick="pickMaybeForm(false)">Booked<small>customer said yes</small></button>
+            <button type="button" id="f-maybe-yes" class="wait" onclick="pickMaybeForm(true)">Waiting on customer<small>they haven't said yes yet</small></button>
+          </div>
+          <div class="mbf-note" id="f-maybe-note" hidden><b>Not booked yet.</b> No bin or truck is held and no email goes out. It sits in the <b>Waiting on customer</b> folder until they say yes. The date stays as the day they want.</div>
+        </div>
         <button type="button" class="btn btn-ghost" onclick="closeJobModal()">Close</button>
         <button type="button" class="btn btn-primary" id="save-btn" onclick="saveJob(event)">Save Job</button>
       </div>
@@ -3293,8 +3300,8 @@
 <script src="jwg-stamp.js?v=466"></script>
 <script src="app-fun.js?v=706"></script>
 <script src="app-icons-3d.js?v=788"></script>
-<script src="app.js?v=848"></script>
-<script src="app-maybe.js?v=817"></script>
+<script src="app.js?v=849"></script>
+<script src="app-maybe.js?v=849"></script>
 <script src="app-closed-days.js?v=817"></script>
 <script src="app-marketing.js?v=830"></script>
 <script>
@@ -3323,9 +3330,9 @@
 <script src="app-photo-quotes.js?v=775"></script>
 <script src="app-fbcollect.js?v=792"></script>
 <script src="app-fbdoor.js?v=698"></script>
-<script src="app-quote-visit.js?v=713"></script>
+<script src="app-quote-visit.js?v=849"></script>
 <script src="app-crew-sheet.js?v=834"></script>
-<script src="app-quote-followup.js?v=833"></script>
+<script src="app-quote-followup.js?v=849"></script>
 <script src="app-quote-popup.js?v=801"></script>
 <script src="app-brief.js?v=833"></script>
 <script src="app-bins-eod.js?v=833"></script>

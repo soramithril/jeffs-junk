@@ -42,15 +42,25 @@ function _maybeSvcLine(j){
 }
 
 // ── Booking form ──────────────────────────────────────────────────────────────
-// The Save button says what will happen: "Save as maybe" while the box is ticked, and
-// back to whatever it said before (Save Job / Update Job / Create Job) when it isn't.
+// A two-way switch by Save: Booked, or Waiting on customer (Jake, 2026-12-23: the old tick
+// box "Maybe" did not say what it meant). The staff's word is "Waiting on customer"
+// everywhere; the saved status is still 'Maybe'. The Save button says what will happen:
+// "Save as waiting" while waiting is picked, and back to whatever it said before (Save Job
+// / Update Job / Create Job) when it isn't. The note under the switch says what waiting does.
 function syncMaybeForm(){
   var on=document.getElementById('f-maybe').checked;
   var b=document.getElementById('save-btn');
-  if(on){ if(!b.dataset.normal) b.dataset.normal=b.textContent; b.textContent='Save as maybe'; }
+  if(on){ if(!b.dataset.normal) b.dataset.normal=b.textContent; b.textContent='Save as waiting'; }
   else if(b.dataset.normal){ b.textContent=b.dataset.normal; delete b.dataset.normal; }
   b.classList.toggle('mbf-save',on);
-  document.getElementById('f-maybe-wrap').classList.toggle('on',on);
+  document.getElementById('f-maybe-no').classList.toggle('on',!on);
+  document.getElementById('f-maybe-yes').classList.toggle('on',on);
+  document.getElementById('f-maybe-note').hidden=!on;
+}
+// The switch's two buttons.
+function pickMaybeForm(on){
+  document.getElementById('f-maybe').checked=on;
+  syncMaybeForm();
 }
 // Called by newJob / openEdit right after they set the button's own words.
 function setMaybeForm(on){
@@ -124,12 +134,12 @@ function renderMaybeFolder(){
 function maybeDetailActions(j){
   var days=_maybeDays(j);
   return '<div class="mbf-detail">'
-    +'<div class="mbf-detail-bar">Maybe · '+(j.wantedDate?'wants '+_maybeDay(j.wantedDate):'no date yet')+' · '+_maybeWait(days)+'</div>'
+    +'<div class="mbf-detail-bar">Waiting on customer · '+(j.wantedDate?'wants '+_maybeDay(j.wantedDate):'no date yet')+' · '+_maybeWait(days)+'</div>'
     +'<div class="mbf-detail-btns">'
       +'<button type="button" class="btn mbf-yes" onclick="maybeSaidYes(\''+j.id+'\')">Customer said yes</button>'
       +'<button type="button" class="btn btn-ghost" onclick="maybeSaidNo(\''+j.id+'\')">Customer said no</button>'
     +'</div>'
-    +'<div class="mbf-detail-note">No emails or confirmations while it\'s a maybe. It isn\'t on the schedule and holds no bin.</div>'
+    +'<div class="mbf-detail-note">Not booked yet: we have their details but they haven\'t said yes. No emails or confirmations go out, it isn\'t on the schedule and it holds no bin.</div>'
   +'</div>'
   +'<div class="det-action-group"><div class="det-group-label">Actions</div><div class="det-btn-grid">'
     +'<button class="btn btn-primary det-full" onclick="openEdit(\''+j.id+'\')" style="padding:14px 20px;font-size:15px;justify-content:center">'+lineIcon('edit',14)+' Edit Job</button>'
@@ -160,7 +170,7 @@ function maybeSaidYes(id){
       : isBin ? '<div style="font-size:12px;color:var(--muted);margin:-4px 0 12px">'+(j.binLiveLoad?'Live load: picked up the same visit.':'Will call: no pickup date, the customer calls when it\'s ready.')+'</div>' : '')
     +'<div id="maybe-yes-err" style="display:none;font-size:13px;color:var(--bad);font-weight:600;margin-bottom:10px"></div>'
     +'<div style="display:flex;gap:8px;margin-top:6px">'
-      +'<button class="btn btn-ghost" onclick="closeM(\'maybe-yes-modal\')" style="flex:1">Keep as maybe</button>'
+      +'<button class="btn btn-ghost" onclick="closeM(\'maybe-yes-modal\')" style="flex:1">Keep waiting</button>'
       +'<button class="btn btn-primary" id="maybe-yes-go" onclick="confirmMaybeYes()" style="flex:2">Book it</button>'
     +'</div></div>';
   openM('maybe-yes-modal');
@@ -206,7 +216,7 @@ async function confirmMaybeYes(){
   btn.disabled=true; btn.textContent='Booking…';
   var r=await db.from('jobs').update(patch).eq('job_id',j.id);
   if(r.error){
-    fail('Could not book it: '+r.error.message+' — it is still a maybe.');
+    fail('Could not book it: '+r.error.message+' — it is still waiting on the customer.');
     btn.disabled=false; btn.textContent='Book it';
     return;
   }
@@ -231,7 +241,7 @@ async function maybeSaidNo(id){
     title:'Customer said no?',
     line:'Job '+j.id+' moves to Cancelled, like any cancelled job. Nothing was booked, so nothing else changes.',
     yes:'Yes, cancel it',
-    no:'Keep it as a maybe'
+    no:'Keep waiting'
   });
   if(!go) return;
   var r=await patchJob(id,{status:'Cancelled'});

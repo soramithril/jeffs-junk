@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '848';
+var APP_VERSION = '849';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -1745,9 +1745,10 @@ function _renderAfterStartup(name){
   });
 }
 
-// Phone mode (app-phone-mode.js) opens one form, not the dashboard. It waits for the home
-// data, the dashboard's jobs (the "3 left" bin counts and the double-booking check read
-// them) and the price lists. All clients (8 MB) and then the old quote emails (3 MB) come
+// Phone mode (app-phone-mode.js) opens one form, not the dashboard, so the dashboard is
+// never drawn. It waits for the home data, every bin that is out or booked
+// (refreshDashBinStats: the "3 left" counts and the double-booking check read them) and
+// the price lists. All clients (8 MB) and then the old quote emails (3 MB) come
 // in behind the open form. The form's customer search asks the database itself; saveJob
 // waits for needAllClients(), so the same-name check always sees everyone.
 var _phoneFormReady = false, _phoneFormResolve = null;
@@ -1758,7 +1759,7 @@ async function loadForPhoneMode() {
   var allClients = needAllClients();
   allClients.catch(function(e){ console.error('Client list load error:', e); });
   try {
-    await Promise.all([loadHomeData().then(function(){ return renderDash(); }), loadPriceLists()]);
+    await Promise.all([loadHomeData().then(refreshDashBinStats), loadPriceLists()]);
   } catch(e) {
     console.error('Load error:', e);
     toast('⚠ Could not load everything for this form. Close it and open it again.', 'error');
@@ -3244,7 +3245,7 @@ function binSideLabel(side){
   var t=s.split(' ').map(function(w){return w.charAt(0).toUpperCase()+w.slice(1);}).join(' ');
   return (s==='left'||s==='right') ? t+' Side' : t;
 }
-function stb(s){if(s==='Cancelled')return '<span class="badge badge-cancelled">⚪ Cancelled</span>';if(s==='Postponed')return '<span class="badge badge-postponed">⏸ Postponed</span>';if(s==='Maybe')return '<span class="badge badge-maybe">Maybe</span>';return '';}
+function stb(s){if(s==='Cancelled')return '<span class="badge badge-cancelled">⚪ Cancelled</span>';if(s==='Postponed')return '<span class="badge badge-postponed">⏸ Postponed</span>';if(s==='Maybe')return '<span class="badge badge-maybe">⏳ Waiting on customer</span>';return '';}
 function sb(s){var cls={'Bin Rental':'svc-bin','Junk Removal':'svc-junk','Junk Quote':'svc-quote','Furniture Pickup':'svc-furn','Furniture Delivery':'svc-furn-del','Extra Jobs':'svc-landscaping','Material Delivery':'svc-material'};return '<span class="service-badge '+(cls[s]||'')+'">'+s+'</span>';}
 function jid(id,svc){return '<span class="'+jobIdCls(id,svc)+'">'+id+'</span>';}
 
@@ -11515,6 +11516,7 @@ function newJob(){
   document.getElementById('modal-ttl').textContent='New Job';document.getElementById('save-btn').textContent='Save Job';
   setFormSvc('');document.getElementById('f-status').value='';
   setMaybeForm(false);
+  qvFormBox('');
   document.getElementById('f-names-wrap').innerHTML=_jobNameRow('');
   document.getElementById('f-phones-wrap').innerHTML=_jobPhoneRow('','','cell');
   document.getElementById('f-emails-wrap').innerHTML=_jobEmailRow('');
@@ -12207,6 +12209,7 @@ async function openEdit(id){
     // A maybe has no schedule dates; the day the customer asked for is in wantedDate.
     // It goes in the service's own date box, so unticking Maybe and saving books it then.
     setMaybeForm(j.status==='Maybe');
+    qvFormBox(j.service==='Junk Quote' ? j.id : '');   // the phone quote visit, above the form
     if(j.status==='Maybe' && j.wantedDate) document.getElementById(_maybeDateFieldId(j.service)).value=j.wantedDate;
     _formPhotos = (j.photos || []).slice();
     _renderFormPhotos();
@@ -12362,7 +12365,7 @@ async function saveJob(e){
     var _wcOn=document.getElementById('f-bwillcall').checked, _llOn=document.getElementById('f-liveload').checked;
     // A maybe holds no bin, so one already at the customer's can't be one.
     if(isMaybe && document.getElementById('f-binstatus').value){
-      errs.push('This bin has already gone out, so it can\'t be a maybe. Untick Maybe, or cancel the job instead.'); if(!firstErrField) firstErrField='f-maybe-wrap';
+      errs.push('This bin has already gone out, so it can\'t be waiting on the customer. Pick Booked, or cancel the job instead.'); if(!firstErrField) firstErrField='f-maybe-wrap';
     }
     if(!isMaybe && !document.getElementById('f-bpick').value && !_wcOn && !_llOn && document.getElementById('f-binstatus').value!=='pickedup'){
       showErr('f-bpick'); errs.push('Pick-up date is missing — choose a date, or press Will call if the customer will phone when the bin is ready.'); if(!firstErrField) firstErrField='f-bpick';
@@ -12879,7 +12882,7 @@ async function saveJob(e){
     _clientStatsCache = null;
     /* A new booking gets the page stamp instead of a toast \u2014 never both.
        An edit has no stamp, so it keeps its toast. A maybe isn't booked: no stamp. */
-    if(isMaybe) toast('Saved as a maybe \u2014 it\'s in the Maybe folder on the dashboard.');
+    if(isMaybe) toast('Saved as waiting on the customer \u2014 not booked yet. It\'s in the Waiting on customer folder on the dashboard.');
     else if(wasEdit) toast('\u2705 ' + job.id + ' updated!');
     else _stampBookedOnDetail = job.id;
     if(startRun){
@@ -19289,7 +19292,9 @@ async function printJunkRemoval(jobId) {
     // visit notes lead the notes box; the rest is drawn after Booked By, below.
     var qv = j.service === 'Junk Removal' ? await qvForJob(j.id) : null;
     var qvl = qvHas(qv) ? qvSheetLines(qv) : null;
-    var notesText = [qvl ? qvl.note : '', j.notes || ''].filter(Boolean).join('\n');
+    // A quote's own form gets its visit answers too, all in the notes box (v850).
+    var qvq = j.service === 'Junk Quote' ? await qvOwn(j.id) : null;
+    var notesText = [qvl ? qvl.note : '', qvHas(qvq) ? qvQuoteNote(qvq) : '', j.notes || ''].filter(Boolean).join('\n');
     if (notesText) {
       var noteLines = _wrapForWidth(notesText, font, 9, 355).filter(function(l){ return l !== ''; });
       var noteY = printed > 0 ? _FORM_ITEM_ROWS[printed - 1] + 20 : 373;  // 373 = 3 lines lower per Jake
