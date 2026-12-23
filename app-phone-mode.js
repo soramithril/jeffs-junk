@@ -29,7 +29,7 @@
     var p = window.JJPhoneMode;
     // The phone asked for this on purpose; the old phone layout's "tap to enable editing" lock doesn't apply.
     editingEnabled = true;
-    await _startupData;
+    await Promise.all([_phoneForm, p.id ? loadJobClient(p.id) : null]);
     if(p.mode==='book'){
       if(!p.svc) throw new Error('phone mode: book needs svc');
       newJob();
@@ -45,7 +45,22 @@
     } else {
       throw new Error('phone mode: unknown phone='+p.mode);
     }
+    // Seconds from the tap to the form, shown to Jake only while we speed this up (2026-12-22).
+    if(currentUser.displayName === 'Jake') toast('Opened in ' + (performance.now()/1000).toFixed(1) + ' s');
     watchForDone();
+  }
+
+  // This job's own customer, so its name, email and blacklist strip are right even though
+  // the full client list is still on its way (loadForPhoneMode in app.js).
+  async function loadJobClient(id){
+    var j = await db.from('jobs').select('client_cid').eq('job_id', id).single();
+    if(j.error) throw new Error('could not load job ' + id + ' (' + j.error.message + ')');
+    if(!j.data.client_cid) return;
+    var c = await db.from('clients').select(CLIENT_LIST_COLS).eq('cid', j.data.client_cid);
+    if(c.error) throw new Error('could not load the customer (' + c.error.message + ')');
+    c.data.forEach(function(row){
+      if(!clients.some(function(x){ return x.cid === row.cid; })) clients.push(dbToClient(row));
+    });
   }
 
   // Back to the app once no pop-up has been open for a moment. The moment matters:
@@ -63,7 +78,11 @@
     var t = setInterval(function(){
       if(!document.body.classList.contains('signed-in')) return;
       clearInterval(t);
-      run();
-    }, 200);
+      run().catch(function(e){
+        console.error(e);
+        alert('This didn\'t open: ' + e.message + '\n\nCheck the internet connection and try again.');
+        goBack();
+      });
+    }, 50);
   });
 })();

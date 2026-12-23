@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '847';
+var APP_VERSION = '848';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -1720,6 +1720,8 @@ function _startupFinish(){
 var _startupWaiting = [];
 function _afterStartup(fn, args){
   if(_startupDone) return true;
+  // Phone mode opens these three before the full client list is in (loadForPhoneMode).
+  if(_phoneFormReady && [newJob, openEdit, openDetail].indexOf(fn) !== -1) return true;
   if(_startupWaiting.indexOf(fn) !== -1) return false;
   _startupWaiting.push(fn);
   toast('One moment, still loading clients…', 'warn');
@@ -1743,9 +1745,47 @@ function _renderAfterStartup(name){
   });
 }
 
+// Phone mode (app-phone-mode.js) opens one form, not the dashboard. It waits for the home
+// data, the dashboard's jobs (the "3 left" bin counts and the double-booking check read
+// them) and the price lists. All clients (8 MB) and then the old quote emails (3 MB) come
+// in behind the open form. The form's customer search asks the database itself; saveJob
+// waits for needAllClients(), so the same-name check always sees everyone.
+var _phoneFormReady = false, _phoneFormResolve = null;
+var _phoneForm = new Promise(function(res){ _phoneFormResolve = res; });
+async function loadForPhoneMode() {
+  _startupBegin();
+  document.body.classList.add('dash-booting');
+  var allClients = needAllClients();
+  allClients.catch(function(e){ console.error('Client list load error:', e); });
+  try {
+    await Promise.all([loadHomeData().then(function(){ return renderDash(); }), loadPriceLists()]);
+  } catch(e) {
+    console.error('Load error:', e);
+    toast('⚠ Could not load everything for this form. Close it and open it again.', 'error');
+  }
+  document.body.classList.remove('dash-booting');
+  _phoneFormReady = true;
+  _phoneFormResolve();
+  try { await allClients; _phoneMatchRescan(); }
+  catch(e) { toast('⚠ Could not load the customer list. Save will try again.', 'error'); }
+  await loadQuoteEmails();
+  _startupFinish();
+}
+
+// The whole client list, once. A failed load is forgotten, so the next caller tries again.
+var _allClientsReq = null;
+function needAllClients() {
+  if(!_allClientsReq) {
+    _allClientsReq = loadAllClients().then(function(list){ clients = list; },
+      function(e){ _allClientsReq = null; throw e; });
+  }
+  return _allClientsReq;
+}
+
 // Wave 1: everything the home screen shows. Resolves once the dashboard is drawn; wave 2
 // carries on in the background.
 async function loadAllFromSupabase() {
+  if(window.JJPhoneMode) return loadForPhoneMode();
   var t0 = performance.now();
   window.JJStartup = {};
   _startupBegin();
@@ -1757,7 +1797,7 @@ async function loadAllFromSupabase() {
     document.body.classList.remove('dash-booting');
     JJStartup.home = Math.round(performance.now() - t0);
     console.log('[startup] dashboard drawn ' + JJStartup.home + ' ms after sign-in');
-    if(!window.JJPhoneMode) toast('✓ Dashboard ready');
+    toast('✓ Dashboard ready');
   } catch(e) {
     document.body.classList.remove('dash-booting');
     console.error('Load error:', e);
@@ -1887,19 +1927,33 @@ async function reconcileBinStatus() {
 
 // Wave 2: everything the home screen doesn't show, all at once, in the background.
 async function loadRestData() {
+  await Promise.all([
+    loadAllClients().catch(function(e){ console.warn('Clients background load error:', e); return []; })
+      .then(function(list){ clients = list; }),
+    loadPriceLists(),
+    loadQuoteEmails()
+  ]);
+}
+
+// Quote correspondence (emails sent from the app) so client profiles show history
+async function loadQuoteEmails() {
+  var r = await db.from('quote_correspondence').select('*').order('sent_at',{ascending:false});
+  if(r.error) console.warn('Quote correspondence load error:', r.error.message);
+  else quoteCorrespondence = r.data;
+}
+
+// Prices, email templates, referral sources and closed days: the small lists the forms read.
+async function loadPriceLists() {
   var r = await Promise.all([
-    loadAllClients().catch(function(e){ console.warn('Clients background load error:', e); return []; }),
     db.from('competitors').select('*').order('name'),
     db.from('our_prices').select('*'),
     db.from('email_presets').select('*'),
     db.from('furniture_prices').select('*'),
-    db.from('quote_correspondence').select('*').order('sent_at',{ascending:false}),
     db.from('referral_sources').select('name').order('name'),
     // Read again before every save (app-closed-days.js), so a miss here costs nothing.
     refreshClosedDays().catch(function(e){ console.warn('Closed days background load error:', e); })
   ]);
-  var rComps = r[1], rPrices = r[2], rPresets = r[3], rFurn = r[4], rQuotes = r[5], rRef = r[6];
-  clients = r[0];
+  var rComps = r[0], rPrices = r[1], rPresets = r[2], rFurn = r[3], rRef = r[4];
 
   // Competitors and our_prices from Supabase (authoritative source)
   try {
@@ -1932,11 +1986,6 @@ async function loadRestData() {
   try {
     if(!rFurn.error && rFurn.data) applyFurniturePrices(rFurn.data);
   } catch(e){ console.warn('Furniture prices load error:',e); }
-
-  // Quote correspondence (emails sent from the app) so client profiles show history
-  try {
-    if(!rQuotes.error && rQuotes.data) quoteCorrespondence = rQuotes.data;
-  } catch(e){ console.warn('Quote correspondence load error:',e); }
 
   // Referral sources
   try {
@@ -7353,6 +7402,11 @@ function _phoneMatchScan(inputEl){
   box.style.display='block';
   matches.forEach(function(m){ _fillPastJobs('pm-jobs-'+m.c.cid, m.c.cid); });
 }
+// Phone mode: a number typed before the client list was in gets its check now.
+function _phoneMatchRescan(){
+  var inps=document.querySelectorAll('#f-phones-wrap .f-phone-inp');
+  for(var i=0;i<inps.length&&!_phoneMatchShownCids;i++) _phoneMatchScan(inps[i]);
+}
 // "· 12 past jobs · last Nov 21, 2025" into the element with this id once the database
 // answers. Real history: the in-memory jobs array is only today's jobs and the 20 newest.
 function _fillPastJobs(elId, cid){
@@ -12195,6 +12249,15 @@ async function saveJob(e){
   _setSaveJobLock(true);
   try {
 
+  // Phone mode opens this form before every client is in; the same-name check needs them all.
+  if(window.JJPhoneMode){
+    try { await needAllClients(); }
+    catch(ex){
+      alert('❌ Nothing was saved: the customer list did not load.\n\nThe form still has everything you typed. Check the internet connection and hit Save again.');
+      _setSaveJobLock(false); return;
+    }
+  }
+
   // First, before anything writes (the client record is saved further down).
   if(editId){
     var changedRow;
@@ -15013,10 +15076,11 @@ function _askForSignedInTab(email) {
 db.auth.getSession().then(function(r) {
   var session = r.data && r.data.session;
   if (!session) return _showLoginScreen();
-  return _askForSignedInTab(session.user.email).then(function(vouched) {
-    // The phone app's own book/edit screens (app-phone-mode.js) on a phone that stays
-    // signed in (jjPhoneApp, Jake 2026-12-15) use that phone's session, as jeff.html does.
-    var phoneApp = !!window.JJPhoneMode && localStorage.getItem('jjPhoneApp') === '1';
+  // The phone app's own book/edit screens (app-phone-mode.js) on a phone that stays
+  // signed in (jjPhoneApp, Jake 2026-12-15) use that phone's session, as jeff.html does.
+  // They have no other tab to ask, so they skip that 400 ms wait.
+  var phoneApp = !!window.JJPhoneMode && localStorage.getItem('jjPhoneApp') === '1';
+  return (phoneApp ? Promise.resolve(false) : _askForSignedInTab(session.user.email)).then(function(vouched) {
     if (vouched || phoneApp) {
       // Joining, not signing in: no JJLoginArt.advance() — the artwork moves on only
       // when someone actually types their password.
