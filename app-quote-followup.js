@@ -275,6 +275,10 @@ async function _qfPatch(id, fields){
 // convertQuoteToJob reads the quote out of the in-memory `jobs` array, which only
 // holds this week — a quote from last month has to be fetched in first.
 async function qfConvert(id){
+  // Wait here, not only inside convertQuoteToJob: that one returns at once while clients
+  // load and opens the form later, after the box and hours below had already been filled
+  // and then cleared by newJob().
+  if(!_afterStartup(qfConvert, arguments)) return;
   if(!jobs.some(function(j){ return j.id === id; })){
     var r = await db.from('jobs').select('*').eq('job_id', id).single();
     if(r.error) throw new Error('Could not load quote ' + id + ': ' + r.error.message);

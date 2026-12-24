@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '851';
+var APP_VERSION = '852';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -1679,7 +1679,7 @@ function saveGeo() {
 var jobsPage = 0;
 var jobsPageSize = 50;
 var jobsTotal = 0;
-var jobsLoading = false;
+var _jobsReq = 0;   // ticket for loadJobsPage: only the newest request paints
 // The rows the All Jobs table shows: one page of its server query. Kept apart from `jobs`,
 // the cache every other screen looks a job up in by number. loadJobsPage used to REPLACE
 // `jobs` with this page, so after any Save Job today's jobs fell out of it while their
@@ -1929,8 +1929,7 @@ async function reconcileBinStatus() {
 // Wave 2: everything the home screen doesn't show, all at once, in the background.
 async function loadRestData() {
   await Promise.all([
-    loadAllClients().catch(function(e){ console.warn('Clients background load error:', e); return []; })
-      .then(function(list){ clients = list; }),
+    loadAllClients().then(function(list){ clients = list; }),
     loadPriceLists(),
     loadQuoteEmails()
   ]);
@@ -2017,8 +2016,9 @@ async function loadAllClients() {
 
 // ── Load a page of jobs from Supabase ──────────────────────
 async function loadJobsPage(page) {
-  if (jobsLoading) return;
-  jobsLoading = true;
+  // Newest request wins. This used to be a lock that dropped any call made while one was
+  // in flight, so typing in the search box left the list showing the first letters' results.
+  var myReq = ++_jobsReq;
   jobsPage = page;
   var from = page * jobsPageSize;
 
@@ -2076,6 +2076,7 @@ async function loadJobsPage(page) {
 
   query = query.range(from, from + jobsPageSize - 1);
   var r = await query;
+  if (myReq !== _jobsReq) return;
 
   if (!r.error) {
     jobsPageRows = (r.data || []).map(dbToJob);
@@ -2098,7 +2099,7 @@ async function loadJobsPage(page) {
     });
   }
   await loadRecurRuns();
-  jobsLoading = false;
+  if (myReq !== _jobsReq) return;
   renderJobs();
   renderJobsPagination();
 }
@@ -2413,7 +2414,7 @@ function _clientNameRow(val){
   return '<div style="display:flex;gap:8px;margin-bottom:8px"><input type="text" class="c-name-inp" placeholder="Full name" value="'+escHtml(val||'')+'" onblur="this.value=toTitleCase(this.value)" style="flex:1;background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:10px 14px;border-radius:8px;font-family:\'DM Sans\',sans-serif;font-size:14px"><button type="button" class="jf-row-x" onclick="this.parentNode.remove()" style="background:rgba(220,38,38,.12);border:1px solid rgba(220,38,38,.3);color:var(--bad);padding:6px 10px;border-radius:8px;cursor:pointer;font-size:14px">✕</button></div>';
 }
 function _clientPhoneRow(num,ext,type){
-  return '<div style="display:flex;gap:8px;margin-bottom:8px"><select class="c-phone-type-sel" style="flex:.8;background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:10px 14px;border-radius:8px;font-family:\'DM Sans\',sans-serif;font-size:14px"><option value="cell"'+((!type||type==='cell')?'selected':'')+'">Cell</option><option value="home"'+(type==='home'?'selected':'')+'">Home</option><option value="office"'+(type==='office'?'selected':'')+'">Office</option></select><input type="tel" class="c-phone-inp" placeholder="(705) 555-0000" value="'+(num||'')+'" style="flex:2;background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:10px 14px;border-radius:8px;font-family:\'DM Sans\',sans-serif;font-size:14px"><input type="text" class="c-ext-inp" placeholder="Ext" value="'+(ext||'')+'" style="flex:.6;background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:10px 14px;border-radius:8px;font-family:\'DM Sans\',sans-serif;font-size:14px"><button type="button" class="jf-row-x" onclick="this.parentNode.remove()" style="background:rgba(220,38,38,.12);border:1px solid rgba(220,38,38,.3);color:var(--bad);padding:6px 10px;border-radius:8px;cursor:pointer;font-size:14px">✕</button></div>';
+  return '<div style="display:flex;gap:8px;margin-bottom:8px"><select class="c-phone-type-sel" style="flex:.8;background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:10px 14px;border-radius:8px;font-family:\'DM Sans\',sans-serif;font-size:14px"><option value="cell"'+((!type||type==='cell')?' selected':'')+'>Cell</option><option value="home"'+(type==='home'?' selected':'')+'>Home</option><option value="office"'+(type==='office'?' selected':'')+'>Office</option></select><input type="tel" class="c-phone-inp" placeholder="(705) 555-0000" value="'+(num||'')+'" style="flex:2;background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:10px 14px;border-radius:8px;font-family:\'DM Sans\',sans-serif;font-size:14px"><input type="text" class="c-ext-inp" placeholder="Ext" value="'+(ext||'')+'" style="flex:.6;background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:10px 14px;border-radius:8px;font-family:\'DM Sans\',sans-serif;font-size:14px"><button type="button" class="jf-row-x" onclick="this.parentNode.remove()" style="background:rgba(220,38,38,.12);border:1px solid rgba(220,38,38,.3);color:var(--bad);padding:6px 10px;border-radius:8px;cursor:pointer;font-size:14px">✕</button></div>';
 }
 function _clientEmailRow(val){
   return '<div style="display:flex;gap:8px;margin-bottom:8px"><input type="email" class="c-email-inp" placeholder="email@example.com" value="'+(val||'')+'" style="flex:1;background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:10px 14px;border-radius:8px;font-family:\'DM Sans\',sans-serif;font-size:14px"><button type="button" class="jf-row-x" onclick="this.parentNode.remove()" style="background:rgba(220,38,38,.12);border:1px solid rgba(220,38,38,.3);color:var(--bad);padding:6px 10px;border-radius:8px;cursor:pointer;font-size:14px">✕</button></div>';
@@ -2454,7 +2455,7 @@ function _jobNameRow(val){
   return '<div style="display:flex;gap:8px;margin-bottom:8px"><input type="text" class="f-name-inp" placeholder="Full name" value="'+escHtml(val||'')+'" onblur="this.value=toTitleCase(this.value)" style="flex:1;background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:10px 14px;border-radius:8px;font-family:\'DM Sans\',sans-serif;font-size:14px"><button type="button" class="jf-row-x" onclick="this.parentNode.remove()" style="background:rgba(220,38,38,.12);border:1px solid rgba(220,38,38,.3);color:var(--bad);padding:6px 10px;border-radius:8px;cursor:pointer;font-size:14px">✕</button></div>';
 }
 function _jobPhoneRow(num,ext,type){
-  return '<div style="display:flex;gap:8px;margin-bottom:8px"><select class="f-phone-type-sel" style="flex:.8;background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:10px 14px;border-radius:8px;font-family:\'DM Sans\',sans-serif;font-size:14px"><option value="cell"'+((!type||type==='cell')?'selected':'')+'">Cell</option><option value="home"'+(type==='home'?'selected':'')+'">Home</option><option value="office"'+(type==='office'?'selected':'')+'">Office</option></select><input type="tel" class="f-phone-inp" placeholder="(705) 555-0000" value="'+(num||'')+'" style="flex:2;background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:10px 14px;border-radius:8px;font-family:\'DM Sans\',sans-serif;font-size:14px"><input type="text" class="f-ext-inp" placeholder="Ext" value="'+(ext||'')+'" style="flex:.6;background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:10px 14px;border-radius:8px;font-family:\'DM Sans\',sans-serif;font-size:14px"><button type="button" class="jf-row-x" onclick="this.parentNode.remove()" style="background:rgba(220,38,38,.12);border:1px solid rgba(220,38,38,.3);color:var(--bad);padding:6px 10px;border-radius:8px;cursor:pointer;font-size:14px">✕</button></div>';
+  return '<div style="display:flex;gap:8px;margin-bottom:8px"><select class="f-phone-type-sel" style="flex:.8;background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:10px 14px;border-radius:8px;font-family:\'DM Sans\',sans-serif;font-size:14px"><option value="cell"'+((!type||type==='cell')?' selected':'')+'>Cell</option><option value="home"'+(type==='home'?' selected':'')+'>Home</option><option value="office"'+(type==='office'?' selected':'')+'>Office</option></select><input type="tel" class="f-phone-inp" placeholder="(705) 555-0000" value="'+(num||'')+'" style="flex:2;background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:10px 14px;border-radius:8px;font-family:\'DM Sans\',sans-serif;font-size:14px"><input type="text" class="f-ext-inp" placeholder="Ext" value="'+(ext||'')+'" style="flex:.6;background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:10px 14px;border-radius:8px;font-family:\'DM Sans\',sans-serif;font-size:14px"><button type="button" class="jf-row-x" onclick="this.parentNode.remove()" style="background:rgba(220,38,38,.12);border:1px solid rgba(220,38,38,.3);color:var(--bad);padding:6px 10px;border-radius:8px;cursor:pointer;font-size:14px">✕</button></div>';
 }
 function _jobEmailRow(val){
   return '<div style="display:flex;gap:8px;margin-bottom:8px"><input type="email" class="f-email-inp" placeholder="email@example.com" value="'+(val||'')+'" style="flex:1;background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:10px 14px;border-radius:8px;font-family:\'DM Sans\',sans-serif;font-size:14px"><button type="button" class="jf-row-x" onclick="this.parentNode.remove()" style="background:rgba(220,38,38,.12);border:1px solid rgba(220,38,38,.3);color:var(--bad);padding:6px 10px;border-radius:8px;cursor:pointer;font-size:14px">✕</button></div>';
@@ -3199,7 +3200,9 @@ function render(name, bg){
   else if(name==='writtenquotes') renderWrittenQuotes(bg);
   else if(name==='junkquotes') renderJunkQuotesPage();
   else if(name==='emailtemplates') renderEmailTemplates();
-  else if(name==='marketing') renderMarketing();
+  // Not on a background refresh: it reloads every customer and wipes a half-built list
+  // each time anyone saves a job. Nothing on the page depends on live job changes.
+  else if(name==='marketing'){ if(!bg) renderMarketing(); }
   else if(name==='jwgscheduler') renderJwgScheduler();
   // Banner re-evaluates on every view render (including initial load — refresh() only fires later)
   if(typeof _renderUnassignedBinBanner === 'function') _renderUnassignedBinBanner();
@@ -4243,6 +4246,10 @@ async function refreshDashJobs(){
     db.from('jobs').select('*').in('service',['Junk Removal','Junk Quote','Extra Jobs','Material Delivery']).neq('status','Cancelled').or('junk_date.eq.'+dateS+',and(junk_date.is.null,date.eq.'+dateS+')')
   ]);
 
+  // A newer click already went out while this one was fetching — its answer is the
+  // one that belongs on screen, so drop this before it paints anything (chips, badge, rows).
+  if(_myTicket !== _dashJobsTicket) return;
+
   var dayJobs      = (rJobs.data||[]).map(dbToJob);
   var dayPickups   = (rPickups.data||[]).map(dbToJob);
   var dayDropoffs  = (rDropoffs.data||[]).map(dbToJob);
@@ -4393,10 +4400,6 @@ async function refreshDashJobs(){
     + makeCat('Furniture Pickups',furnPickups,false,tjCatGuy('couch'),'dcat-furniture',5)
     + makeCat('Extra Jobs',landscaping,false,tjCatGuy('dirt'),'dcat-extra',6)
     + makeCat('Material Deliveries',matDelivs,false,tjCatGuy('truck'),'dcat-material',7));
-
-  // A newer click already went out while this one was fetching — its answer is the
-  // one that belongs on screen, so drop this instead of overwriting the right day.
-  if(_myTicket !== _dashJobsTicket) return;
 
   // The green card and jump-chip badges at the top of the phone dashboard read
   // the numbers this render already worked out, so they can never disagree.
@@ -8124,7 +8127,9 @@ async function openClientDetail(cid){
   // Fetch jobs strictly by client_cid — every job is linked, no name-fallback needed
   var rBoth = await Promise.all([
     db.from('jobs').select('*').eq('client_cid', cid).order('date',{ascending:false}),
-    db.from('marketing_exports').select('exported_on').eq('cid', cid).order('exported_on',{ascending:false}).limit(1)
+    // Only runs that really went to Mailchimp. A "Records copy" download writes the same
+    // rows and used to show here as a marketing email that was sent.
+    db.from('marketing_exports').select('exported_on,marketing_export_runs!inner(for_mailchimp)').eq('cid', cid).eq('marketing_export_runs.for_mailchimp', true).order('exported_on',{ascending:false}).limit(1)
   ]);
   var rjCid = rBoth[0];
   var lastMktg = (rBoth[1].data && rBoth[1].data[0]) ? rBoth[1].data[0].exported_on : '';
@@ -9323,7 +9328,7 @@ async function renderTimeline(){
   var numDays=14;
   var start=new Date();start.setDate(start.getDate()+tlOffset);start.setHours(0,0,0,0);
   var totalBins=binItems.length;
-  var todayISO=new Date().toISOString().split('T')[0];
+  var todayISO=todayStr();
   var sizes=['4 yard','7 yard','14 yard','20 yard'];
   var sizeColors={'4 yard':'#15803d','7 yard':'var(--warn-ink)','14 yard':'var(--warn-ink)','20 yard':'var(--bad-ink)'};
   var sizeLabels={'4 yard':'4 YD','7 yard':'7 YD','14 yard':'14 YD','20 yard':'20 YD'};
@@ -9701,7 +9706,13 @@ async function linkBinToJob(bid,jobId){
   // Update job to reference this bin
   var b=binItems.find(function(bi){return bi.bid===bid;});
   var j=jobs.find(function(jj){return jj.id===jobId;});
-  if(!j||!b)return;
+  // A job this tab has not loaded yet is taken from the list the row was drawn from.
+  // Without this the click did nothing at all for most rows under "Include picked up".
+  if(!j){
+    j=_linkBinJobs.find(function(jj){return jj.id===jobId;});
+    if(j) jobs.push(j);
+  }
+  if(!j||!b) throw new Error('linkBinToJob: bin or job not found');
   // Release previous bin if job already had one
   if(j.binBid && j.binBid!==bid){
     binItems.forEach(function(bb){if(bb.bid===j.binBid)bb.status='in';});
@@ -11897,7 +11908,7 @@ function setBinDuration(days){
     return;
   }
   var bdrop=document.getElementById('f-bdrop');
-  if(!bdrop.value) bdrop.value=new Date().toISOString().split('T')[0];
+  if(!bdrop.value) bdrop.value=todayStr();
   document.getElementById('f-bpick').value=_binPickupAfter(bdrop.value,days);
   var label=days===30?'1 month':days===1?'1 day':days+' days';
   document.getElementById('f-bdur').value=label;
@@ -12075,6 +12086,10 @@ async function openEdit(id){
     // If the saved referral doesn't match any dropdown option, add it so it's preserved
     if(refVal&&refSel.value!==refVal){var opt=document.createElement('option');opt.value=refVal;opt.textContent=refVal;refSel.appendChild(opt);refSel.value=refVal;}
     document.getElementById('f-business-name').value=j.businessName||'';
+    // PO is on every service (v622), so it loads for every service. It used to sit inside the
+    // junk-only block below, so a bin rental or furniture job opened with whatever PO the
+    // last job left in the box and saved that over its own.
+    document.getElementById('f-po-number').value=j.poNumber||'';
     document.getElementById('f-fb-date').value=j.fbDate||'';_fillTimeField('f-fb-time',j.fbTime);
     document.getElementById('f-junk-date').value=j.junkDate||'';_fillTimeField('f-junk-time',j.junkTime);
     var isMatEdit=j.service==='Material Delivery';
@@ -12102,9 +12117,6 @@ async function openEdit(id){
       var fjnE=document.getElementById('f-job-name');if(fjnE)fjnE.value=isLandE?(j.jobName||''):'';
       var fcsE=document.getElementById('f-crew-size');if(fcsE)fcsE.value=isLandE?(j.crewSize||''):'';
       var ftkE=document.getElementById('f-tasks');if(ftkE)ftkE.value=isLandE?(j.tasks||''):'';
-      // PO is no longer Extra-Jobs-only (v622) — load it whatever the service is, or a
-      // bin rental's PO would blank itself every time the job was opened and re-saved.
-      var fpoE=document.getElementById('f-po-number');if(fpoE)fpoE.value=j.poNumber||'';
       if(!isQEdit){
         var fjqE=document.getElementById('f-junk-quoted');if(fjqE)fjqE.value=j.quotedAmount||'';
         var fjaE=document.getElementById('f-junk-actual');if(fjaE)fjaE.value=j.price||'';
@@ -12926,7 +12938,7 @@ async function delJob(id){
   var binStatusBefore = {};
   if(j.binBid){
     binItems.forEach(function(b){if(b.bid===j.binBid){binStatusBefore[b.bid]=b.status;}});
-    patchBin(j.binBid,{status:'in'});
+    binBackInYard(j.binBid, id);   // not if another job has this bin out
   }
   jobs=jobs.filter(function(jj){return jj.id!==id;});
   closeM('detail-modal');refresh();
@@ -12989,10 +13001,8 @@ async function cancelJob(id){
   var r = await patchJob(id, {status:'Cancelled'});
   if(r.error) return;   // patchJob toasts the failure and puts the screen back
   j.status='Cancelled';
-  // Release bin back to yard if one was assigned
-  if(j.binBid){
-    patchBin(j.binBid,{status:'in'});
-  }
+  // Release bin back to yard if one was assigned, unless another job has it out
+  binBackInYard(j.binBid, id);
   toast('Job cancelled.');
   closeM('detail-modal');
   refresh();
@@ -13993,6 +14003,11 @@ async function _doSwapOutBin(){
   var newJob={
     id:newId, service:'Bin Rental', status:'',
     name:oldJob.name, phone:oldJob.phone, address:oldJob.address, city:oldJob.city,
+    // Who to deal with and how to bill it are the same for the replacement bin. The drop
+    // time is NOT copied: it is a new drop on a new day (Jake, 2026-12-24).
+    names:(oldJob.names||[]).slice(), phones:(oldJob.phones||[]).slice(),
+    businessName:oldJob.businessName, poNumber:oldJob.poNumber,
+    internalNotes:oldJob.internalNotes, truckSize:oldJob.truckSize,
     // The booking's own email comes across, so the swap-out email goes to the same
     // person the drop-off one did instead of falling back to the client record.
     emails:(oldJob.emails||[]).slice(),
@@ -14074,7 +14089,7 @@ async function extendBin(jobId, days){
   var j=jobs.find(function(x){return x.id===jobId;});if(!j)return;
   var cur=j.binPickup?new Date(j.binPickup+'T12:00:00'):new Date();
   cur.setDate(cur.getDate()+days);
-  await _applyBinExtension(j,skipClosedPickup(_avoidSundayPickup(cur.toISOString().split('T')[0])));
+  await _applyBinExtension(j,skipClosedPickup(_avoidSundayPickup(ymdLocal(cur))));
 }
 async function extendBinToDate(jobId){
   var inp=document.getElementById('extend-date-'+jobId);if(!inp||!inp.value)return;
@@ -16079,6 +16094,10 @@ async function openEmailModal(id, presetKey) {
   document.getElementById('email-subject').value = fillEmailTemplate(preset.subject, j);
   document.getElementById('email-body').value = fillEmailTemplate(preset.body, j);
   var sentNote = document.getElementById('email-sent-note');
+  // Reset the wording every time the box opens. sendEmail swaps in "Sent just now ... Undo"
+  // for the job it sent, and that used to stay up for the NEXT job opened, whose Undo then
+  // un-marked the earlier job.
+  sentNote.textContent = '✅ Email previously sent for this job';
   /* The review request isn't a confirmation — "previously sent" would be about
      the wrong email entirely, so it only speaks for confirmation templates. */
   sentNote.style.display = (key !== 'review_request' && j.emailSent) ? 'block' : 'none';
@@ -17311,13 +17330,16 @@ async function delVehicle(vid){
     return;
   }
   if(!confirm('Delete this vehicle? All blocked dates will be removed.'))return;
+  // Database first, vehicle before its blocked dates, so a refused delete leaves everything
+  // as it was. The screen only changes once the database has agreed.
+  var rv = await db.from('vehicles').delete().eq('vid',vid);
+  if(rv.error){ toast('⚠ Could not delete the vehicle: '+rv.error.message+' — nothing deleted','error'); return; }
+  var rb = await db.from('vehicle_blocks').delete().eq('vid',vid);
+  if(rb.error) toast('⚠ Vehicle deleted, but its blocked dates could not be removed: '+rb.error.message,'error');
   vehicles=vehicles.filter(function(v){return v.vid!==vid;});
   delete vehBlocks[vid];
   renderVehicles();
-  // Remove from Supabase
-  try { db.from('vehicles').delete().eq('vid',vid).then(function(r){ if(r.error) console.warn('Vehicle delete sync failed:',r.error.message); }); } catch(e){}
-  try { db.from('vehicle_blocks').delete().eq('vid',vid).then(function(r){ if(r.error) console.warn('Vehicle blocks delete failed:',r.error.message); }); } catch(e){}
-  toast('Vehicle removed.');
+  if(!rb.error) toast('Vehicle removed.');
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -18271,7 +18293,9 @@ async function markMaintDone(schedId,vid){
 async function delMaintSchedule(schedId,vid){
   if (!canDelete) { toast('⚠ You don\'t have permission to delete.'); return; }
   if(!confirm('Remove this maintenance schedule?'))return;
-  await db.from('maintenance_schedules').delete().eq('id',schedId);
+  // .select makes a delete the database quietly refused show up as zero rows.
+  var r=await db.from('maintenance_schedules').delete().eq('id',schedId).select('id');
+  if(r.error||!r.data.length){ toast('⚠ Couldn\'t remove the schedule'+(r.error?': '+r.error.message:''),'error'); return; }
   _maintCache[vid]=(_maintCache[vid]||[]).filter(function(s){return s.id!==schedId;});
   renderMaintSections();
   toast('Maintenance schedule removed.');

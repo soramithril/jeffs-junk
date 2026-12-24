@@ -583,22 +583,26 @@
     // The lead becomes a normal prospect, under the company's name when the
     // permit gives one. The permit itself stays here, marked as moved.
     async toProspects(id){
-      var x = find(id);
-      var r = await db.from('prospects').insert({
-        business_name: x.company || (nice(x.address) + ' (permit)'),
-        address: nice(x.address),
-        city: x.town,
-        phone: x.company_phone || null,
-        biz_type: 'building',
-        why_them: x.work + (x.value ? ' · ' + money(x.value) : '') + ' · permit ' + fdate(x.issued_on) + ' ' + String(x.issued_on).slice(0,4),
-        created_by: me(),
-        owner: me()
-      });
-      if(r.error){ toast('Couldn’t add it: ' + r.error.message, 'error'); return; }
-      if(await patch(id, { state:'prospect', state_by: me(), state_at: new Date().toISOString(), call_back: null })){
-        toast('✓ Added to Prospects under ' + x.town);
-        redraw();
-      }
+      if(S.marking === id) return;                // a second click while the first is saving
+      S.marking = id;
+      try {
+        var x = find(id);
+        var r = await db.from('prospects').insert({
+          business_name: x.company || (nice(x.address) + ' (permit)'),
+          address: nice(x.address),
+          city: x.town,
+          phone: x.company_phone || null,
+          biz_type: 'building',
+          why_them: x.work + (x.value ? ' · ' + money(x.value) : '') + ' · permit ' + fdate(x.issued_on) + ' ' + String(x.issued_on).slice(0,4),
+          created_by: me(),
+          owner: me()
+        });
+        if(r.error){ toast('Couldn’t add it: ' + r.error.message, 'error'); return; }
+        if(await patch(id, { state:'prospect', state_by: me(), state_at: new Date().toISOString(), call_back: null })){
+          toast('✓ Added to Prospects under ' + x.town);
+          redraw();
+        }
+      } finally { if(S.marking === id) S.marking = null; }
     }
 
   };

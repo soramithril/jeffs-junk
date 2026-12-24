@@ -804,8 +804,13 @@ function initInventoryRealtime(){
     .on("postgres_changes",{event:"*",schema:"public",table:"jwg_inventory_items"},payload=>{
       const row=payload.eventType==="DELETE"?payload.old:payload.new;if(!row)return;
       if(payload.eventType==="DELETE")INV.items=INV.items.filter(i=>i.id!==row.id);
-      else{const idx=INV.items.findIndex(i=>i.id===row.id);
-        if(idx>=0)INV.items[idx]={...INV.items[idx],...row};else INV.items.push(row);}
+      else{
+        // A count still being tapped here has not been saved yet. Letting the live row in
+        // reset it mid-burst and lost a tap; the pending save writes the right number.
+        if(_invSaveTimers[row.id])return;
+        // Update the same object, not a copy: the pending-save timer holds on to it.
+        const idx=INV.items.findIndex(i=>i.id===row.id);
+        if(idx>=0)Object.assign(INV.items[idx],row);else INV.items.push(row);}
       renderInventoryPage();
     })
     .on("postgres_changes",{event:"*",schema:"public",table:"jwg_inventory_categories"},payload=>{

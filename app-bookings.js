@@ -53,9 +53,11 @@ async function renderBookings(){
   if(cr) cr.style.display = (_bookingsPeriod === 'custom') ? 'flex' : 'none';
 
   var range = _bookingsRange(_bookingsPeriod);
-  var startISO = range.start + 'T00:00:00';
+  // Real local-midnight instants. A bare "2026-12-24T00:00:00" is read by the database as
+  // UTC, which put anything entered after 7 pm (8 pm in summer) under the next day.
+  var startISO = new Date(range.start + 'T00:00:00').toISOString();
   var endDate = new Date(range.end + 'T00:00:00'); endDate.setDate(endDate.getDate()+1);
-  var endISO = ymdLocal(endDate) + 'T00:00:00';
+  var endISO = endDate.toISOString();
 
   var r = await db.from('jobs')
     .select('job_id,name,service,date,created_at,created_by,status')
@@ -86,14 +88,14 @@ async function renderBookings(){
     var dd = new Date(endAnchor); dd.setDate(dd.getDate()-i);
     chartDays.push(ymdLocal(dd));
   }
-  var chartStartISO = chartDays[0] + 'T00:00:00';
+  var chartStartISO = new Date(chartDays[0] + 'T00:00:00').toISOString();
   var chartEndD = new Date(chartDays[6] + 'T00:00:00'); chartEndD.setDate(chartEndD.getDate()+1);
-  var chartEndISO = ymdLocal(chartEndD) + 'T00:00:00';
+  var chartEndISO = chartEndD.toISOString();
   var rChart = await db.from('jobs').select('created_at').gte('created_at', chartStartISO).lt('created_at', chartEndISO);
   var perDay = {};
   chartDays.forEach(function(d){ perDay[d] = 0; });
   (rChart.data||[]).forEach(function(j){
-    var d = (j.created_at||'').slice(0,10);
+    var d = ymdLocal(new Date(j.created_at));
     if(perDay[d] !== undefined) perDay[d]++;
   });
   var maxDay = 0;
@@ -247,9 +249,10 @@ async function renderTodayBookings(){
   var t = (dp && dp.value) ? dp.value : todayStr();
   var isToday = (t === todayStr());
   var dateLbl = new Date(t + 'T12:00:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});
-  var startISO = t + 'T00:00:00';
+  // Local-midnight instants, so an evening booking counts under the day it was entered.
+  var startISO = new Date(t + 'T00:00:00').toISOString();
   var endD = new Date(t + 'T00:00:00'); endD.setDate(endD.getDate()+1);
-  var endISO = ymdLocal(endD) + 'T00:00:00';
+  var endISO = endD.toISOString();
   // The customers ticked "Regular — no confirmation email needed" come from their own tiny
   // query: this card draws in wave 1, before the full client list is in (v772).
   var res = await Promise.all([
