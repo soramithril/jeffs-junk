@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '853';
+var APP_VERSION = '854';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -7443,7 +7443,9 @@ document.addEventListener('input',function(e){
 async function _offerLastBinSetup(cid){
   var box=document.getElementById('f-last-bin-chip');
   if(!box) return;
+  var sideLast=document.getElementById('f-bside-last');
   box.style.display='none'; box.innerHTML='';
+  sideLast.style.display='none'; sideLast.innerHTML='';
   if(!cid) return;
   var r=await db.from('jobs')
     .select('bin_size,bin_duration,bin_side,bin_dropoff,date')
@@ -7460,6 +7462,14 @@ async function _offerLastBinSetup(cid){
     +' onclick="_useLastBinSetup(\''+encodeURIComponent(p.bin_size)+'\',\''+encodeURIComponent(p.bin_duration||'')+'\',\''+encodeURIComponent(p.bin_side||'')+'\')">'
     +'↺ Last time: '+escHtml(bits.join(' · '))+' — use same</button>';
   box.style.display='';
+  // Their last side, right under the Driveway Side box, so whoever is on the phone can
+  // say "left side again?". It never fills the box on its own.
+  var sideOpt=p.bin_side && document.querySelector('#f-bside option[value="'+p.bin_side+'"]');
+  if(sideOpt){
+    sideLast.innerHTML='Last time: <strong>'+escHtml(sideOpt.textContent)+'</strong> · '
+      +'<a href="#" onclick="document.getElementById(\'f-bside\').value=\''+p.bin_side+'\';return false">use same</a>';
+    sideLast.style.display='';
+  }
 }
 function _useLastBinSetup(size, dur, side){
   size=decodeURIComponent(size); dur=decodeURIComponent(dur); side=decodeURIComponent(side);
@@ -11602,6 +11612,7 @@ function newJob(){
   // Driveway Side starts blank. It used to keep the last bin job's side, usually another
   // customer's. The "Last time ... use same" button fills in this customer's own side.
   document.getElementById('f-bside').value='';
+  _offerLastBinSetup('');   // clears the last customer's "Last time" button and side line
   binPickerSzFilter='all';
   _binPickPickupFrom=null;
   var bps=document.getElementById('bin-picker-selected');if(bps){bps.style.display='none';bps.innerHTML='';delete bps.dataset.bid;}
@@ -12192,6 +12203,7 @@ async function openEdit(id){
       if(wcEl2){wcEl2.checked=!!j.binWillCall;toggleWillCallForm(!!j.binWillCall);}
       if(llEl2 && llEl2.checked) syncLiveLoadForm();
       document.getElementById('f-bside').value=j.binSide||'';
+      _offerLastBinSetup('');   // an existing job shows its own side, not a "Last time" line
       document.getElementById('f-trucksize').value=j.truckSize||'';
       document.getElementById('f-binstatus').value=j.binInstatus||'';
       // Expand bin picker when editing
