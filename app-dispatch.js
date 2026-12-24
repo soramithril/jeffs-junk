@@ -1433,7 +1433,9 @@ async function dispatchUndoLastChange(){
   var ids = _dispatchJobsCache.map(function(j){ return j.id; });
   if(!ids.length){ toast('Nothing on this day to undo.'); return; }
   if(!currentUser || !currentUser.email) throw new Error('dispatchUndoLastChange: nobody is signed in');
-  var me = currentUser.email.split('@')[0];
+  // The job history names people the way the app does (their username, else the part of
+  // the sign-in before the @). The email prefix alone never matched, so Undo found nothing.
+  var me = currentUser.displayName;
   var r = await db.from('job_changes').select('job_id,field_name,old_value,changed_by,changed_at')
     .in('job_id', ids).in('field_name', Object.keys(DISPATCH_DRIVER_FIELDS)).eq('changed_by', me)
     .order('changed_at', {ascending:false}).limit(400);

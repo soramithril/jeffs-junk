@@ -81,7 +81,9 @@ async function tlRender(cl, clientJobs){
     ids.length ? db.from('geofence_notifications').select('job_id,status,address,created_at')
                    .in('job_id', ids).order('created_at', {ascending:false}).limit(200)
                : {data:[]},
-    db.from('marketing_exports').select('batch,exported_on,exported_by').eq('cid', cl.cid)
+    // Only runs that really went to Mailchimp, not "Records copy" downloads.
+    db.from('marketing_exports').select('batch,exported_on,exported_by,marketing_export_runs!inner(for_mailchimp)')
+      .eq('cid', cl.cid).eq('marketing_export_runs.for_mailchimp', true)
   ]);
   rs.forEach(function(r){ if(r.error) throw new Error('Timeline query failed: ' + r.error.message); });
   if(_tlCid !== cl.cid) return;   // another profile opened while this one loaded

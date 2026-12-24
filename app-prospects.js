@@ -1418,6 +1418,10 @@
       return '<option value="' + attr(t.city) + '"' + (p.city===t.city?' selected':'') + '>'
         + esc(t.city) + ' — ' + t.minutes + ' min</option>';
     }).join('');
+    // A town that is not in the drive-time list still has to be an option, or the box
+    // reads back blank and Save erases the town.
+    if(p.city && !S.drive.some(function(t){ return t.city===p.city; }))
+      townOpts += '<option value="' + attr(p.city) + '" selected>' + esc(p.city) + '</option>';
     var catOpts = '<option value="">— what kind of outfit —</option>' + CATS.map(function(c){
       return '<option value="' + c[0] + '"' + (p.biz_type===c[0]?' selected':'') + '>' + esc(c[1]) + '</option>';
     }).join('');
@@ -2000,8 +2004,11 @@
       // without reading every visit.
       var patch = {};
       if(_v.outcome === 'wants a price')        patch.stage = 'quoted';
-      else if(_v.outcome === 'not interested')  patch.stage = 'lost';
-      else if(_v.outcome === 'happy with theirs') patch.stage = 'lost';
+      // A no also clears the old follow-up date, or the business stays on Follow-ups and in
+      // the menu badge for good. A date typed on this visit (below) still wins.
+      else if(_v.outcome === 'not interested' || _v.outcome === 'happy with theirs'){
+        patch.stage = 'lost'; patch.next_action_date = null;
+      }
       else if(_v.dm !== 'none')                 patch.stage = 'contacted';
       if(_v.haul === '1') patch.self_hauls = true;
       var next = v('pv-next');

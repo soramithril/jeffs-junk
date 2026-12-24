@@ -191,13 +191,21 @@ function openDamageEdit(id){
   document.getElementById('dmg-address').value=d.address||'';
   document.getElementById('dmg-what').value=d.what_damaged||'';
   document.getElementById('dmg-desc').value=d.description||'';
-  document.getElementById('dmg-crew').value=d.crew_member_id||'';
+  // Someone who has left (or come off junk) is not in the list, and a select with no
+  // matching option reads back blank, so saving wiped who it was. Add them for this report.
+  var crewSel=document.getElementById('dmg-crew');
+  if(d.crew_member_id && !(crewMembers||[]).some(function(c){return c.id===d.crew_member_id;}))
+    crewSel.add(new Option(d.crew_name||'(no longer on the team)', d.crew_member_id));
+  crewSel.value=d.crew_member_id||'';
   document.getElementById('dmg-date').value=d.incident_date||'';
   document.getElementById('dmg-cost').value=(d.cost!=null?d.cost:'');
   document.getElementById('dmg-status').value=d.status||'open';
   _dmgBinBid=d.bin_bid||'';
   renderDamageBinPicker(_dmgBinBid);
-  document.getElementById('dmg-vehicle').value=d.vehicle_vid||'';
+  var vehSel=document.getElementById('dmg-vehicle');
+  if(d.vehicle_vid && !_damageVehicles().some(function(v){return v.vid===d.vehicle_vid;}))
+    vehSel.add(new Option(d.vehicle_vid, d.vehicle_vid));
+  vehSel.value=d.vehicle_vid||'';
   _renderDamagePhotos();
   document.getElementById('damage-modal').classList.add('open');
 }
@@ -227,7 +235,8 @@ async function saveDamageReport(){
   var what=(document.getElementById('dmg-what').value||'').trim();
   if(!what){ toast('Please enter what was damaged.','error'); return; }
   var crewId=document.getElementById('dmg-crew').value||null;
-  var crewName=(function(){ var c=(crewMembers||[]).find(function(x){return x.id===crewId;}); return c?c.name:null; })();
+  var crewSelS=document.getElementById('dmg-crew');
+  var crewName=crewId ? crewSelS.options[crewSelS.selectedIndex].text : null;
   var costRaw=document.getElementById('dmg-cost').value;
   var rec={
     job_id: (document.getElementById('dmg-job').value||'').trim() || null,

@@ -280,7 +280,9 @@ button{font:inherit;color:inherit}
     }
   });
 
-  $('refresh-btn').addEventListener('click', function(){ loadToday(); });
+  $('refresh-btn').addEventListener('click', function(){
+    loadToday().catch(function(e){ console.error(e); alert('Couldn’t refresh. Check the signal and try again.'); });
+  });
 
   // ── today's pickups ──
   async function loadToday(){
@@ -561,7 +563,10 @@ button{font:inherit;color:inherit}
 
   // A login that isn't allowed here is signed straight back out.
   async function enter(userId){
-    var prof = await db.from('user_profiles').select('role').eq('id', userId).single();
+    var prof = await db.from('user_profiles').select('role').eq('id', userId).maybeSingle();
+    // A request that failed on bad signal is not "this login isn't allowed". The crew has
+    // no password, so signing out here left the iPad stuck until the office came by.
+    if (prof.error) throw new Error(prof.error.message);
     var role = prof.data ? String(prof.data.role || '').toLowerCase() : '';
     if (PAGE_ROLES.indexOf(role) === -1) {
       await db.auth.signOut();
@@ -576,6 +581,10 @@ button{font:inherit;color:inherit}
   db.auth.getSession().then(function(r){
     if (r.data.session) return enter(r.data.session.user.id);
     show('login');
+  }).catch(function(e){
+    console.error('pickup start failed', e);
+    show('login');
+    $('login-err').textContent = 'Couldn’t load. Check the signal and reload the page.';
   });
 })();
 </script>

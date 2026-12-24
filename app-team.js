@@ -160,13 +160,13 @@
     var p = _team.find(function(x){return x.id===id;}); if(!p) return;
     var prev = p.crew_group;
     p.crew_group = val || null;                      // optimistic, like the pills
-    renderTeamPage();
+    paint();   // redraw from memory; a reload here could bring back the old value mid-save
     try {
       var r = await db.from('crew_members').update({crew_group: val || null}).eq('id', id);
       if(r.error) throw r.error;
       toast(val ? p.name+' → '+val : p.name+' removed from their crew');
     } catch(e){
-      p.crew_group = prev; renderTeamPage();
+      p.crew_group = prev; paint();
       toast('Could not save the crew: '+(e.message||e), 'error');
     }
   }
@@ -175,13 +175,13 @@
     var p = _team.find(function(x){return x.id===id;}); if(!p) return;
     var next = !p.is_manager;
     p.is_manager = next;
-    renderTeamPage();
+    paint();
     try {
       var r = await db.from('crew_members').update({is_manager: next}).eq('id', id);
       if(r.error) throw r.error;
       toast(next ? p.name+' is badged as a manager' : 'MGR badge removed from '+p.name);
     } catch(e){
-      p.is_manager = !next; renderTeamPage();
+      p.is_manager = !next; paint();
       toast('Could not save that: '+(e.message||e), 'error');
     }
   }

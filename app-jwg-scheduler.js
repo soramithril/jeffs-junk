@@ -1653,6 +1653,9 @@ function autoSave(empId){
     // Merge: update existing entries for same week, add any new ones
     newEntries.forEach(ne=>{const idx=_pendingSave.snapshot.findIndex(s=>s.emp.id===ne.emp.id);if(idx>=0)_pendingSave.snapshot[idx]=ne;else _pendingSave.snapshot.push(ne);});
   } else {
+    // A save still waiting for ANOTHER week goes out now. Replacing it dropped that
+    // week's edit while the status still said saved.
+    if(_pendingSave)_doAutoSave();
     _pendingSave={w,ws,snapshot:newEntries};
   }
   showSaveStatus("saving");

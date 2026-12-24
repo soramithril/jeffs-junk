@@ -353,8 +353,8 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
 <script src="phone-sounds.js?v=828"></script>
 <!-- The dashboard's own Prospects code: the Prospects tab shows its Today list and logs
      through it, so the phone and the dashboard can never rank or log differently. -->
-<script src="app-permit-leads.js?v=845"></script>
-<script src="app-prospects.js?v=844"></script>
+<script src="app-permit-leads.js?v=852"></script>
+<script src="app-prospects.js?v=852"></script>
 <script src="phone-jobs.js?v=849"></script>
 <script>
 (function(){
@@ -492,7 +492,9 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     if(!state.me) return Promise.resolve();
     var q = db.from('jobs')
       .select('job_id,name,address,city,status,date,junk_date,price,photos,assigned_crew_ids,quote_bins,quote_bins_max,quote_crew,quote_hours,quote_flags,quote_fb,quote_visit_note,quote_outcome,quote_job_id')
-      .eq('service','Junk Quote').lte('junk_date', todayISO())
+      .eq('service','Junk Quote').not('junk_date','is',null)
+      // Up to today, plus any later-dated visit that was answered early, so it can be opened.
+      .or('junk_date.lte.'+todayISO()+',quote_bins.not.is.null')
       .order('junk_date', {ascending:false}).limit(100);
     // Everyone's quotes, with who quoted each (Jake, 2026-12-15: Josh and Jeff see the team's).
     return Promise.all([q, db.from('crew_members').select('id,name')]).then(function(rr){
@@ -1918,7 +1920,8 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
   // address carries the server's date so the phone can't hand back the old copy, and
   // so the new copy never asks twice. Not while a price or a sheet is open.
   function freshCheck(){
-    if(document.querySelector('.pqp-panel') || state.logFor || state.scriptFor || state.qview) return;
+    // state.busy: a photo upload or a save is in flight. Reloading then dropped the photos.
+    if(document.querySelector('.pqp-panel') || state.logFor || state.scriptFor || state.qview || state.busy) return;
     fetch('jeff.html', { method:'HEAD', cache:'no-store' }).then(function(r){
       var server = Date.parse(r.headers.get('Last-Modified'));
       if(!r.ok || !server) return;

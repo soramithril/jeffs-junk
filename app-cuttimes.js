@@ -25,18 +25,33 @@ function niceDate(d){var p=d.split("-");return MONTHS[+p[1]-1]+" "+(+p[2]);}
 
 // Postgres numerics arrive as strings, so every number is coerced here rather
 // than at each use site.
+// Every visit, 1,000 at a time. One request stops at 1,000 rows, and there are more than
+// that, so the tiles were being worked out from about two thirds of the season.
+function loadAllVisits(){
+  var out=[];
+  function page(from){
+    return db.from("jwg_cut_visits").select("cl,address,type,visit_date,day,arrive,depart,dur_min,flag")
+      .order("visit_date").order("arrive").order("cl").range(from,from+999)
+      .then(function(r){
+        if(r.error)throw new Error("Cut Times: "+r.error.message);
+        out=out.concat(r.data);
+        return r.data.length===1000?page(from+1000):out;
+      });
+  }
+  return page(0);
+}
 function loadData(){
   if(LOCS&&VISITS)return Promise.resolve();
   return Promise.all([
     db.from("jwg_cut_locations").select("cl,address,lat,lon,visits,avg_min,median_min,min_min,max_min,total_hrs,flagged"),
-    db.from("jwg_cut_visits").select("cl,address,type,visit_date,day,arrive,depart,dur_min,flag")
+    loadAllVisits()
   ]).then(function(res){
-    res.forEach(function(r){if(r.error)throw new Error("Cut Times: "+r.error.message);});
+    if(res[0].error)throw new Error("Cut Times: "+res[0].error.message);
     LOCS=res[0].data.map(function(o){return{
       cl:o.cl,address:o.address,lat:+o.lat,lon:+o.lon,visits:+o.visits,
       avg:+o.avg_min,median:+o.median_min,min:+o.min_min,max:+o.max_min,
       total_hrs:+o.total_hrs,flagged:+o.flagged};});
-    VISITS=res[1].data.map(function(v){return{
+    VISITS=res[1].map(function(v){return{
       cl:v.cl,address:v.address,type:v.type,date:v.visit_date,day:v.day,
       arrive:v.arrive,depart:v.depart,dur_min:+v.dur_min,flag:v.flag};});
     BY_ADDR={};LOCS.forEach(function(o){BY_ADDR[o.address]=o;});
