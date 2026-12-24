@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '852';
+var APP_VERSION = '853';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -1811,6 +1811,9 @@ async function loadAllFromSupabase() {
     JJStartup.rest = Math.round(performance.now() - t0);
     console.log('[startup] clients and price lists loaded ' + JJStartup.rest + ' ms after sign-in');
     _startupFinish();
+    // Draw "Needs to be emailed" again now that clients are in: until then a regular
+    // ticked "no confirmation needed" could not be recognised and showed as owed an email.
+    renderNeedsYou();
   });
 }
 
@@ -11596,6 +11599,9 @@ function newJob(){
   document.querySelectorAll('.bsz-btn').forEach(function(b){b.classList.remove('active');b.style.background='';b.style.color='';});
   document.getElementById('f-bsize').value='';
   var tsEl=document.getElementById('f-trucksize');if(tsEl)tsEl.value='';
+  // Driveway Side starts blank. It used to keep the last bin job's side, usually another
+  // customer's. The "Last time ... use same" button fills in this customer's own side.
+  document.getElementById('f-bside').value='';
   binPickerSzFilter='all';
   _binPickPickupFrom=null;
   var bps=document.getElementById('bin-picker-selected');if(bps){bps.style.display='none';bps.innerHTML='';delete bps.dataset.bid;}
