@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '850';
+var APP_VERSION = '851';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -21230,8 +21230,9 @@ function binSheetQuote(){
 
 // ── What the deposit comes to (Jake, 2026-08-24) ──
 // Every bin takes one. Which rule applies depends on how it is rented:
-//   · a 3 day    — flat $400. Three-day rentals are one fixed price everywhere, so
-//                  the deposit is fixed too and the price is not consulted.
+//   · a 3 day    — flat $450, always (Jake, 2026-12-23; it was $400). Three-day rentals
+//                  are one fixed price everywhere, so the deposit is fixed too and the
+//                  price is not consulted.
 //   · a month    — the same $50-above-the-price ladder as any other 14 or 20 (Jake,
 //                  2026-08-31; it used to be the price to the cent).
 //   · a 4 or 7   — the deposit IS the price. Those carry no dump fee, so there is no
@@ -21245,7 +21246,7 @@ function binSheetQuote(){
 var BIN_FLAT_RATE_SIZES = ['4 yard', '7 yard'];       // flat rate, no dump fee, no overage
 var BIN_DEPOSIT_STEP_SIZES = ['14 yard', '20 yard'];  // the only ones the $50 ladder applies to
 var BIN_DEPOSIT_FLOOR = 450;
-var BIN_DEPOSIT_3DAY = 400;
+var BIN_DEPOSIT_3DAY = 450;
 var BIN_DEPOSIT_STEP = 50;
 
 function binDepositFor(q){
