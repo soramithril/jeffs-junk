@@ -1,6 +1,7 @@
 /* The Dashboard in the phone app's look (Jake, mockup approved 2026-12-14, built 2026-12-17).
-   A sunrise header that follows the time of day, the truck on the day's road, the jump
-   buttons as big numbers, then the three columns on a sheet that rides up over the hills.
+   A header with the town in it (app-town.js, 2026-12-27; it was drawn hills before), the
+   truck on the day's road, the jump buttons as big numbers, then the three columns on a
+   sheet that rides up over the town.
 
    It is the three-column layout (app-layout.js) dressed differently: app-layout calls
    DeskLook.on() right after it builds the columns and DeskLook.off() before it takes them
@@ -36,27 +37,11 @@
     node.animate(frames, { duration:ms, delay:delay || 0, easing:ease || SOFT, fill:'backwards' });
   }
 
-  // ── the sky ──
+  // ── the greeting ──
   function sky(){ var h = new Date().getHours(); return h < 12 ? '' : h < 18 ? 'noon' : 'eve'; }
-  function tree(x, y, s, c){
-    return '<path d="M'+x+' '+(y-26*s)+'l'+(8*s)+' '+(13*s)+'h'+(-4*s)+'l'+(7*s)+' '+(13*s)+'h'+(-22*s)+'l'+(7*s)+' '+(-13*s)+'h'+(-4*s)+'z" fill="'+c+'"/>';
-  }
-  function land(){
-    var W = hero.clientWidth; if (!W) return;   // hidden: drawn again when it shows (ResizeObserver)
-    var k = hero.className, eve = k === 'eve', s = W / 1454, sun = k ? [1130*s, 20, 28] : [1010*s, 96, 52];
-    var far = eve ? '#1c4a30' : '#4f9a63', mid = eve ? '#133823' : '#2d7a48', pine = eve ? '#0c2818' : '#1b5c34';
-    var pines = [[70,178,1.5],[108,174,2.1],[150,172,1.4],[610,170,1.3],[646,168,1.9],[1120,172,1.5],[1250,170,1.7],[1296,172,2.4],[1346,174,1.6],[1390,178,2]]
-      .map(function(t){ return tree(t[0]*s, t[1], t[2], pine); }).join('');
-    var svg = hero.querySelector('.land');
-    svg.setAttribute('viewBox', '0 0 ' + W + ' 230');
-    svg.innerHTML = '<g class="sun"><circle cx="'+sun[0]+'" cy="'+sun[1]+'" r="'+(sun[2]*1.6)+'" fill="'+(eve?'#dfeee4':'#ffd27a')+'" opacity=".25"/><circle cx="'+sun[0]+'" cy="'+sun[1]+'" r="'+sun[2]+'" fill="'+(eve?'#eef6f0':'#ffc04d')+'"/></g>'
-      + '<g class="h1"><path transform="scale('+s+' 1)" d="M-60 520V150q150-70 330-30 170-84 360-14 190-70 380 2 190-62 560 24v388z" fill="'+far+'"/></g>'
-      + '<g class="h2"><path transform="scale('+s+' 1)" d="M-60 520V186q260-70 520-22 280-52 540 6 240-44 520 8v342z" fill="'+mid+'"/>'+pines+'</g>';
-  }
   // Time of day and the greeting; runs every minute while the look is on.
   function paint(){
     var k = sky();
-    if (hero.className !== k){ hero.className = k; land(); }
     var raw = (document.getElementById('logged-in-username').textContent || '').trim();
     var nm = raw && raw !== '—' ? ', ' + raw.split(' ')[0] : '';
     hero.querySelector('.dk-hi h1').textContent = HELLO[k] + nm;
@@ -87,10 +72,6 @@
   // ── the opening, once, at sign-in ──
   function opening(){
     opened = true;
-    land();
-    go(hero.querySelector('.sun'), [{transform:'translateY(190px)'},{transform:'none'}], 1700);
-    go(hero.querySelector('.h1'), [{transform:'translateY(120px)'},{transform:'none'}], 1100);
-    go(hero.querySelector('.h2'), [{transform:'translateY(170px)'},{transform:'none'}], 1100, 90);
     go(hero.querySelector('.dk-hi'), [{opacity:0,transform:'translateY(18px)'},{opacity:1,transform:'none'}], 700, 80);
     hero.querySelectorAll('.djj-seg').forEach(function(b, i){ go(b, [{opacity:0,transform:'translateY(18px)'},{opacity:1,transform:'none'}], 600, 180 + i*70); });
     go(sheet, [{transform:'translateY(260px)'},{transform:'none'}], 950, 100);
@@ -128,7 +109,7 @@
 
   function on(){
     if (hero) return;
-    hero = el('<header id="dk-hero"><svg class="land" viewBox="0 0 1454 230" preserveAspectRatio="xMidYMax slice" aria-hidden="true"></svg><div class="near"></div><div class="dk-top"><div class="dk-hi"></div></div></header>');
+    hero = el('<header id="dk-hero"><div class="near"></div><div class="dk-top"><div class="dk-hi"></div></div></header>');
     sheet = el('<div id="dk-sheet"></div>');
     var hi = hero.querySelector('.dk-hi'), top = hero.querySelector('.dk-top');
     move(need('#dash-strip-date'), hi);
@@ -141,7 +122,7 @@
     // Everything else the page has goes on the sheet.
     [].slice.call(view.children).forEach(function(n){ if (n !== hero && n !== sheet) move(n, sheet); });
     view.classList.add('dk');
-    var ro = new ResizeObserver(land); ro.observe(hero); watchers.push(ro);
+    if (window.JJTown) JJTown.open(hero);
     watch(need('#dash-day-road'), { childList:true }, road);
     watch(document.getElementById('logged-in-username'), { childList:true, characterData:true, subtree:true }, function(){
       paint();
@@ -158,6 +139,7 @@
     if (!hero) return;
     watchers.forEach(function(o){ o.disconnect(); }); watchers = [];
     clearInterval(timer);
+    if (window.JJTown) JJTown.close();
     moved.reverse().forEach(function(m){ m[1].parentNode.replaceChild(m[0], m[1]); }); moved = [];
     hero.remove(); sheet.remove();
     hero = sheet = null;

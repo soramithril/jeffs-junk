@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '854';
+var APP_VERSION = '855';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -6398,6 +6398,7 @@ async function renderDayRoad(dateS){
   if(dateS!==today){ el.innerHTML=''; return; }
   var legs=buildTodayBinLegs(todayBinJobs(today), await loadTodayGeoNotifs(today), today);
   if(my!==_dayRoadTicket) return;   // a newer render is on its way
+  if(window.JJTown) JJTown.setDay(legs);   // the town in the header plays today's stops
   if(!legs.length){ el.innerHTML=''; return; }
   var done=legs.filter(function(l){ return l.status==='complete'; }).length;
   var total=legs.length, pct=Math.round(done/total*100);

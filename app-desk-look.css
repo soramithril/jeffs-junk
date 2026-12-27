@@ -13,10 +13,19 @@ body:has(#view-dashboard.dk.active)::after{display:none!important}
 #view-dashboard.dk{padding:0!important;margin:0!important;max-width:none!important}
 #view-dashboard.dk *{font-family:var(--f)!important}
 #view-dashboard.dk .dash-section{animation:none!important;opacity:1!important;transform:none!important}
-#view-dashboard.dk #dk-hero{position:relative;height:404px;color:#fff;overflow:hidden;background:linear-gradient(#0c2e1b,#1a5f38 34%,#5d9a52 60%,#f3b562 84%)}
-#view-dashboard.dk #dk-hero.noon{background:linear-gradient(#115c33,#2f9457 45%,#9bd3a0 85%)}
-#view-dashboard.dk #dk-hero.eve{background:linear-gradient(#05130b,#0b2a19 50%,#19492d 90%)}
-#view-dashboard.dk #dk-hero .land{position:absolute;left:0;right:0;bottom:0;height:230px;width:100%;display:block;overflow:visible}
+#view-dashboard.dk #dk-hero{position:relative;height:404px;color:#fff;overflow:hidden;background:#0d2a1e}
+/* The town (app-town.js). The shade keeps the greeting and the numbers readable over it. */
+#view-dashboard.dk #dk-hero .town{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity .9s}
+#view-dashboard.dk #dk-hero.town-in .town{opacity:1}
+#view-dashboard.dk #dk-hero .town-shade{position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(6,24,14,.42) 0,rgba(6,24,14,0) 34%),linear-gradient(98deg,rgba(6,24,14,.82) 0,rgba(6,24,14,.66) 44%,rgba(6,24,14,.5) 54%,rgba(6,24,14,0) 72%)}
+#view-dashboard.dk .dk-hi h1,
+#view-dashboard.dk .djj-seg,
+#view-dashboard.dk #dash-strip-date{text-shadow:0 1px 10px rgba(0,0,0,.65)}
+#view-dashboard.dk .town-tip{position:absolute;left:0;top:0;z-index:7;visibility:hidden;background:#fff;color:var(--ink);border-radius:12px;padding:9px 13px;font-size:13px;line-height:1.45;box-shadow:0 10px 26px rgba(0,0,0,.4);pointer-events:none;white-space:nowrap}
+#view-dashboard.dk .town-tip.on{visibility:visible}
+#view-dashboard.dk .town-tip b{display:block;font-weight:700}
+#view-dashboard.dk .town-tip i{font-style:normal;font-weight:600;color:#b45309}
+#view-dashboard.dk .town-tip i.ok{color:var(--go)}
 #view-dashboard.dk .dk-top{position:relative;z-index:5;display:flex;align-items:flex-start;gap:24px;padding:40px 40px 0}
 #view-dashboard.dk .dk-hi{flex:1;min-width:0}
 #view-dashboard.dk .dk-hi h1{margin:8px 0 0;font-size:50px;line-height:1;font-weight:700;letter-spacing:-.04em;color:#fff;text-transform:none}
@@ -181,10 +190,8 @@ body:has(#view-dashboard.dk.active)::after{display:none!important}
 #view-dashboard.dk #dash-bookings-title .jj3d,
 #view-dashboard.dk #dash-bookings-title img{display:none}
 body:has(#view-dashboard.dk.active) .msg-fab{background:#101814!important}
-#view-dashboard.dk #dk-hero .land{bottom:58px}
-#view-dashboard.dk #dk-hero .near{position:absolute;left:0;right:0;bottom:0;height:92px;background:linear-gradient(#174a2c,#123d24)}
+#view-dashboard.dk #dk-hero .near{position:absolute;left:0;right:0;bottom:0;height:66px;pointer-events:none;background:linear-gradient(rgba(6,24,14,0),rgba(6,24,14,.82) 46%)}
 #view-dashboard.dk #dk-hero .near::after{content:"";position:absolute;left:0;right:0;bottom:47px;height:3px;background:repeating-linear-gradient(90deg,#f4c45a 0 22px,transparent 22px 42px)}
-#view-dashboard.dk #dk-hero.eve .near{background:#091a10}
 #view-dashboard.dk .djj-seg,
 #view-dashboard.dk .djj-seg.is-active,
 #view-dashboard.dk .djj-seg:hover{background:none!important;box-shadow:none!important;border-radius:0!important;color:#d8efe0!important}
@@ -193,7 +200,6 @@ body:has(#view-dashboard.dk.active) .msg-fab{background:#101814!important}
 #view-dashboard.dk .dday-track::before,
 #view-dashboard.dk .dday-track::after{display:none!important}
 #view-dashboard.dk .dday-track{border:0!important;box-shadow:none!important}
-#view-dashboard.dk #dk-hero .near{border-radius:50%/15px 15px 0 0}
 #view-dashboard.dk .jj-bin>img{width:112%!important;max-width:none!important;margin:0 -6%!important}
 #view-dashboard.dk .jjl-grid{grid-template-columns:minmax(0,26fr) minmax(0,52fr) minmax(0,24fr)!important}
 #view-dashboard.dk #dash-bin-by-size{gap:14px!important;padding-top:10px}
