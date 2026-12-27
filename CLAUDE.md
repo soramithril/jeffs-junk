@@ -4,14 +4,24 @@
 
 Explain what you will change and ask to confirm the change so we are on the same page.
 
-Commit as you go and **push once the change is verified — no need to ask first**. (Jake lifted the ask-before-push rule 2026-07-11; it had been in place since 2026-07-10.) Always verify the live site after pushing, and say in the reply what went out.
+**Nothing goes to `main` without Jake's word** (Jake, 2026-12-27; replaces the 2026-07-11 "push
+without asking" rule). Pushing or merging to `main` is the deploy. Say what will go out, wait for
+his yes in this session, then deploy. A yes covers that one deploy, not the next one. Commit and
+push your own branch as often as you like: that deploys nothing.
+
+**Never throw away uncommitted changes** (Jake, 2026-12-27). Jake runs several sessions at once, so
+changes you didn't make are probably another session's live work. Never run `git reset --hard`,
+`git checkout -- <file>`, `git restore`, `git clean`, `git stash` or a forced worktree removal over
+them, and never commit them with yours: stage your own files by name, not `git add -A`. If they
+block you, work in your own worktree and mention them in your reply. Jake goes through leftovers
+with a session when he asks for it.
 
 **Always work on a branch** (Jake, 2026-08-17). He runs several Claude sessions at once, so
 every piece of work starts on its own branch off `main`, named for the work
 (`dispatch-overhaul`, `bin-fleet-tidy`). Commit and push that branch freely — a branch push
 deploys nothing, so it is always safe.
 
-**Merging to `main` is the deploy, and that still needs Jake's word.** There is no staging:
+**A branch cannot be checked live.** There is no staging:
 GitHub Pages only ever serves `main`, so a branch cannot be checked live. The live
 verification in step 4 below happens *after* the merge, not before. Two more things that
 follow from parallel sessions: re-read `version.txt` right before bumping (another session
@@ -19,13 +29,17 @@ may have shipped since you started — this is how v585 turned out to be v594 mi
 and keep a branch's changes inside its own feature file where you can, because `index.html`,
 `app.js` and `style.css` are where sessions collide.
 
-**Start every piece of work in sync** (Jake, 2026-08-21). Jake runs cloud sessions (Claude
-Code on the web) alongside local ones. A cloud session always clones fresh from GitHub, so it
-is never stale; the LOCAL clone can sit days behind without showing it. So before writing any
-code locally: `git fetch origin main && git checkout main && git pull`, then branch off that.
-Uncommitted local changes that block the fast-forward are stale WIP — discard them, don't
-stash to save them. Nothing syncs on its own in either direction; GitHub is the only meeting
-point.
+**Start every piece of work in sync, in its own worktree.** Jake runs cloud and local sessions side
+by side. Cloud sessions clone fresh; the local folder can sit days behind, or on another session's
+branch. So locally, unless you are continuing the branch already checked out:
+`git fetch origin && git worktree add .claude/worktrees/NAME -b NAME origin/main`, and work there.
+Don't switch the branch of the main `jeffs-junk` folder while it has changes in it. Nothing syncs on
+its own; GitHub is the only meeting point.
+
+**Leave branches clean.** Once your branch is merged and checked live, remove its worktree
+(`git worktree remove`, never `--force`) and delete the branch here (`git branch -d`, never `-D`) and
+on GitHub. If git refuses, there is unsaved or unmerged work: leave it and tell Jake. Clean up only
+your own branch; older ones get listed for Jake, who decides.
 
 Cloud sessions cannot read Jake's local memory folder — they only get what is checked into
 this repo. So anything BOTH kinds of session must follow belongs in this file, not in a
@@ -71,9 +85,9 @@ needs it, so the first push of every session is blocked until
 
 The dashboard is one static site, three files at repo root:
 
-- `index.html` (~3,025 lines) — HTML structure only. References `style.css` and `app.js`.
-- `style.css` (~3,370 lines) — all CSS. Includes the `.modal-overlay` / `.modal-overlay.open` pattern that all modals rely on.
-- `app.js` (~19,672 lines) — all JavaScript. Big file but flat — grep for function names.
+- `index.html` — HTML structure only. References `style.css` and `app.js`.
+- `style.css` — all CSS. Includes the `.modal-overlay` / `.modal-overlay.open` pattern that all modals rely on.
+- `app.js` — all JavaScript. Big file but flat — grep for function names.
 - `motion.min.js` — vendored motion.dev v12.43.0 animation library (140 KB, exposes `window.Motion`). Never edit; replace wholesale to upgrade.
 - `app-motion.js` — the motion layer (`window.JJMotion`, v541). Stamp and modal animations run off observers with no call sites; app.js calls the rest behind `window.JJMotion &&` guards so stale-HTML users (and reduced-motion users) keep the pre-motion CSS behavior.
 - `qrcode.js` — vendored qrcode-generator 1.4.4 (MIT, 56 KB, exposes `qrcode`). Never edit; replace wholesale to upgrade. Used by `app-review-text.js` (v700) to draw the review-request text as a QR code the office iPhone scans.
@@ -88,11 +102,11 @@ GitHub Pages auto-deploys from `main` branch root. Repo is `soramithril/jeffs-ju
 
 Live site: **https://soramithril.github.io/jeffs-junk/** — GitHub Pages auto-deploys from `main` in ~30s.
 
-Edit files in place — no temp clones, no copying around. Then:
+Edit files in your own worktree (see Working agreement). No temp clones, no copying around. Then:
 
 1. **No local test servers** (Jake, 2026-07-25 — replaces the tiered local-check policy of
    2026-07-11). Don't spin up `python -m http.server` or any local preview before pushing.
-   Push, then verify the LIVE site immediately — it deploys in ~25s and that check is now the
+   Once Jake says yes, deploy, then verify the LIVE site immediately — it deploys in ~25s and that check is now the
    only safety net against a JS syntax error blanking the whole site. Parse every JS file you
    touched before pushing. On Jake's Windows machine `node` is NOT installed (re-checked
    2026-08-23 — `where node` finds nothing); use real V8 through Python instead, which is what
@@ -119,9 +133,9 @@ Edit files in place — no temp clones, no copying around. Then:
 2b. Every other file the site loads has its OWN separate `?v=` cache-buster — 34 of them in `index.html` alone. If you edit a file, bump its `?v=` to this deploy's N. These are SEPARATE from `app.js`'s `?v`. Forget one and browsers keep serving the old cached file: new markup renders against stale CSS/JS, so the page looks broken even though the pushed file is correct. (Whenever `version.txt` changes, also bump `APP_VERSION` in lockstep — otherwise the auto-update banner misfires forever.)
 
    **There are four HTML entry points, and each carries its own numbers for the same files**: `index.html`, `inventory.html` (Darrin's back-shop kiosk), `jeff.html` and `office-tv.html`. Bumping one does nothing for the others. This is not hypothetical — `inventory.html` asked for `app-jwg-scheduler.js?v=562` from 2026-08-17 while `index.html` moved on to 609, so the kiosk served a stale scheduler for eleven days. The pre-push tripwire now checks all four (it only read `index.html` before), so it will stop you — but check the page you actually changed.
-3. `git add`, `git commit -m "..."`, `git push origin main` — no push order needed
-   (Jake lifted the ask-first rule 2026-07-11). GitHub Pages deploys in ~30s.
-4. After every push, verify live (always — it's nearly free):
+3. Commit your own files and push your branch. **Get Jake's yes**, then merge to `main` and push it.
+   GitHub Pages deploys in ~30s.
+4. After every deploy, verify live (always — it's nearly free):
    - `curl -s https://soramithril.github.io/jeffs-junk/index.html | grep -ao 'app.js?v=[0-9]*'` — should show the new version (use `-a` because index.html trips ripgrep's binary heuristic). Poll a few times; the deploy takes ~25s.
    - Load the live site in a browser: confirm `APP_VERSION` matches and the console has no errors.
 
