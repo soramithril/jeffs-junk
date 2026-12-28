@@ -198,7 +198,7 @@ const SCREENS = {
   approve: { label: 'To approve', draw: drawApprove },
   callouts: { label: 'Snow runs', draw: drawCallouts },
   setup: { label: 'Setup', draw: drawSetup },
-  vehicles: { label: 'Who drives what', icon: 'wheel', draw: drawVehicles, setup: 'Give someone a set vehicle, or a usual one for each kind of work.' },
+  vehicles: { label: 'Who drives what', icon: 'wheel', draw: drawVehicles, setup: 'Who is in the office, who has a set vehicle, and who picks their own.' },
   phones: { label: 'Phones', icon: 'phone', draw: drawPhones, setup: 'The shop code, and every phone and tablet in use.' },
   trucks: { label: 'Vehicle list', icon: 'truck', draw: drawTrucks, setup: 'Choose which vehicles the crew can pick when they clock in.' },
 };
@@ -378,17 +378,23 @@ async function drawTrucks() {
   const trucks = await rpc('tc_admin_trucks');
   return () => {
     head('Vehicle list', 'Turn one off and the crew can’t pick it at clock-in.');
-    $('view').innerHTML = `<section class="tc-card">${trucks.length ? `<div class="tc-rows">${trucks.map((t) => `<div class="tc-row${t.hidden ? ' dim' : ''}"><span class="tc-face">${ICON.truck}</span>
+    $('view').innerHTML = truckKinds(trucks).map(([title, l]) => `<section class="tc-card"><h2>${title} ${count(l.length)}</h2><div class="tc-rows">${l.map((t) => `<div class="tc-row${t.hidden ? ' dim' : ''}"><span class="tc-face">${ICON.truck}</span>
       <span class="tc-grow"><b>${esc(t.name)}</b><span class="tc-muted">${[t.last_out ? `Left ${esc(fmtWhen(t.last_out))}` : '', t.last_back ? `Back ${esc(fmtWhen(t.last_back))}` : ''].filter(Boolean).join(' · ') || 'No trips yet'}</span></span>
-      <button class="tc-sw${t.hidden ? '' : ' on'}" type="button" role="switch" aria-checked="${!t.hidden}" aria-label="Crew can pick ${esc(t.name)}" data-hide="${esc(t.id)}" data-to="${t.hidden ? '0' : '1'}"><i></i></button></div>`).join('')}</div>` : empty('No vehicles yet.')}</section>
+      <button class="tc-sw${t.hidden ? '' : ' on'}" type="button" role="switch" aria-checked="${!t.hidden}" aria-label="Crew can pick ${esc(t.name)}" data-hide="${esc(t.id)}" data-to="${t.hidden ? '0' : '1'}"><i></i></button></div>`).join('')}</div></section>`).join('') + (trucks.length ? '' : `<section class="tc-card">${empty('No vehicles yet.')}</section>`) + `
       <p class="tc-foot">The list and the times come from Geotab every 5 minutes.</p>`;
     $('view').querySelectorAll('[data-hide]').forEach((b) => b.addEventListener('click', () =>
       act(b, () => rpc('tc_admin_truck_set', { p_id: b.dataset.hide, p_hidden: b.dataset.to === '1' }), () => show('trucks'), b.dataset.to === '1' ? 'Hidden from the crew' : 'The crew can pick it')));
   };
 }
 
-// ---------- Who drives what (015) ----------
-const vehKind = (c) => c.locked ? 'locked' : c.plow || c.salt || c.day ? 'usual' : 'own';
+// Vehicles by kind, from the Geotab name. The crew app uses the same three groups.
+const TRUCK_KINDS = [['Hinos', /hino/i], ['Trucks and vans', /^(?!.*(hino|tractor|loader|skid|kubota))/i], ['Tractors, loader and Kubotas', /^(?!.*hino).*(tractor|loader|skid|kubota)/i]];
+const kindRank = (t) => /tractor/i.test(t.name) ? 0 : /kubota/i.test(t.name) ? 2 : 1;
+const truckKinds = (l) => TRUCK_KINDS.map(([title, re]) => [title, l.filter((t) => re.test(t.name)).sort((a, b) => kindRank(a) - kindRank(b))]).filter(([, x]) => x.length);
+const truckOpts = (l, cur) => truckKinds(l).map(([title, x]) => `<optgroup label="${title}">${x.map((t) => `<option value="${esc(t.id)}"${t.id === cur ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</optgroup>`).join('');
+
+// ---------- Who drives what (015, office 017) ----------
+const vehKind = (c) => c.office ? 'office' : c.locked ? 'locked' : c.plow || c.salt || c.day ? 'usual' : 'own';
 const WORK = [['plow', 'Plowing', 'When plowing'], ['salt', 'Salting', 'When only salting'], ['day', 'Daytime', 'Daytime work (bins, junk)']];
 async function drawVehicles() {
   const data = await rpc('tc_admin_vehicles');
@@ -401,25 +407,28 @@ function putVehicles(data) {
     locked: () => `<span>${esc(name(c.locked))}</span>`,
     usual: () => WORK.filter(([k]) => c[k]).map(([k, w]) => `<span><i>${w}</i>${esc(name(c[k]))}</span>`).join(''),
     own: () => '',
+    office: () => `<span>${c.office === 'always' ? 'Always' : 'Usually, picks a vehicle when driving'}</span>`,
   })[vehKind(c)]();
   const group = (k, title, text) => {
     const l = data.crew.filter((c) => vehKind(c) === k);
     return l.length ? `<section class="tc-card"><h2>${title} ${count(l.length)}</h2><p class="tc-muted">${text}</p><div class="tc-tiles">${l.map((c) =>
       `<button type="button" class="tc-tile" data-crew="${esc(c.id)}">${face(c.name)}<span class="tc-grow"><b>${esc(c.name)}</b>${words(c)}</span><span class="tc-chev">${ICON.go}</span></button>`).join('')}</div></section>` : '';
   };
-  $('view').innerHTML = group('locked', 'Always the same vehicle', 'Nothing to pick. They go straight into it.')
+  $('view').innerHTML = group('office', 'Office', 'Always: one tap, never asked about a vehicle. Usually: Office is already picked, and they can pick a vehicle instead.')
+    + group('locked', 'Always the same vehicle', 'Nothing to pick. They go straight into it.')
     + group('usual', 'Depends on the work', 'The right one is already picked. They can still change it.')
     + group('own', 'Picks their own', 'Tap someone to give them a vehicle.')
-    + '<p class="tc-foot">During a snow run that’s their plowing vehicle, and during a salt run their salting one. With neither on, 5 am to 5 pm is daytime work, and at night they pick. Someone missing? Add them under Team first.</p>';
+    + '<p class="tc-foot">During a snow run that’s their plowing vehicle, and during a salt run their salting one. With neither on, 5 am to 5 pm is daytime work, and at night they pick. Office is only picked ahead in the daytime. Someone missing? Add them under Team first.</p>';
   $('view').querySelectorAll('[data-crew]').forEach((b) => b.addEventListener('click', () => openVehicle(data, data.crew.find((c) => c.id === b.dataset.crew))));
 }
 function openVehicle(data, c) {
   const k = vehKind(c);
-  const opts = (cur, none) => `<option value="">${none}</option>` + data.trucks.map((t) => `<option value="${esc(t.id)}"${t.id === cur ? ' selected' : ''}>${esc(t.name)}</option>`).join('')
+  const opts = (cur, none) => `<option value="">${none}</option>` + truckOpts(data.trucks, cur)
     + (cur && !data.trucks.some((t) => t.id === cur) ? '<option value="" selected>Hidden or gone, pick another</option>' : '');
   const pick = (v, title, text, more) => `<div class="tc-opt"><label><input type="radio" name="vk" value="${v}"${k === v ? ' checked' : ''}><span><b>${title}</b><span class="tc-muted">${text}</span></span></label>${more ? `<div class="tc-more" data-for="${v}">${more}</div>` : ''}</div>`;
   const el = openSheet(c.name, `<form class="tc-form">
     ${pick('own', 'Picks their own', 'They choose from the list at clock-in.')}
+    ${pick('office', 'Office', 'Not in a vehicle. No warnings for being off the crew schedule.', `<label>How often<select name="office"><option value="always">Always: never asked about a vehicle</option><option value="usual"${c.office === 'usual' ? ' selected' : ''}>Usually: can pick a vehicle instead</option></select></label>`)}
     ${pick('locked', 'Always the same vehicle', 'Nothing to pick. They go straight into it.', `<label>Vehicle<select name="locked">${opts(c.locked, 'Pick a vehicle')}</select></label>`)}
     ${pick('usual', 'Depends on the work', 'The right one is already picked. They can still change it.', WORK.map(([w, , l]) => `<label>${l}<select name="${w}">${opts(c[w], 'They pick')}</select></label>`).join(''))}
     <div class="tc-acts"><button class="tc-b go big" type="submit">Save</button></div></form>`);
@@ -433,7 +442,7 @@ function openVehicle(data, c) {
   f.addEventListener('submit', (e) => {
     e.preventDefault();
     const kind = el2.vk.value, v = (n, on) => kind === on && el2[n].value || null;
-    const a = { p_crew: c.id, p_locked: v('locked', 'locked'), p_plow: v('plow', 'usual'), p_salt: v('salt', 'usual'), p_day: v('day', 'usual') };
+    const a = { p_crew: c.id, p_locked: v('locked', 'locked'), p_plow: v('plow', 'usual'), p_salt: v('salt', 'usual'), p_day: v('day', 'usual'), p_office: v('office', 'office') };
     if (kind === 'locked') el2.locked.setCustomValidity(a.p_locked ? '' : 'Pick the vehicle.');
     if (kind === 'usual') el2.plow.setCustomValidity(a.p_plow || a.p_salt || a.p_day ? '' : 'Pick at least one vehicle.');
     if (!f.reportValidity()) return;
@@ -650,7 +659,7 @@ async function openDay(crew, date) {
       <h3 id="tc-dfTitle"></h3>
       <label id="tc-dfKindL">Which one<select id="tc-dfKind">${['clock_in', 'clock_out', 'break_start', 'break_end'].map((k) => `<option value="${k}">${KIND[k]}</option>`).join('')}</select></label>
       <label id="tc-dfAtL">Time<input type="datetime-local" id="tc-dfAt"></label>
-      <label id="tc-dfTruckL">Vehicle<select id="tc-dfTruck"><option value="">No vehicle</option>${d.trucks.map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}</select></label>
+      <label id="tc-dfTruckL">Vehicle<select id="tc-dfTruck"><option value="">No vehicle</option>${truckOpts(d.trucks)}</select></label>
       <label>Why? (kept in the history)<textarea id="tc-dfNote" required></textarea></label>
       <div class="tc-acts"><button class="tc-b go" type="submit" id="tc-dfSave">Save</button><button class="tc-b" type="button" id="tc-dfCancel">Cancel</button></div>
     </form>`);
