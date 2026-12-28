@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '856';
+var APP_VERSION = '857';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -11263,11 +11263,10 @@ window._jobPhotoDrop = _jobPhotoDrop;
 // ── Unassigned bin alert banner ──
 // Triggers on Bin Rental jobs whose scheduled dropoff was at least 1 day ago
 // and still have no bin (binBid empty). Dismiss is in-memory: reload restores.
-var _binBannerDismissed = false;
 var _binAlertLoading = false;
 var _binAlertLastFetch = 0;
 var _BIN_ALERT_COOLDOWN_MS = 30000;
-var _binAlertCollapsed = false;  // after the 5s attention pulse, the bar shrinks to a chip
+var _binAlertCollapsed = false;  // after the 5s attention pulse, the red box in the header carries it
 var _binAlertTimer = null;
 
 // Fetches matching jobs from Supabase and merges into jobs[]. Dashboard's
@@ -11340,36 +11339,19 @@ function _jjNoConfirmClient(cid){
   return !!(cl && cl.noConfirmationNeeded);
 }
 
-function _removeBinChip(){
-  var c = document.getElementById('bin-alert-chip'); if(c) c.remove();
-  var sw = document.getElementById('global-search-wrap'); if(sw) sw.style.marginLeft = 'auto';
-}
-
-function _renderBinChip(list){
-  var searchWrap = document.getElementById('global-search-wrap');
-  var header = searchWrap && searchWrap.parentElement;
-  if(!header || !searchWrap){ return; }
-  var chip = document.getElementById('bin-alert-chip');
-  if(!chip){
-    chip = document.createElement('button');
-    chip.id = 'bin-alert-chip';
-    chip.type = 'button';
-    chip.onclick = _openUnassignedBinList;
-    header.insertBefore(chip, searchWrap);
-    searchWrap.style.marginLeft = '10px';
-  }
-  var n = list.length;
-  chip.innerHTML = '<span class="bin-chip-dot">⚠</span> ' + n + ' to assign';
-  chip.title = n + ' bin rental' + (n>1?'s':'') + ' need a bin assigned — click to view';
+// The red "Bins to assign" box, first in the header's row of numbers (Jake, 2026-12-28).
+// Gone when nothing is waiting, so red there always means something to do.
+function _renderAssignBox(n){
+  document.getElementById('jb-assign').textContent = n;
+  document.getElementById('jb-assign-seg').style.display = n ? '' : 'none';
 }
 
 function _renderUnassignedBinBanner(){
   var existing = document.getElementById('bin-alert-banner');
-  if(_binBannerDismissed){ if(existing) existing.remove(); _removeBinChip(); return; }
   var list = _getUnassignedBinJobs();
-  if(!list.length){ if(existing) existing.remove(); _removeBinChip(); return; }
-  // After the 5s pulse, the bar lives on as a small chip next to the search bar.
-  if(_binAlertCollapsed){ if(existing) existing.remove(); _renderBinChip(list); return; }
+  _renderAssignBox(list.length);
+  // The bar pulses for 5s, then the red box in the header carries it.
+  if(!list.length || _binAlertCollapsed){ if(existing) existing.remove(); return; }
   var main = document.querySelector('.main');
   if(!main) return;
   if(!existing){
@@ -11399,7 +11381,7 @@ function _renderUnassignedBinBanner(){
       + '<button class="bin-alert-close" onclick="_dismissBinBanner()" aria-label="Dismiss">&times;</button>';
   }
   existing.innerHTML = html;
-  // Eye-catching at the top for ~5s, then shrink into the chip by the search bar.
+  // Eye-catching at the top for ~5s, then only the red box in the header.
   if(!_binAlertTimer){
     _binAlertTimer = setTimeout(function(){
       _binAlertCollapsed = true;
@@ -11410,7 +11392,7 @@ function _renderUnassignedBinBanner(){
 }
 
 function _dismissBinBanner(){
-  // Closing the bar collapses it to the chip (it does not hide the alert entirely).
+  // Closing the bar leaves the red box in the header (it does not hide the alert entirely).
   if(_binAlertTimer){ clearTimeout(_binAlertTimer); _binAlertTimer = null; }
   _binAlertCollapsed = true;
   var b = document.getElementById('bin-alert-banner');

@@ -197,6 +197,12 @@ body:has(#view-dashboard.dk.active) .msg-fab{background:#101814!important}
 #view-dashboard.dk .djj-seg:hover{background:none!important;box-shadow:none!important;border-radius:0!important;color:#d8efe0!important}
 #view-dashboard.dk .djj-seg .djj-seg-badge,
 #view-dashboard.dk .djj-seg.is-active .djj-seg-badge{background:none!important;color:#fff!important;border:0!important;padding:0!important;min-width:0!important;height:auto!important}
+/* Bins to assign: the one solid red box in the row (Jake, 2026-12-28). The six numbers reach
+   further across the picture than five, so the dark side reaches further with them. */
+#view-dashboard.dk #jb-assign-seg,
+#view-dashboard.dk #jb-assign-seg:hover{background:#dc2626!important;border:0!important;border-radius:16px!important;padding:12px 20px 12px 18px!important;margin:-12px 24px -12px -4px;min-width:0;color:#fff!important;font-weight:700!important;box-shadow:0 8px 24px rgba(220,38,38,.5)!important}
+#view-dashboard.dk #jb-assign-seg[style*="none"]{display:none!important}
+#view-dashboard.dk #dk-hero:has(#jb-assign-seg:not([style*="none"])) .town-shade{background:linear-gradient(180deg,rgba(6,24,14,.42) 0,rgba(6,24,14,0) 34%),linear-gradient(98deg,rgba(6,24,14,.82) 0,rgba(6,24,14,.66) 54%,rgba(6,24,14,.5) 64%,rgba(6,24,14,0) 82%)}
 #view-dashboard.dk .dday-track::before,
 #view-dashboard.dk .dday-track::after{display:none!important}
 #view-dashboard.dk .dday-track{border:0!important;box-shadow:none!important}

@@ -33,7 +33,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Jeff's Junk">
 <meta name="theme-color" content="#16a34a">
-<link rel="stylesheet" href="style.css?v=833">
+<link rel="stylesheet" href="style.css?v=857">
 <link rel="stylesheet" href="mobile.css?v=638">
 <link rel="stylesheet" href="login-art.css?v=724">
 <link rel="stylesheet" href="app-jwg-scheduler.css?v=765">
@@ -42,7 +42,7 @@
 <link rel="stylesheet" href="app-winter-routes.css?v=847">
 <link rel="stylesheet" href="app-snow.css?v=829">
 <link rel="stylesheet" href="app-layout.css?v=855">
-<link rel="stylesheet" href="app-desk-look.css?v=856">
+<link rel="stylesheet" href="app-desk-look.css?v=857">
 <link rel="stylesheet" href="app-maybe.css?v=850">
 <link rel="stylesheet" href="app-closed-days.css?v=817">
 <link rel="stylesheet" href="app-marketing.css?v=830">
@@ -357,6 +357,10 @@
 
   <!-- STICKY JUMP-TO BAR (segmented control) -->
   <div class="djj-jumpbar" role="tablist" aria-label="Jump to dashboard section">
+    <!-- Bins dropped off with no bin number: opens the list. Hidden while there are none (_renderAssignBox in app.js). -->
+    <button type="button" class="djj-seg" id="jb-assign-seg" style="display:none" title="Dropped off, no bin number yet. Click to see them." onclick="_openUnassignedBinList()">
+      Bins to assign <span class="djj-seg-badge" id="jb-assign">0</span>
+    </button>
     <button type="button" class="djj-seg is-active" data-target="card-today-jobs" onclick="jumpTo('card-today-jobs',this)">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
       Today's jobs <span class="djj-seg-badge" id="jb-today">0</span>
@@ -3300,7 +3304,7 @@
 <script src="jwg-stamp.js?v=466"></script>
 <script src="app-fun.js?v=706"></script>
 <script src="app-icons-3d.js?v=788"></script>
-<script src="app.js?v=856"></script>
+<script src="app.js?v=857"></script>
 <script src="app-maybe.js?v=849"></script>
 <script src="app-closed-days.js?v=817"></script>
 <script src="app-marketing.js?v=830"></script>
