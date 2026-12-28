@@ -2328,9 +2328,11 @@ body.startup-loading .gs-hint::after{content:'Loading clients…';font-size:13px
   border-bottom: 1px solid var(--border);
 }
 .bin-alert-row:last-child { border-bottom: none; }
-.bin-alert-row-info { flex: 1; min-width: 0; }
-.bin-alert-row-id { font-weight: 700; font-size: 14px; color: var(--text); }
-.bin-alert-row-meta { font-size: 12px; color: var(--muted); margin-top: 2px; word-break: break-word; }
+.bin-alert-row-info { all: unset; flex: 1; min-width: 0; cursor: pointer; }
+.bin-alert-row-info:hover .bin-alert-row-id { text-decoration: underline; }
+.bin-alert-row-info:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
+.bin-alert-row-id { display: block; font-weight: 700; font-size: 14px; color: var(--text); }
+.bin-alert-row-meta { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; word-break: break-word; }
 
 /* ═══════════════════ VEHICLE PAGE — Option H "Action Center" ═══════════════════ */
 /* Action Inbox */

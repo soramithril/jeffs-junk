@@ -283,6 +283,7 @@ function closeBrief(instant){
   setTimeout(function(){
     card.style.animation = '';
     closeM('morning-brief-modal');
+    maybeShowForgotten();                   // the big reminder follows it (app-forgotten.js)
   }, 420);
 }
 

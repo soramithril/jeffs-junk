@@ -51,6 +51,7 @@
 <link rel="stylesheet" href="icons.css?v=373">
 <link rel="stylesheet" href="jwg-stamp.css?v=466">
 <link rel="stylesheet" href="app-brief.css?v=833">
+<link rel="stylesheet" href="app-forgotten.css?v=857">
 <link rel="stylesheet" href="app-messages.css?v=836">
 <link rel="stylesheet" href="app-bins-eod.css?v=833">
 <link rel="stylesheet" href="app-material.css?v=838">
@@ -2719,6 +2720,14 @@
      lists included. The three content bands sit above them on z-index 2.
      jjApplyVibe paints those layers and cascades the [data-anim] entrance on
      OPEN, by which point the job count and loose-end count are both in. -->
+<!-- The big reminder (app-forgotten.js) -->
+<div class="modal-overlay" id="forgotten-modal" onclick="if(event.target===this)closeM('forgotten-modal')">
+  <div class="modal">
+    <div class="fg-top"><b>Don't forget these</b><span>They've been sitting for a while.</span></div>
+    <div id="fg-list"></div>
+    <div class="fg-foot"><span>Comes back every morning until it's sorted.</span><button type="button" onclick="closeM('forgotten-modal')">Remind me tomorrow</button></div>
+  </div>
+</div>
 <div class="modal-overlay" id="morning-brief-modal" onclick="if(event.target===this)closeBrief()">
   <div class="modal" id="mb-card">
     <div class="jj-hero-base"></div>
@@ -3340,7 +3349,8 @@
 <script src="app-crew-sheet.js?v=834"></script>
 <script src="app-quote-followup.js?v=852"></script>
 <script src="app-quote-popup.js?v=801"></script>
-<script src="app-brief.js?v=833"></script>
+<script src="app-brief.js?v=857"></script>
+<script src="app-forgotten.js?v=857"></script>
 <script src="app-bins-eod.js?v=833"></script>
 <script src="app-material.js?v=838"></script>
 <script src="qrcode.js?v=700"></script>

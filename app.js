@@ -5139,7 +5139,8 @@ async function renderDash(bg){
   // Morning brief last, on the arrival render only: by here the job count and
   // the loose-end count are both in, so the greeting animates on finished text
   // instead of on a placeholder (the bug that made it look static).
-  if(!bg && !window.JJPhoneMode) maybeShowMorningBrief();
+  // Then the big reminder, once the brief has been read (app-forgotten.js).
+  if(!bg && !window.JJPhoneMode) maybeShowMorningBrief().then(maybeShowForgotten);
 }
 
 // ─── POSSIBLE JOBS (undated Landscaping backlog) ───────────────────────────
@@ -11281,14 +11282,12 @@ async function _loadUnassignedBinAlertJobs(force){
     var t = new Date(); t.setHours(0,0,0,0);
     var cutoff = new Date(t); cutoff.setDate(cutoff.getDate() - 1);
     var cutoffStr = cutoff.toISOString().split('T')[0];
-    var floor = new Date(t); floor.setDate(floor.getDate() - 30);
-    var floorStr = floor.toISOString().split('T')[0];
+    // No limit on how far back (it used to forget them after 30 days, Jake 2026-12-28).
     var r = await db.from('jobs').select(JOB_LIST_COLS)
       .eq('service','Bin Rental')
       .neq('status','Cancelled')
       .neq('bin_instatus','pickedup')
-      .lte('bin_dropoff', cutoffStr)
-      .gte('bin_dropoff', floorStr);
+      .lte('bin_dropoff', cutoffStr);
     if(!r.error && r.data){
       r.data.forEach(function(row){
         if(row.bin_bid) return; // skip jobs that already have a bin
@@ -11314,15 +11313,14 @@ function _getUnassignedBinJobs(){
   var t = new Date(); t.setHours(0,0,0,0);
   var cutoff = new Date(t); cutoff.setDate(cutoff.getDate() - 1);
   var cutoffStr = cutoff.toISOString().split('T')[0];
-  var floor = new Date(t); floor.setDate(floor.getDate() - 30);
-  var floorStr = floor.toISOString().split('T')[0];
   return jobs.filter(function(j){
     if(j.service !== 'Bin Rental') return false;
     if(j.binBid) return false;
+    if(j.binInstatus === 'pickedup') return false;   // back already; same as the fetch above
     if(j.binLiveLoad) return false;   // never gets a bin — see the note in the fetch above
     if(!j.binDropoff) return false;
     if(j.status === 'Cancelled') return false;
-    return j.binDropoff <= cutoffStr && j.binDropoff >= floorStr;
+    return j.binDropoff <= cutoffStr;
   }).sort(function(a,b){
     return (a.binDropoff||'').localeCompare(b.binDropoff||'');
   });
@@ -11418,11 +11416,11 @@ function _openUnassignedBinList(){
     var addr = (j.address || '') + (j.city ? ', ' + j.city : '');
     var displayName = (j.names && j.names.length) ? j.names.join(' & ') : (j.name || '(no name)');
     return '<div class="bin-alert-row">'
-      + '<div class="bin-alert-row-info">'
-      + '<div class="bin-alert-row-id">'+escHtml(displayName)+(j.binSize?' &middot; '+j.binSize:'')+'</div>'
-      + '<div class="bin-alert-row-meta">'+(addr || '—')+(j.binDropoff?' &middot; dropped '+fd(j.binDropoff):'')+'</div>'
-      + '</div>'
-      + '<button class="btn btn-primary btn-sm" onclick="closeM(\'bin-alert-list-modal\');openAssignBinPicker(\''+j.id+'\')">Assign</button>'
+      + '<button type="button" class="bin-alert-row-info" title="Open this job" onclick="openJobFromList(\''+j.id+'\',\'bin-alert-list-modal\',_backToUnassigned,\'Bins to assign\')">'
+      + '<span class="bin-alert-row-id">'+escHtml(displayName)+(j.binSize?' &middot; '+j.binSize:'')+'</span>'
+      + '<span class="bin-alert-row-meta">'+(escHtml(addr) || '—')+(j.binDropoff?' &middot; dropped '+fd(j.binDropoff):'')+' &middot; <u>open job</u></span>'
+      + '</button>'
+      + '<button class="btn btn-primary btn-sm" onclick="assignBinFromList(\''+j.id+'\',\'bin-alert-list-modal\',_backToUnassigned,\'Bins to assign\')">Assign</button>'
       + '</div>';
   }).join('');
   modal.innerHTML = '<div class="modal modal-md" style="--modal-w:min(96vw,560px)">'
@@ -11434,6 +11432,50 @@ function _openUnassignedBinList(){
     + '</div>';
   modal.classList.add('open');
 }
+
+function _backToUnassigned(){ if(_getUnassignedBinJobs().length) _openUnassignedBinList(); }
+
+// ── A job opened from a list goes back to that list when it is closed (Jake, 2026-12-28) ──
+// Used by "Bins to assign" and the big reminder (app-forgotten.js). Watches the job window
+// and the bin picker rather than their buttons, so the ✕, Escape and Back all count.
+var _jobListBack = null;   // {id, reopen, label} while a job opened from a list is being looked at
+
+async function openJobFromList(id, listId, reopen, label){
+  if(!_afterStartup(openJobFromList, arguments)) return;   // openDetail reads clients / price lists
+  _jobListBack = {id:id, reopen:reopen, label:label};
+  await openDetail(id);
+  if(!document.getElementById('detail-modal').classList.contains('open')){ _jobListBack = null; return; }
+  closeM(listId);
+}
+function assignBinFromList(id, listId, reopen, label){
+  _jobListBack = {id:id, reopen:reopen, label:label};
+  closeM(listId);
+  openAssignBinPicker(id);
+}
+function _jobListBackWatch(){
+  ['detail-modal','assign-bin-modal'].forEach(function(mid){
+    var el = document.getElementById(mid), was = false;
+    new MutationObserver(function(){
+      var now = el.classList.contains('open'), closed = was && !now;
+      was = now;
+      if(!closed || !_jobListBack) return;
+      var back = _jobListBack;
+      // A bin was just picked: its job opens next, and closing that is what goes back.
+      var j = jobs.find(function(x){ return x.id === back.id; });
+      if(mid === 'assign-bin-modal' && j && j.binBid) return;
+      // A moment's wait, because a button on the job can close it to open something else.
+      setTimeout(function(){
+        if(_jobListBack !== back) return;
+        var open = document.querySelector('.modal-overlay.open');
+        if(open && (open.id === 'assign-bin-modal' || open.id === 'detail-modal')) return;
+        _jobListBack = null;
+        if(!open) back.reopen();
+      }, 250);
+    }).observe(el, {attributes:true, attributeFilter:['class']});
+  });
+}
+if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', _jobListBackWatch);
+else _jobListBackWatch();
 
 window._dismissBinBanner = _dismissBinBanner;
 window._openUnassignedBinList = _openUnassignedBinList;
@@ -12038,6 +12080,7 @@ async function openEdit(id){
   var j=dbToJob(fr.data);
   var jIdx=-1;jobs.forEach(function(jj,i){if(jj.id===id)jIdx=i;});
   if(jIdx>=0)jobs[jIdx]=j;else jobs.push(j); // keep the cache in step (saveJob preserves createdBy/crew from it)
+  _jobListBack=null;   // editing now, so closing the job is not "back to the list"
   editId=id;_editLoadedAt=fr.data.updated_at;closeM('detail-modal');renderClientSelectOptions();
   // Reset leftover client-picker state from a previous form session — a stale
   // _selectedClientObj could inject another client's address via the picker.
@@ -13047,7 +13090,7 @@ async function postponeJob(id){
   // Old dates stay visible in the job's Edit History (log_job_changes trigger).
   // Clear the schedule in the database FIRST — a failure here used to leave the job still
   // scheduled while the screen claimed it was postponed.
-  var r = await db.from('jobs').update({status:'Postponed', date:null, time:null, junk_date:null, junk_time:null, fb_date:null, fb_time:null, bin_dropoff:null, bin_pickup:null}).eq('job_id',id);
+  var r = await db.from('jobs').update({status:'Postponed', date:null, time:null, junk_date:null, junk_time:null, fb_date:null, fb_time:null, bin_dropoff:null, bin_pickup:null, follow_up_date:null}).eq('job_id',id);
   if(r.error){ toast('⚠ Could not postpone: '+r.error.message+' — the job is unchanged','error'); return; }
   j.status='Postponed';
   j.date='';j.time='';j.junkDate='';j.junkTime='';j.fbDate='';j.fbTime='';j.binDropoff='';j.binPickup='';
@@ -13171,7 +13214,10 @@ async function openDetail(id, returnCid){
   var _backCid=returnCid||j.clientId||'';
   var _bc=_backCid?clients.find(function(c){return c.cid===_backCid;}):null;
   var _jobBit='<span class="det-crumb-job">Job '+escHtml(j.id)+' · '+escHtml(j.service||'Job')+'</span>';
-  if(returnCid){
+  if(_jobListBack && _jobListBack.id!==id) _jobListBack=null;   // some other job: that trip is over
+  if(_jobListBack){
+    _crumbEl.innerHTML='<button type="button" class="det-back-big" onclick="closeM(\'detail-modal\')">← Back to '+escHtml(_jobListBack.label)+'</button>'+_jobBit;
+  } else if(returnCid){
     // Opened from the client's own page: a big, plain way back to that client's other jobs.
     // The small pill below was missed, and the ✕ drops you on the Clients list (Jake, 2026-10-06).
     _crumbEl.innerHTML='<button type="button" class="det-back-big" onclick="closeM(\'detail-modal\');openClientDetail(\''+_backCid+'\')">'
