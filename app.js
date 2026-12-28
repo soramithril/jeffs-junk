@@ -11415,11 +11415,13 @@ function _openUnassignedBinList(){
   var rows = list.map(function(j){
     var addr = (j.address || '') + (j.city ? ', ' + j.city : '');
     var displayName = (j.names && j.names.length) ? j.names.join(' & ') : (j.name || '(no name)');
+    var openIt = 'onclick="openJobFromList(\''+j.id+'\',\'bin-alert-list-modal\',_backToUnassigned,\'Bins to assign\')"';
     return '<div class="bin-alert-row">'
-      + '<button type="button" class="bin-alert-row-info" title="Open this job" onclick="openJobFromList(\''+j.id+'\',\'bin-alert-list-modal\',_backToUnassigned,\'Bins to assign\')">'
+      + '<button type="button" class="bin-alert-row-info" title="Open this job" '+openIt+'>'
       + '<span class="bin-alert-row-id">'+escHtml(displayName)+(j.binSize?' &middot; '+j.binSize:'')+'</span>'
-      + '<span class="bin-alert-row-meta">'+(escHtml(addr) || '—')+(j.binDropoff?' &middot; dropped '+fd(j.binDropoff):'')+' &middot; <u>open job</u></span>'
+      + '<span class="bin-alert-row-meta">'+(escHtml(addr) || '—')+(j.binDropoff?' &middot; dropped '+fd(j.binDropoff):'')+'</span>'
       + '</button>'
+      + '<button type="button" class="btn btn-ghost btn-sm" '+openIt+'>Open job</button>'
       + '<button class="btn btn-primary btn-sm" onclick="assignBinFromList(\''+j.id+'\',\'bin-alert-list-modal\',_backToUnassigned,\'Bins to assign\')">Assign</button>'
       + '</div>';
   }).join('');
