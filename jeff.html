@@ -359,8 +359,8 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
 <script src="phone-sounds.js?v=828"></script>
 <!-- The dashboard's own Prospects code: the Prospects tab shows its Today list and logs
      through it, so the phone and the dashboard can never rank or log differently. -->
-<script src="app-permit-leads.js?v=852"></script>
-<script src="app-prospects.js?v=852"></script>
+<script src="app-permit-leads.js?v=858"></script>
+<script src="app-prospects.js?v=858"></script>
 <script src="phone-jobs.js?v=849"></script>
 <script>
 (function(){
@@ -1127,7 +1127,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     });
   }
   // ── Prospects (Jake, 2026-12-17): two places. Visit = businesses, door to door, by town.
-  //    Call = permits with a number, new ones first. Made to be obvious at a glance.
+  //    Call = permits that name a company, new ones first. Made to be obvious at a glance.
   // The towns picked for the day, kept on this phone until the day is over.
   function savedTowns(){
     try{ var v = JSON.parse(localStorage.getItem('jjProsTowns')||'null'); return v && v.day===todayISO() ? v.towns : []; }catch(e){ return []; }
@@ -1158,13 +1158,15 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
       showToast('✓ Closest towns first');
     }, function(e){ showToast('⚠ Couldn\'t get your location: '+e.message); }, { enableHighAccuracy:false, timeout:10000, maximumAge:300000 });
   }
-  // A permit's number, if it has one.
+  // A business's number, if it has one. Permits never carry one.
   function telOf(r){ return String(r.phone||'').replace(/[^0-9+]/g,''); }
   function isNewPermit(r){ return r.src==='l' && r.seen && (Date.now() - Date.parse(r.seen)) < 7*86400000; }
-  // Call: permits with a number. Call-backs due, then new (newest first), then hot, then the rest.
+  // Someone to call: the permit names a company, or we said we would call back.
+  function named(r){ return !!r.company || r.due; }
+  // Call: call-backs due, then new (newest first), then the rest.
   function callList(){
-    var key = function(r){ return r.due ? 0 : isNewPermit(r) ? 1 : r.past ? 2 : r.hot ? 3 : 4; };
-    return state.pall.permits.filter(function(r){ return telOf(r).length>=7; }).sort(function(a,b){
+    var key = function(r){ return r.due ? 0 : isNewPermit(r) ? 1 : 2; };
+    return state.pall.permits.filter(named).sort(function(a,b){
       return key(a)-key(b) || String(b.seen||'').localeCompare(String(a.seen||'')) || String(b.issued||'').localeCompare(String(a.issued||''));
     });
   }
@@ -1175,11 +1177,11 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
       return (b.due?1:0)-(a.due?1:0) || (a.last?1:0)-(b.last?1:0) || a.rank-b.rank || String(a.name).localeCompare(String(b.name));
     });
   }
-  function hangerList(town){ return state.pall.permits.filter(function(r){ return r.town===town && telOf(r).length<7; }); }
+  function hangerList(town){ return state.pall.permits.filter(function(r){ return r.town===town && !named(r); }); }
   function townCards(){
     var by = {};
     state.pall.biz.forEach(function(r){ var t = by[r.town] = by[r.town] || { town:r.town, n:0, mins:r.mins }; t.n++; });
-    state.pall.permits.forEach(function(r){ if(telOf(r).length<7){ var t = by[r.town] = by[r.town] || { town:r.town, n:0, mins:r.mins }; t.n++; } });
+    state.pall.permits.forEach(function(r){ if(!named(r)){ var t = by[r.town] = by[r.town] || { town:r.town, n:0, mins:r.mins }; t.n++; } });
     var list = Object.keys(by).map(function(k){ var t=by[k]; t.km = kmTo(TOWN_LL[t.town]); return t; });
     return list.sort(function(a,b){
       if(state.pnear) return (a.km===null?9999:a.km)-(b.km===null?9999:b.km);
@@ -1187,34 +1189,29 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     });
   }
 
-  // A permit's call card (Jake, 2026-12-21): who to call and their number up top, then why
-  // they need a bin, the work / value / distance, where and when, and what to say.
+  // A permit's card: only what the town printed on it (Jake, 2026-12-28: no guessing). The
+  // company if one is named, the work / value / distance, where and when.
   function permitCardHTML(r){
-    var tel = telOf(r), isNew = isNewPermit(r);
-    // A demolition or a new build, or any permit worth $50,000 or more.
-    var big = r.kind==='demo' || r.kind==='build' || (+r.value >= 50000);
-    var lab = r.past ? 'Past customer · call them' : tel ? 'Call the contractor' : r.company ? 'Contractor on the permit' : 'No number yet';
-    var chip = r.due ? '<span class="chipx o">Call back</span>' : r.past && r.lastJob ? '<span class="chipx g">Had us in '+esc(String(r.lastJob).slice(0,4))+'</span>'
-      : big ? '<span class="chipx r">Big job</span>' : isNew ? '<span class="chipx o">New</span>' : '';
-    var why = r.past ? 'Used us before'+(r.lastJob ? ' ('+esc(String(r.lastJob).slice(0,4))+')' : '')+'. Now there\'s a permit at their place: '+esc(r.work || r.kindLabel)
-      : esc(r.work || r.kindLabel)+(isNew ? '. The permit just came out.' : '');
+    var isNew = isNewPermit(r);
+    var lab = r.company ? 'Company named on the permit' : 'No name on this permit';
+    var chip = r.due ? '<span class="chipx o">Call back</span>'
+      : isNew ? '<span class="chipx o">New</span>' : '';
+    var why = esc(r.work);
     var fact = function(k, v){ return '<span>'+k+'<b>'+v+'</b></span>'; };
-    var facts = fact('Work', esc(r.kindLabel||'—'))+fact('Job value', r.value!=null && r.value!=='' ? '$'+Math.round(+r.value).toLocaleString('en-CA') : '—')+
-      fact('From yard', r.mins!=null ? r.mins+' min' : '—');
+    var facts = (r.value!=null ? fact('Job value', '$'+Math.round(+r.value).toLocaleString('en-CA')) : '')+(r.mins!=null ? fact('From yard', r.mins+' min') : '');
     var seen = new Date(r.seen).toLocaleDateString('en-US',{month:'short', day:'numeric'});
     var said = r.last && (r.last.note || r.last.outcome) ? '<span class="ask">Last time ('+esc(shortDay(r.last.on))+'): '+esc(r.last.note || r.last.outcome)+'</span>' : '';
-    var dir = '<a'+(tel?'':' class="go"')+' href="'+mapsUrl(r.addr)+'" target="_blank" rel="noopener">Directions</a>';
+    var dir = '<a class="go" href="'+mapsUrl(r.addr)+'" target="_blank" rel="noopener">Directions</a>';
     var log = '<div class="pa" data-act="logOpen" data-arg="l|'+esc(r.id)+'">Log it</div>';
-    var find = r.company ? '<a href="https://www.google.com/search?q='+encodeURIComponent(r.company+' '+r.town)+'" target="_blank" rel="noopener">Find their number</a>' : '';
+    var find = r.company ? '<a href="https://www.google.com/search?q='+encodeURIComponent(r.company+' '+r.town)+'" target="_blank" rel="noopener">Search Google</a>' : '';
     return '<div class="door pcard'+(r.due||isNew?' due':'')+'" data-key="l|'+esc(r.id)+'">'+
-      '<div class="top">'+guyHTML(r.past?'couch':'shingles')+'<div><span class="k" style="color:'+(tel?'#0f7a36':'#b45309')+'">'+lab+'</span><b>'+esc(r.name)+'</b>'+
-        (tel ? '<a class="tel" href="tel:'+esc(tel)+'">'+esc(r.phone)+'</a>' : '')+'</div>'+chip+'</div>'+
-      '<div class="why"><b>Why call</b>'+why+'</div>'+
+      '<div class="top">'+guyHTML('shingles')+'<div><span class="k" style="color:'+(r.company?'#0f7a36':'#b45309')+'">'+lab+'</span><b>'+esc(r.name)+'</b></div>'+chip+'</div>'+
+      '<div class="why"><b>The job</b>'+why+'</div>'+
       '<div class="facts">'+facts+'</div>'+
       '<span class="ask" style="margin-top:4px">📍 '+esc(r.addr)+' · Issued '+esc(r.town==='Ramara' ? 'in '+new Date(r.issued+'T12:00:00').toLocaleDateString('en-US',{month:'long'}) : shortDay(r.issued))+' · on our list '+esc(seen)+'</span>'+
-      (tel ? '' : '<div class="nonum">The permit has no phone. Leave a door hanger when a truck is close'+(r.company?', or look up the contractor':'')+'.</div>')+
-      (r.opener && tel ? '<q>“'+esc(r.opener)+'”</q>' : '')+said+
-      '<div class="acts">'+(tel ? '<a class="go" href="tel:'+esc(tel)+'">Call</a>'+log+dir : dir+find+log)+'</div></div>';
+      (r.company ? '' : '<div class="nonum">Leave a door hanger when a truck is close.</div>')+
+      said+
+      '<div class="acts">'+dir+find+log+'</div></div>';
   }
   function doorHTML(r, main){
     if(r.src==='l') return permitCardHTML(r);
@@ -1225,7 +1222,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     var call = tel ? '<a'+(main==='call'?' class="go"':'')+' href="tel:'+esc(tel)+'">Call</a>' : '';
     var log = '<div class="pa" data-act="logOpen" data-arg="'+r.src+'|'+esc(r.id)+'">Log it</div>';
     var chip = r.due ? '<span class="chipx o">'+(permit?'Call back':'Go back')+'</span>'
-      : isNewPermit(r) ? '<span class="chipx o">New</span>' : r.past ? '<span class="chipx g">Past customer</span>' : '';
+      : isNewPermit(r) ? '<span class="chipx o">New</span>' : '';
     // When the town issued it and when it reached our list: towns post late (Innisfil a month).
     var dates = permit ? '<span class="sb">Issued '+esc(shortDay(r.issued))+' · on our list '+
       esc(new Date(r.seen).toLocaleDateString('en-US',{month:'short', day:'numeric'}))+'</span>' : '';
@@ -1253,9 +1250,9 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     } else if(state.pmode==='call'){
       var list = callList(), show = state.pmore ? list : list.slice(0, 15);
       var nDue = list.filter(function(r){ return r.due; }).length;
-      body = !list.length ? '<div class="emptyx allpriced"><img src="'+PhoneMotion.mascot('couch')+'" alt=""><b>All called</b>No permits with a number left to call.</div>'
+      body = !list.length ? '<div class="emptyx allpriced"><img src="'+PhoneMotion.mascot('couch')+'" alt=""><b>All done</b>No permits that name a company left to call.</div>'
         : '<div class="pq">'+(nNew ? nNew+' new permit'+(nNew!==1?'s':'')+' came in' : nDue ? nDue+' to call back today' : list.length+' permits to call')+
-            '<small>'+(nNew ? 'Call these first, while the job is fresh.' : 'Tap Call, then Log it to say how it went.')+'</small></div>'+
+            '<small>'+'Only permits that name a company. Log it to say how it went.'+'</small></div>'+
           show.map(function(r){ return doorHTML(r, 'call'); }).join('')+
           (list.length>show.length ? '<div class="pmore pa" data-act="pMore">Show all '+list.length+'</div>' : '');
     } else if(!state.pgo || !state.ptowns.length){
@@ -1275,7 +1272,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
         var v = visitList(town), h = hangerList(town);
         return '<div class="lbl">'+esc(town)+'<small>'+(v.length+h.length)+'</small></div>'+
           (v.length ? v.map(function(r){ return doorHTML(r, 'dir'); }).join('') : '<div class="emptyx">No businesses left to visit here.</div>')+
-          (h.length ? '<div class="lbl">Permits, no number<small>'+h.length+'</small></div><div class="phint">Leave a door hanger when you\'re close.</div>'+
+          (h.length ? '<div class="lbl">Permits, no name<small>'+h.length+'</small></div><div class="phint">Leave a door hanger when you\'re close.</div>'+
             h.map(function(r){ return doorHTML(r, 'dir'); }).join('') : '');
       }).join('');
       head = '<div class="large">Prospects'+two+'<div class="pchg pa" data-act="pChange">'+esc(state.ptowns.join(', '))+' · Change</div></div>';
@@ -1429,7 +1426,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     if(state.scriptFor){ el.innerHTML=scriptHTML(state.scriptFor); return; }
     if(!r){ el.innerHTML=''; return; }
     var o=function(key,label,cls){ return '<div class="o pa'+(cls?' '+cls:'')+'" data-act="logPick" data-arg="'+key+'">'+label+'</div>'; };
-    var permit = r.src==='l', noNum = permit && telOf(r).length<7;
+    var permit = r.src==='l', noNum = permit && !r.company;
     if(state.logBack){
       el.innerHTML='<div class="in"><h3>When should it come back?</h3><p>'+esc(r.name)+' comes back to the top of the list that day.</p>'+
         o('callback|1','Tomorrow')+o('callback|7','Next week','go')+o('callback|14','In 2 weeks')+o('callback|30','In a month')+o('callback|90','In 3 months')+

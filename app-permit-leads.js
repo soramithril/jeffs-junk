@@ -8,17 +8,14 @@
 // Barrie's permit map (about a week behind), Innisfil's monthly list and
 // Oro-Medonte's same-day feed.
 //
-// The public lists carry an address, the work and a date - no person's name, no
-// personal phone. Oro-Medonte's also names the COMPANY on the permit; the
-// fetcher keeps that and reads the company's own website for its public phone,
-// email and one-line description.
+// NO GUESSING (Jake, 2026-12-28): a permit shows only what the town printed on it.
+// Barrie, Innisfil and Ramara publish an address, the work and a date - no names and no
+// phone numbers at all. Oro-Medonte also names the COMPANY on some permits. Anything the permit
+// does not say is left blank: no past customer matched by address (that put a 2022 bin
+// customer's name on another tenant's permit), no phone number looked up by company name.
 //
-// Every lead is sorted three ways so the office never has to think about order:
-//   • potential — Hot / Worth a call / Low. See potential() for the whole rule.
-//   • town      — with the drive time from the yard (city_drive_times).
-//   • kind      — Demolition, New build, Renovation, Commercial, Small job.
-// The card on the right is everything needed for the call: what to say, the
-// bin to offer, the facts, the company and what it has on the go.
+// The list has three piles, newest first in each: call back today, names a company, no name.
+// The work is shown in the town's own words. The kinds below only drive the filter buttons.
 //
 // A lead is never deleted. Marking it (booked / call back / not interested /
 // door hanger / in Prospects / skipped) moves it out of the way, and the
@@ -41,14 +38,9 @@
     ['comm',  /commercial|industrial|institutional|retail|tenant|office|warehouse/i]
   ];
   var KIND_LABEL = { demo:'Demolition', small:'Small job', reno:'Renovation', build:'New build', comm:'Commercial', other:'Other' };
-  // No size per kind of work: the office picks the bin once they know the job (Jake, 2026-11-20).
-  var BIN = 'Usually a 20 yard. Your call once you know the job.';
-  var BIG = { demo:1, build:1, reno:1, comm:1 };
-  var FRESH_DAYS = 14;
-
   // embed = the card is being shown inside the Prospects page's own layout, so a
   // change redraws that page instead of this screen.
-  var S = { rows:[], drive:{}, town:'', kind:'', done:false, sel:null, loaded:false, newCount:null, perCompany:{}, embed:false, marking:null, reads:0, day:'' };
+  var S = { rows:[], drive:{}, town:'', kind:'', done:false, sel:null, loaded:false, newCount:null, embed:false, marking:null, reads:0, day:'' };
 
   function esc(s){
     return String(s==null?'':s).replace(/[&<>"']/g,function(c){
@@ -97,63 +89,28 @@
   function nice(a){
     return String(a||'').toLowerCase().replace(/\b[a-z]/g, function(c){ return c.toUpperCase(); });
   }
-  // The street without the house number, for the opening line.
-  function street(a){ return nice(String(a||'').replace(/^\s*[\d-]+[a-z]?\s+/i, '')); }
-  function tel(p){ return String(p).replace(/[^0-9+]/g,''); }
 
   function kindOf(x){
     for(var i=0;i<KINDS.length;i++){ if(KINDS[i][1].test(x.work)) return KINDS[i][0]; }
     return 'other';
   }
 
-  // ── Potential: the whole rule, in one place ──────────────────────────────
-  //   due  — we said we'd call back and the day has come.
-  //   hot  — a past customer; or a company with two or more permits on the
-  //          list; or real construction (demolition, new build, renovation,
-  //          commercial) whose permit is 14 days old or less.
-  //   good — real construction that is older, or any permit naming a company.
-  //   low  — decks, pools, sheds, fences: a door hanger at most.
-  //   wait — we said we'd call back and the day has not come.
-  // worth() is the lead on its own merits, whatever has been promised.
+  // ── Which pile a permit is in ─────────────────────────────────────────────
+  //   due   — we said we'd call back and the day has come.
+  //   named — the permit names a company.
+  //   blank — the permit names nobody.
+  //   wait  — we said we'd call back and the day has not come.
   function potential(x){
     if(x.state === 'callback') return x.call_back && x.call_back <= today() ? 'due' : 'wait';
-    return worth(x);
-  }
-  function worth(x){
-    if(x.client_name) return 'hot';
-    if(x.company && S.perCompany[x.company] >= 2) return 'hot';
-    var big = BIG[x.kind];
-    if(big && daysAgo(x.issued_on) <= FRESH_DAYS) return 'hot';
-    if(big || x.company) return 'good';
-    return 'low';
+    return x.company ? 'named' : 'blank';
   }
   var POT = {
-    due:  ['Call back today',   '#fbbf24'],
-    hot:  ['Hot · call today',  '#fb923c'],
-    good: ['Worth a call',      '#7dd3fc'],
-    low:  ['Low · door hanger', '#94a3b8'],
-    wait: ['Waiting for their day', '#94a3b8']
+    due:   ['Call back today',       '#fbbf24'],
+    named: ['Names a company',       '#7dd3fc'],
+    blank: ['No name on the permit', '#94a3b8'],
+    wait:  ['Waiting for their day', '#94a3b8']
   };
-  var POT_ORDER = ['due','hot','good','low','wait'];
-
-  // ── What to say ──────────────────────────────────────────────────────────
-  function opener(x){
-    var st = street(x.address);
-    var line = {
-      demo:  'I see there’s a demolition permit on ' + st + '. I can have a bin there tomorrow morning.',
-      build: 'I see the new build on ' + st + ' just got its permit. Who’s looking after your bins through framing and drywall?',
-      reno:  'I saw the renovation permit for ' + st + '. Want a bin dropped before demo day?',
-      comm:  'I see the permit for the work on ' + st + '. We do bins and clean-outs for commercial jobs, one invoice per site.',
-      small: 'I saw the permit for the work on ' + st + '. If the old one’s coming out, we can take it away for you.',
-      other: 'I saw the building permit for ' + st + '. If you need a bin on site, we can have one there tomorrow.'
-    }[x.kind];
-    if(x.client_name){
-      var first = String(x.client_name).trim().split(/\s+/)[0];
-      return 'Hi ' + first + ', it’s Jeff’s Junk — you had us out in '
-        + String(x.client_last_job||'').slice(0,4) + '. ' + line;
-    }
-    return line;
-  }
+  var POT_ORDER = ['due','named','blank','wait'];
 
   // ── Data ─────────────────────────────────────────────────────────────────
   async function load(){
@@ -169,10 +126,8 @@
     S.rows = r[0].data || [];
     S.drive = {};
     (r[1].data||[]).forEach(function(d){ S.drive[String(d.city).toLowerCase()] = d.minutes; });
-    S.perCompany = {};
     S.rows.forEach(function(x){
       x.kind = kindOf(x);
-      if(x.company) S.perCompany[x.company] = (S.perCompany[x.company]||0) + 1;
     });
     S.rows.forEach(function(x){ x.pot = potential(x); });
     S.loaded = true;
@@ -209,7 +164,7 @@
     + '.jpl-list{overflow-y:auto;padding:2px 12px 10px;}'
     // The card is the Prospects page's: a coloured heading that stays, and a body that scrolls.
     + '.jpl-card{display:flex;flex-direction:column;overflow:hidden;position:relative;}'
-    + '.jpl-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:10px 0;}'
+    + '.jpl-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:10px 0;}'
     + '.jpl-tile{border-radius:var(--radius);padding:7px 14px;box-shadow:var(--shadow-sm);display:flex;align-items:baseline;gap:8px;}'
     + '.jpl-num{font-size:19px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;}'
     + '.jpl-cap{font-size:12px;color:var(--jjp-dim);}'
@@ -230,12 +185,8 @@
     + '.jpl-facts span{display:block;font-size:11.5px;color:var(--jjp-dim);margin-bottom:1px;}'
     + '.jpl-facts div{font-size:14px;color:var(--jjp-head);}'
     + '.jpl-box{border-radius:var(--radius);padding:12px 14px;background:rgba(56,189,248,.07);border:1px solid rgba(56,189,248,.28);}'
-    + '.jpl-box.cust{background:var(--jjp-sel);border-color:rgba(22,163,74,.3);}'
     + '.jpl-box h4{margin:0 0 6px;font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--jjp-sky);}'
-    + '.jpl-box.cust h4{color:var(--jjp-green-lt);}'
     + '.jpl-box .jpl-s{color:var(--jjp-ink);}'
-    + '.jpl-a{color:var(--jjp-sky);text-decoration:none;font-weight:600;}'
-    + '.jpl-a.g{color:var(--jjp-green-lt);}'
     + '.jpl-acts{display:flex;gap:7px;flex-wrap:wrap;margin-top:6px;}'
     + '.jpl-note{width:100%;min-height:54px;font:inherit;font-size:13.5px;padding:9px 11px;border-radius:var(--radius-sm);background:var(--jjp-card);border:1px solid var(--jjp-line);color:var(--jjp-head);resize:vertical;}'
     + '.jpl-empty{padding:46px 24px;text-align:center;color:var(--jjp-dim);font-size:14px;line-height:1.5;}'
@@ -252,7 +203,6 @@
                      hanger:'Door hanger left', prospect:'In Prospects', skip:'Skipped' };
 
   function titleOf(x){
-    if(x.client_name) return x.client_name;
     if(x.company) return x.company;
     return nice(x.address);
   }
@@ -262,10 +212,10 @@
     var tag = !isOpen(x) ? '<span class="jpl-tag">' + esc(DONE_LABEL[x.state]) + '</span>'
             : (x.state === 'callback' ? '<span class="jpl-tag">call back ' + esc(fdate(x.call_back)) + '</span>' : '');
     return '<button type="button" class="jpl-row' + (S.sel === x.id ? ' sel' : '') + '" data-k="l:' + x.id + '" onclick="JJPermitLeads.select(' + x.id + ')">'
-      + '<span class="jpl-dot" style="background:' + (x.client_name ? '#86efac' : POT[x.pot][1]) + '"></span>'
+      + '<span class="jpl-dot" style="background:' + POT[x.pot][1] + '"></span>'
       + '<span style="flex:1;min-width:0">'
-        + '<span class="jpl-t">' + (x.client_name ? 'Past customer · ' : '') + esc(titleOf(x)) + tag + '</span>'
-        + '<span class="jpl-s">' + esc(KIND_LABEL[x.kind]) + ' · ' + esc(x.town)
+        + '<span class="jpl-t">' + esc(titleOf(x)) + tag + '</span>'
+        + '<span class="jpl-s">' + esc(x.work) + ' · ' + esc(x.town)
           + (m !== null ? ' ' + m + ' min' : '') + ' · ' + esc(ago(x.issued_on)) + '</span>'
       + '</span></button>';
   }
@@ -290,37 +240,16 @@
   function companyBox(x){
     if(!x.company) return '';
     var others = S.rows.filter(function(y){ return y.company === x.company && y.id !== x.id; });
-    var jobs = +x.company_jobs;
-    var lines = [];
-    lines.push((ROLE_LABEL[x.company_role] || 'Named on the permit')
-      + ' · ' + (jobs > 0 ? 'already a customer, ' + jobs + (jobs === 1 ? ' job' : ' jobs') + ' with us' : 'not a customer yet'));
-    if(x.company_about) lines.push('“' + esc(x.company_about) + '”');
-    var reach = [];
-    if(x.company_phone) reach.push('<a class="jpl-a" href="tel:' + esc(tel(x.company_phone)) + '">' + esc(x.company_phone) + '</a>');
-    if(x.company_email) reach.push('<a class="jpl-a" href="mailto:' + esc(x.company_email) + '">' + esc(x.company_email) + '</a>');
-    if(x.company_site)  reach.push('<a class="jpl-a" href="https://' + esc(x.company_site) + '" target="_blank" rel="noopener">' + esc(x.company_site) + '</a>');
-    if(reach.length) lines.push(reach.join(' &nbsp;·&nbsp; '));
+    var lines = [ROLE_LABEL[x.company_role] || 'Named on the permit'];
     if(others.length){
       lines.push('Also on the list: ' + others.slice(0,4).map(function(y){
-        return esc(KIND_LABEL[y.kind].toLowerCase()) + ' on ' + esc(street(y.address));
+        return esc(nice(y.address));
       }).join(', ') + (others.length > 4 ? ' and ' + (others.length - 4) + ' more' : ''));
     }
     return '<div class="jpl-box"><h4>' + esc(x.company) + '</h4>'
       + lines.map(function(l){ return '<div class="jpl-s">' + l + '</div>'; }).join('')
-      + (!x.company_phone ? '<div class="jpl-acts"><button class="jpl-b" onclick="JJPermitLeads.lookUp(' + x.id + ')">Look up their number</button></div>' : '')
+      + '<div class="jpl-acts"><button class="jpl-b" onclick="JJPermitLeads.lookUp(' + x.id + ')">Search for them on Google</button></div>'
       + '</div>';
-  }
-
-  function customerBox(x){
-    if(!x.client_name) return '';
-    var jobs = +x.client_jobs;
-    return '<div class="jpl-box cust"><h4>Past customer</h4>'
-      + '<div class="jpl-s">' + esc(x.client_name) + ' · ' + jobs + (jobs === 1 ? ' job' : ' jobs')
-        + ' at this address, last ' + esc(fdate(x.client_last_job)) + ' ' + esc(String(x.client_last_job||'').slice(0,4)) + '</div>'
-      + '<div class="jpl-s">'
-        + (x.client_phone ? '<a class="jpl-a g" href="tel:' + esc(tel(x.client_phone)) + '">' + esc(x.client_phone) + '</a>'
-                          : 'No phone on file')
-      + '</div></div>';
   }
 
   function actions(x){
@@ -332,10 +261,9 @@
         + (x.state_at ? ' · ' + esc(fdate(x.state_at)) : '') + '</div>'
         + '<div class="jpl-acts">' + b('Put back on the Permits list', 'mark(' + x.id + ',\'new\')') + '</div></div>';
     }
-    var callable = x.client_name || x.company;
     return '<div><div class="jpl-lab" style="padding:4px 0 7px;color:var(--jjp-faint)">'
-        + (callable ? 'How did the call go? One tap saves it.' : 'No name or number on this one') + '</div>'
-      + (callable ? JJProspects.outs(function(k){ return 'JJPermitLeads.mark(' + x.id + ',\'' + k + '\')'; },
+        + (x.company ? 'How did the call go? One tap saves it.' : 'No name or number on this permit') + '</div>'
+      + (x.company ? JJProspects.outs(function(k){ return 'JJPermitLeads.mark(' + x.id + ',\'' + k + '\')'; },
             { noanswer:'No answer, try tomorrow', callback:'Call back in a week' }) : '')
       + '<div class="jpl-acts" style="margin-top:8px">'
         + b('Door hanger left', 'mark(' + x.id + ',\'hanger\')')
@@ -344,17 +272,14 @@
       + '</div></div>';
   }
 
-  // The pieces of a lead's card: what to say, the number to ring (number, drawn by the
-  // Prospects page), how the call went, who they are, and the job. With no number to ring,
-  // who they are comes first, because that is where the number gets looked up. Its heading
-  // and back button are the Prospects page's too (JJProspects.leadCard).
-  function cardHtml(x, number){
+  // The pieces of a lead's card: the company if the permit names one, how the call
+  // went, and what the permit says. Its heading and back button are the Prospects page's
+  // (JJProspects.leadCard).
+  function cardHtml(x){
     var m = mins(x.town);
-    return '<div class="jjp-say"><b>What to say</b>“' + esc(opener(x)) + '”</div>'
-      + (number ? number + actions(x) + customerBox(x) + companyBox(x) : customerBox(x) + companyBox(x) + actions(x))
+    return companyBox(x) + actions(x)
       + '<div class="jpl-facts">'
         + fact('The job', esc(x.work))
-        + fact('Bin to offer', BIN)
         + (x.value ? fact('Job value', money(x.value)) : '')
         + fact('Permit issued', esc(issuedWhen(x)))
         + fact('Where', esc(x.town) + (m !== null ? ' · ' + m + ' min from the yard' : ''))
@@ -403,10 +328,9 @@
     var top = '<div class="jpl-top">'
       + JJProspects.head('permits')
       + '<div style="font-size:12.5px;color:var(--jjp-dim);margin-top:10px">'
-        + 'New building permits, best calls first. Oro-Medonte is same-day, Barrie about a week behind, Innisfil once a month.</div>'
+        + 'New building permits, exactly as the towns publish them. Only Oro-Medonte names a company, and only on some. No name means the town did not give one.</div>'
       + '<div class="jpl-tiles">'
-        + tile(live.filter(function(x){ return x.pot === 'hot' || x.pot === 'due'; }).length, 'hot · call today', '#fb923c')
-        + tile(live.filter(function(x){ return x.client_name; }).length, 'past customers', '#86efac')
+        + tile(live.filter(function(x){ return x.pot === 'due'; }).length, 'to call back today', '#fbbf24')
         + tile(live.filter(function(x){ return x.company; }).length, 'name a company', '#7dd3fc')
         + tile(live.filter(function(x){ return daysAgo(x.issued_on) <= 7; }).length, 'issued this week', '#64748b')
       + '</div>'
@@ -430,7 +354,7 @@
         + '<div class="jpl-grid">'
           + '<div class="jpl-list">' + listHtml(list) + '</div>'
           + '<div class="jpl-card jjp-fr">' + (sel
-              ? JJProspects.leadCard(sel, 'JJPermitLeads.select(null)', function(number){ return cardHtml(sel, number); })
+              ? JJProspects.leadCard(sel, 'JJPermitLeads.select(null)', cardHtml(sel))
               : '<div class="jpl-empty">Pick a lead on the left.</div>') + '</div>'
         + '</div></div>';
     });
@@ -528,29 +452,24 @@
     async rows(){ return (await load()) ? S.rows : null; },
     list(){ return S.rows; },
     // The call card for one lead, for the Prospects page to put in its own card.
-    card(id, number){
+    card(id){
       styles();
       S.embed = true;
-      return cardHtml(find(id), number);
+      return cardHtml(find(id));
     },
     callInfo(x){
       var m = mins(x.town);
       return {
         title: titleOf(x),
-        phone: (x.client_name ? x.client_phone : x.company_phone) || '',
-        past: !!x.client_name, pot: x.pot, hot: worth(x) === 'hot', open: isOpen(x), age: ago(x.issued_on),
-        kindLabel: KIND_LABEL[x.kind],
+        pot: x.pot, open: isOpen(x), age: ago(x.issued_on),
         // Set aside for a later day: a call back whose date has not come yet.
         waiting: x.pot === 'wait',
         // The line under its name in the Prospects card.
-        where: (titleOf(x) === nice(x.address) ? '' : nice(x.address) + ', ') + x.town + (m !== null ? ' · ' + m + ' min out' : '')
-          + ' · ' + POT[x.pot][0].split(' · ')[0],
-        sub: KIND_LABEL[x.kind] + ' permit · ' + x.town + (m !== null ? ' · ' + m + ' min out' : '')
-          + (x.client_name && x.client_last_job ? ' · had us out in ' + String(x.client_last_job).slice(0,4) : '')
+        where: (titleOf(x) === nice(x.address) ? '' : nice(x.address) + ', ') + x.town + (m !== null ? ' · ' + m + ' min out' : ''),
+        sub: x.work + ' · ' + x.town + (m !== null ? ' · ' + m + ' min out' : '')
       };
     },
     outcome: setOutcome,
-    opener: opener,
 
     async mark(id, key){
       if(S.marking === id) return;                // a second tap while the first is saving
@@ -574,7 +493,7 @@
       if(await patch(id, { note: String(text).trim() || null })) toast('✓ Note saved');
     },
 
-    // No phone was found on the company's own site: open a web search for it.
+    // Opens a web search; whoever is calling decides which result is the right company.
     lookUp(id){
       var x = find(id);
       window.open('https://www.google.com/search?q=' + encodeURIComponent(x.company + ' ' + x.town + ' Ontario phone'), '_blank', 'noopener');
@@ -591,7 +510,6 @@
           business_name: x.company || (nice(x.address) + ' (permit)'),
           address: nice(x.address),
           city: x.town,
-          phone: x.company_phone || null,
           biz_type: 'building',
           why_them: x.work + (x.value ? ' · ' + money(x.value) : '') + ' · permit ' + fdate(x.issued_on) + ' ' + String(x.issued_on).slice(0,4),
           created_by: me(),

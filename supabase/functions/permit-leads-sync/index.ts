@@ -1,5 +1,5 @@
 /**
- * Supabase Edge Function: permit-leads-sync (v5, 2026-12-21)
+ * Supabase Edge Function: permit-leads-sync (v6, 2026-12-28)
  *
  * Pulls the building permits the towns publish into public.permit_leads, which
  * the Prospects page shows as "Permit leads". Called once a morning by pg_cron
@@ -26,19 +26,10 @@
  * record is cut off at 2,000 characters, so it is walked party by party instead
  * of parsed whole.
  *
- * v3: the company's own website. The web address comes from the company's
- * email on the permit (the part after the @; gmail and the like are skipped),
- * and only that address is kept. Each new site is opened once and its public
- * phone, email and one-line description are saved beside the lead, so the
- * office knows who they are calling.
- *
- * v5: a company still without a phone after its own website was read (or with
- * no website at all) is searched ONCE in Google's business listings (Places Text
- * Search). The phone and website are kept only when the listing's name matches
- * the company on the permit and the listing is in Ontario. The phone field makes
- * it Google's "Text Search Enterprise" kind of call: 1,000 free a month. Every
- * call is counted in google_api_usage (api 'places_text_search') and the search
- * stops for the month at MONTH_CAP, so it cannot leave the free tier.
+ * v6 (Jake, 2026-12-28): no guessing. v3 to v5 also looked up a phone, email and
+ * website for the company, from its email's web address and from Google's business
+ * listings. Some belonged to another company, so all of that is gone: what the
+ * permit does not say is left blank.
  *
  * A permit is written once and never touched again (unique town + permit_no,
  * duplicates ignored), so whatever the office marked on a lead survives every
@@ -59,10 +50,6 @@ const INNISFIL_URL = "https://eservices.innisfil.ca/BuildingIssuedReports/GetRep
 const ORO_URL =
   "https://maps2.simcoe.ca/arcgis/rest/services/SimcoeCounty/Oro_Medonte_Building_Permits/MapServer/0/query";
 const RAMARA_PAGE = "https://www.ramara.ca/en/municipal-office/building-permit-reports.aspx";
-const PLACES_SEARCH_URL = "https://places.googleapis.com/v1/places:searchText";
-const PLACES_API = "places_text_search";
-const MONTH_CAP = 900; // Google gives 1,000 free a month
-const SEARCHES_PER_RUN = 25;
 const BARRIE_LOOKBACK_DAYS = 45;
 const ORO_LOOKBACK_DAYS = 45;
 
@@ -80,7 +67,6 @@ interface Lead {
   issued_on: string; // YYYY-MM-DD
   company: string | null;
   company_role: string | null;
-  company_site: string | null;
 }
 
 const clean = (s: unknown) => String(s ?? "").replace(/\s+/g, " ").trim();
@@ -119,7 +105,6 @@ async function barrie(today: Date): Promise<Lead[]> {
       issued_on: date,
       company: null,
       company_role: null,
-      company_site: null,
     });
   }
   return leads;
@@ -153,194 +138,18 @@ function partiesIn(raw: string): Array<Record<string, unknown>> {
   return out;
 }
 
-// Mailbox providers: an address here says nothing about the company's website.
-const FREE_MAIL = new Set(("gmail.com hotmail.com hotmail.ca outlook.com outlook.ca yahoo.com yahoo.ca " +
-  "live.com live.ca icloud.com me.com mac.com msn.com rogers.com bell.net sympatico.ca bellnet.ca " +
-  "cogeco.ca cogeco.net eastlink.ca shaw.ca telus.net aol.com protonmail.com proton.me ymail.com " +
-  "gmx.com mail.com").split(" "));
-
-/** "someone@smithhomes.ca" -> "smithhomes.ca". Only the web address is kept. */
-function siteOf(email: unknown): string | null {
-  const m = /^[^@\s]+@([a-z0-9.-]+\.[a-z]{2,})$/i.exec(clean(email));
-  if (!m) return null;
-  const site = m[1].toLowerCase();
-  return FREE_MAIL.has(site) ? null : site;
-}
-
-/** The one company to show for a permit, its role and its web address. */
-function companyOn(raw: string): { company: string | null; company_role: string | null; company_site: string | null } {
+/** The one company to show for a permit, and its role. */
+function companyOn(raw: string): { company: string | null; company_role: string | null } {
   const parties = partiesIn(raw);
   for (const role of COMPANY_ROLES) {
     for (const p of parties) {
       const name = clean(p.corporationOrPartnership);
       if (name && Array.isArray(p.roles) && p.roles.includes(role)) {
-        return { company: name, company_role: role, company_site: siteOf(p.email) };
+        return { company: name, company_role: role };
       }
     }
   }
-  return { company: null, company_role: null, company_site: null };
-}
-
-const plain = (html: string) =>
-  clean(html.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&#39;|&rsquo;/g, "'").replace(/&nbsp;/g, " "));
-
-/** What a company's own home page says about how to reach it. */
-async function readSite(site: string): Promise<{ phone: string | null; email: string | null; about: string | null }> {
-  const res = await fetch(`https://${site}/`, {
-    signal: AbortSignal.timeout(8000),
-    redirect: "follow",
-    headers: { "User-Agent": "Mozilla/5.0 (compatible; permit-leads)" },
-  });
-  if (!res.ok) throw new Error(`${site} answered ${res.status}`);
-  const html = (await res.text()).slice(0, 400000);
-  const tel = /href=["']tel:([^"']+)["']/i.exec(html);
-  const loose = /\(?\b(?:705|249|905|289|365|416|647|437|519|226|613|343|800|888|877|866|855)\)?[\s.-]{1,2}\d{3}[\s.-]\d{4}\b/
-    .exec(html.replace(/<script[\s\S]*?<\/script>/gi, " "));
-  const mail = /href=["']mailto:([^"'?]+)/i.exec(html);
-  const desc = /<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["']/i.exec(html) ||
-    /<meta[^>]+content=["']([^"']+)["'][^>]+name=["']description["']/i.exec(html);
-  const title = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html);
-  return {
-    phone: tel ? clean(decodeURIComponent(tel[1])) : (loose ? clean(loose[0]) : null),
-    email: mail ? clean(decodeURIComponent(mail[1])) : null,
-    about: plain((desc && desc[1]) || (title && title[1]) || "").slice(0, 220) || null,
-  };
-}
-
-/** Open every company site not looked at yet and save what it says. A site
- *  that will not open is still marked as looked at, so it is not retried every
- *  morning; the count of those is reported. */
-async function lookUpCompanies(): Promise<{ looked: number; unreachable: number }> {
-  const { data, error } = await supabase.from("permit_leads")
-    .select("company_site").not("company_site", "is", null).is("company_checked", null);
-  if (error) throw new Error(`read company sites: ${error.message}`);
-  const sites = [...new Set(data.map((r) => r.company_site as string))].slice(0, 25);
-  let unreachable = 0;
-  await Promise.all(sites.map(async (site) => {
-    let found: { phone: string | null; email: string | null; about: string | null } | null = null;
-    try { found = await readSite(site); } catch (_) { unreachable++; }
-    const { error: e } = await supabase.from("permit_leads").update({
-      company_phone: found ? found.phone : null,
-      company_email: found ? found.email : null,
-      company_about: found ? found.about : null,
-      company_checked: new Date().toISOString(),
-    }).eq("company_site", site);
-    if (e) throw new Error(`write company info for ${site}: ${e.message}`);
-  }));
-  return { looked: sites.length, unreachable };
-}
-
-// Words that say what kind of company it is, not which one.
-const NAME_FILLER = new Set(("inc incorporated ltd ltee limited corp corporation co company the and of " +
-  "ontario canada o a").split(" "));
-
-/** "1953409 Ontario Ltd o/a Jackson Developments" -> "Jackson Developments";
- *  a numbered company with no trading name gives null (nothing to search for). */
-function tradingName(company: string): string | null {
-  const oa = /\b(?:o\/a|operat(?:ed|ing) as)\b(.+)$/i.exec(company);
-  const name = clean(oa ? oa[1] : company);
-  return nameWords(name).length ? name : null;
-}
-
-const nameWords = (s: string) =>
-  s.toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9 ]+/g, " ").split(" ")
-    .filter((w) => w.length > 1 && !NAME_FILLER.has(w) && !/^\d+$/.test(w));
-
-/** The listing is the company when every telling word of the shorter name is in
- *  the other. A one-word name must match exactly: "B & C Construction" leaves only
- *  "construction", which would otherwise match every builder in the county. */
-function sameCompany(a: string, b: string): boolean {
-  const wa = nameWords(a), wb = nameWords(b);
-  const [short, long] = wa.length <= wb.length ? [wa, new Set(wb)] : [wb, new Set(wa)];
-  if (short.length === 0) return false;
-  if (short.length === 1) return wa.length === 1 && wb.length === 1 && wa[0] === wb[0];
-  return short.every((w) => long.has(w));
-}
-
-async function countPlacesCall() {
-  const { error } = await supabase.rpc("bump_google_api", { p_api: PLACES_API });
-  if (error) throw new Error(`count Google call: ${error.message}`);
-}
-
-async function placesCallsThisMonth(): Promise<number> {
-  const first = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto" }).format(new Date()).slice(0, 8) + "01";
-  const { data, error } = await supabase.from("google_api_usage")
-    .select("calls").eq("api", PLACES_API).gte("day", first);
-  if (error) throw new Error(`read google_api_usage: ${error.message}`);
-  return data.reduce((n, r) => n + (r.calls as number), 0);
-}
-
-/** One Google search for a company in Ontario; the matching listing or null. */
-async function searchListing(name: string, key: string): Promise<{ phone: string | null; site: string | null } | null> {
-  const res = await fetch(PLACES_SEARCH_URL, {
-    method: "POST",
-    signal: AbortSignal.timeout(10000),
-    headers: {
-      "Content-Type": "application/json",
-      "X-Goog-Api-Key": key,
-      "X-Goog-FieldMask": "places.displayName,places.formattedAddress,places.nationalPhoneNumber,places.websiteUri",
-    },
-    // Biased (not limited) to a 50 km circle around Oro-Medonte, where these permits are.
-    body: JSON.stringify({
-      textQuery: `${name}, Ontario`,
-      regionCode: "ca",
-      pageSize: 5,
-      locationBias: { circle: { center: { latitude: 44.5, longitude: -79.55 }, radius: 50000 } },
-    }),
-  });
-  await countPlacesCall();
-  if (!res.ok) throw new Error(`Google search answered ${res.status}: ${(await res.text()).slice(0, 200)}`);
-  const body = await res.json();
-  for (const p of body.places ?? []) {
-    const listed = clean(p.displayName?.text);
-    if (!/,\s*ON\b/.test(clean(p.formattedAddress)) || !sameCompany(name, listed)) continue;
-    const site = p.websiteUri ? new URL(p.websiteUri).hostname.replace(/^www\./, "") : null;
-    return { phone: clean(p.nationalPhoneNumber) || null, site };
-  }
-  return null;
-}
-
-/** Search Google once for each company that still has no phone. Runs after
- *  lookUpCompanies, so a company with a website not read yet waits for that. */
-async function searchCompanies(): Promise<{ searched: number; found: number; skipped: string | null }> {
-  const key = Deno.env.get("GOOGLE_PLACES_KEY");
-  if (!key) throw new Error("GOOGLE_PLACES_KEY is not set");
-  const { data, error } = await supabase.from("permit_leads")
-    .select("company, company_site, company_checked")
-    .not("company", "is", null).is("company_phone", null).is("company_searched", null);
-  if (error) throw new Error(`read companies to search: ${error.message}`);
-  const companies = [...new Set(data
-    .filter((r) => r.company_site === null || r.company_checked !== null)
-    .map((r) => r.company as string))];
-  if (!companies.length) return { searched: 0, found: 0, skipped: null };
-
-  const room = MONTH_CAP - await placesCallsThisMonth();
-  if (room <= 0) return { searched: 0, found: 0, skipped: `month cap of ${MONTH_CAP} Google searches reached` };
-  let found = 0;
-  const batch = companies.slice(0, Math.min(SEARCHES_PER_RUN, room));
-  for (const company of batch) {
-    const name = tradingName(company);
-    const hit = name ? await searchListing(name, key) : null;
-    const now = new Date().toISOString();
-    const change: Record<string, unknown> = { company_searched: now };
-    if (hit && hit.phone) {
-      found++;
-      change.company_phone = hit.phone;
-    }
-    const { error: e } = await supabase.from("permit_leads").update(change)
-      .eq("company", company).is("company_phone", null);
-    if (e) throw new Error(`write search result for ${company}: ${e.message}`);
-    // A website Google knows and the permit did not. With a phone found it is
-    // marked read, so the site reader cannot overwrite that phone; without one,
-    // the site reader opens it next morning and may find a number there.
-    if (hit && hit.site) {
-      const { error: e2 } = await supabase.from("permit_leads")
-        .update(hit.phone ? { company_site: hit.site, company_checked: now } : { company_site: hit.site })
-        .eq("company", company).is("company_site", null);
-      if (e2) throw new Error(`write site for ${company}: ${e2.message}`);
-    }
-  }
-  return { searched: batch.length, found, skipped: null };
+  return { company: null, company_role: null };
 }
 
 /** Oro-Medonte: permits issued in the lookback window. `issued` is a real
@@ -420,7 +229,6 @@ async function innisfilMonth(month: number, year: number): Promise<Lead[]> {
       issued_on: date,
       company: null,
       company_role: null,
-      company_site: null,
     });
   }
   return leads;
@@ -483,7 +291,6 @@ async function ramaraMonth(url: string, issuedOn: string): Promise<Lead[]> {
       issued_on: issuedOn,
       company: null,
       company_role: null,
-      company_site: null,
     };
   });
 }
@@ -529,9 +336,7 @@ Deno.serve(async (req) => {
       if (error) throw new Error(`write permit_leads: ${error.message}`);
       added = data.length;
     }
-    const companies = body.dryRun === true ? null : await lookUpCompanies();
-    const google = body.dryRun === true ? null : await searchCompanies();
-    return json({ ok: failures.length === 0, fetched: summary, added, companies, google, failures },
+    return json({ ok: failures.length === 0, fetched: summary, added, failures },
       failures.length ? 500 : 200);
   } catch (e) {
     return json({ ok: false, error: (e as Error).message }, 500);

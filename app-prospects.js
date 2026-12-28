@@ -624,10 +624,10 @@
   }
   function leadRow(x){
     var i = JJPermitLeads.callInfo(x);
-    return { src:'l', id:x.id, name:i.title, phone:i.phone, sub:i.sub,
+    return { src:'l', id:x.id, name:i.title, phone:'', sub:i.sub,
       addr: [x.address, x.town].filter(Boolean).join(', '), opener:'', ask:'',
       pill: i.pot === 'due' ? ['Follow-up due', '#fbbf24']
-          : (i.past ? ['Past customer', '#86efac'] : ['Permit · ' + i.age, '#fb923c']) };
+          : ['Permit · ' + i.age, '#fb923c'] };
   }
 
   // Every follow-up whose day has come, businesses and permit leads together.
@@ -676,8 +676,8 @@
   function firstToday(list){ return calledOn(list) && String(list[list.length - 1].visited_on) === today(); }
 
   // The day's short list, in three groups. Follow-ups come first because a promise was
-  // made. The rest of the ten is shared: up to five fresh permit leads there is a number
-  // for (past customers ahead of companies, newest permit first) and the best businesses
+  // made. The rest of the ten is shared: up to five fresh permits that
+  // name a company (newest first) and the best businesses
   // nobody has called yet (mixByType). Businesses are listed ahead of permits, which have
   // a tab of their own.
   //
@@ -693,11 +693,10 @@
     var due = all.filter(function(r){ return !calledOn((r.src === 'l' ? S.leadVisits : S.visits)[r.id]); });
     var hot = leads().filter(function(x){
       var i = JJPermitLeads.callInfo(x);
-      if(!i.hot || !hasPhone(i.phone)) return false;
+      if(!x.company) return false;
       return (i.open && !i.waiting) || (!refill && firstToday(S.leadVisits[x.id]));
     }).sort(function(a,b){
-      var d = (JJPermitLeads.callInfo(b).past ? 1 : 0) - (JJPermitLeads.callInfo(a).past ? 1 : 0);
-      return d || String(b.issued_on).localeCompare(String(a.issued_on)) || a.id - b.id;
+      return String(b.issued_on).localeCompare(String(a.issued_on)) || a.id - b.id;
     });
     var fresh = mixByType(S.rows.filter(function(p){
       if(!hasPhone(p.phone)) return false;
@@ -1055,16 +1054,15 @@
     return (p.stage||'new') === 'new' && lastVisit(p.id) ? 'Not reached yet' : stageMeta(p.stage)[1];
   }
 
-  // A permit lead's card, here and on the Permits tab: this page's heading and number to
-  // ring, and the lead's own pieces from inner(number).
+  // A permit lead's card, here and on the Permits tab: this page's heading and the lead's
+  // own pieces. There is no number to ring: we only have what the towns list, and never a phone.
   function leadCardHtml(x, back, inner){
     var i = JJPermitLeads.callInfo(x);
-    return capHtml('permit', 'Building permit' + (i.past ? ' · Past customer' : ''), i.title, i.where, back)
-      + bodyHtml('permit', inner(phoneHtml(i.phone, i.past ? 'Past customer' : '')));
+    return capHtml('permit', 'Building permit', i.title, i.where, back) + bodyHtml('permit', inner);
   }
   function leadDoorHtml(){
     var x = leads().find(function(y){ return y.id === S.selLead; });
-    return leadCardHtml(x, 'JJProspects.select(null)', function(number){ return JJPermitLeads.card(x.id, number); });
+    return leadCardHtml(x, 'JJProspects.select(null)', JJPermitLeads.card(x.id));
   }
 
   function doorHtml(){
@@ -1905,11 +1903,11 @@
         return i.open && !i.waiting && !calledOn(S.leadVisits[x.id]);
       }).map(function(x){
         var i = JJPermitLeads.callInfo(x);
-        return Object.assign(leadRow(x), { town: x.town, due: i.pot === 'due', past: i.past, hot: i.hot,
-          seen: x.first_seen, issued: x.issued_on, opener: JJPermitLeads.opener(x), mins: minutesFor(x.town),
+        return Object.assign(leadRow(x), { town: x.town, due: i.pot === 'due',
+          seen: x.first_seen, issued: x.issued_on, mins: minutesFor(x.town),
           // The phone's call card (jeff.html permitCardHTML): who to call and why.
-          work: x.work || '', value: x.value, kind: x.kind, kindLabel: i.kindLabel,
-          company: x.company || '', lastJob: x.client_last_job || '' });
+          work: x.work || '', value: x.value,
+          company: x.company || '' });
       });
       return { biz: biz, permits: permits };
     },
