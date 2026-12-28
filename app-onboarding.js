@@ -53,7 +53,7 @@ var PAGE_TOURS = [
   ]},
   { view:'vehicles', label:'Vehicles', icon:'🚛', section:'Operations', summary:'The fleet command center for your trucks.', steps:[
     { sel:'#vp-list', title:'Your trucks', body:'Every truck with the most urgent one at the top. The coloured line says what needs doing first. Click a truck to see it on the right.' },
-    { sel:'#vp-card', title:'Everything about one truck', body:'Oil, engine readings, fuel, driving and where it is, straight from MyGeotab. Record an oil change, report a problem or send it to the shop from here.' },
+    { sel:'#vp-card', title:'Everything about one truck', body:'Oil, engine readings, fuel, driving and where it is, straight from MyGeotab. Record an oil change, report a problem or take it out of service from here.' },
     { sel:'#fleet-tab-btn-damage', title:'Damage reports', body:'Property damage on jobs, with photos.' },
     { sel:'#fleet-add-vehicle-btn', title:'Add vehicle', body:'Add a new truck, van or trailer.' }
   ]},

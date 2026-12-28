@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '864';
+var APP_VERSION = '865';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -3876,7 +3876,7 @@ function renderDashFleetStrip(){
       name:v.name||'Truck',
       // Open-ended means nobody has said when it comes back — that's the red one.
       col: blk.openEnded ? 'var(--bad)' : 'var(--warn)',
-      phrase: /service|repair|shop/i.test(reason) ? 'in the shop' : reason
+      phrase: /service|repair|shop/i.test(reason) ? 'out of service' : reason
     });
   });
   if(!fleet.length) out.push('<span class="dfs-none">No vehicles</span>');
@@ -3955,7 +3955,7 @@ function markVehicleNotOperational(vid){
   // other one-way actions get.
   var _v=(typeof vehicles!=='undefined'&&vehicles)?vehicles.find(function(x){return x.id===vid;}):null;
   var _vn=_v&&_v.name?_v.name:'this truck';
-  if(!confirm('Mark '+_vn+' not operational?\n\nIt shows as in the shop on the fleet page and in Jeff\'s app until someone marks it operational again.')) return;
+  if(!confirm('Mark '+_vn+' not operational?\n\nIt shows as out of service on the Vehicles page and in Jeff\'s app until someone marks it operational again.')) return;
   var today=todayStr();
   if(!vehBlocks[vid])vehBlocks[vid]={};
   vehBlocks[vid][today]={reason:'Service / Repair',notes:'Marked not operational from dashboard',openEnded:true,openFrom:today};

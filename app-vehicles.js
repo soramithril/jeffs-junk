@@ -88,7 +88,7 @@ function _vehStickerStatus(v){
           label:expiry.toLocaleDateString('en-US',{month:'short'})+' '+y};
 }
 function _vehOpenIssues(vid){ return (_issueCache[vid]||[]).filter(function(i){ return !i.resolved_at; }); }
-// In the shop = an active block covering today (open-ended blocks are extended to today on load).
+// Out of service = an active block covering today (open-ended blocks are extended to today on load).
 function vehShopInfo(vid){
   var t=todayStr(), b=vehBlocks[vid]&&vehBlocks[vid][t]; if(!b) return null;
   var ahead=Object.keys(vehBlocks[vid]).filter(function(d){ return d>=t; }).sort();
@@ -118,7 +118,7 @@ function _vehAlerts(v){
   }
   if(oil&&oil.state==='bad') bad('Oil late by '+_vehN(-oil.left)+' km');
   if(st.state==='bad') bad('Sticker ran out in '+st.label);
-  if(shop) warn(t&&t.week.km>1&&!shop.backBy ? 'Marked in the shop, but drove '+_vehN(t.week.km)+' km this week' : 'In the shop: '+shop.reason);
+  if(shop) warn(t&&t.week.km>1&&!shop.backBy ? 'Marked out of service, but drove '+_vehN(t.week.km)+' km this week' : 'Out of service: '+shop.reason);
   if(oil&&oil.state==='warn') warn('Oil due in '+_vehN(oil.left)+' km');
   if(st.state==='warn') warn('Sticker runs out in '+st.days+' days');
   if(t&&t.sensors.fuelPct&&t.sensors.fuelPct.value<=15) warn('Fuel is low: '+_vehN(t.sensors.fuelPct.value)+'%');
@@ -191,10 +191,10 @@ function _vehCardHtml(v){
   return '<div class="vp-head"><div><h2>'+escHtml(v.name||'')+'</h2><div class="vp-sub">'+[where, crew.length?'Crew today: '+escHtml(crew.join(', ')):''].filter(Boolean).join(' · ')+'</div></div>'
       +'<button class="vp-btn" onclick="document.getElementById(\'vp-issue-in\').focus()">Report a problem</button>'
       +(shop?'<button class="vp-btn" onclick="vehBackInService(\''+v.vid+'\')">Back in service</button>'
-            :'<button class="vp-btn" onclick="openVehShop(\''+v.vid+'\')">Send to shop</button>')
+            :'<button class="vp-btn" onclick="openVehShop(\''+v.vid+'\')">Take out of service</button>')
       +'<button class="vp-btn" onclick="openEditVehicle(\''+v.vid+'\')">Edit</button></div>'
     +(kind?'<div class="vp-stage" id="vp-bay" data-kind="'+kind+'"><img src="assets/trucks/'+kind+'.webp" alt=""></div>':'')
-    +(shop?'<div class="vp-note warn"><b>In the shop: '+escHtml(shop.reason)+'</b><p>'+[shop.since?'Since '+_vehDay(shop.since):'', shop.backBy?'Back by '+_vehDay(shop.backBy):'No return date yet'].filter(Boolean).join(' · ')+'</p></div>':'')
+    +(shop?'<div class="vp-note warn"><b>Out of service: '+escHtml(shop.reason)+'</b><p>'+[shop.since?'Since '+_vehDay(shop.since):'', shop.backBy?'Back by '+_vehDay(shop.backBy):'No return date yet'].filter(Boolean).join(' · ')+'</p></div>':'')
     +(_vehShop.vid===v.vid?_vehShopPanel(v.vid):'')
     +_vehFaultsHtml(t)
     +_vehOilHtml(v,t)
@@ -269,7 +269,7 @@ function _vehConditionHtml(v,t){
   return _vehSec('Condition','',_vehGrid([
       ['Breakdown risk', riskOk?_vehN(risk.value):null, '%'],
       ['Safety sticker', st.state==='none'?'Not set':st.state==='bad'?'Expired':st.label, st.state==='bad'?st.label:'', st.state==='bad'||st.state==='warn'?st.state:''],
-      ['Days in the shop', _vehShopDays(v.vid), 'this year'],
+      ['Days out of service', _vehShopDays(v.vid), 'this year'],
       ['Usual pace', t?_vehN(t.month.km/30):null, 'km a day'],
       ['Plate / notes', (v.notes||'').trim()?escHtml(v.notes):null]
     ])
@@ -341,20 +341,20 @@ async function saveOilChange(){
   });
 }
 
-// ── Shop ──
+// ── Out of service (a block in vehicle_blocks) ──
 function openVehShop(vid){ _vehShop={vid:vid,reason:'',note:'',backBy:''}; renderVehicles(); }
 function closeVehShop(){ _vehShop={vid:null,reason:'',note:'',backBy:''}; renderVehicles(); }
 function vehShopReason(r){ _vehShop.reason=r; renderVehicles(); }
 function _vehShopPanel(vid){
-  return '<div class="vp-note"><b>Send to the shop</b><p>What for?</p><div class="vp-chips">'
+  return '<div class="vp-note"><b>Take out of service</b><p>What for?</p><div class="vp-chips">'
     +['Maintenance','Repair','Safety check','Tires','Other'].map(function(r){ return '<button class="vp-btn line'+(_vehShop.reason===r?' on':'')+'" onclick="vehShopReason(\''+r+'\')">'+r+'</button>'; }).join('')+'</div>'
     +'<div class="vp-add">'+(_vehShop.reason==='Other'?'<input value="'+escHtml(_vehShop.note)+'" oninput="_vehShop.note=this.value" placeholder="Tell us what for">':'')
     +'<label>Back by (optional) <input type="date" value="'+_vehShop.backBy+'" min="'+todayStr()+'" oninput="_vehShop.backBy=this.value"></label>'
-    +'<button class="vp-go" onclick="vehConfirmShop(\''+vid+'\')">Send to shop</button><button class="vp-btn line" onclick="closeVehShop()">Cancel</button></div></div>';
+    +'<button class="vp-go" onclick="vehConfirmShop(\''+vid+'\')">Take out of service</button><button class="vp-btn line" onclick="closeVehShop()">Cancel</button></div></div>';
 }
 function vehConfirmShop(vid){
   var reason=_vehShop.reason==='Other'?_vehShop.note.trim():_vehShop.reason;
-  if(!reason){ toast('⚠ Say what the truck is going in for','error'); return; }
+  if(!reason){ toast('⚠ Say why it is out of service','error'); return; }
   var today=todayStr();
   if(_vehShop.backBy && _vehShop.backBy<today){ toast('⚠ Back-by date can\'t be before today.','error'); return; }
   if(!vehBlocks[vid]) vehBlocks[vid]={};
@@ -366,11 +366,17 @@ function vehConfirmShop(vid){
   }
   saveVehBlocks(vid);
   closeVehShop();
-  toast('🔧 '+_vehById(vid).name+' sent to the shop');
+  toast('🔧 '+_vehById(vid).name+' is out of service');
 }
+// The days already spent out of service stay as history, but closed: extendOpenBlocks (app.js)
+// refills every day up to today for as long as one open-ended day is left, which put the truck
+// straight back out of service.
 function vehBackInService(vid){
-  var t=todayStr();
-  Object.keys(vehBlocks[vid]).forEach(function(d){ if(d>=t) delete vehBlocks[vid][d]; });
+  var t=todayStr(), days=vehBlocks[vid];
+  Object.keys(days).forEach(function(d){
+    if(d>=t) delete days[d];
+    else if(days[d].openEnded){ days[d].openEnded=false; days[d].openFrom=null; }
+  });
   saveVehBlocks(vid);
   renderVehicles();
   toast('✅ '+_vehById(vid).name+' back in service');
