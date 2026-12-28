@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '860';
+var APP_VERSION = '861';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -7017,7 +7017,7 @@ var PALETTE_PAGES=[
   {p:'vehicles',      n:'Vehicles',          h:'The fleet', a:'trucks'},
   {p:'maintenance',   n:'Maintenance',       h:'Vehicles > Maintenance', a:'repairs service shop'},
   {p:'damage',        n:'Damage Reports',    h:'What got broken', a:'drd'},
-  {p:'timeclock',     n:'Time Clock',        h:'Crew hours, time off & call-outs', a:'hours punches clock in out week payroll quickbooks time off vacation phones snow call-out'},
+  {p:'timeclock',     n:'Time Clock',        h:'Crew hours, time off & snow runs', a:'hours punches clock in out week payroll quickbooks time off vacation phones snow call-out'},
   {p:'documents',     n:'Documents',         h:'Business PDFs', a:'files paperwork'},
   {p:'writtenquotes', n:'Written Quotes',    h:'Typed quotes for clients, as a PDF', a:'quote quotes estimate pdf'},
   {p:'suggestions',   n:'Suggestions',       h:'The note board', a:'notes ideas'},

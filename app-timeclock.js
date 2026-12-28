@@ -184,18 +184,22 @@ const initials = (n) => n.trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join(
 const face = (n, on) => `<span class="tc-face${on ? ' on' : ''}" aria-hidden="true">${esc(initials(n))}</span>`;
 const empty = (text) => `<p class="tc-empty">${text}</p>`;
 const count = (n, tone) => n ? `<span class="tc-n ${tone || ''}">${n}</span>` : '';
-function head(title, sub) { $('title').textContent = title; $('sub').textContent = sub || ''; }
+// The numbers sit in the banner on a computer: [number, words, where a click goes].
+function head(title, sub, stats) {
+  $('title').textContent = title; $('sub').textContent = sub || '';
+  $('stats').innerHTML = (stats || []).map(([n, words, go]) => { const tag = go ? 'button' : 'div'; return `<${tag} class="tc-stat${go && n !== 0 ? ' hot' : ''}"${go ? ` type="button" data-go="${go}"` : ''}><b>${esc(n)}</b><span>${esc(words)}</span></${tag}>`; }).join('');
+}
 
 // ---------- moving around ----------
 const SCREENS = {
   today: { label: 'Today', draw: drawHome },
   week: { label: 'Hours', draw: drawWeek },
-  approve: { label: 'To do', draw: drawApprove },
-  callouts: { label: 'Call-outs', draw: drawCallouts },
+  approve: { label: 'To approve', draw: drawApprove },
+  callouts: { label: 'Snow runs', draw: drawCallouts },
   setup: { label: 'Setup', draw: drawSetup },
   vehicles: { label: 'Who drives what', icon: 'wheel', draw: drawVehicles, setup: 'Give someone a set vehicle, or a usual one for each kind of work.' },
   phones: { label: 'Phones', icon: 'phone', draw: drawPhones, setup: 'The shop code, and every phone and tablet in use.' },
-  trucks: { label: 'Vehicle list', icon: 'truck', draw: drawTrucks, setup: 'Choose which vehicles the crew can pick.' },
+  trucks: { label: 'Vehicle list', icon: 'truck', draw: drawTrucks, setup: 'Choose which vehicles the crew can pick when they clock in.' },
 };
 
 // The two pop-ups belong to the whole page, so they are made once.
@@ -216,9 +220,10 @@ function buildDialogs() {
 function build() {
   buildDialogs();
   host.innerHTML = `<div class="tcl">
-    <header class="tc-top"><button class="tc-back" id="tc-back" type="button" hidden>‹ Setup</button><h1 id="tc-title"></h1><p id="tc-sub"></p></header>
+    <div class="tc-hero"><header class="tc-top"><button class="tc-back" id="tc-back" type="button" hidden>‹ Setup</button><h1 id="tc-title"></h1><p id="tc-sub"></p></header>
+    <div class="tc-stats" id="tc-stats"></div>
     <nav class="tc-tabs" id="tc-nav" aria-label="Time clock">${Object.entries(SCREENS).filter(([, s]) => !s.setup).map(([k, s]) =>
-      `<button type="button" data-go="${k}"><span>${s.label}</span><i class="tc-n" data-n="${k}" hidden></i></button>`).join('')}</nav>
+      `<button type="button" data-go="${k}"><span>${s.label}</span><i class="tc-n" data-n="${k}" hidden></i></button>`).join('')}</nav></div>
     <div class="tc-msg" id="tc-msg" role="alert" hidden></div>
     <section class="tc-view" id="tc-view"></section></div>`;
   host.firstElementChild.addEventListener('click', (e) => {
@@ -288,10 +293,9 @@ async function act(btn, fn, reload, done) {
 
 // ---------- Today ----------
 async function drawHome() {
-  const [rows] = await Promise.all([rpc('tc_admin_board'), loadInbox()]);
+  const [rows, week] = await Promise.all([rpc('tc_admin_board'), rpc('tc_admin_week', { p_week_start: sundayOf(todayStr()) }), loadInbox()]);
   return () => {
     const now = new Date();
-    head('Time Clock', longFmt.format(now));
     const people = (list, f) => { const n = [...new Set(list.map(f))]; return n.length > 3 ? `${n.slice(0, 2).join(', ')} and ${n.length - 2} more` : n.join(', ').replace(/, ([^,]*)$/, ' and $1'); };
     const line = (tone, icon, title, sub, go) => `<button type="button" class="tc-line ${tone}" ${go}><span class="tc-ic">${ICON[icon]}</span><span class="tc-grow"><b>${esc(title)}</b><span class="tc-muted">${esc(sub)}</span></span><span class="tc-chev">${ICON.go}</span></button>`;
     const todo = 'data-go="approve"', { off, review, phones, open } = inbox;
@@ -299,28 +303,33 @@ async function drawHome() {
     const needs = [
       ...late.map((r) => line('bad', 'late', `${r.name} isn’t in yet`, `Due ${fmtClock(r.scheduled.start)}`, `data-crew="${esc(r.crew_id)}"`)),
       off.length ? line('org', 'sun', off.length === 1 ? '1 person wants time off' : `${off.length} time off requests`, people(off, (t) => t.crew_name), todo) : '',
-      review.length ? line('org', 'look', review.length === 1 ? '1 punch to check' : `${review.length} punches to check`, people(review, (r) => r.crew_name), todo) : '',
+      review.length ? line('org', 'look', review.length === 1 ? '1 clock time to check' : `${review.length} clock times to check`, people(review, (r) => r.crew_name), todo) : '',
       phones.length ? line('org', 'phone', phones.length === 1 ? '1 new phone to approve' : `${phones.length} new phones to approve`, people(phones, (d) => d.crew_name), todo) : '',
     ].join('');
 
     const on = rows.filter((r) => r.state !== 'off');
+    head('Time Clock', longFmt.format(now), [[on.length, 'working now'], [off.length + review.length + phones.length, 'to approve', 'approve'],
+      [Math.round(week.reduce((n, r) => n + Number(r.total_hours || 0), 0)), 'hours this week', 'week']]);
     const finished = (r) => r.last_punch && r.last_punch.kind === 'clock_out' && torontoDate(new Date(r.last_punch.at)) === todayStr();
     const out = rows.filter((r) => r.state === 'off');
     const done = out.filter(finished), due = out.filter((r) => !finished(r) && r.scheduled && !r.late), rest = out.filter((r) => !finished(r) && !r.scheduled);
     const mini = (r, text) => `<button type="button" class="tc-mini" data-crew="${esc(r.crew_id)}">${face(r.name)}<b>${esc(r.name)}</b><span class="tc-muted">${esc(text)}</span></button>`;
 
     $('view').innerHTML = `
-      ${needs ? `<section class="tc-card"><h2>Needs you</h2><div class="tc-lines">${needs}</div></section>`
+      <div class="tc-split"><div class="tc-side">
+      ${needs ? `<section class="tc-card tc-needs"><h2>Needs you</h2><div class="tc-lines">${needs}</div></section>`
         : `<section class="tc-card tc-clear"><span class="tc-ic">${ICON.check}</span><div><b>All caught up</b><span class="tc-muted">Nothing is waiting on you.</span></div></section>`}
       ${open.map((c) => `<button type="button" class="tc-run" ${c.kind === 'other' ? 'data-go="callouts"' : `data-snow="${esc(c.id)}"`}><span class="tc-ic">${ICON.snow}</span><span class="tc-grow"><b>${esc(CO_KIND[c.kind])} is on</b><span>Started ${esc(fmtWhen(c.starts_at))} · ${esc(c.clocked_in)} clocked in</span></span><span class="tc-chev">${ICON.go}</span></button>`).join('')}
-      <section class="tc-card"><h2>On the clock ${count(on.length, 'ok')}</h2>
+      </div><div class="tc-main">
+      <section class="tc-card"><h2>Working now ${count(on.length, 'ok')}</h2>
         ${on.length ? `<div class="tc-people">${on.map((r) => `<button type="button" class="tc-person" data-crew="${esc(r.crew_id)}">${face(r.name, true)}
-          <span class="tc-grow"><b>${esc(r.name)}</b><span>${esc(r.truck || 'No vehicle')}</span><span class="tc-muted">${r.state === 'break' ? 'On break since' : 'Since'} ${esc(fmtWhen(r.since))}</span>
-          ${(r.last_punch.flags || []).map((f) => `<span class="tc-pill org">${esc(flagWords(f))}</span>`).join('')}</span></button>`).join('')}</div>` : empty('Nobody is clocked in right now.')}</section>
+          <span class="tc-grow"><b>${esc(r.name)}</b><span>${esc(r.truck || 'No vehicle')}</span><span class="tc-muted">${r.state === 'break' ? 'On break since' : r.last_punch.kind === 'clock_in' ? 'In at' : 'Back from break'} ${esc(fmtWhen(r.since))}</span>
+          ${(r.last_punch.flags || []).map((f) => `<span class="tc-pill org">${esc(flagWords(f))}</span>`).join('')}</span>${r.last_punch.kind === 'clock_in' ? `<span class="tc-long">${esc(fmtHours((Date.now() - Date.parse(r.since)) / 36e5))}</span>` : ''}</button>`).join('')}</div>` : `<p class="tc-none">Nobody is clocked in right now.</p>`}</section>
       <section class="tc-card tc-rest">
         ${[['Coming in', due, (r) => `Due ${fmtClock(r.scheduled.start)}`], ['Finished today', done, (r) => `Out ${fmtTime(r.last_punch.at)}`], ['Not on today', rest, () => '']]
           .filter(([, l]) => l.length).map(([t, l, f]) => `<div><h3>${t}</h3><div class="tc-minis">${l.map((r) => mini(r, f(r))).join('')}</div></div>`).join('') || empty('Everyone is clocked in.')}</section>
-      <p class="tc-foot">Tap a person to see today’s punches or fix one. Updates by itself.</p>`;
+      </div></div>
+      <p class="tc-foot">Tap a person to see or fix their times today. This page updates by itself.</p>`;
     $('view').querySelectorAll('[data-crew]').forEach((b) => b.addEventListener('click', () => openDay(b.dataset.crew, todayStr())));
     wireSnow();
   };
@@ -335,7 +344,7 @@ function wireSnow() {
 async function drawSetup() {
   return () => {
     head('Setup', 'Things you only change now and then.');
-    $('view').innerHTML = `<section class="tc-card"><div class="tc-lines">${Object.entries(SCREENS).filter(([, s]) => s.setup).map(([k, s]) =>
+    $('view').innerHTML = `<section class="tc-card tc-doors"><div class="tc-lines">${Object.entries(SCREENS).filter(([, s]) => s.setup).map(([k, s]) =>
       `<button type="button" class="tc-line" data-go="${k}"><span class="tc-ic">${ICON[s.icon]}</span><span class="tc-grow"><b>${s.label}</b><span class="tc-muted">${s.setup}</span></span><span class="tc-chev">${ICON.go}</span></button>`).join('')}</div></section>`;
   };
 }
@@ -351,7 +360,7 @@ async function drawPhones() {
       <button class="tc-b" type="button" data-reset="${esc(d.id)}" data-name="${esc(d.truck_id ? d.crew_name : d.crew_name + '’s phone')}">Reset</button></div>`).join('')}</div>` : empty(none);
     const people = active.filter((d) => !d.truck_id), tabs = active.filter((d) => d.truck_id);
     $('view').innerHTML = `
-      ${waiting ? `<section class="tc-card"><div class="tc-lines"><button type="button" class="tc-line org" data-go="approve"><span class="tc-ic">${ICON.phone}</span><span class="tc-grow"><b>${waiting === 1 ? '1 new phone is' : `${waiting} new phones are`} waiting</b><span class="tc-muted">Approve it in To do</span></span><span class="tc-chev">${ICON.go}</span></button></div></section>` : ''}
+      ${waiting ? `<section class="tc-card"><div class="tc-lines"><button type="button" class="tc-line org" data-go="approve"><span class="tc-ic">${ICON.phone}</span><span class="tc-grow"><b>${waiting === 1 ? '1 new phone is' : `${waiting} new phones are`} waiting</b><span class="tc-muted">Say yes or no in To approve</span></span><span class="tc-chev">${ICON.go}</span></button></div></section>` : ''}
       <section class="tc-card tc-code"><div><h2>Shop code</h2><p class="tc-muted">Post this at the shop. A new phone asks for it once.</p></div><b>${esc(cfg.shop_code)}</b></section>
       <section class="tc-card"><h2>Phones ${count(people.length)}</h2>${list(people, 'No phones set up yet.')}</section>
       <section class="tc-card"><h2>Vehicle tablets ${count(tabs.length)}</h2>${list(tabs, 'No tablets set up yet.')}<p class="tc-muted">A tablet only shows its vehicle’s snow sites. It can’t clock anyone in.</p></section>
@@ -400,7 +409,7 @@ function putVehicles(data) {
   $('view').innerHTML = group('locked', 'Always the same vehicle', 'Nothing to pick. They go straight into it.')
     + group('usual', 'Depends on the work', 'The right one is already picked. They can still change it.')
     + group('own', 'Picks their own', 'Tap someone to give them a vehicle.')
-    + '<p class="tc-foot">Snow call-out means plowing. Salt run means only salting. With neither on, 5 am to 5 pm is daytime work, and at night they pick. Someone missing? Add them under Team first.</p>';
+    + '<p class="tc-foot">During a snow run that’s their plowing vehicle, and during a salt run their salting one. With neither on, 5 am to 5 pm is daytime work, and at night they pick. Someone missing? Add them under Team first.</p>';
   $('view').querySelectorAll('[data-crew]').forEach((b) => b.addEventListener('click', () => openVehicle(data, data.crew.find((c) => c.id === b.dataset.crew))));
 }
 function openVehicle(data, c) {
@@ -438,13 +447,11 @@ async function drawApprove() {
   return () => {
     const { off, review, phones, timeoff } = inbox;
     const total = off.length + review.length + phones.length;
-    head('To do', total ? `${total} waiting for your answer. Hours don’t change until you decide.` : 'Nothing is waiting on you.');
+    head('To approve', total ? 'Hours don’t change until you decide.' : 'Nothing is waiting on you.', [[off.length, 'time off'], [review.length, review.length === 1 ? 'clock time' : 'clock times'], [phones.length, phones.length === 1 ? 'new phone' : 'new phones']]);
     const answered = timeoff.filter((t) => t.status !== 'pending');
     $('view').innerHTML = `
       ${total ? '' : `<section class="tc-card tc-clear"><span class="tc-ic">${ICON.check}</span><div><b>All caught up</b><span class="tc-muted">New requests show up here by themselves.</span></div></section>`}
-      ${off.length ? `<h2 class="tc-sect">${ICON.sun}Time off ${count(off.length)}</h2><div class="tc-deck">${off.map(offCard).join('')}</div>` : ''}
-      ${review.length ? `<h2 class="tc-sect">${ICON.look}Punches to check ${count(review.length)}</h2><div class="tc-deck">${review.map(reviewCard).join('')}</div>` : ''}
-      ${phones.length ? `<h2 class="tc-sect">${ICON.phone}New phones ${count(phones.length)}</h2><div class="tc-deck">${phones.map((d) => `<article class="tc-item">
+      ${total ? `<div class="tc-deck">${off.map(offCard).join('')}${review.map(reviewCard).join('')}${phones.map((d) => `<article class="tc-item">${kindOf('phone', d.truck_id ? 'New tablet' : 'New phone')}
         <div class="tc-ihead">${d.truck_id ? `<span class="tc-face">${ICON.truck}</span>` : face(d.crew_name)}<span class="tc-grow"><b>${esc(d.crew_name)}</b><span class="tc-muted">${esc(d.label || 'Phone')} · asked ${esc(fmtWhen(d.created_at))}</span></span></div>
         <p>${d.truck_id ? 'Only approve it if you just set up a tablet for this vehicle.' : `Only approve it if ${esc(d.crew_name)} just set up this phone.`}</p>
         <div class="tc-acts"><button class="tc-b go" type="button" data-ok="${esc(d.id)}">Approve</button><button class="tc-b no" type="button" data-no="${esc(d.id)}">Not them</button></div></article>`).join('')}</div>` : ''}
@@ -465,7 +472,8 @@ function fmtRange(start, end) {
   return start === end ? fmtDay(start) : `${fmtDay(start)} – ${fmtDay(end)} (${n} days)`;
 }
 
-const offCard = (t) => `<article class="tc-item" data-off="${esc(t.id)}">
+const kindOf = (icon, words) => `<p class="tc-kind ${icon}">${ICON[icon]}${words}</p>`;
+const offCard = (t) => `<article class="tc-item" data-off="${esc(t.id)}">${kindOf('sun', 'Time off')}
   <div class="tc-ihead">${face(t.crew_name)}<span class="tc-grow"><b>${esc(t.crew_name)}</b><span class="tc-muted">${esc(t.kind_label || t.kind)} · asked ${esc(fmtWhen(t.created_at))}</span></span></div>
   <p class="big">${esc(fmtRange(t.start, t.end))}</p>
   ${t.note ? `<p class="tc-quote">“${esc(t.note)}”</p>` : ''}
@@ -520,7 +528,7 @@ function reviewCard(r, i) {
     : mismatch ? b('truck', `Use the vehicle’s time (${fmtTime(r.truck_back)})`, 'go') + b('keep', `Keep ${fmtTime(p.at)}`)
     : r.type === 'truck' ? b('keep', 'It’s right, keep it', 'go') + b('time', 'Change clock-out')
     : b('ok', 'It’s fine', 'go') + (r.suggested_at ? b('truck', `Use the vehicle’s time (${fmtTime(r.suggested_at)})`) : '') + b('time', 'Change time') + b('reject', 'Don’t count it', 'no');
-  return `<article class="tc-item" data-i="${i}">
+  return `<article class="tc-item" data-i="${i}">${kindOf('late', 'Clock time to check')}
     <div class="tc-ihead">${face(r.crew_name)}<span class="tc-grow"><b>${esc(r.crew_name)}</b><span class="tc-muted">${esc(fmtDay(torontoDate(new Date(r.at))))}</span></span></div>
     <p class="big">${esc(what)}</p><div class="tc-pills">${pills}</div><dl>${facts}</dl>
     <div class="tc-acts tc-first">${acts}</div>
@@ -588,7 +596,7 @@ async function drawWeek() {
   return () => {
     weekRows = rows;
     const dates = [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(ws, i)), isThis = ws === sundayOf(todayStr()), today = todayStr();
-    head('Hours', 'Tap a day to see its punches or fix one.');
+    head('Hours', 'Everyone’s week. Tap a day to see the times or fix one.', [[Math.round(rows.reduce((s, x) => s + Number(x.total_hours || 0), 0)), 'hours'], [rows.filter((x) => (x.days || []).length).length, 'people worked'], [inbox.review.length, 'to check', 'approve']]);
     const shiftsOn = (r, date) => (r.days || []).filter((d) => d.date === date);
     const cell = (l) => l.map((s) => `<b>${esc(fmtHours(s.hours))}</b><span><span>${esc(fmtTime(s.start))} –</span> <span>${s.end ? esc(fmtTime(s.end)) : 'now'}</span></span>${s.flags && s.flags.length ? `<span class="tc-pill org" title="${esc(s.flags.map(flagWords).join(', '))}">Check</span>` : ''}`).join('');
     const attrs = (r, date) => `type="button" data-crew="${esc(r.crew_id)}" data-date="${date}" aria-label="${esc(r.name)}, ${esc(fmtDay(date))}"`;
@@ -598,7 +606,7 @@ async function drawWeek() {
       <div class="tc-bar"><div class="tc-step"><button type="button" id="tc-wkPrev" aria-label="Week before">‹</button><b>${esc(fmtDay(ws).slice(5))} – ${esc(fmtDay(dates[6]).slice(5))}</b><button type="button" id="tc-wkNext" aria-label="Week after">›</button></div>
         ${isThis ? '<span class="tc-pill ok">This week</span>' : '<button class="tc-b" type="button" id="tc-wkThis">Go to this week</button>'}<span class="tc-sp"></span>
         <button class="tc-b" type="button" id="tc-wkCsv"${rows.length ? '' : ' disabled'}>Spreadsheet</button><button class="tc-b go" type="button" id="tc-wkIif"${rows.length ? '' : ' disabled'}>QuickBooks file</button></div>
-      ${n ? `<section class="tc-card slim"><div class="tc-lines"><button type="button" class="tc-line org" data-go="approve"><span class="tc-ic">${ICON.look}</span><span class="tc-grow"><b>${n === 1 ? '1 punch' : `${n} punches`} to check first</b><span class="tc-muted">Do ${n === 1 ? 'it' : 'them'} before you send hours to QuickBooks</span></span><span class="tc-chev">${ICON.go}</span></button></div></section>` : ''}
+      ${n ? `<section class="tc-card slim"><div class="tc-lines"><button type="button" class="tc-line org" data-go="approve"><span class="tc-ic">${ICON.look}</span><span class="tc-grow"><b>${n === 1 ? '1 clock time' : `${n} clock times`} to check first</b><span class="tc-muted">Do ${n === 1 ? 'it' : 'them'} before you send hours to QuickBooks</span></span><span class="tc-chev">${ICON.go}</span></button></div></section>` : ''}
       ${!rows.length ? `<section class="tc-card">${empty('No hours this week.')}</section>` : `
       <section class="tc-card tc-table"><table><thead><tr><th>Name</th>${dates.map((d) => `<th class="${d === today ? 'now' : ''}"><span>${esc(fmtDay(d).slice(0, 3))}</span>${+d.slice(8)}</th>`).join('')}<th>Total</th></tr></thead>
         <tbody>${rows.map((r) => `<tr><th>${face(r.name)}<b>${esc(r.name)}</b></th>${dates.map((d) => { const l = shiftsOn(r, d); return `<td><button class="tc-cell${l.length ? '' : ' none'}" ${attrs(r, d)}>${l.length ? cell(l) : '+'}</button></td>`; }).join('')}<td class="tc-tot">${esc(fmtHours(r.total_hours))}</td></tr>`).join('')}</tbody></table></section>
@@ -620,7 +628,7 @@ async function drawWeek() {
 // ---------- One person's day (in the sheet) ----------
 // Every punch that day (and the next morning, for overnight shifts). The office can change a time, remove a punch,
 // put a removed one back, or add one that was missed. Every change needs a note and is kept in the history.
-const PSTATUS = { ok: null, pending: ['Waiting in To do', 'org'], approved: ['Approved', 'ok'], rejected: ['Not counted', ''] };
+const PSTATUS = { ok: null, pending: ['Waiting in To approve', 'org'], approved: ['Approved', 'ok'], rejected: ['Not counted', ''] };
 async function openDay(crew, date) {
   clearError();
   let d;
@@ -634,12 +642,12 @@ async function openDay(crew, date) {
         ${(p.notes || []).map((n) => `<span class="tc-muted">${esc(fmtWhen(n.at))}: ${esc(n.note || n.action)}</span>`).join('')}
         <div class="tc-acts"><button class="tc-b sm" type="button" data-pm="change" data-id="${esc(p.id)}" data-at="${esc(p.at)}">Change time</button>
         ${gone ? `<button class="tc-b sm" type="button" data-pm="back" data-id="${esc(p.id)}">Put back</button>` : `<button class="tc-b sm no" type="button" data-pm="remove" data-id="${esc(p.id)}">Remove</button>`}</div></div></li>`;
-  }).join('')}</ol>` : empty('No punches this day.');
+  }).join('')}</ol>` : empty('No clock times this day.');
   const el = openSheet(d.name, `<p class="tc-shsub">${esc(fmtDay(date))}</p>${list}
-    <button class="tc-b big wide" type="button" data-pm="add">Add a missed punch</button>
+    <button class="tc-b big wide" type="button" data-pm="add">Add a missed time</button>
     <form class="tc-form tc-boxed" id="tc-dayForm" hidden>
       <h3 id="tc-dfTitle"></h3>
-      <label id="tc-dfKindL">Punch<select id="tc-dfKind">${['clock_in', 'clock_out', 'break_start', 'break_end'].map((k) => `<option value="${k}">${KIND[k]}</option>`).join('')}</select></label>
+      <label id="tc-dfKindL">Which one<select id="tc-dfKind">${['clock_in', 'clock_out', 'break_start', 'break_end'].map((k) => `<option value="${k}">${KIND[k]}</option>`).join('')}</select></label>
       <label id="tc-dfAtL">Time<input type="datetime-local" id="tc-dfAt"></label>
       <label id="tc-dfTruckL">Vehicle<select id="tc-dfTruck"><option value="">No vehicle</option>${d.trucks.map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}</select></label>
       <label>Why? (kept in the history)<textarea id="tc-dfNote" required></textarea></label>
@@ -647,7 +655,7 @@ async function openDay(crew, date) {
     </form>`);
   const form = $('dayForm');
   let mode = '', id = null;
-  const TITLE = { add: 'Add a missed punch', change: 'Change the time', remove: 'Remove this punch', back: 'Put this punch back' };
+  const TITLE = { add: 'Add a missed time', change: 'Change the time', remove: 'Remove this time', back: 'Put this time back' };
   const showTruck = () => { $('dfTruckL').hidden = mode !== 'add' || $('dfKind').value !== 'clock_in'; };
   el.querySelectorAll('[data-pm]').forEach((b) => b.addEventListener('click', () => {
     mode = b.dataset.pm; id = b.dataset.id || null;
@@ -746,15 +754,15 @@ async function downloadIif(btn) {
   if (lines.length === 1) { showError('No finished shifts this week, so there’s nothing to send to QuickBooks.'); return; }
 
   const warn = [];
-  if (undecided.length) warn.push(`Still waiting in To do:\n${undecided.join('\n')}`);
+  if (undecided.length) warn.push(`Still waiting in To approve:\n${undecided.join('\n')}`);
   if (open.length) warn.push(`Still clocked in, so left out of the file:\n${open.join('\n')}`);
   if (warn.length && !await ask('Download anyway?', warn.join('\n\n'), 'Download')) return;
 
   saveFile(lines.join('\r\n') + '\r\n', 'text/plain;charset=utf-8', `jwg-hours-${weekStart}.iif`);
 }
 
-// ---------- Call-outs ----------
-const CO_KIND = { snow: 'Snow call-out', salt: 'Salt run', other: 'Call-out' };
+// ---------- Snow runs (call-outs in the database) ----------
+const CO_KIND = { snow: 'Snow run', salt: 'Salt run', other: 'Extra shift' };
 
 async function drawCallouts() {
   if (snowId) {
@@ -764,32 +772,36 @@ async function drawCallouts() {
   const [list, board] = await Promise.all([rpc('tc_admin_callouts'), rpc('tc_admin_board')]);
   return () => {
     const open = list.filter((c) => !c.closed_at), past = list.filter((c) => c.closed_at);
-    head('Call-outs', open.length ? `${open.length} on right now.` : 'None on right now.');
+    head('Snow runs', open.length ? `${open.length === 1 ? 'One is' : `${open.length} are`} on right now.` : 'Nothing is on right now.');
     const by = (c) => c.note === 'Started by the first tick' ? 'Started by the crew' : `Who: ${c.crew ? c.crew.join(', ') : 'Everyone'}`;
-    $('view').innerHTML = `<button class="tc-b go big wide" type="button" id="tc-coNew">${ICON.snow}Start a call-out</button>
-      ${open.map((c) => `<section class="tc-card on"><div class="tc-ihead"><span class="tc-ic">${ICON[c.kind === 'other' ? 'late' : 'snow']}</span><span class="tc-grow"><b>${esc(CO_KIND[c.kind])}</b><span class="tc-muted">Starts ${esc(fmtWhen(c.starts_at))}</span></span><span class="tc-pill ok">On now</span></div>
+    const step = (n, title, text) => `<li><i>${n}</i><span><b>${title}</b><span class="tc-muted">${text}</span></span></li>`;
+    const now = open.map((c) => `<section class="tc-card on"><div class="tc-ihead"><span class="tc-ic">${ICON[c.kind === 'other' ? 'late' : 'snow']}</span><span class="tc-grow"><b>${esc(CO_KIND[c.kind])}</b><span class="tc-muted">${Date.parse(c.starts_at) > Date.now() ? 'Starts' : 'Started'} ${esc(fmtWhen(c.starts_at))}</span></span><span class="tc-pill ok">On now</span></div>
         <p>${esc(by(c))}</p>${c.note ? `<p class="tc-quote">“${esc(c.note)}”</p>` : ''}<p class="tc-muted">${esc(c.clocked_in)} clocked in for it</p>
-        <div class="tc-acts">${c.kind !== 'other' ? `<button class="tc-b go" type="button" data-snow="${esc(c.id)}">See the snow sites</button>` : ''}<button class="tc-b no" type="button" data-close="${esc(c.id)}">End it</button></div></section>`).join('')}
-      <section class="tc-card"><h2>Last two weeks</h2>${past.length ? `<div class="tc-rows">${past.map((c) => `<div class="tc-row"><span class="tc-face">${ICON[c.kind === 'other' ? 'late' : 'snow']}</span><span class="tc-grow"><b>${esc(CO_KIND[c.kind])}</b>
-        <span class="tc-muted">${esc(fmtWhen(c.starts_at))} to ${esc(fmtWhen(c.closed_at))} · ${esc(c.clocked_in)} clocked in</span></span>${c.kind !== 'other' ? `<button class="tc-b" type="button" data-snow="${esc(c.id)}">Sites</button>` : ''}</div>`).join('')}</div>` : empty('No call-outs in the last two weeks.')}</section>`;
+        <div class="tc-acts">${c.kind !== 'other' ? `<button class="tc-b go" type="button" data-snow="${esc(c.id)}">See which sites are done</button>` : ''}<button class="tc-b no" type="button" data-close="${esc(c.id)}">End it</button></div></section>`).join('');
+    const how = `<section class="tc-card tc-how"><h2>${open.length ? 'Need more people?' : 'Snow or salt tonight?'}</h2><p class="tc-muted">A snow run is one time out plowing or salting all the sites.</p>
+        <ol>${step(1, 'You call the crew in', 'Pick the time and who’s coming.')}${step(2, 'They get a message', 'And they can clock in for it, even at night.')}${step(3, 'You watch it get done', 'Each site shows as done when the crew ticks it.')}</ol>
+        <button class="tc-b ${open.length ? '' : 'go '}big wide" type="button" id="tc-coNew">${ICON.snow}Call the crew in</button></section>`;
+    const was = `<section class="tc-card"><h2>Last two weeks</h2>${past.length ? `<div class="tc-rows">${past.map((c) => `<div class="tc-row"><span class="tc-face">${ICON[c.kind === 'other' ? 'late' : 'snow']}</span><span class="tc-grow"><b>${esc(CO_KIND[c.kind])}</b>
+        <span class="tc-muted">${esc(fmtWhen(c.starts_at))} to ${esc(fmtWhen(c.closed_at))} · ${esc(c.clocked_in)} clocked in</span></span>${c.kind !== 'other' ? `<button class="tc-b" type="button" data-snow="${esc(c.id)}">Sites</button>` : ''}</div>`).join('')}</div>` : empty('No runs in the last two weeks.')}</section>`;
+    $('view').innerHTML = `<div class="tc-split even"><div class="tc-main">${open.length ? now + was : how}</div><div class="tc-side">${open.length ? how : was}</div></div>`;
     wireSnow();
     $('view').querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', async () => {
-      if (!await ask('End this call-out?', 'After this, clock-ins go back to the normal rules.', 'End it', true)) return;
-      act(b, () => rpc('tc_admin_callout_close', { p_id: b.dataset.close }), () => show('callouts'), 'Call-out ended');
+      if (!await ask('End this run?', 'After this, clock-ins go back to the normal rules.', 'End it', true)) return;
+      act(b, () => rpc('tc_admin_callout_close', { p_id: b.dataset.close }), () => show('callouts'), 'Run ended');
     }));
     $('coNew').addEventListener('click', () => openCallout(board));
   };
 }
 function openCallout(board) {
   const seg = (name, l) => `<div class="tc-seg">${l.map(([v, t], i) => `<label><input type="radio" name="${name}" value="${v}"${i ? '' : ' checked'}><span>${t}</span></label>`).join('')}</div>`;
-  const el = openSheet('Start a call-out', `<form class="tc-form">
-    <fieldset><legend>What is it?</legend>${seg('kind', [['snow', 'Snow'], ['salt', 'Salt only'], ['other', 'Other']])}</fieldset>
+  const el = openSheet('Call the crew in', `<form class="tc-form">
+    <fieldset><legend>What is it?</legend>${seg('kind', [['snow', 'Plow snow'], ['salt', 'Salt only'], ['other', 'Other work']])}</fieldset>
     <label>When does it start?<input type="datetime-local" name="at" required value="${esc(toLocalInput(new Date().toISOString()))}"></label>
     <fieldset><legend>Who’s coming in?</legend>${seg('who', [['all', 'Everyone'], ['pick', 'Pick names']])}
       <div class="tc-names" hidden>${board.map((b) => `<label><input type="checkbox" name="crew" value="${esc(b.crew_id)}"><span>${esc(b.name)}</span></label>`).join('')}</div></fieldset>
     <label>Note (optional)<input type="text" name="note" maxlength="300" placeholder="Plow everything, salt after"></label>
     <p class="tc-muted">They get a message on their phone, and can clock in from an hour before the start.</p>
-    <div class="tc-acts"><button class="tc-b go big" type="submit">Start call-out</button></div></form>`);
+    <div class="tc-acts"><button class="tc-b go big" type="submit">Call them in</button></div></form>`);
   const f = el.querySelector('form'), names = el.querySelector('.tc-names');
   f.addEventListener('change', () => { names.hidden = f.elements.who.value !== 'pick'; });
   f.addEventListener('submit', (e) => {
@@ -800,7 +812,7 @@ function openCallout(board) {
     act(f.querySelector('[type=submit]'), () => rpc('tc_admin_callout_new', {
       p_kind: f.elements.kind.value, p_starts_at: fromLocalInput(f.elements.at.value),
       p_crew_ids: pick ? ids : null, p_note: f.elements.note.value.trim() || null,
-    }), async () => { closeSheet(); await show('callouts'); }, 'Call-out started');
+    }), async () => { closeSheet(); await show('callouts'); }, 'The crew has been told');
   });
 }
 
@@ -861,12 +873,12 @@ function renderSnow() {
   }).join('');
 
   head('Snow sites', `${CO_KIND[callout.kind]}, started ${fmtWhen(callout.starts_at)}`);
-  el.innerHTML = `<div class="tc-bar"><button class="tc-b" id="tc-snBack">‹ Call-outs</button><button class="tc-b" id="tc-snRefresh">Refresh</button><button class="tc-b" id="tc-snCsv">Save the record</button></div>
+  el.innerHTML = `<div class="tc-bar"><button class="tc-b" id="tc-snBack">‹ Snow runs</button><button class="tc-b" id="tc-snRefresh">Refresh</button><button class="tc-b" id="tc-snCsv">Save the record</button></div>
     <section class="tc-card">
     <div class="tc-sn-hero"><b>${done} of ${sites.length} done</b>
       <span>${allDone ? 'Every site is done.' : `${nowCount ? `${nowCount} being done right now. ` : ''}The crew tick each site when it’s done.`}</span></div>
     <div class="tc-sn-bar"><i style="width:${sites.length ? (done / sites.length * 100).toFixed(1) : 0}%"></i></div>
-    <p class="tc-muted">${callout.closed_at ? `Call-out closed ${esc(fmtWhen(callout.closed_at))}. ` : ''}Vehicles last checked ${synced_at ? esc(fmtWhen(synced_at)) : 'never'}. This page refreshes every minute.</p>
+    <p class="tc-muted">${callout.closed_at ? `Ended ${esc(fmtWhen(callout.closed_at))}. ` : ''}Vehicles last checked ${synced_at ? esc(fmtWhen(synced_at)) : 'never'}. This page refreshes every minute.</p>
     <div class="tc-chips"><button class="tc-chip ${snowLeft ? '' : 'on'}" type="button" data-left="">All sites</button><button class="tc-chip ${snowLeft ? 'on' : ''}" type="button" data-left="1">Left to do (${sites.length - done})</button></div>
     <div class="tc-sn-list">${groups || '<p class="tc-empty">Nothing left.</p>'}</div>
     <p class="tc-muted">Tap a site to see which vehicles were there.</p>
@@ -929,7 +941,7 @@ setInterval(() => {
 }, 60000);
 
 window.JJTimeClock = {
-  allowed: (role) => ['owner', 'office', 'developer'].includes(role),
+  allowed: (role) => ['owner', 'lead', 'developer'].includes(role),   // the same list as tc_is_office in the database
   open,
   watch(fn) {
     onCount = fn;
