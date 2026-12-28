@@ -11,7 +11,10 @@
      device, bounce there. Gated by jjDashUser, set only on Jake's dashboard
      login — Jeff and other staff never have it, so they stay on this page. */
   try {
-    if (localStorage.getItem('jjDashUser') === 'Jake' && localStorage.getItem('jjLayout') === 'dashboard') {
+    // A computer window shrunk to phone size (app-narrow.js) stays here until it is widened.
+    if (sessionStorage.getItem('jjShrunk')) {
+      document.documentElement.classList.add('shrunk');
+    } else if (localStorage.getItem('jjDashUser') === 'Jake' && localStorage.getItem('jjLayout') === 'dashboard') {
       location.replace('index.html');
     }
   } catch (e) {}
@@ -67,6 +70,9 @@ a:hover{color:#15803d}
   .phone{position:fixed;inset:0;width:auto;height:auto;border-radius:0;padding:0;box-shadow:none}
   .glass{border-radius:0}
 }
+/* A shrunk computer window: no pretend frame either, the app fills the window's height. */
+html.shrunk .phone{position:fixed;inset:0;margin:0 auto;width:auto;max-width:560px;height:auto;border-radius:0;padding:0;box-shadow:none}
+html.shrunk .glass{border-radius:0}
 /* iPhones won't let a web app lock itself upright, so sideways just says to turn it back. */
 @media (min-width:467px) and (max-height:500px) and (pointer:coarse){
   #turn{display:flex;position:fixed;inset:0;z-index:999;align-items:center;justify-content:center;gap:24px;background:linear-gradient(#0b2416,#1d6b3e);color:#fff;font-size:22px;font-weight:700;letter-spacing:-.02em}
@@ -364,6 +370,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
   // dashboard on this device (see app.js), so Jeff and other staff never see the
   // toggle. The '⇄ Full dashboard' pill and the head redirect both key off it.
   var isJake = false;
+  var SHRUNK = document.documentElement.classList.contains('shrunk');   // see app-narrow.js
   try { isJake = localStorage.getItem('jjDashUser') === 'Jake'; } catch(e){}
 
   var SCREENS = ['home','quotes','prospects','jobs','photos','trucks'];
@@ -935,7 +942,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     bookClose:function(){ if(history.state && history.state.quote) history.back(); else closeJobSheet(); },
     keep:function(){},   // a link inside a tappable row: let the link do its job, not the row
     retryPhotoSave:retryPhotoSave, giveUpPhotoSave:giveUpPhotoSave,
-    goDash:function(){ try{ localStorage.setItem('jjLayout','dashboard'); localStorage.removeItem('jjPhoneApp'); }catch(e){} location.href='index.html'; }
+    goDash:function(){ if(SHRUNK){ sessionStorage.removeItem('jjShrunk'); sessionStorage.setItem('jjFull','1'); } try{localStorage.setItem('jjLayout','dashboard'); localStorage.removeItem('jjPhoneApp'); }catch(e){} location.href='index.html'; }
   };
 
   // ---------- helpers ----------
@@ -979,7 +986,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     var toPrice = PQPhone.count(), stats = homeStats();
     var h=new Date().getHours(), hello = h<12?'Morning':h<17?'Afternoon':'Evening';
     var who = state.me && state.me.name ? state.me.name : '';
-    var showDash = isJake || who==='Jake';
+    var showDash = isJake || who==='Jake' || SHRUNK;
 
     var next = visits.filter(function(v){ return !v.sent; })[0];
     var nextCard = !loaded ? '<div class="emptyx">Loading…</div>'
@@ -1930,6 +1937,12 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     }).catch(function(e){ console.error('update check:', e); });
   }
   freshCheck();
+  // A shrunk computer window widened again: back to the dashboard, once nothing is open here.
+  if(SHRUNK) setInterval(function(){
+    if(window.innerWidth <= 900 || document.querySelector('.pqp-panel') || state.logFor || state.scriptFor || state.qview || state.jview || state.jbook || state.busy) return;
+    sessionStorage.removeItem('jjShrunk');
+    location.replace('index.html');
+  }, 500);
   document.addEventListener('visibilitychange', function(){
     if(document.hidden){ hiddenAt = Date.now(); return; }
     freshCheck();
