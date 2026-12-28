@@ -2,7 +2,8 @@
 // One file for both the dashboard (index.html, #timeclock-page) and the phone app
 // (jeff.html, the Time clock tab). Both are signed in already and set window.db and
 // window.toast; everything here goes through the tc_admin_* calls, which the database
-// only answers for the owner, office and developer tiers.
+// only answers for the owner, lead and developer tiers. index.html loads it before app.js,
+// because sign-in asks JJTimeClock.allowed() straight away.
 //
 // The calls are described in CONTRACT.md in the jwg-crew-app project. Hours only: this
 // never shows pay or dollar amounts. All times are Toronto time.
