@@ -1585,8 +1585,9 @@ function patchBin(bid, fields) {
 // at sign-in and never refreshed — so recording one truck's oil change put every other truck's
 // oil date, sticker and In Shop status back to how they were that morning. Failures only reached
 // the console, after the screen had already said it worked.
+// Oil is not here on purpose: record_oil_change (app-vehicles.js) is the only way to write it.
 function _vehRow(v){
-  return {name:v.name, type:v.type, color:v.color||'#22c55e', notes:v.notes||'', sticker_month:v.stickerMonth||null, sticker_year:v.stickerYear||null, oil_date:v.oilDate||null, oil_km:v.oilKm?parseInt(v.oilKm):null, oil_interval:v.oilInterval?parseInt(v.oilInterval):null};
+  return {name:v.name, type:v.type, color:v.color||'#22c55e', notes:v.notes||'', sticker_month:v.stickerMonth||null, sticker_year:v.stickerYear||null};
 }
 function patchVehicle(vid, fields){
   return db.from('vehicles').update(fields).eq('vid', vid).then(function(r){
@@ -1595,7 +1596,7 @@ function patchVehicle(vid, fields){
   });
 }
 function insertVehicle(v){
-  // vehicle_status is only set here: nothing on screen edits it now (see _vehStatusTxt), but
+  // vehicle_status is only set here: nothing on screen edits it now (see app-vehicles.js), but
   // jeff.html still reads it, so a new truck starts Available.
   return db.from('vehicles').insert(Object.assign({vid:v.vid, vehicle_status:'Available'}, _vehRow(v))).then(function(r){
     if(r.error) toast('⚠ New truck didn\'t save: '+r.error.message,'error');
@@ -1852,7 +1853,7 @@ async function loadHomeData() {
       vehicles = rveh.data.map(function(r){
         return {vid:r.vid, name:r.name, type:r.type, color:r.color||'#22c55e', notes:r.notes||'', active:true,
                 stickerMonth:r.sticker_month||'', stickerYear:r.sticker_year||'',
-                oilDate:r.oil_date||'', oilKm:r.oil_km?String(r.oil_km):'', oilInterval:r.oil_interval?String(r.oil_interval):'',
+                
                 vehicleStatus:r.vehicle_status||'Available', leaderboardOnly:!!r.leaderboard_only};
       });
       vehBlocks = {};
@@ -3082,7 +3083,7 @@ function go(name){
   // Tab-merged pages: old page names route to their host page with that tab active
   // (Maintenance→Vehicles was first; v444 added Map→Bin Fleet, the three reports→Analytics,
   // and Margin Console→Bin & Junk Prices). Deep links and tours keep working unchanged.
-  if(name==='maintenance'){ _fleetTab='maintenance'; name='vehicles'; }
+  if(name==='maintenance'){ _fleetTab='vehicles'; name='vehicles'; }
   else if(name==='damage'){ _fleetTab='damage'; name='vehicles'; }
   else if(name==='vehicles'){ _fleetTab='vehicles'; }
   else if(name==='binmap'){ _binTab='map'; name='bininventory'; }
@@ -3205,7 +3206,7 @@ function render(name, bg){
   else if(name==='vehicles'){ switchFleetTab(_fleetTab||'vehicles'); }
   else if(name==='crew') renderCrew();
   else if(name==='team') renderTeamPage();
-  else if(name==='maintenance'){ switchFleetTab('maintenance'); }
+  else if(name==='maintenance'){ switchFleetTab('vehicles'); }
   else if(name==='documents') renderDocuments();
   else if(name==='writtenquotes') renderWrittenQuotes(bg);
   else if(name==='junkquotes') renderJunkQuotesPage();
@@ -7015,7 +7016,7 @@ var PALETTE_PAGES=[
   {p:'dispatch',      n:'Dispatch',          h:'Plan the runs', a:'routes'},
   {p:'crew',          n:'Crew Schedule',     h:'Who is on which job that week', a:'schedule staff shifts jobs assignments'},
   {p:'vehicles',      n:'Vehicles',          h:'The fleet', a:'trucks'},
-  {p:'maintenance',   n:'Maintenance',       h:'Vehicles > Maintenance', a:'repairs service shop'},
+  {p:'maintenance',   n:'Maintenance',       h:'Vehicles', a:'repairs service shop'},
   {p:'damage',        n:'Damage Reports',    h:'What got broken', a:'drd'},
   {p:'timeclock',     n:'Time Clock',        h:'Crew hours, time off & snow runs', a:'hours punches clock in out week payroll quickbooks time off vacation phones snow call-out'},
   {p:'documents',     n:'Documents',         h:'Business PDFs', a:'files paperwork'},
@@ -17312,24 +17313,16 @@ function nextVid(){
   throw new Error('Could not find an unused truck number after 50 tries');
 }
 
-// A trailer has no engine, so the oil fields have no business being on its form.
-function vehTypeChanged(){
-  var g=document.getElementById('v-oil-group');
-  g.style.display = document.getElementById('v-type').value==='Trailer' ? 'none' : '';
-}
 function openAddVehicle(){
   editVehicleId=null;
   document.getElementById('vehicle-modal-ttl').textContent='Add Vehicle';
   document.getElementById('vehicle-save-btn').textContent='Add Vehicle';
+  document.getElementById('vehicle-del-btn').style.display='none';
   document.getElementById('v-name').value='';
   document.getElementById('v-type').value='Bin Truck';
-  vehTypeChanged();
   document.getElementById('v-notes').value='';
   document.getElementById('v-sticker-month').value='';
   document.getElementById('v-sticker-year').value='';
-  document.getElementById('v-oil-date').value='';
-  document.getElementById('v-oil-km').value='';
-  document.getElementById('v-oil-interval').value='';
   document.getElementById('v-color').value='var(--bad)';
   document.querySelectorAll('.veh-color-opt').forEach(function(o){o.classList.remove('selected');if(o.getAttribute('data-color')==='var(--bad)')o.classList.add('selected');});
   clearErr('v-name');
@@ -17340,15 +17333,12 @@ function openEditVehicle(vid){
   editVehicleId=vid;
   document.getElementById('vehicle-modal-ttl').textContent='Edit Vehicle';
   document.getElementById('vehicle-save-btn').textContent='Save Changes';
+  document.getElementById('vehicle-del-btn').style.display='';
   document.getElementById('v-name').value=v.name||'';
   document.getElementById('v-type').value=v.type||'Bin Truck';
-  vehTypeChanged();
   document.getElementById('v-notes').value=v.notes||'';
   document.getElementById('v-sticker-month').value=v.stickerMonth||'';
   document.getElementById('v-sticker-year').value=v.stickerYear||'';
-  document.getElementById('v-oil-date').value=v.oilDate||'';
-  document.getElementById('v-oil-km').value=v.oilKm||'';
-  document.getElementById('v-oil-interval').value=v.oilInterval||'';
   document.getElementById('v-color').value=v.color||'var(--bad)';
   document.querySelectorAll('.veh-color-opt').forEach(function(o){o.classList.remove('selected');if(o.getAttribute('data-color')===(v.color||'var(--bad)'))o.classList.add('selected');});
   openM('vehicle-modal');
@@ -17364,12 +17354,7 @@ function saveVehicle(){
   var newVid;
   try { newVid = editVehicleId || nextVid(); }
   catch(ex){ toast('⚠ '+ex.message,'error'); return; }
-  var v={vid:newVid,name:name,type:document.getElementById('v-type').value,notes:document.getElementById('v-notes').value.trim(),color:document.getElementById('v-color').value,stickerMonth:document.getElementById('v-sticker-month').value,stickerYear:document.getElementById('v-sticker-year').value.trim(),oilDate:'',oilKm:'',oilInterval:'',active:true};
-  if(v.type!=='Trailer'){
-    v.oilDate=document.getElementById('v-oil-date').value||'';
-    v.oilKm=document.getElementById('v-oil-km').value.trim()||'';
-    v.oilInterval=document.getElementById('v-oil-interval').value.trim()||'';
-  }
+  var v={vid:newVid,name:name,type:document.getElementById('v-type').value,notes:document.getElementById('v-notes').value.trim(),color:document.getElementById('v-color').value,stickerMonth:document.getElementById('v-sticker-month').value,stickerYear:document.getElementById('v-sticker-year').value.trim(),active:true};
   // Editing MERGES onto the existing truck. Replacing it wholesale dropped every field the modal
   // doesn't render — leaderboardOnly among them — and forced active back to true.
   if(editVehicleId){
@@ -17403,622 +17388,13 @@ async function delVehicle(vid){
   if(rb.error) toast('⚠ Vehicle deleted, but its blocked dates could not be removed: '+rb.error.message,'error');
   vehicles=vehicles.filter(function(v){return v.vid!==vid;});
   delete vehBlocks[vid];
+  closeM('vehicle-modal');
   renderVehicles();
   if(!rb.error) toast('Vehicle removed.');
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// Vehicle health alerts — the oil / sticker / km-service engine shared by the
-// Vehicles hero and the Maintenance tab inbox. Alerts snooze 7 days via
-// localStorage.
-// ════════════════════════════════════════════════════════════════════════════
-function _isVehAlertSnoozed(key){
-  try {
-    var s = JSON.parse(localStorage.getItem('veh_alerts_snoozed') || '{}');
-    return s[key] && s[key] > Date.now();
-  } catch(e){ return false; }
-}
-function snoozeVehicleAlert(key){
-  try {
-    var s = JSON.parse(localStorage.getItem('veh_alerts_snoozed') || '{}');
-    s[key] = Date.now() + 7*24*3600*1000;
-    localStorage.setItem('veh_alerts_snoozed', JSON.stringify(s));
-  } catch(e){}
-  _rerenderFleet();
-}
-
-function _vehOilStatus(v){
-  // A trailer has no engine, so it has no oil change - say so instead of nagging
-  // someone to fill in a date that will never exist. The sticker is the only thing
-  // a trailer is tracked for.
-  if(v.type==='Trailer') return {state:'muted', label:'— No oil', sub:'trailer'};
-  if(!v.oilDate) return {state:'muted', label:'— No oil date', sub:'set in Edit'};
-  var oilD = new Date(v.oilDate+'T12:00:00');
-  var days = Math.floor((Date.now()-oilD)/(1000*60*60*24));
-  var state = days > 180 ? 'bad' : days > 90 ? 'warn' : 'ok';
-  var icon = state==='ok'?'🟢':state==='warn'?'🟡':'🔴';
-  var label = icon+' Oil '+(state==='bad'?'overdue':state==='warn'?'due soon':'OK');
-  var sub = days+'d ago'+(v.oilKm?' · '+parseInt(v.oilKm).toLocaleString()+' km':'');
-  return {state:state, label:label, sub:sub, days:days};
-}
-
-function _vehStickerStatus(v){
-  if(!v.stickerMonth || !v.stickerYear) return {state:'muted', label:'— Sticker', sub:'not set'};
-  // Sticker valid through end of month
-  var year = parseInt(v.stickerYear,10);
-  var month = parseInt(v.stickerMonth,10);
-  var expiry = new Date(year, month, 0); // day 0 of next month = last day of target month
-  expiry.setHours(23,59,59,999);
-  var diffDays = Math.floor((expiry - Date.now())/(1000*60*60*24));
-  var state = diffDays < 0 ? 'bad' : diffDays < 30 ? 'warn' : 'ok';
-  var icon = state==='ok'?'🟢':state==='warn'?'🟡':'🔴';
-  var monthName = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][month-1];
-  var sub = monthName+' '+year+(diffDays<0?' (expired)':diffDays<30?' · '+diffDays+'d':'');
-  return {state:state, label:icon+' Sticker', sub:sub, days:diffDays};
-}
-
-function _vehMaintWorstStatus(vid){
-  var scheds = _maintCache[vid] || [];
-  if(!scheds.length) return {state:'muted', label:'— Maint', sub:'no schedules'};
-  var odo = window._odometerCache && window._odometerCache[vid];
-  var odoKm = odo ? odo.odometer_km : null;
-  var dueCount = 0, overdueCount = 0;
-  var soonest = null;
-  scheds.forEach(function(s){
-    if(s.status === 'overdue') overdueCount++;
-    else if(s.status === 'due') dueCount++;
-    if(s.next_due_km !== null && s.next_due_km !== undefined && odoKm !== null){
-      var left = s.next_due_km - odoKm;
-      if(soonest===null || left < soonest.km) soonest = {km:left, name:s.maintenance_type};
-    }
-  });
-  if(overdueCount>0) return {state:'bad', label:'🔴 '+overdueCount+' overdue', sub: soonest && soonest.km<0 ? soonest.name+' '+Math.abs(soonest.km).toLocaleString()+' km past' : 'service ASAP'};
-  if(dueCount>0) return {state:'warn', label:'🟡 '+dueCount+' due', sub: soonest ? soonest.name+(soonest.km>0?' in '+soonest.km.toLocaleString()+' km':'') : ''};
-  return {state:'ok', label:'🟢 Maint OK', sub: scheds.length+' on track'};
-}
-
-function _buildVehicleAlerts(){
-  var alerts = [];
-  vehicles.forEach(function(v){
-    if(v.leaderboardOnly) return;
-    // Oil
-    var oil = _vehOilStatus(v);
-    if(oil.state === 'bad' || oil.state === 'warn'){
-      var key = 'oil:'+v.vid;
-      if(!_isVehAlertSnoozed(key)){
-        var msg = v.name+' — oil change ';
-        if(oil.state==='bad') msg += 'overdue by '+(oil.days-180)+' days';
-        else msg += 'due soon ('+oil.days+' days since last)';
-        alerts.push({
-          severity: oil.state === 'bad' ? 'urgent' : 'warn',
-          icon: '⛽',
-          msg: msg,
-          meta: oil.sub+(v.oilInterval?' · interval '+parseInt(v.oilInterval).toLocaleString()+' km':''),
-          actions: [
-            {label:'✅ Mark serviced', primary:true, onclick:"markOilServicedQuick('"+v.vid+"')"},
-            {label:'🔧 Send to shop', onclick:"vehGoShop('"+v.vid+"')"}
-          ],
-          snoozeKey: key,
-          vid: v.vid
-        });
-      }
-    }
-    // Sticker
-    var st = _vehStickerStatus(v);
-    if(st.state === 'bad' || st.state === 'warn'){
-      var skey = 'sticker:'+v.vid;
-      if(!_isVehAlertSnoozed(skey)){
-        var smsg = v.name+' — yellow sticker '+(st.days<0?'EXPIRED':'expires in '+st.days+' days');
-        alerts.push({
-          severity: st.state === 'bad' ? 'urgent' : 'warn',
-          icon: '📋',
-          msg: smsg,
-          meta: st.days<0 ? 'Renew at MTO immediately' : 'Schedule renewal at MTO before '+st.sub,
-          actions: [{label:'Update expiry', primary:true, onclick:"openEditVehicle('"+v.vid+"')"}],
-          snoozeKey: skey,
-          vid: v.vid
-        });
-      }
-    }
-    // Maintenance per schedule
-    var scheds = _maintCache[v.vid] || [];
-    var odo = window._odometerCache && window._odometerCache[v.vid];
-    var odoKm = odo ? odo.odometer_km : null;
-    scheds.forEach(function(s){
-      if(s.status !== 'due' && s.status !== 'overdue') return;
-      var key = 'maint:'+s.id;
-      if(_isVehAlertSnoozed(key)) return;
-      var kmLeft = (s.next_due_km !== null && s.next_due_km !== undefined && odoKm !== null) ? (s.next_due_km - odoKm) : null;
-      var mmsg = v.name+' — '+s.maintenance_type+' ';
-      if(s.status === 'overdue') mmsg += 'OVERDUE'+(kmLeft!==null?' by '+Math.abs(kmLeft).toLocaleString()+' km':'');
-      else mmsg += 'due'+(kmLeft!==null?' in '+kmLeft.toLocaleString()+' km':'');
-      var meta = 'every '+s.interval_km.toLocaleString()+' km';
-      if(s.last_service_date) meta += ' · last '+fd(s.last_service_date)+(s.last_service_km?' at '+s.last_service_km.toLocaleString()+' km':'');
-      alerts.push({
-        severity: s.status === 'overdue' ? 'urgent' : 'warn',
-        icon: '🔧',
-        msg: mmsg,
-        meta: meta,
-        actions: [{label:'✅ Mark serviced', primary:true, onclick:"markMaintDone('"+s.id+"','"+v.vid+"')"}],
-        snoozeKey: key,
-        vid: v.vid
-      });
-    });
-  });
-  alerts.sort(function(a,b){
-    var sa = a.severity==='urgent'?0:1, sb = b.severity==='urgent'?0:1;
-    return sa - sb;
-  });
-  return alerts;
-}
-
-function _renderVehicleInbox(alerts, elId){
-  var el = document.getElementById(elId||'vehicle-inbox');
-  if(!el) return;
-  if(!alerts.length){
-    el.innerHTML = '<div class="h-inbox" style="background:linear-gradient(180deg,rgba(34,197,94,.05),transparent);border-color:rgba(34,197,94,.2)">'
-      +'<div class="h-empty-inbox"><span class="ico">✅</span>All caught up. No urgent items across the fleet.</div>'
-      +'</div>';
-    return;
-  }
-  var rows = alerts.map(function(a){
-    var actions = a.actions.map(function(act){
-      return '<button class="h-alert-cta'+(act.primary?' primary':'')+'" onclick="'+act.onclick+'">'+act.label+'</button>';
-    }).join('');
-    return '<div class="h-alert '+a.severity+'">'
-      +'<div class="h-alert-sev"></div>'
-      +'<div class="h-alert-icon">'+a.icon+'</div>'
-      +'<div class="h-alert-body">'
-        +'<div class="h-alert-msg">'+a.msg+'</div>'
-        +'<div class="h-alert-meta">'+a.meta+'</div>'
-      +'</div>'
-      +'<div class="h-alert-actions">'+actions
-        +'<button class="h-alert-snooze" onclick="snoozeVehicleAlert(\''+a.snoozeKey+'\')" title="Snooze 7 days">💤</button>'
-      +'</div>'
-    +'</div>';
-  }).join('');
-  el.innerHTML = '<div class="h-inbox">'
-    +'<div class="h-inbox-hdr">'
-      +'<div class="h-inbox-title"><span class="h-pulse"></span>⚠ Needs attention</div>'
-      +'<div class="h-inbox-count">'+alerts.length+' alert'+(alerts.length!==1?'s':'')+'</div>'
-    +'</div>'
-    +rows
-    +'</div>';
-}
-
-async function markOilServicedQuick(vid){
-  var v = vehicles.find(function(x){return x.vid===vid;});
-  if(!v) return;
-  var odo = window._odometerCache && window._odometerCache[vid];
-  v.oilDate = todayStr();
-  if(odo && odo.odometer_km) v.oilKm = String(odo.odometer_km);
-  patchVehicle(vid, {oil_date:v.oilDate, oil_km:v.oilKm?parseInt(v.oilKm):null});
-  _vehLogService(vid,'🛢️ Oil change',(odo&&odo.odometer_km)?('at '+Number(odo.odometer_km).toLocaleString()+' km'):'');
-  toast('✅ Oil change recorded for '+v.name);
-  _rerenderFleet();
-}
-
-// Jump from a maintenance alert to the Vehicles tab with the send-to-shop panel open.
-function vehGoShop(vid){ switchFleetTab('vehicles'); openVehShop(vid); }
-
-// ── VEHICLES REDESIGN (v328) — plain-language fleet health, cards/list, send-to-shop ──
-var _vehFilter = 'all';                                                 // all | good | needs | shop
-var _vehView = (function(){ try { return localStorage.getItem('vehView') || 'cards'; } catch(e){ return 'cards'; } })();
-var _vehShop = {vid:null, reason:'', note:'', backBy:''};               // inline send-to-shop draft
-var _VEH_META = {
-  good:{dot:'var(--accent)',pill:'✅ All good',pc:'#15803d',pb:'rgba(34,197,94,.12)'},
-  soon:{dot:'#eab308',pill:'🟡 Attention soon',pc:'#a16207',pb:'rgba(234,179,8,.14)'},
-  due :{dot:'var(--bad)',pill:'🔴 Service due',pc:'var(--bad-ink)',pb:'rgba(220,38,38,.1)'},
-  shop:{dot:'var(--warn)',pill:'🔧 In the shop',pc:'#c2410c',pb:'rgba(217,119,6,.13)'}
-};
-function _vehStateColor(s){ return s==='bad'?'var(--bad-ink)':s==='warn'?'#a16207':s==='ok'?'#15803d':'#9ca3af'; }
-function _vehOilText(o){ return o.state==='muted'?'Not tracked':o.state==='bad'?'Overdue':o.state==='warn'?'Due soon':'Up to date'; }
-function _vehStickerText(s){ return s.state==='muted'?'Not set':(s.sub||'—'); }
-function _vehOdoText(vid){ var o=window._odometerCache&&window._odometerCache[vid]; return (o&&o.odometer_km!=null)?Number(o.odometer_km).toLocaleString()+' km':'—'; }
-// In the shop = an active block covering today (open-ended blocks are extended to today on load).
-function vehInShop(vid){ return !!(vehBlocks[vid] && vehBlocks[vid][todayStr()]); }
-function vehOverall(v){
-  if(vehInShop(v.vid)) return 'shop';
-  var o=_vehOilStatus(v), s=_vehStickerStatus(v), m=_vehMaintWorstStatus(v.vid);
-  if(o.state==='bad'||s.state==='bad'||m.state==='bad') return 'due';
-  if(o.state==='warn'||s.state==='warn'||m.state==='warn') return 'soon';
-  if(_vehOpenIssues(v.vid).length) return 'soon';   // running, but carrying a problem
-  return 'good';
-}
-function vehFilterPass(ov,f){ if(f==='all')return true; if(f==='good')return ov==='good'; if(f==='needs')return ov==='due'||ov==='soon'; if(f==='shop')return ov==='shop'; return true; }
-function vehShopInfo(vid){
-  var t=todayStr(), b=vehBlocks[vid]&&vehBlocks[vid][t]; if(!b) return null;
-  var future=Object.keys(vehBlocks[vid]).filter(function(d){return d>=t;}).sort();
-  var backBy=(!b.openEnded && future.length)?future[future.length-1]:'';
-  return {reason:b.reason||'In for service', backBy:backBy, openEnded:!!b.openEnded};
-}
-function setVehFilter(f){ _vehFilter=(_vehFilter===f && f!=='all')?'all':f; renderVehicles(); }
-function setVehView(v){ _vehView=v; try{localStorage.setItem('vehView',v);}catch(e){} renderVehicles(); }
-function openVehShop(vid){ _vehShop={vid:vid,reason:'',note:'',backBy:''}; _vehFeatVid=vid; _vehPhotoIdx=0; if(_vehView!=='cards'){ _vehView='cards'; try{localStorage.setItem('vehView','cards');}catch(e){} } renderVehicles(); }
-function closeVehShop(){ _vehShop={vid:null,reason:'',note:'',backBy:''}; renderVehicles(); }
-function vehShopReason(r){ _vehShop.reason=r; renderVehicles(); }
-function vehConfirmShop(vid){
-  var r=_vehShop.reason; if(!r) return;
-  if(r==='Other' && !(_vehShop.note && _vehShop.note.trim())) return;
-  var reason = r==='Other' ? _vehShop.note.trim() : r;
-  if(!vehBlocks[vid]) vehBlocks[vid]={};
-  var today=todayStr();
-  if(_vehShop.backBy && _vehShop.backBy < today){ toast('⚠ Back-by date can\'t be before today.','error'); return; }
-  if(_vehShop.backBy){
-    var d=new Date(today+'T12:00:00'), end=new Date(_vehShop.backBy+'T12:00:00');
-    while(d<=end){ vehBlocks[vid][d.toISOString().slice(0,10)]={reason:reason,notes:'',openEnded:false,openFrom:null,cost:null}; d.setDate(d.getDate()+1); }
-  } else {
-    vehBlocks[vid][today]={reason:reason,notes:'',openEnded:true,openFrom:today,cost:null};
-  }
-  saveVehBlocks(vid);
-  var nm=(vehicles.find(function(x){return x.vid===vid;})||{}).name||'Vehicle';
-  _vehShop={vid:null,reason:'',note:'',backBy:''};
-  renderVehicles();
-  toast('🔧 '+nm+' sent to the shop');
-}
-function vehBackInService(vid){
-  if(vehBlocks[vid]){ var t=todayStr(); Object.keys(vehBlocks[vid]).forEach(function(d){ if(d>=t) delete vehBlocks[vid][d]; }); saveVehBlocks(vid); }
-  var nm=(vehicles.find(function(x){return x.vid===vid;})||{}).name||'Vehicle';
-  renderVehicles();
-  toast('✅ '+nm+' back in service');
-}
-function openVehMenu(vid,ev){
-  ev.stopPropagation(); closeVehMenu();
-  var m=document.createElement('div'); m.id='veh-ctx-menu';
-  m.style.cssText='position:fixed;z-index:99999;background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.18);padding:5px;min-width:140px';
-  m.innerHTML='<button onclick="closeVehMenu();openEditVehicle(\''+vid+'\')" style="display:block;width:100%;text-align:left;padding:8px 11px;border:none;background:none;cursor:pointer;border-radius:7px;font-size:13px;font-family:inherit;color:var(--text)" onmouseover="this.style.background=\'var(--surface2)\'" onmouseout="this.style.background=\'none\'">'+lineIcon('edit',14)+' Edit</button>'
-    +'<button onclick="closeVehMenu();delVehicle(\''+vid+'\')" style="display:block;width:100%;text-align:left;padding:8px 11px;border:none;background:none;cursor:pointer;border-radius:7px;font-size:13px;font-family:inherit;color:var(--bad)" onmouseover="this.style.background=\'var(--surface2)\'" onmouseout="this.style.background=\'none\'">'+lineIcon('del',14)+' Delete</button>';
-  document.body.appendChild(m);
-  var r=ev.target.getBoundingClientRect();
-  m.style.top=(r.bottom+4)+'px'; m.style.left=Math.max(8,Math.min(r.left,window.innerWidth-150))+'px';
-  setTimeout(function(){document.addEventListener('click',closeVehMenu,{once:true});},0);
-}
-function closeVehMenu(){ var m=document.getElementById('veh-ctx-menu'); if(m)m.remove(); }
-
-function renderVehicles(){
-  var listEl = document.getElementById('vehicles-list');
-  if(!listEl) return;
-  var sub = document.getElementById('vehicles-sub');
-  var dash = vehicles.filter(function(v){return !v.leaderboardOnly;});
-  var inboxEl = document.getElementById('vehicle-inbox');
-  var kpisEl = document.getElementById('vehicle-kpis'); if(kpisEl) kpisEl.innerHTML='';
-  var filtersEl = document.getElementById('vehicle-filters');
-  if(!dash.length){
-    if(inboxEl) inboxEl.innerHTML='';
-    if(filtersEl) filtersEl.innerHTML='';
-    listEl.innerHTML='<div class="empty-state"><div class="ei">🚛</div><h3>No vehicles yet</h3><p>Add your trucks and vans to track availability</p></div>';
-    if(sub) sub.textContent='No vehicles added yet';
-    return;
-  }
-  var rows = dash.map(function(v){ return {v:v, ov:vehOverall(v)}; });
-  var good = rows.filter(function(x){return x.ov==='good';}).length;
-  var needs = rows.filter(function(x){return x.ov==='due'||x.ov==='soon';}).length;
-  var shop = rows.filter(function(x){return x.ov==='shop';}).length;
-  if(sub) sub.textContent = dash.length+' truck'+(dash.length!==1?'s':'')+' · '+good+' good · '+needs+' need attention · '+shop+' in the shop';
-  if(inboxEl) inboxEl.innerHTML = _renderVehAttention(rows);
-  if(filtersEl) filtersEl.innerHTML = _renderVehToolbar(rows.length, good, needs, shop);
-  var legend = '<div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:0 2px 14px">'
-    +_vehLegend('var(--accent)','All good')+_vehLegend('#eab308','Attention soon')+_vehLegend('var(--bad)','Service due now')+_vehLegend('var(--warn)','In the shop')+'</div>';
-  var filtered = rows.filter(function(x){return vehFilterPass(x.ov,_vehFilter);});
-  var body;
-  if(!filtered.length){
-    body='<div style="background:var(--surface);border:1px dashed var(--border);border-radius:14px;padding:40px;text-align:center;color:var(--muted)">No vehicles match this filter.</div>';
-  } else if(_vehView==='cards'){
-    body=_vehHero(filtered);
-  } else {
-    body='<div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;overflow:hidden">'+filtered.map(function(x){return makeVehicleListRow(x.v,x.ov);}).join('')+'</div>';
-  }
-  listEl.innerHTML = legend + body;
-  if(_vehView==='cards') _vehEnsurePhotoTimer();
-  _vehGeotabPill();
-}
-function _vehLegend(c,l){ return '<span style="display:flex;align-items:center;gap:5px"><span style="width:9px;height:9px;border-radius:50%;background:'+c+'"></span>'+l+'</span>'; }
-function _renderVehAttention(rows){
-  var out=[];
-  rows.forEach(function(x){
-    var v=x.v; if(x.ov==='shop') return;
-    var o=_vehOilStatus(v), s=_vehStickerStatus(v);
-    if(o.state==='bad') out.push({name:v.name,reason:'Oil change overdue',dot:'var(--bad)',vid:v.vid,act:true});
-    else if(o.state==='warn') out.push({name:v.name,reason:'Oil change due soon',dot:'#eab308',vid:v.vid,act:true});
-    if(s.state==='bad') out.push({name:v.name,reason:'Safety sticker expired'+(s.sub?' ('+s.sub+')':''),dot:'var(--bad)',vid:v.vid,act:false});
-    else if(s.state==='warn') out.push({name:v.name,reason:'Safety sticker expiring'+(s.sub?' ('+s.sub+')':''),dot:'#eab308',vid:v.vid,act:false});
-    _vehOpenIssues(v.vid).forEach(function(i){
-      out.push({name:v.name,reason:escHtml(i.issue),dot:'#eab308',vid:v.vid,act:false,fixId:i.id});
-    });
-  });
-  if(!out.length) return '';
-  return '<div style="background:var(--surface);border:1px solid #f0d2b0;border-left:4px solid var(--warn);border-radius:14px;padding:14px 16px;margin-bottom:14px">'
-    +'<div style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:#9a3412;margin-bottom:11px;display:flex;align-items:center;gap:7px">⚠️ Needs attention <span style="background:var(--warn);color:#fff;border-radius:99px;padding:1px 8px;font-size:11px">'+out.length+'</span></div>'
-    +'<div style="display:grid;gap:9px">'+out.map(function(a){
-      return '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span style="width:9px;height:9px;border-radius:50%;flex:none;background:'+a.dot+'"></span>'
-        +'<div style="flex:1;min-width:140px"><span style="font-weight:700;font-size:13px">'+escHtml(a.name||'')+'</span> <span style="color:var(--muted);font-size:13px">— '+escHtml(a.reason)+'</span></div>'
-        +(a.act?'<button onclick="markOilServicedQuick(\''+a.vid+'\')" style="min-height:34px;padding:0 13px;border:1px solid #cdebd8;background:#f0fdf4;color:#15803d;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit">✅ Mark serviced</button>':'')
-        +(a.fixId?'<button onclick="vehFixIssue(\''+a.fixId+'\',\''+a.vid+'\')" style="min-height:34px;padding:0 13px;border:1px solid #cdebd8;background:#f0fdf4;color:#15803d;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit">✓ Fixed</button>':'')
-      +'</div>';
-    }).join('')+'</div></div>';
-}
-function _renderVehToolbar(total,good,needs,shop){
-  var cb='display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-size:13px;font-weight:600;padding:7px 12px;border-radius:9px;cursor:pointer;font-family:inherit;border:1px solid var(--border);';
-  var mk=function(f,lbl,n,dot){var on=_vehFilter===f;return '<button onclick="setVehFilter(\''+f+'\')" style="'+cb+(on?'background:#16a34a;color:#fff;border-color:#16a34a':'background:var(--surface);color:var(--muted)')+'">'+(dot?'<span style="width:8px;height:8px;border-radius:50%;flex:none;background:'+dot+'"></span>':'')+lbl+' <span style="opacity:.6;font-weight:700">'+n+'</span></button>';};
-  return '<div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:12px 14px;margin-bottom:14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">'
-    +'<div class="bf-scroll" style="display:flex;gap:7px;overflow-x:auto;flex:1;min-width:0">'+mk('all','All',total)+mk('good','Good',good,'var(--accent)')+mk('needs','Needs service',needs,'var(--bad)')+mk('shop','In the shop',shop,'var(--warn)')+'</div>'
-    +'<div class="fleet-view-toggle" style="display:inline-flex;gap:3px;background:var(--surface2);border-radius:10px;padding:3px"><button onclick="setVehView(\'cards\')" class="'+(_vehView==='cards'?'on':'')+'">▦ Cards</button><button onclick="setVehView(\'table\')" class="'+(_vehView==='table'?'on':'')+'">≡ List</button></div>'
-  +'</div>';
-}
-function _vehInfoRow(label,value,color){
-  return '<div style="display:flex;justify-content:space-between;align-items:center;font-size:13px"><span style="color:var(--muted)">'+label+'</span><span style="font-weight:700;color:'+color+'">'+escHtml(value)+'</span></div>';
-}
-function _vehShopPanel(vid){
-  var reasons=['Maintenance','Repair','Safety check','Tires','Other'];
-  var rc='font-size:12px;font-weight:600;padding:5px 10px;border-radius:7px;cursor:pointer;font-family:inherit;border:1px solid var(--border);';
-  var chips=reasons.map(function(r){var on=_vehShop.reason===r;return '<button onclick="vehShopReason(\''+r+'\')" style="'+rc+(on?'background:#fff7ed;color:#c2410c;border-color:#f0b27a':'background:var(--surface);color:var(--muted)')+'">'+r+'</button>';}).join('');
-  var note = _vehShop.reason==='Other' ? '<input value="'+String(_vehShop.note||'').replace(/"/g,'&quot;').replace(/</g,'&lt;')+'" oninput="_vehShop.note=this.value" placeholder="Tell us what for… (required)" style="width:100%;border:1.5px solid #f0b27a;border-radius:8px;padding:8px 10px;font-size:13px;font-family:inherit;margin-bottom:11px;outline:none;box-sizing:border-box">' : '';
-  var canSend = _vehShop.reason && (_vehShop.reason!=='Other' || (_vehShop.note && _vehShop.note.trim()));
-  var sendStyle='flex:1;min-height:38px;border:none;border-radius:8px;font-size:13px;font-weight:700;font-family:inherit;'+(canSend?'background:var(--warn);color:#fff;cursor:pointer':'background:#f0d2b0;color:#fff;cursor:not-allowed');
-  return '<div style="background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:11px">'
-    +'<div style="font-size:12px;font-weight:700;margin-bottom:8px">Send to the shop</div>'
-    +'<div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;font-weight:700;margin-bottom:6px">What for?</div>'
-    +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:11px">'+chips+'</div>'+note
-    +'<div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;font-weight:700;margin-bottom:6px">Back by <span style="text-transform:none;letter-spacing:0;font-weight:500">(optional)</span></div>'
-    +'<input type="date" value="'+String(_vehShop.backBy||'')+'" min="'+todayStr()+'" oninput="_vehShop.backBy=this.value" style="width:100%;border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:13px;font-family:inherit;margin-bottom:10px;box-sizing:border-box">'
-    +'<div style="display:flex;gap:7px">'+(canSend?'<button onclick="vehConfirmShop(\''+vid+'\')"':'<button disabled')+' style="'+sendStyle+'">🔧 Send to shop</button><button onclick="closeVehShop()" style="min-height:38px;padding:0 13px;border:1px solid var(--border);background:var(--surface);color:var(--muted);border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit">Cancel</button></div>'
-  +'</div>';
-}
-// ── Fleet Focus hero (v555, from Jake's Claude Design mockup) ──
-// Featured truck on the left, tap-to-focus fleet list on the right. Same
-// name-matching rule as the mobile app (jeff.html) so both surfaces show the
-// same truck cut-outs for the same vehicle.
-var _vehFeatVid=null, _vehPhotoIdx=0, _vehPhotoPaused=false, _vehPhotoTimer=null;
-function _vehPhotos(v){
-  var n=String(v.name||''), t=String(v.type||'');
-  if(/L7/i.test(n)) return ['assets/truck-l7-1.png','assets/truck-l7-2.png','assets/truck-l7-3.png'];
-  if(/furniture/i.test(n+' '+t)) return ['assets/truck-fill.webp'];   // the quote-animation box truck (Jake, v557)
-  if(/hino|bin/i.test(n+' '+t)) return ['assets/truck-bin-1.png','assets/truck-bin-2.png','assets/truck-bin-3.png'];
-  return [];
-}
-// % of the oil interval still left (0..100). Prefers the km-based maintenance
-// schedule + Geotab odometer; falls back to the 180-day date window; null when
-// oil isn't tracked for this truck at all.
-function _vehOilPct(v){
-  if(v.type==='Trailer') return null;
-  var odo=window._odometerCache&&window._odometerCache[v.vid];
-  var odoKm=odo?odo.odometer_km:null;
-  var sched=(_maintCache[v.vid]||[]).find(function(s){return /oil/i.test(s.maintenance_type||'');});
-  if(sched&&sched.next_due_km!=null&&sched.interval_km&&odoKm!=null){
-    return Math.max(0,Math.min(100,Math.round(100*(sched.next_due_km-odoKm)/sched.interval_km)));
-  }
-  if(v.oilDate){
-    var days=Math.floor((Date.now()-new Date(v.oilDate+'T12:00:00'))/86400000);
-    return Math.max(0,Math.min(100,Math.round(100*(180-days)/180)));
-  }
-  return null;
-}
-function _vehRing(pct,val,lbl,color){
-  var grad = pct==null ? 'conic-gradient(var(--border) 100%,var(--border) 0)' : 'conic-gradient('+color+' '+pct+'%,#e9ede9 0)';
-  return '<div class="ffv-ring" style="background:'+grad+'"><div class="ffv-ring-in"><div class="ffv-ring-val">'+val+'</div><div class="ffv-ring-lbl">'+lbl+'</div></div></div>';
-}
-function _vehSyncTxt(ts){
-  var d=new Date(ts);
-  var t=d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
-  if(d.toDateString()===new Date().toDateString()) return t;
-  return d.toLocaleDateString('en-US',{month:'short',day:'numeric'})+' '+t;
-}
-function _vehGeotabPill(){
-  var el=document.getElementById('veh-geotab-pill'); if(!el) return;
-  var latest=0, oc=window._odometerCache||{};
-  Object.keys(oc).forEach(function(k){ var u=oc[k]&&oc[k].updated_at; if(u){ var t=new Date(u).getTime(); if(t>latest) latest=t; } });
-  el.innerHTML = latest ? '<span class="ffv-live"><span class="ffv-live-dot"></span>GEOTAB · SYNCED '+_vehSyncTxt(latest).toUpperCase()+'</span>' : '';
-}
-function vehFeature(vid){
-  if(_vehFeatVid===vid) return;
-  _vehFeatVid=vid; _vehPhotoIdx=0;
-  try{ localStorage.setItem('jjVehFeat',vid); }catch(e){}
-  if(_vehShop.vid&&_vehShop.vid!==vid) _vehShop={vid:null,reason:'',note:'',backBy:''};
-  renderVehicles();
-}
-function _vehStageApply(){
-  var stage=document.getElementById('ffv-stage'); if(!stage) return;
-  var imgs=stage.querySelectorAll('img[data-pi]'); if(!imgs.length) return;
-  var n=imgs.length, idx=((_vehPhotoIdx%n)+n)%n;
-  for(var i=0;i<n;i++) imgs[i].classList.toggle('on', i===idx);
-  var dots=stage.querySelectorAll('.ffv-dot');
-  for(var j=0;j<dots.length;j++) dots[j].classList.toggle('on', j===idx);
-}
-function vehPhotoStep(d){ _vehPhotoIdx+=d; _vehStageApply(); }
-function vehPhotoSet(i){ _vehPhotoIdx=i; _vehStageApply(); }
-function _vehEnsurePhotoTimer(){
-  if(_vehPhotoTimer) return;
-  _vehPhotoTimer=setInterval(function(){ if(!_vehPhotoPaused){ _vehPhotoIdx++; _vehStageApply(); } },10000);
-}
-function _vehHero(rows){
-  var feat=null;
-  rows.forEach(function(x){ if(x.v.vid===_vehFeatVid) feat=x; });
-  if(!feat && !_vehFeatVid){
-    // First render this visit: reopen on the truck they had focused last time
-    try{ var saved=localStorage.getItem('jjVehFeat'); if(saved) rows.forEach(function(x){ if(x.v.vid===saved) feat=x; }); }catch(e){}
-    if(feat) _vehFeatVid=feat.v.vid;
-  }
-  if(!feat){ feat=rows.filter(function(x){return x.ov!=='good';})[0]||rows[0]; _vehFeatVid=feat.v.vid; }
-  return '<div class="ffv-hero">'
-    +_vehFeatCard(feat.v,feat.ov)
-    +'<div class="ffv-list">'
-      +'<div class="ffv-mono-lbl" style="font-size:11px;font-weight:700;letter-spacing:1px;padding-left:2px">The fleet — tap to focus</div>'
-      +rows.map(function(x){return _vehHeroRow(x,_vehFeatVid);}).join('')
-    +'</div>'
-  +'</div>';
-}
-function _vehHeroRow(x,featVid){
-  var v=x.v, m=_VEH_META[x.ov];
-  var photos=_vehPhotos(v);
-  var pillStyle='font-size:11px;font-weight:700;padding:4px 11px;border-radius:999px;white-space:nowrap;color:'+m.pc+';background:'+m.pb;
-  var oilPct=_vehOilPct(v);
-  var barColor=oilPct==null?null:oilPct>=50?'#22c55e':oilPct>=20?'#eab308':'var(--bad)';
-  return '<div class="ffv-row'+(v.vid===featVid?' sel':'')+'" onclick="vehFeature(\''+v.vid+'\')">'
-    +'<span style="width:11px;height:11px;border-radius:50%;flex:none;background:'+m.dot+';box-shadow:0 0 0 3px '+m.pb+'"></span>'
-    +(photos.length?'<div class="ffv-thumb"><img src="'+photos[0]+'" alt="" loading="lazy" draggable="false"></div>':'')
-    +'<div style="flex:1;min-width:0">'
-      +'<div class="ffv-row-name">'+escHtml(v.name||'')+'</div>'
-      +'<div class="ffv-mono" style="font-size:11px;margin-top:3px">'+escHtml((v.notes||'').trim()||v.type||'')+' · '+_vehStatusTxt(v)+'</div>'
-    +'</div>'
-    +'<div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none">'
-      +'<span style="'+pillStyle+'">'+m.pill+'</span>'
-      +(barColor?'<div class="ffv-track"><div class="ffv-fill" style="width:'+oilPct+'%;background:'+barColor+'"></div></div>':'')
-    +'</div>'
-  +'</div>';
-}
-function _vehFeatCard(v,ov){
-  var m=_VEH_META[ov], o=_vehOilStatus(v), s=_vehStickerStatus(v);
-  var photos=_vehPhotos(v);
-  var n=photos.length, idx=n?((_vehPhotoIdx%n)+n)%n:0;
-  var pillStyle='font-size:11px;font-weight:700;padding:4px 11px;border-radius:999px;white-space:nowrap;color:'+m.pc+';background:'+m.pb;
-  var h='<div class="ffv-feat">'
-    +'<div style="display:flex;align-items:flex-start;gap:12px">'
-      +'<div style="flex:1;min-width:0">'
-        +'<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">'
-          +'<div class="ffv-name">'+escHtml(v.name||'')+'</div>'
-          +'<span class="ffv-type">'+escHtml(v.type||'Truck')+'</span>'
-        +'</div>'
-        +'<div style="display:flex;align-items:center;gap:9px;margin-top:7px">'
-          +'<span style="width:11px;height:11px;border-radius:50%;flex:none;background:'+m.dot+';box-shadow:0 0 0 3px '+m.pb+'"></span>'
-          +'<span class="ffv-mono">'+escHtml((v.notes||'').trim()||'No plate on file')+' · '+_vehStatusTxt(v)+'</span>'
-        +'</div>'
-      +'</div>'
-      +'<span style="'+pillStyle+'">'+m.pill+'</span>'
-      +'<button onclick="openVehMenu(\''+v.vid+'\',event)" title="Edit · Delete" style="border:none;background:var(--surface2);color:var(--muted);cursor:pointer;font-size:18px;line-height:1;padding:5px 9px;border-radius:9px;flex:none">⋯</button>'
-    +'</div>';
-  if(n){
-    h+='<div class="ffv-stage" id="ffv-stage" onmouseenter="_vehPhotoPaused=true" onmouseleave="_vehPhotoPaused=false">'
-      +'<div class="ffv-shadow"></div>'
-      +photos.map(function(src,i){return '<img data-pi="'+i+'" src="'+src+'" alt="" draggable="false" class="'+(i===idx?'on':'')+'">';}).join('')
-      +(n>1
-        ? '<button class="ffv-nav" style="left:6px" onclick="vehPhotoStep(-1)">‹</button>'
-         +'<button class="ffv-nav" style="right:6px" onclick="vehPhotoStep(1)">›</button>'
-         +'<div class="ffv-dots">'+photos.map(function(_p,i){return '<button class="ffv-dot'+(i===idx?' on':'')+'" onclick="vehPhotoSet('+i+')"></button>';}).join('')+'</div>'
-        : '')
-    +'</div>';
-  } else {
-    h+='<div class="ffv-stage" id="ffv-stage" style="display:flex;align-items:center;justify-content:center"><div style="font-size:72px;opacity:.18">🚚</div></div>';
-  }
-  // A trailer is tracked for its plate and its yellow sticker, nothing else (v677)
-  var isTrailer = v.type==='Trailer';
-  var oilPct=_vehOilPct(v);
-  var oilColor=oilPct==null?'#9ca3af':oilPct>=50?'#22c55e':oilPct>=20?'#eab308':'var(--bad)';
-  var stPct=(s.days!=null)?Math.max(0,Math.min(100,Math.round(100*s.days/365))):null;
-  var stColor=s.state==='ok'?'#22c55e':s.state==='warn'?'#eab308':s.state==='bad'?'var(--bad)':'#9ca3af';
-  var stVal=s.days==null?'—':(s.days<0?'EXP':s.days+'d');
-  var odo=window._odometerCache&&window._odometerCache[v.vid];
-  var odoNum=(odo&&odo.odometer_km!=null)?Number(odo.odometer_km).toLocaleString():'—';
-  var odoSub=(odo&&odo.updated_at)?'km · Geotab synced '+_vehSyncTxt(odo.updated_at):'no Geotab link for this truck';
-  var pace=_vehKmPerDay(v.vid);
-  if(pace) odoSub+=' · ≈'+pace+' km/day';
-  h+='<div class="ffv-rings">'
-    +(isTrailer?'':_vehRing(oilPct, oilPct==null?'—':oilPct+'%','🛢️ Oil life',oilColor))
-    +_vehRing(stPct, stVal,'📋 Sticker',stColor)
-    +(isTrailer
-      ? '<div class="ffv-odo"><div class="ffv-mono-lbl">🏷️ Plate</div><div class="ffv-odo-num">'+escHtml((v.notes||'').trim()||'—')+'</div><div class="ffv-tile-s">trailer · sticker only</div></div>'
-      : '<div class="ffv-odo"><div class="ffv-mono-lbl">🛞 Odometer</div><div class="ffv-odo-num">'+odoNum+'</div><div class="ffv-tile-s">'+odoSub+'</div></div>')
-  +'</div>';
-  var paceNote=_vehPaceNote(v.vid);
-  if(paceNote&&!isTrailer) h+='<div class="ffv-tile-s" style="margin-top:8px">'+paceNote+'</div>';
-  var mw=_vehMaintWorstStatus(v.vid);
-  var probs=[];
-  if(o.state==='bad')probs.push('Oil change overdue'); else if(o.state==='warn')probs.push('Oil change due soon');
-  if(s.state==='bad')probs.push('Safety sticker expired'); else if(s.state==='warn')probs.push('Safety sticker expiring soon');
-  if(mw.state==='bad')probs.push(mw.sub||'Service overdue'); else if(mw.state==='warn'&&mw.sub)probs.push(mw.sub);
-  var bIcon,bTitle,bMsg,bColor;
-  if(ov==='shop'){
-    var si=vehShopInfo(v.vid)||{reason:'In for service',backBy:'',openEnded:true};
-    bIcon='🔧'; bTitle='In the shop — '+escHtml(si.reason); bMsg=si.backBy?('Back by '+fd(si.backBy)):'No return date yet'; bColor='#c2410c';
-  } else if(ov==='due'){ bIcon='🔧'; bTitle='Service due now'; bMsg=escHtml(probs.join(' · '))||'Needs attention'; bColor='var(--bad-ink)'; }
-  else if(ov==='soon'){ bIcon='⚠️'; bTitle='Attention soon'; bMsg=escHtml(probs.join(' · '))||'Coming up'; bColor='#a16207'; }
-  else { bIcon='🛡️'; bTitle='All good'; bMsg='No issues detected'; bColor='#15803d'; }
-  h+='<div class="ffv-banner"><span style="font-size:24px">'+bIcon+'</span><div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:800;color:'+bColor+'">'+bTitle+'</div><div style="font-size:13px;color:var(--muted);margin-top:1px">'+bMsg+'</div></div></div>';
-  var oilLast=v.oilDate?fd(v.oilDate):'Not tracked';
-  var oilSched=(_maintCache[v.vid]||[]).find(function(x){return /oil/i.test(x.maintenance_type||'');});
-  var oilEvery=oilSched&&oilSched.interval_km?('every '+oilSched.interval_km.toLocaleString()+' km'):(v.oilInterval?('every '+parseInt(v.oilInterval).toLocaleString()+' km'):'no interval set');
-  var oilKmLeft=(oilSched&&oilSched.next_due_km!=null&&odo&&odo.odometer_km!=null)?(oilSched.next_due_km-odo.odometer_km):null;
-  var oilDueTxt=_vehDueDateTxt(v.vid,oilKmLeft);
-  var crew=(vehicleAssignments[v.vid]||[]).filter(function(a){return !a.endedAt;}).map(function(a){return a.name;});
-  h+='<div class="ffv-tiles">'
-    +(isTrailer?'':'<div class="ffv-tile"><div class="ffv-mono-lbl" style="color:'+_vehStateColor(o.state)+'">🛢️ Oil service</div><div class="ffv-tile-v">Last '+oilLast+'</div><div class="ffv-tile-s">'+oilEvery+' · '+_vehOilText(o).toLowerCase()+(oilDueTxt?' · due '+oilDueTxt:'')+'</div></div>')
-    +'<div class="ffv-tile"><div class="ffv-mono-lbl" style="color:'+_vehStateColor(s.state)+'">📋 Safety sticker</div><div class="ffv-tile-v">'+escHtml(_vehStickerText(s))+'</div><div class="ffv-tile-s">'+(s.days==null?'set it in Edit':(s.days<0?Math.abs(s.days)+' days expired':s.days+' days left'))+'</div>'
-      +(s.days!=null?'<button onclick="vehStickerRenewed(\''+v.vid+'\')" style="margin-top:8px;min-height:30px;padding:0 11px;border:1px solid #cdebd8;background:#f0fdf4;color:#15803d;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit">🔄 Renewed — bump a year</button>':'')+'</div>'
-    +(isTrailer?'':'<div class="ffv-tile"><div class="ffv-mono-lbl">👷 Crew today</div><div class="ffv-tile-v">'+(crew.length?escHtml(crew.join(', ')):'No one assigned')+'</div><div class="ffv-tile-s">from today\'s truck assignments</div></div>')
-    +'<div class="ffv-tile"><div class="ffv-mono-lbl">🏷️ Plate / Notes</div><div class="ffv-tile-v">'+escHtml((v.notes||'').trim()||'—')+'</div><div class="ffv-tile-s">'+escHtml(v.type||'')+'</div></div>'
-  +'</div>';
-  // Ongoing problems — the truck still runs, but something needs fixing (v557)
-  var open=_vehOpenIssues(v.vid);
-  h+='<div style="margin-top:11px;background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:12px 14px">'
-    +'<div class="ffv-mono-lbl" style="margin-bottom:8px">🛠️ Ongoing problems'+(open.length?' <span style="background:#eab308;color:#fff;border-radius:99px;padding:1px 8px;font-size:10px;font-weight:700">'+open.length+'</span>':'')+'</div>'
-    +(open.length?open.map(function(i){
-      var days=Math.max(0,Math.floor((Date.now()-new Date(i.reported_at))/86400000));
-      return '<div style="display:flex;align-items:center;gap:9px;margin-bottom:8px;flex-wrap:wrap">'
-        +'<span style="width:9px;height:9px;border-radius:50%;flex:none;background:#eab308"></span>'
-        +'<div style="flex:1;min-width:140px;font-size:13px;font-weight:600">'+escHtml(i.issue)+'<div class="ffv-tile-s" style="font-weight:400">reported '+(days===0?'today':days+' day'+(days!==1?'s':'')+' ago')+'</div></div>'
-        +'<button onclick="vehFixIssue(\''+i.id+'\',\''+v.vid+'\')" style="min-height:32px;padding:0 12px;border:1px solid #cdebd8;background:#f0fdf4;color:#15803d;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit">✓ Fixed</button>'
-      +'</div>';
-    }).join(''):'<div class="ffv-tile-s" style="margin-bottom:8px">Nothing reported — truck\'s clean.</div>')
-    +'<div style="display:flex;gap:7px"><input id="ffv-issue-in" placeholder="Report a problem — e.g. tarp system broken" style="flex:1;min-width:0;border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:13px;font-family:inherit;background:var(--surface);color:var(--text)" onkeydown="if(event.key===\'Enter\')vehAddIssue(\''+v.vid+'\')">'
-    +'<button onclick="vehAddIssue(\''+v.vid+'\')" style="min-height:34px;padding:0 13px;border:1px solid var(--border);background:var(--surface);color:var(--text-secondary);border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit">+ Add</button></div>'
-  +'</div>';
-  // Service history — shop stays, logged services, fixed problems (newest first)
-  var lg=_vehServiceLog(v.vid);
-  if(lg.length){
-    h+='<details style="margin-top:11px">'
-      +'<summary class="ffv-mono-lbl" style="cursor:pointer;user-select:none">📜 Service history — '+lg.length+' entr'+(lg.length!==1?'ies':'y')+'</summary>'
-      +'<div style="margin-top:9px;display:grid;gap:7px">'
-      +lg.slice(0,15).map(function(e){
-        return '<div style="display:flex;gap:10px;align-items:baseline;font-size:13px"><span class="ffv-mono" style="font-size:11px;flex:none">'+e.when+'</span><div style="min-width:0"><b>'+escHtml(e.kind)+'</b>'+(e.detail?' — '+escHtml(e.detail):'')+(e.cost!=null?' · $'+e.cost.toFixed(2):'')+'</div></div>';
-      }).join('')
-      +(lg.length>15?'<div class="ffv-tile-s">…and '+(lg.length-15)+' more</div>':'')
-      +'</div></details>';
-  }
-  if(ov==='shop'){
-    var si2=vehShopInfo(v.vid)||{reason:'In for service',backBy:'',openEnded:true};
-    h+='<div style="margin-top:14px"><div style="background:#fff7ed;border:1px solid #f0d2b0;border-radius:12px;padding:12px 15px;margin-bottom:10px"><div style="font-size:13px;font-weight:700;color:#c2410c">🔧 In the shop — '+escHtml(si2.reason)+'</div><div style="font-size:12px;color:var(--warn-ink);margin-top:2px">'+(si2.backBy?('Back by '+fd(si2.backBy)):'No return date yet')+'</div></div>'
-      +'<button onclick="vehBackInService(\''+v.vid+'\')" style="width:100%;background:#f0fdf4;color:#15803d;border:1px solid #cdebd8;border-radius:12px;padding:13px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit">✅ Back in service</button></div>';
-  } else if(_vehShop.vid===v.vid){
-    h+='<div style="margin-top:14px">'+_vehShopPanel(v.vid)+'</div>';
-  } else {
-    h+='<div style="display:flex;gap:10px;margin-top:14px">'
-      +'<button onclick="openVehShop(\''+v.vid+'\')" style="flex:1;background:#fff7ed;color:#c2410c;border:1px solid #f0b27a;border-radius:12px;padding:13px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit">🔧 Send to shop</button>'
-      +(isTrailer?'':'<button onclick="markOilServicedQuick(\''+v.vid+'\')" style="flex:1;background:#f0fdf4;color:#15803d;border:1px solid #cdebd8;border-radius:12px;padding:13px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit">✅ Mark oil serviced</button>')
-    +'</div>';
-  }
-  h+='</div>';
-  return h;
-}
-function makeVehicleListRow(v,ov){
-  var m=_VEH_META[ov], o=_vehOilStatus(v), s=_vehStickerStatus(v);
-  var pillStyle='font-size:11px;font-weight:700;padding:3px 9px;border-radius:6px;white-space:nowrap;color:'+m.pc+';background:'+m.pb;
-  var h='<div style="display:flex;align-items:center;gap:12px;padding:13px 15px;border-bottom:1px solid var(--border)">'
-    +'<span style="width:12px;height:12px;border-radius:50%;flex:none;background:'+m.dot+'"></span>'
-    +'<div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+escHtml(v.name||'')+'</div><div style="font-size:12px;color:var(--muted)">'+(v.type==='Trailer'?'':'Oil '+_vehOilText(o)+' · ')+'Sticker '+_vehStickerText(s)+'</div></div>'
-    +'<span style="'+pillStyle+'">'+m.pill+'</span>';
-  if(ov==='shop') h+='<button onclick="vehBackInService(\''+v.vid+'\')" style="min-height:36px;padding:0 12px;border:1px solid #cdebd8;background:#f0fdf4;color:#15803d;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit">✅ Back in service</button>';
-  else h+='<button onclick="openVehShop(\''+v.vid+'\')" style="min-height:36px;padding:0 12px;border:1px solid #f0b27a;background:#fff7ed;color:#c2410c;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit">🔧 Shop</button>';
-  h+='<button onclick="openVehMenu(\''+v.vid+'\',event)" title="Edit · Delete" style="border:none;background:none;color:var(--muted);cursor:pointer;font-size:16px;line-height:1;padding:2px 4px">⋯</button>';
-  h+='</div>';
-  return h;
-}
-
-// Vehicles + Maintenance live on one page as two tabs (see #view-vehicles).
-var _fleetTab = 'vehicles';
+// The Vehicles page is app-vehicles.js.
 var _binTab = 'fleet', _anaTab = 'overview', _opTab = 'prices';
-function switchFleetTab(tab){
-  if(['vehicles','maintenance','damage'].indexOf(tab)===-1) throw new Error('No fleet tab '+tab);
-  _fleetTab = tab;
-  var isVeh = tab==='vehicles';
-  ['vehicles','maintenance','damage'].forEach(function(t){
-    document.getElementById('fleet-tab-'+t).style.display = t===tab ? '' : 'none';
-    document.getElementById('fleet-tab-btn-'+t).classList.toggle('active', t===tab);
-  });
-  var add=document.getElementById('fleet-add-vehicle-btn'); if(add) add.style.display = isVeh ? '' : 'none';
-  if(isVeh){ renderVehicles(); if(typeof loadMaintenanceForVehicles==='function') loadMaintenanceForVehicles().then(renderVehicles); }
-  else if(tab==='maintenance'){ renderMaintenance(); }
-  else { renderDamageReports(); }
-  trackPageView(tab);
-}
 // Bin Fleet page: Fleet | Map tabs (Bin Map merged in v444)
 function switchBinTab(tab){
   var isFleet = tab !== 'map';
@@ -18068,304 +17444,6 @@ function switchOurPricesTab(tab){
   if(isPrices) renderOurPrices(); else renderRouteConsole();
   trackPageView(isPrices?'ourprices':'pricingconsole');
 }
-// Re-render whichever fleet tab is active so maintenance actions reflect instantly.
-function _rerenderFleet(){
-  if(_fleetTab==='maintenance' && typeof renderMaintenance === 'function'){ renderMaintenance(); return; }
-  renderVehicles();
-}
-
-// ── MAINTENANCE PAGE ───────────────────────────────────────
-// Fleet-wide service view. Reuses the Vehicles page's alert engine
-// (_buildVehicleAlerts) for the actionable inbox; adds maintenance KPIs and a
-// full km-schedule table with live "km left" computed from the odometer.
-async function renderMaintenance(){
-  var kpiEl=document.getElementById('maint-kpis');
-  var inboxEl=document.getElementById('maint-inbox');
-  var schedEl=document.getElementById('maint-schedules');
-  var subEl=document.getElementById('maint-sub');
-  if(schedEl) schedEl.innerHTML='<div style="text-align:center;padding:30px;color:var(--muted)">Loading…</div>';
-  await loadMaintenanceForVehicles();
-  var fleet=(typeof vehicles!=='undefined'?vehicles:[]).filter(function(v){return !v.leaderboardOnly;});
-  if(!fleet.length){
-    if(kpiEl) kpiEl.innerHTML='';
-    if(inboxEl) inboxEl.innerHTML='';
-    if(schedEl) schedEl.innerHTML=emptyStateHTML('🚛','No vehicles yet','Add your trucks on the Vehicles page to track maintenance.');
-    return;
-  }
-
-  // Actionable inbox — reuse the fleet alert engine (oil, sticker, km-service)
-  _renderVehicleInbox(_buildVehicleAlerts(), 'maint-inbox');
-
-  // Flatten every km-schedule with live km-left from the odometer
-  var rows=[];
-  var compliant=0, oilOverdue=0, stickerFlag=0;
-  fleet.forEach(function(v){
-    var oil=_vehOilStatus(v), st=_vehStickerStatus(v), mw=_vehMaintWorstStatus(v.vid);
-    if(oil.state!=='bad'&&mw.state!=='bad'&&st.state!=='bad') compliant++;
-    if(oil.state==='bad') oilOverdue++;
-    if(st.state==='bad'||st.state==='warn') stickerFlag++;
-    var odo=window._odometerCache&&window._odometerCache[v.vid];
-    var odoKm=odo?odo.odometer_km:null;
-    (_maintCache[v.vid]||[]).forEach(function(s){
-      var kmLeft=(s.next_due_km!=null&&odoKm!=null)?(s.next_due_km-odoKm):null;
-      var sev=kmLeft!=null ? (kmLeft<=0?'overdue':kmLeft<=500?'due':'ok')
-                           : (s.status==='overdue'?'overdue':s.status==='due'?'due':'ok');
-      rows.push({v:v,s:s,kmLeft:kmLeft,sev:sev});
-    });
-  });
-  var serviceDue=rows.filter(function(r){return r.sev==='overdue'||r.sev==='due';}).length;
-  var compPct=Math.round(100*compliant/fleet.length);
-  if(subEl) subEl.textContent=fleet.length+' vehicle'+(fleet.length!==1?'s':'')+' · '+serviceDue+' service item'+(serviceDue!==1?'s':'')+' due';
-
-  if(kpiEl){
-    kpiEl.innerHTML='<div class="ffv-stats">'
-      +'<div class="ffv-stat" style="background:#ecfdf3;border-color:#c9ecd6"><div class="ffv-stat-num" style="color:#16a34a">'+compPct+'%</div><div class="ffv-stat-lbl" style="color:#15803d">Service up to date · '+compliant+' of '+fleet.length+'</div></div>'
-      +'<div class="ffv-stat" style="background:#fdeded;border-color:#f5c6c6"><div class="ffv-stat-num" style="color:var(--bad)">'+oilOverdue+'</div><div class="ffv-stat-lbl" style="color:var(--bad-ink)">Oil overdue</div></div>'
-      +'<div class="ffv-stat" style="background:#fff2e6;border-color:#f0d2b0"><div class="ffv-stat-num" style="color:#c2410c">'+serviceDue+'</div><div class="ffv-stat-lbl" style="color:#c2410c">Service due</div></div>'
-      +'<div class="ffv-stat" style="background:#eaf3ff;border-color:#c5ddf7"><div class="ffv-stat-num" style="color:#0d6efd">'+stickerFlag+'</div><div class="ffv-stat-lbl" style="color:#0b5ed7">Sticker expiring</div></div>'
-    +'</div>';
-  }
-
-  if(schedEl){
-    var vehOpts=fleet.map(function(v){return '<option value="'+v.vid+'">'+_esc(v.name||v.vid)+'</option>';}).join('');
-    var addBar='<div class="ffv-addbar">'
-      +'<div style="flex:2;min-width:150px"><label class="ffv-lb">Vehicle</label><select id="maint-bar-vid" class="form-input">'+vehOpts+'</select></div>'
-      +'<div style="flex:2;min-width:150px"><label class="ffv-lb">Service type</label><select id="maint-bar-type" class="form-input"><option>Oil Change</option><option>Tire Rotation</option><option>Brake Inspection</option><option>Transmission Fluid</option><option>Air Filter</option><option>DOT Inspection</option><option>Custom</option></select></div>'
-      +'<div style="flex:1.4;min-width:120px"><label class="ffv-lb">Every (km)</label><input type="number" id="maint-bar-km" class="form-input" placeholder="e.g. 8000" min="100"></div>'
-      +'<button class="btn btn-primary" style="min-height:40px" onclick="addMaintSchedule()">+ Add schedule</button>'
-    +'</div>';
-    if(!rows.length){
-      schedEl.innerHTML=addBar+'<div class="chart-card" style="padding:0;overflow:hidden"><div style="padding:14px 18px;border-bottom:1px solid var(--border)"><div class="card-head" style="margin:0">🔧 Service Schedules</div></div>'+emptyStateHTML('🔧','No schedules yet','Add your first km-based service schedule above.')+'</div>';
-    } else {
-      rows.sort(function(a,b){ var ak=a.kmLeft==null?1e12:a.kmLeft, bk=b.kmLeft==null?1e12:b.kmLeft; return ak-bk; });
-      var SC={overdue:{bd:'var(--bad)',bg:'rgba(220,38,38,.15)',fg:'var(--bad)',pbd:'rgba(220,38,38,.4)'},due:{bd:'var(--warn)',bg:'rgba(217,119,6,.15)',fg:'var(--warn)',pbd:'rgba(217,119,6,.4)'},ok:{bd:'var(--accent)',bg:'rgba(34,197,94,.12)',fg:'#16a34a',pbd:'rgba(34,197,94,.35)'}};
-      var body=rows.map(function(r,idx){
-        var c=SC[r.sev];
-        var zebra=idx%2?'rgba(0,0,0,.018)':'transparent';
-        var kmLeftTxt=r.kmLeft==null?'no odometer':(r.kmLeft<=0?Math.abs(r.kmLeft).toLocaleString()+' km over':r.kmLeft.toLocaleString()+' km left');
-        var pill='<span style="font-size:11px;font-weight:700;background:'+c.bg+';color:'+c.fg+';border:1px solid '+c.pbd+';border-radius:5px;padding:2px 9px;white-space:nowrap">'+kmLeftTxt+'</span>';
-        var last=r.s.last_service_date?fd(r.s.last_service_date)+(r.s.last_service_km?' · '+r.s.last_service_km.toLocaleString()+' km':''):'—';
-        return '<tr style="border-top:1px solid var(--border);background:'+zebra+';border-left:4px solid '+c.bd+'">'
-          +'<td style="padding:9px 12px;font-weight:700">'+_esc(r.v.name)+'</td>'
-          +'<td style="padding:9px 12px">'+_esc(r.s.maintenance_type)+'</td>'
-          +'<td style="padding:9px 12px;color:var(--muted)">every '+(r.s.interval_km?r.s.interval_km.toLocaleString():'—')+' km</td>'
-          +'<td style="padding:9px 12px;color:var(--muted)">'+last+'</td>'
-          +'<td style="padding:9px 12px">'+(r.s.next_due_km!=null?r.s.next_due_km.toLocaleString()+' km':'—')
-            +(function(){ var dt=(r.kmLeft!=null&&r.kmLeft>0)?_vehDueDateTxt(r.v.vid,r.kmLeft):''; return dt?'<div style="font-size:11px;color:var(--muted)">'+dt+'</div>':''; })()+'</td>'
-          +'<td style="padding:9px 12px">'+pill+'</td>'
-          +'<td style="padding:9px 12px;text-align:right;white-space:nowrap"><button class="btn btn-ghost btn-sm" onclick="markMaintDone(\''+r.s.id+'\',\''+r.v.vid+'\')" style="font-size:11px;white-space:nowrap;color:var(--accent);border-color:rgba(34,197,94,.35)">✅ Mark serviced</button> <button class="btn btn-ghost btn-sm" onclick="delMaintSchedule(\''+r.s.id+'\',\''+r.v.vid+'\')" title="Remove this schedule" style="font-size:11px;color:var(--muted)">✕</button></td>'
-        +'</tr>';
-      }).join('');
-      schedEl.innerHTML=addBar+'<div class="chart-card" style="padding:0;overflow:hidden">'
-        +'<div style="padding:14px 18px;border-bottom:1px solid var(--border)"><div class="card-head" style="margin:0">🔧 Service Schedules</div><div style="font-size:11px;color:var(--muted);margin-top:2px">All km-based schedules, soonest due first</div></div>'
-        +'<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">'
-          +'<thead><tr style="text-align:left;color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;background:var(--surface2)">'
-            +'<th style="padding:10px 12px">Vehicle</th><th style="padding:10px 12px">Service</th><th style="padding:10px 12px">Interval</th><th style="padding:10px 12px">Last done</th><th style="padding:10px 12px">Next due</th><th style="padding:10px 12px">Status</th><th style="padding:10px 12px"></th>'
-          +'</tr></thead><tbody>'+body+'</tbody></table></div>'
-      +'</div>';
-    }
-  }
-}
-
-
-// ── Maintenance Schedules ──
-var _maintCache={};
-var _issueCache={}, _svcLogCache={}, _odoHistCache={};   // v557: problems, service history, km-pace
-async function loadMaintenanceForVehicles(){
-  var res=await db.from('maintenance_schedules').select('*');
-  _maintCache={};
-  (res.data||[]).forEach(function(r){
-    if(!_maintCache[r.vid])_maintCache[r.vid]=[];
-    _maintCache[r.vid].push(r);
-  });
-  // Also load odometer readings
-  var oRes=await db.from('vehicle_odometers').select('*');
-  window._odometerCache={};
-  (oRes.data||[]).forEach(function(r){window._odometerCache[r.vid]=r;});
-  // v557: open problems + service history + last two weeks of odometer snapshots.
-  // All tiny tables, fetched once per page open.
-  var iRes=await db.from('vehicle_issues').select('*').order('reported_at',{ascending:false});
-  _issueCache={};
-  (iRes.data||[]).forEach(function(r){ if(!_issueCache[r.vid])_issueCache[r.vid]=[]; _issueCache[r.vid].push(r); });
-  var sRes=await db.from('vehicle_service_log').select('*').order('done_at',{ascending:false}).limit(400);
-  _svcLogCache={};
-  (sRes.data||[]).forEach(function(r){ if(!_svcLogCache[r.vid])_svcLogCache[r.vid]=[]; _svcLogCache[r.vid].push(r); });
-  var hCut=new Date(Date.now()-15*86400000).toISOString().slice(0,10);
-  var hRes=await db.from('vehicle_odometer_history').select('*').gte('day',hCut);
-  _odoHistCache={};
-  (hRes.data||[]).forEach(function(r){ if(!_odoHistCache[r.vid])_odoHistCache[r.vid]=[]; _odoHistCache[r.vid].push(r); });
-  Object.keys(_odoHistCache).forEach(function(k){ _odoHistCache[k].sort(function(a,b){ return a.day<b.day?-1:1; }); });
-}
-function _vehOpenIssues(vid){ return (_issueCache[vid]||[]).filter(function(i){ return !i.resolved_at; }); }
-// km/day from the nightly odometer snapshots; null until a few days of data exist
-function _vehKmPerDay(vid){
-  var h=_odoHistCache[vid]||[];
-  if(h.length<2) return null;
-  var a=h[0], b=h[h.length-1];
-  var days=(new Date(b.day+'T12:00:00')-new Date(a.day+'T12:00:00'))/86400000;
-  if(days<3) return null;
-  var rate=(b.odometer_km-a.odometer_km)/days;
-  return rate>=0?Math.round(rate*10)/10:null;
-}
-// "~Sep 3" from km left at this truck's current pace; '' until pace is known
-function _vehDueDateTxt(vid,kmLeft){
-  var pace=_vehKmPerDay(vid);
-  if(pace==null||pace<5||kmLeft==null||kmLeft<=0) return '';
-  var d=new Date(); d.setDate(d.getDate()+Math.round(kmLeft/pace));
-  return '~'+d.toLocaleDateString('en-US',{month:'short',day:'numeric'});
-}
-// Flags a truck suddenly driving far above/below its recent pace (needs ~10 days of data)
-function _vehPaceNote(vid){
-  var h=_odoHistCache[vid]||[]; if(h.length<10) return '';
-  var mid=h[Math.floor(h.length/2)];
-  var d1=(new Date(mid.day+'T12:00:00')-new Date(h[0].day+'T12:00:00'))/86400000;
-  var d2=(new Date(h[h.length-1].day+'T12:00:00')-new Date(mid.day+'T12:00:00'))/86400000;
-  if(d1<3||d2<3) return '';
-  var r1=(mid.odometer_km-h[0].odometer_km)/d1, r2=(h[h.length-1].odometer_km-mid.odometer_km)/d2;
-  if(r1>20&&r2>2*r1) return '⚡ Driving about '+(Math.round(r2/r1*10)/10)+'× its usual pace this week';
-  if(r1>20&&r2<r1/2) return '💤 Driving well under its usual pace this week';
-  return '';
-}
-// One truth for the shown status: shop blocks and open problems. The old
-// vehicle_status column is still persisted (jeff.html reads it) but the
-// dashboard no longer displays it — it went stale for years (v557).
-function _vehStatusTxt(v){
-  if(vehInShop(v.vid)) return 'In the shop';
-  if(_vehOpenIssues(v.vid).length) return 'Running with a problem';
-  return 'Available';
-}
-// Merge the real histories: shop stays (grouped past blocked days), logged
-// services (going forward), and fixed problems. Newest first.
-function _vehNextDayStr(d){ var x=new Date(d+'T12:00:00'); x.setDate(x.getDate()+1); return x.toISOString().slice(0,10); }
-function _vehServiceLog(vid){
-  var out=[], run=null, today=todayStr();
-  var blocks=vehBlocks[vid]||{};
-  Object.keys(blocks).filter(function(d){ return d<today; }).sort().forEach(function(d){
-    var b=blocks[d];
-    if(run && (b.reason||'')===run.reason && d===run.next){
-      run.to=d; run.next=_vehNextDayStr(d);
-      if(b.cost!=null) run.cost=(run.cost||0)+b.cost;
-      if(b.notes && run.notes.indexOf(b.notes)<0) run.notes=run.notes?run.notes+'; '+b.notes:b.notes;
-    } else {
-      if(run) out.push(run);
-      run={from:d,to:d,next:_vehNextDayStr(d),reason:b.reason||'Out of service',notes:b.notes||'',cost:b.cost!=null?b.cost:null};
-    }
-  });
-  if(run) out.push(run);
-  var entries=out.map(function(r){
-    return {sort:r.to, when:fd(r.from)+(r.to!==r.from?' – '+fd(r.to):''), kind:'🔧 '+r.reason, detail:r.notes, cost:r.cost};
-  });
-  (_svcLogCache[vid]||[]).forEach(function(s){ entries.push({sort:s.done_at, when:fd(s.done_at), kind:s.kind, detail:s.detail||'', cost:null}); });
-  (_issueCache[vid]||[]).filter(function(i){ return i.resolved_at; }).forEach(function(i){
-    var d=String(i.resolved_at).slice(0,10);
-    entries.push({sort:d, when:fd(d), kind:'✅ Problem fixed', detail:i.issue, cost:null});
-  });
-  entries.sort(function(a,b){ return a.sort<b.sort?1:-1; });
-  return entries;
-}
-async function vehAddIssue(vid){
-  var inp=document.getElementById('ffv-issue-in');
-  var txt=inp?inp.value.trim():'';
-  if(!txt){ toast('Type what\'s wrong first'); return; }
-  var r=await db.from('vehicle_issues').insert({vid:vid,issue:txt}).select();
-  if(r.error){ toast('⚠ Couldn\'t save the problem: '+r.error.message,'error'); return; }
-  if(!_issueCache[vid])_issueCache[vid]=[];
-  _issueCache[vid].unshift(r.data[0]);
-  renderVehicles();
-  toast('🛠️ Problem noted on the truck');
-}
-async function vehFixIssue(id,vid){
-  var r=await db.from('vehicle_issues').update({resolved_at:new Date().toISOString()}).eq('id',id).select();
-  if(r.error){ toast('⚠ Couldn\'t mark it fixed: '+r.error.message,'error'); return; }
-  (_issueCache[vid]||[]).forEach(function(i){ if(i.id===id) i.resolved_at=(r.data&&r.data[0])?r.data[0].resolved_at:new Date().toISOString(); });
-  renderVehicles();
-  toast('✅ Marked fixed — it\'s in the service history');
-}
-function _vehLogService(vid,kind,detail){
-  db.from('vehicle_service_log').insert({vid:vid,kind:kind,detail:detail||''}).select().then(function(r){
-    if(r.error){ console.warn('service log:',r.error.message); return; }
-    if(!_svcLogCache[vid])_svcLogCache[vid]=[];
-    if(r.data&&r.data[0]) _svcLogCache[vid].unshift(r.data[0]);
-  });
-}
-async function vehStickerRenewed(vid){
-  var v=vehicles.find(function(x){ return x.vid===vid; });
-  if(!v||!v.stickerMonth||!v.stickerYear) return;
-  var now=new Date(), m=parseInt(v.stickerMonth,10), curY=parseInt(v.stickerYear,10);
-  var expiry=new Date(curY, m, 0);
-  var newY = expiry>=now ? curY+1 : (m-1<=now.getMonth() ? now.getFullYear()+1 : now.getFullYear());
-  var mName=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][m-1];
-  if(!confirm('Mark the yellow sticker renewed?\nNew expiry: '+mName+' '+newY)) return;
-  v.stickerYear=String(newY);
-  patchVehicle(vid, {sticker_year:v.stickerYear});
-  _vehLogService(vid,'📋 Sticker renewed','good to '+mName+' '+newY);
-  renderVehicles();
-  toast('📋 Sticker updated to '+mName+' '+newY);
-}
-
-// Maintenance is rendered inline by the vehicle row drawer (renderVehicles).
-// Kept as an alias so external callers (markMaintDone, addMaintSchedule, etc.)
-// don't need to know about the rewrite.
-function renderMaintSections(){ _rerenderFleet(); }
-
-async function addMaintSchedule(){
-  var vidEl=document.getElementById('maint-bar-vid');
-  var typeEl=document.getElementById('maint-bar-type');
-  var kmEl=document.getElementById('maint-bar-km');
-  var vid=vidEl?vidEl.value:'';
-  var type=typeEl?typeEl.value:'';
-  var km=kmEl?parseInt(kmEl.value,10):0;
-  if(!vid){toast('⚠ Pick a vehicle first','warn');return;}
-  if(!km||km<100){toast('⚠ Enter a valid km interval (at least 100 km)','warn');return;}
-  if(type==='Custom'){type=prompt('Enter maintenance type name:');if(!type)return;}
-  var odo=window._odometerCache&&window._odometerCache[vid];
-  var currentKm=odo?odo.odometer_km:0;
-  var row={vid:vid,maintenance_type:type,interval_km:km,last_service_km:currentKm,last_service_date:todayStr(),next_due_km:currentKm+km,status:'ok'};
-  var res=await db.from('maintenance_schedules').insert(row).select();
-  if(res.error){toast('⚠ Error: '+res.error.message,'error');return;}
-  if(!_maintCache[vid])_maintCache[vid]=[];
-  _maintCache[vid].push(res.data[0]);
-  if(kmEl)kmEl.value='';
-  renderMaintSections();
-  toast('Maintenance schedule added!');
-}
-
-async function markMaintDone(schedId,vid){
-  // The schedule has to exist before we can work out the next due reading — this used to chain
-  // .find(...).interval_km with no guard and would throw on a stale id.
-  var sched=(_maintCache[vid]||[]).find(function(s){return s.id===schedId;});
-  if(!sched){toast('⚠ Couldn\'t find that service schedule — refresh and try again','error');return;}
-  var odo=window._odometerCache&&window._odometerCache[vid];
-  var currentKm=odo?odo.odometer_km:0;
-  if(!currentKm){
-    var input=prompt('Enter current odometer reading (km):');
-    if(input===null)return;
-    // "abc" used to become 0 and record the service at zero km, which made the next service
-    // look overdue by the whole interval.
-    currentKm=parseInt(input,10);
-    if(!currentKm||isNaN(currentKm)||currentKm<0){toast('⚠ That odometer reading isn\'t a number — nothing recorded','error');return;}
-  }
-  var today=todayStr();
-  var r=await db.from('maintenance_schedules').update({last_service_km:currentKm,last_service_date:today,next_due_km:currentKm+sched.interval_km,status:'ok',updated_at:new Date().toISOString()}).eq('id',schedId);
-  if(r.error){toast('⚠ Couldn\'t record the service: '+r.error.message,'error');return;}
-  // Update local cache
-  (_maintCache[vid]||[]).forEach(function(s){if(s.id===schedId){s.last_service_km=currentKm;s.last_service_date=today;s.status='ok';s.next_due_km=currentKm+s.interval_km;}});
-  _vehLogService(vid,'🔧 '+sched.maintenance_type,'at '+currentKm.toLocaleString()+' km');
-  renderMaintSections();
-  toast('Service marked complete!');
-}
-
-async function delMaintSchedule(schedId,vid){
-  if (!canDelete) { toast('⚠ You don\'t have permission to delete.'); return; }
-  if(!confirm('Remove this maintenance schedule?'))return;
-  // .select makes a delete the database quietly refused show up as zero rows.
-  var r=await db.from('maintenance_schedules').delete().eq('id',schedId).select('id');
-  if(r.error||!r.data.length){ toast('⚠ Couldn\'t remove the schedule'+(r.error?': '+r.error.message:''),'error'); return; }
-  _maintCache[vid]=(_maintCache[vid]||[]).filter(function(s){return s.id!==schedId;});
-  renderMaintSections();
-  toast('Maintenance schedule removed.');
-}
-
 // Check if a vehicle type is available on a given date
 function checkVehicleAvailability(serviceType, dateStr){
   var required=null;

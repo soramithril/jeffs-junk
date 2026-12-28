@@ -52,11 +52,10 @@ var PAGE_TOURS = [
     { sel:'[data-tour="dispatch-lanes"]', title:'Each driver\u2019s day', body:'Every working driver\u2019s stops in order with times, including the trips to the dump and the yard. Click a driver\u2019s name to see only their run on the map, or press Play to watch it.' }
   ]},
   { view:'vehicles', label:'Vehicles', icon:'🚛', section:'Operations', summary:'The fleet command center for your trucks.', steps:[
-    { sel:'#fleet-add-vehicle-btn', title:'Add Vehicle button', body:'Add a new truck or van to the fleet so you can start tracking its oil changes, maintenance and availability.' },
-    { sel:'#fleet-tab-btn-vehicles', title:'Vehicles / Maintenance tabs', body:'Switch between the per-vehicle Vehicles view and the fleet-wide Maintenance schedule. You will spend most of your time on the Vehicles tab.' },
-    { sel:'#vehicle-inbox', title:'Needs-attention banner', body:'Surfaces trucks needing attention — oil overdue or due soon, and safety stickers expiring — each with a one-tap ✅ Mark serviced.' },
-    { sel:'#vehicle-filters', title:'Filter + view', body:'Filter chips — All, Good, Needs service, or In the shop, each with a live count — plus a Cards / List view toggle.' },
-    { sel:'#vehicles-list', title:'Vehicle cards', body:'Each truck is a card: name, a plain-language health pill (All good / Attention soon / Service due / In the shop), and its Oil change, Safety sticker and Odometer. Use 🔧 Send to shop (reason + back-by date) or ✅ Mark serviced right on the card.' }
+    { sel:'#vp-list', title:'Your trucks', body:'Every truck with the most urgent one at the top. The coloured line says what needs doing first. Click a truck to see it on the right.' },
+    { sel:'#vp-card', title:'Everything about one truck', body:'Oil, engine readings, fuel, driving and where it is, straight from MyGeotab. Record an oil change, report a problem or send it to the shop from here.' },
+    { sel:'#fleet-tab-btn-damage', title:'Damage reports', body:'Property damage on jobs, with photos.' },
+    { sel:'#fleet-add-vehicle-btn', title:'Add vehicle', body:'Add a new truck, van or trailer.' }
   ]},
   { view:'crew', label:'Crew Schedule', icon:'👷', section:'Operations', summary:'A weekly grid of who is on which job.', steps:[
     { sel:'#crew-page-sub', title:'Page summary', body:'The subtitle under the title shows how many employees you have and that you are viewing a weekly schedule.' },

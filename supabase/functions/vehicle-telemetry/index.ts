@@ -27,13 +27,23 @@ function todayISO(): string {
   return new Date().toLocaleDateString("en-CA", { timeZone: "America/Toronto" });
 }
 
+type Vehicle = { vid: string; name: string; geotab_device_id: string | null };
+
+// A truck linked to its tracker (vehicles.geotab_device_id) is only ever that tracker. Names are
+// compared only for trucks not linked yet: by name alone "Darrin Truck" was taking its odometer
+// from "TRACTOR 4 - DARRIN" (found 2026-12-28).
+function vehicleFor(device: { id: string; name?: string }, vehicles: Vehicle[]): Vehicle | undefined {
+  return vehicles.find((v) => v.geotab_device_id === device.id) ||
+    matchVehicle(device.name || "", vehicles.filter((v) => !v.geotab_device_id));
+}
+
 // Flexible vehicle matching: exact first, then normalized words overlap
-function matchVehicle(geotabName: string, vehicles: { vid: string; name: string }[]): { vid: string; name: string } | undefined {
+function matchVehicle(geotabName: string, vehicles: Vehicle[]): Vehicle | undefined {
   const gn = geotabName.toLowerCase().trim();
   const exact = vehicles.find(v => v.name.toLowerCase().trim() === gn);
   if (exact) return exact;
   const gWords = gn.replace(/[^a-z0-9]+/g, ' ').split(' ').filter(w => w.length >= 2);
-  let bestMatch: { vid: string; name: string } | undefined;
+  let bestMatch: Vehicle | undefined;
   let bestScore = 0;
   for (const v of vehicles) {
     const vn = v.name.toLowerCase().trim();
@@ -79,21 +89,25 @@ function durationMinutes(value: unknown, field: string): number {
 // standing still, which is the thing worth measuring.
 const STOP_COUNTS_UNDER_MINUTES = 120;
 
-// Categorize a Geotab exception event by rule ID
-function categorizeException(ruleId: string): string | null {
-  const r = ruleId.toLowerCase();
-  if (r.includes("harshbrake") || r.includes("harsh brake")) return "harsh_braking";
-  if (r.includes("harshaccel") || r.includes("harsh accel")) return "harsh_accel";
+// Categorize a Geotab exception event by its rule's id and name. Our own rules (the seatbelt
+// one) have a random id, so only the name says what they are. Geotab has an old and a "(New)"
+// rule for hard braking and fast starts; the new one is counted, as on the Vehicles page.
+// Until 2026-12-28 this looked for "harshbrake", which no Geotab id contains, and for
+// "seatbelt" in the id, so all three were booked as 0 for every truck, every day.
+function categorizeException(ruleId: string, ruleName: string): string | null {
+  if (ruleId === "RuleHarshGpsBrakingId") return "harsh_braking";
+  if (ruleId === "RuleHarshGpsAccelerationId") return "harsh_accel";
+  const r = ruleId.toLowerCase(), belt = ruleName.toLowerCase();
   if (r.includes("speed") || r.includes("posted")) return "speeding";
   // Only count the 40km/h seatbelt rule, ignore the 10km/h one
-  if ((r.includes("seatbelt") || r.includes("seat belt")) && r.includes("40")) return "seatbelt_off";
+  if (belt.includes("seatbelt") && belt.includes("40")) return "seatbelt_off";
   if (r.includes("corner") || r.includes("cornering")) return "cornering";
   return null;
 }
 
 // ── Odometer Polling ──
 
-async function pollOdometers(): Promise<{ vid: string; km: number; deviceId: string }[]> {
+async function pollOdometers(): Promise<{ device: { id: string; name: string }; km: number }[]> {
   const devices = await geotabCall("Get", {
     typeName: "Device",
     search: { groups: [{ id: "GroupCompanyId" }] },
@@ -101,7 +115,8 @@ async function pollOdometers(): Promise<{ vid: string; km: number; deviceId: str
 
   if (!devices?.length) return [];
 
-  const results: { vid: string; km: number; deviceId: string }[] = [];
+  const results: { device: { id: string; name: string }; km: number }[] = [];
+  const now = new Date().toISOString();
 
   for (const device of devices) {
     try {
@@ -110,15 +125,16 @@ async function pollOdometers(): Promise<{ vid: string; km: number; deviceId: str
         search: {
           deviceSearch: { id: device.id },
           diagnosticSearch: { id: "DiagnosticOdometerAdjustmentId" },
-          fromDate: new Date(Date.now() - 7 * 86400000).toISOString(),
-          toDate: new Date().toISOString(),
+          // One instant = the reading at that instant. A 7-day range with a limit of 1 gave the
+          // OLDEST reading, so every odometer in the app ran a week behind.
+          fromDate: now,
+          toDate: now,
         },
-        resultsLimit: 1,
       }) as any[];
 
       if (statusData?.length) {
         const km = Math.round(statusData[0].data / 1000);
-        results.push({ vid: device.name || device.id, km, deviceId: device.id });
+        results.push({ device, km });
       }
     } catch (e) {
       console.warn(`Odometer fetch failed for ${device.name}:`, e);
@@ -128,17 +144,17 @@ async function pollOdometers(): Promise<{ vid: string; km: number; deviceId: str
   return results;
 }
 
-async function updateOdometersAndCheckMaintenance(readings: { vid: string; km: number; deviceId: string }[]): Promise<void> {
-  const { data: vehicles } = await supabase.from("vehicles").select("vid, name");
+async function updateOdometersAndCheckMaintenance(readings: { device: { id: string; name: string }; km: number }[]): Promise<void> {
+  const { data: vehicles } = await supabase.from("vehicles").select("vid, name, geotab_device_id");
   if (!vehicles?.length) return;
 
   for (const reading of readings) {
-    const vehicle = matchVehicle(reading.vid, vehicles as { vid: string; name: string }[]);
-    if (!vehicle) { console.log(`No vehicle match for Geotab device: "${reading.vid}"`); continue; }
+    const vehicle = vehicleFor(reading.device, vehicles as Vehicle[]);
+    if (!vehicle) { console.log(`No vehicle match for Geotab device: "${reading.device.name}"`); continue; }
 
     await supabase.from("vehicle_odometers").upsert({
       vid: vehicle.vid,
-      geotab_device_id: reading.deviceId,
+      geotab_device_id: reading.device.id,
       odometer_km: reading.km,
       updated_at: new Date().toISOString(),
     }, { onConflict: "vid" });
@@ -178,11 +194,15 @@ async function pollDriverScores(): Promise<void> {
 
   if (!devices?.length) return;
 
-  const { data: vehicles } = await supabase.from("vehicles").select("vid, name");
+  const { data: vehicles } = await supabase.from("vehicles").select("vid, name, geotab_device_id");
   if (!vehicles?.length) return;
 
+  const rules = await geotabCall("Get", { typeName: "Rule" }) as any[];
+  const ruleNames: Record<string, string> = {};
+  for (const r of rules) ruleNames[r.id] = r.name;
+
   for (const device of devices) {
-    const vehicle = matchVehicle(device.name || "", vehicles as { vid: string; name: string }[]);
+    const vehicle = vehicleFor(device, vehicles as Vehicle[]);
     if (!vehicle) { console.log(`No vehicle match for Geotab device: "${device.name}"`); continue; }
 
     try {
@@ -203,6 +223,16 @@ async function pollDriverScores(): Promise<void> {
           toDate: today + "T00:00:00Z",
         },
       }) as any[];
+
+      const fuel = await geotabCall("Get", {
+        typeName: "FuelAndEnergyUsed",
+        search: {
+          deviceSearch: { id: device.id },
+          fromDate: yesterday + "T00:00:00Z",
+          toDate: today + "T00:00:00Z",
+        },
+      }) as any[];
+      const fuelUsedL = fuel.reduce((n: number, f: any) => n + (f.totalFuelUsed || 0), 0);
 
       // Compute trip metrics
       let totalDistanceKm = 0;
@@ -228,8 +258,8 @@ async function pollDriverScores(): Promise<void> {
 
       if (exceptions?.length) {
         for (const ex of exceptions) {
-          const ruleId = ex.rule?.id?.toLowerCase() || "";
-          const eventType = categorizeException(ruleId);
+          const ruleId = typeof ex.rule === "string" ? ex.rule : ex.rule?.id || "";
+          const eventType = categorizeException(ruleId, ruleNames[ruleId] || "");
           if (!eventType) continue;
 
           // Count for vehicle aggregate
@@ -290,7 +320,7 @@ async function pollDriverScores(): Promise<void> {
         cornering_events: corneringEvents,
         efficiency_score: Math.round(efficiencyScore * 10) / 10,
         idle_minutes: Math.round(totalIdleMinutes),
-        fuel_used_l: 0,
+        fuel_used_l: Math.round(fuelUsedL * 10) / 10,
         distance_km: Math.round(totalDistanceKm * 10) / 10,
         productivity_score: Math.round(productivityScore * 10) / 10,
         jobs_completed: 0,

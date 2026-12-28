@@ -99,7 +99,7 @@ window.PhoneTruck3D = (function(){
   }
   function draw(){ current.rotation.y = angle; renderer.render(scene, camera); }
   function loop(){
-    if(!canvas.isConnected || document.hidden){ running = false; return; }
+    if(!canvas.offsetParent || document.hidden){ running = false; return; }
     if(!dragging){
       speed *= .94;
       angle += speed + (Math.abs(speed) < .004 ? .0045 : 0);

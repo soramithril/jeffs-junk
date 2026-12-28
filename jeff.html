@@ -451,14 +451,14 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     return url.replace('/upload/', '/upload/f_auto,q_auto,w_'+(width||200)+'/');
   }
 
-  // Oil status — mirrors the desktop _vehOilStatus (>180d overdue, >90d due soon).
-  function oilStatus(v){
-    if(!v.oil_date) return { state:'muted', head:'Oil', sub:'No date set' };
-    var days = Math.floor((Date.now() - new Date(v.oil_date+'T12:00:00')) / 86400000);
-    var state = days>180 ? 'bad' : days>90 ? 'warn' : 'ok';
-    var head = 'Oil '+(state==='bad'?'overdue':state==='warn'?'due soon':'OK');
-    var sub = days+'d since last'+(v.oil_km?' · '+Number(v.oil_km).toLocaleString()+' km':'');
-    return { state:state, head:head, sub:sub, days:days };
+  // Oil: counted from the truck's "Oil Change" schedule, the same way as the desktop's _vehOil.
+  function oilStatus(list, odoKm){
+    var s = (list||[]).filter(function(x){ return x.maintenance_type==='Oil Change'; })[0];
+    if(!s || odoKm==null) return { state:'muted', head:'Oil', sub:'No oil change on file' };
+    var km = s.next_due_km - odoKm;
+    var state = km<=0 ? 'bad' : km<=s.interval_km*0.1 ? 'warn' : 'ok';
+    return { state:state, head:'Oil '+(state==='bad'?'overdue':state==='warn'?'due soon':'OK'),
+             sub: km<=0 ? Math.abs(km).toLocaleString()+' km late' : 'Due in '+km.toLocaleString()+' km', left:km/s.interval_km };
   }
   // Sticker status — mirrors the desktop _vehStickerStatus (valid through end of month).
   function stickerStatus(v){
@@ -584,7 +584,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     return Promise.all([
       db.from('vehicles').select('vid,name,type,color,notes,sticker_month,sticker_year,oil_date,oil_km,oil_interval,vehicle_status,leaderboard_only,geotab_device_id').eq('leaderboard_only',false).order('created_at'),
       db.from('vehicle_odometers').select('vid,odometer_km'),
-      db.from('maintenance_schedules').select('vid,maintenance_type,next_due_km,status'),
+      db.from('maintenance_schedules').select('vid,maintenance_type,interval_km,next_due_km,status'),
       // Who is in which truck is worked out from the day, not looked up: nobody is
       // assigned to a vehicle any more (2026-09-06). A truck's driver is whoever's
       // stops it has actually been doing today, and a truck that has not been
@@ -633,7 +633,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
 
       var fleet = veh.map(function(v){
         var odoKm = (odoBy[v.vid]!=null) ? odoBy[v.vid] : null;
-        var oil=oilStatus(v), st=stickerStatus(v), svc=serviceStatus(maintBy[v.vid], odoKm);
+        var mine=maintBy[v.vid]||[], oil=oilStatus(mine, odoKm), st=stickerStatus(v), svc=serviceStatus(mine.filter(function(x){ return x.maintenance_type!=='Oil Change'; }), odoKm);
         var worst='ok';
         [oil.state, st.state, svc?svc.state:'ok'].forEach(function(s){ if(STATE_RANK[s]>STATE_RANK[worst]) worst=s; });
         if(v.vehicle_status && v.vehicle_status!=='Available' && STATE_RANK.warn>STATE_RANK[worst]) worst='warn';
@@ -1733,7 +1733,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     var oilStk = '<div style="display:flex;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.13);box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 12px 24px -16px rgba(0,0,0,.6);border-radius:20px;padding:15px 0;margin-top:11px">'+
         '<div style="flex:1;display:flex;align-items:center;gap:8px;padding:0 10px 0 12px">'+
           guyHTML('oil', '', 's')+
-          '<div style="flex:1;min-width:0"><div style="font-size:12px;color:'+oilC+';font-weight:700;text-transform:uppercase;letter-spacing:.3px">'+esc(t.oil.head)+'</div><div style="font-size:13px;color:#e6e9ec;font-weight:600;margin-top:2px">'+esc(t.oil.sub)+'</div>'+life(1-t.oil.days/180, oilC)+'</div>'+
+          '<div style="flex:1;min-width:0"><div style="font-size:12px;color:'+oilC+';font-weight:700;text-transform:uppercase;letter-spacing:.3px">'+esc(t.oil.head)+'</div><div style="font-size:13px;color:#e6e9ec;font-weight:600;margin-top:2px">'+esc(t.oil.sub)+'</div>'+life(t.oil.left, oilC)+'</div>'+
         '</div>'+
         '<div style="width:1px;background:rgba(255,255,255,.1)"></div>'+
         '<div style="flex:1;display:flex;align-items:center;gap:8px;padding:0 10px 0 12px">'+

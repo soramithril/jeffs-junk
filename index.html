@@ -46,6 +46,7 @@
 <link rel="stylesheet" href="app-maybe.css?v=850">
 <link rel="stylesheet" href="app-closed-days.css?v=817">
 <link rel="stylesheet" href="app-marketing.css?v=830">
+<link rel="stylesheet" href="app-vehicles.css?v=862">
 <link rel="stylesheet" href="app-snowtimes.css?v=779">
 <link rel="stylesheet" href="app-season.css?v=829">
 <link rel="stylesheet" href="icons.css?v=373">
@@ -1778,43 +1779,20 @@
 
 <!-- ═══════════════ VEHICLES ═══════════════ -->
 <div id="view-vehicles" class="view">
-  <div class="page-header">
-    <div><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><div class="page-title">🚗 Vehicles</div><span id="veh-geotab-pill"></span></div><div class="page-sub" id="vehicles-sub">Fleet availability &amp; maintenance</div></div>
-    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-      <button id="fleet-add-vehicle-btn" class="btn btn-primary" onclick="openAddVehicle()">+ Add Vehicle</button>
-    </div>
-  </div>
-
-  <!-- Tabs: Vehicles | Maintenance -->
-  <div style="display:flex;gap:6px;border-bottom:1px solid var(--border);margin-bottom:16px">
-    <button id="fleet-tab-btn-vehicles" class="atab active" onclick="switchFleetTab('vehicles')" style="font-size:13px;padding:7px 16px">🚗 Vehicles</button>
-    <button id="fleet-tab-btn-maintenance" class="atab" onclick="switchFleetTab('maintenance')" style="font-size:13px;padding:7px 16px">🔧 Maintenance</button>
-    <button id="fleet-tab-btn-damage" class="atab" onclick="switchFleetTab('damage')" style="font-size:13px;padding:7px 16px">⚠️ Damage Reports</button>
-  </div>
-
-  <!-- VEHICLES TAB -->
+  <!-- TRUCKS (app-vehicles.js) -->
   <div id="fleet-tab-vehicles">
-    <!-- Action Inbox: critical alerts bubble up here -->
-    <div id="vehicle-inbox"></div>
-    <!-- Fleet KPI strip -->
-    <div id="vehicle-kpis"></div>
-    <!-- Filter chips -->
-    <div id="vehicle-filters"></div>
-    <!-- Vehicle list -->
-    <div id="vehicles-list"></div>
-  </div>
-
-  <!-- MAINTENANCE TAB -->
-  <div id="fleet-tab-maintenance" style="display:none">
-    <div id="maint-kpis" style="margin-bottom:16px"></div>
-    <div id="maint-inbox" style="margin-bottom:20px"></div>
-    <div id="maint-schedules"></div>
+    <div class="vp-top">
+      <div><h1>Vehicles</h1><div class="vp-sub" id="vehicles-sub"></div></div>
+      <button class="vp-btn" id="fleet-tab-btn-damage" onclick="switchFleetTab('damage')">Damage reports</button>
+      <button class="vp-btn" id="fleet-add-vehicle-btn" onclick="openAddVehicle()">Add vehicle</button>
+    </div>
+    <div class="vp-cols"><div id="vp-list"></div><div id="vp-card"></div></div>
   </div>
 
   <!-- DAMAGE REPORTS TAB (was its own page until the nav tidy, 2026-11-27) -->
   <div id="fleet-tab-damage" style="display:none">
   <div class="page-header">
-    <div><div class="page-sub" id="damage-sub">Track property damage on jobs — photos, who, how, when</div></div>
+    <div><button class="btn btn-ghost btn-sm" onclick="switchFleetTab('vehicles')" style="margin-bottom:10px">‹ Back to trucks</button><div class="page-title">Damage reports</div><div class="page-sub" id="damage-sub">Track property damage on jobs — photos, who, how, when</div></div>
     <button class="btn btn-primary" onclick="openDamageReport('')">+ New Damage Report</button>
   </div>
   <div class="filters-bar" style="margin-bottom:14px;align-items:center;gap:10px">
@@ -1837,13 +1815,28 @@
   <div id="crew-page-list"></div>
 </div>
 
+<!-- RECORD OIL CHANGE (app-vehicles.js) -->
+<div class="modal-overlay" id="veh-oil-modal">
+  <div class="modal modal-md" style="--modal-w:440px">
+    <div class="modal-header"><span class="modal-title" id="veh-oil-ttl">Record oil change</span><button class="modal-close" onclick="closeM('veh-oil-modal')">✕</button></div>
+    <div class="form-group"><label for="veh-oil-date">Date it was done</label><input type="date" id="veh-oil-date" class="form-input" onchange="oilChangeDateChanged()"></div>
+    <div class="form-group"><label for="veh-oil-km">Odometer at the oil change (km)</label><input type="number" id="veh-oil-km" class="form-input" min="1" oninput="oilChangePreview()"></div>
+    <div class="form-group"><label for="veh-oil-every">Change it every (km)</label><input type="number" id="veh-oil-every" class="form-input" min="1000" placeholder="e.g. 15000" oninput="oilChangePreview()"></div>
+    <div id="veh-oil-next"></div>
+    <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:24px">
+      <button class="btn btn-ghost" onclick="closeM('veh-oil-modal')">Cancel</button>
+      <button class="btn btn-primary" id="veh-oil-save" onclick="saveOilChange()">Save oil change</button>
+    </div>
+  </div>
+</div>
+
 <!-- VEHICLE ADD/EDIT MODAL -->
 <div class="modal-overlay" id="vehicle-modal">
   <div class="modal modal-md" style="--modal-w:480px">
     <div class="modal-header"><span class="modal-title" id="vehicle-modal-ttl">Add Vehicle</span><button class="modal-close" onclick="closeM('vehicle-modal')">✕</button></div>
     <div class="form-group"><label>Vehicle Name / ID</label><input type="text" id="v-name" placeholder="e.g. Junk Truck 1, Furniture Truck" class="form-input" oninput="clearErr('v-name')"><div class="field-error-msg" id="err-v-name">Vehicle name is required.</div></div>
     <div class="form-group"><label>Type</label>
-      <select id="v-type" class="form-input" onchange="vehTypeChanged()">
+      <select id="v-type" class="form-input">
         <option value="Bin Truck">Bin Truck</option>
         <option value="Junk Truck">Junk Truck</option>
         <option value="Furniture Truck">Furniture Truck</option>
@@ -1852,13 +1845,6 @@
       </select>
     </div>
     <div class="form-group"><label>Plate / Notes</label><input type="text" id="v-notes" placeholder="Plate number or notes" class="form-input"></div>
-    <div class="form-group" id="v-oil-group"><label>Last Oil Change</label>
-      <input type="date" id="v-oil-date" class="form-input" placeholder="Date of last oil change">
-      <div style="margin-top:6px;display:flex;gap:8px;align-items:center">
-        <input type="number" id="v-oil-km" class="form-input" placeholder="KM at last change (optional)" min="0" style="flex:1">
-        <input type="number" id="v-oil-interval" class="form-input" placeholder="Change every (km)" min="0" style="flex:1" title="e.g. 5000 for every 5,000 km">
-      </div>
-    </div>
     <div class="form-group"><label>Yellow Sticker Expiry</label>
       <div style="display:flex;gap:10px">
         <select id="v-sticker-month" class="form-input" style="flex:1">
@@ -1885,6 +1871,7 @@
       <input type="hidden" id="v-color" value="var(--bad)">
     </div>
     <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:24px">
+      <button class="btn btn-ghost" id="vehicle-del-btn" onclick="delVehicle(editVehicleId)" style="margin-right:auto;color:var(--bad)">Delete</button>
       <button class="btn btn-ghost" onclick="closeM('vehicle-modal')">Cancel</button>
       <button class="btn btn-primary" id="vehicle-save-btn" onclick="saveVehicle()">Add Vehicle</button>
     </div>
@@ -3308,6 +3295,8 @@
 <script src="app-utilization.js?v=638"></script>
 <script src="app-advisor.js?v=697"></script>
 <script src="app-damage.js?v=852"></script>
+<script src="phone-truck3d.js?v=840"></script>
+<script src="app-vehicles.js?v=862"></script>
 <script src="app-bin-problem.js?v=770"></script>
 <script src="app-bookings.js?v=852"></script>
 <script src="motion.min.js?v=541"></script>
