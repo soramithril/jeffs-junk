@@ -1,5 +1,5 @@
 /**
- * Supabase Edge Function: permit-leads-sync (v6, 2026-12-28)
+ * Supabase Edge Function: permit-leads-sync (v7, 2026-12-28)
  *
  * Pulls the building permits the towns publish into public.permit_leads, which
  * the Prospects page shows as "Permit leads". Called once a morning by pg_cron
@@ -31,9 +31,14 @@
  * listings. Some belonged to another company, so all of that is gone: what the
  * permit does not say is left blank.
  *
- * A permit is written once and never touched again (unique town + permit_no,
- * duplicates ignored), so whatever the office marked on a lead survives every
- * later run.
+ * v7 (Jake, 2026-12-28): every Barrie permit we hold is looked up again each
+ * morning by its number. A newer date is copied over; one the City has taken off
+ * its issued list gets gone_on, which hides it (permit_leads_list). It comes back
+ * if the City lists it again.
+ *
+ * Apart from that date and gone_on, a permit is written once and never touched
+ * again (unique town + permit_no, duplicates ignored), so whatever the office
+ * marked on a lead survives every later run.
  *
  * verify_jwt is off; the caller is checked here: only the database (x-cron-secret
  * from public.cron_config) may call it.
@@ -108,6 +113,65 @@ async function barrie(today: Date): Promise<Lead[]> {
     });
   }
   return leads;
+}
+
+const RECHECK_DAYS = 120; // as far back as permit_leads_list() shows
+const RECHECK_BATCH = 100;
+
+/** Look up every Barrie permit we hold on the City's issued list again. */
+async function recheckBarrie(today: Date, dryRun: boolean): Promise<Record<string, number>> {
+  const from = new Date(today.getTime() - RECHECK_DAYS * 86400000).toISOString().slice(0, 10);
+  const { data: held, error } = await supabase.from("permit_leads")
+    .select("id, permit_no, issued_on, gone_on").eq("town", "Barrie").gte("issued_on", from).limit(5000);
+  if (error) throw new Error(`read Barrie permits: ${error.message}`);
+  if (held.length === 1000) throw new Error("Barrie: held permits were cut off at 1,000 rows");
+
+  const listed = new Map<string, string>(); // permit number -> the City's date
+  for (let i = 0; i < held.length; i += RECHECK_BATCH) {
+    const numbers = held.slice(i, i + RECHECK_BATCH).map((r) => r.permit_no as string);
+    const odd = numbers.find((n) => !/^[A-Z0-9-]+$/i.test(n));
+    if (odd) throw new Error(`Barrie: unexpected permit number "${odd}"`);
+    const res = await fetch(BARRIE_URL, {
+      method: "POST",
+      body: new URLSearchParams({
+        where: `RECORD_ID IN (${numbers.map((n) => `'${n}'`).join(",")})`,
+        outFields: "RECORD_ID,Date_Status",
+        returnGeometry: "false",
+        f: "json",
+      }),
+    });
+    if (!res.ok) throw new Error(`Barrie re-check answered ${res.status}`);
+    const body = await res.json();
+    if (body.error) throw new Error(`Barrie re-check: ${body.error.message}`);
+    if (!Array.isArray(body.features)) throw new Error("Barrie re-check: no features in the answer");
+    if (body.exceededTransferLimit) throw new Error("Barrie re-check: more rows than one page holds");
+    for (const f of body.features) {
+      listed.set(clean(f.attributes.RECORD_ID), clean(f.attributes.Date_Status).replaceAll(".", "-"));
+    }
+  }
+  // Most permits stay listed for months. Half of them gone at once is the City's
+  // list being broken, not the permits closing, so nothing is hidden.
+  if (held.length && listed.size < held.length / 2) {
+    throw new Error(`Barrie re-check: only ${listed.size} of ${held.length} permits found, nothing changed`);
+  }
+
+  const gone = held.filter((r) => !listed.has(r.permit_no) && r.gone_on === null).map((r) => r.id);
+  const back = held.filter((r) => listed.has(r.permit_no) && r.gone_on !== null).map((r) => r.id);
+  const redated = held.filter((r) => {
+    const d = listed.get(r.permit_no);
+    return d !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(d) && d !== r.issued_on;
+  });
+  if (!dryRun) {
+    const save = async (ids: number[], fields: Record<string, unknown>) => {
+      if (!ids.length) return;
+      const { error: e } = await supabase.from("permit_leads").update(fields).in("id", ids);
+      if (e) throw new Error(`write Barrie re-check: ${e.message}`);
+    };
+    await save(gone, { gone_on: today.toISOString().slice(0, 10) });
+    await save(back, { gone_on: null });
+    for (const r of redated) await save([r.id], { issued_on: listed.get(r.permit_no) });
+  }
+  return { held: held.length, gone: gone.length, back: back.length, redated: redated.length };
 }
 
 const BACKSLASH = String.fromCharCode(92);
@@ -336,7 +400,13 @@ Deno.serve(async (req) => {
       if (error) throw new Error(`write permit_leads: ${error.message}`);
       added = data.length;
     }
-    return json({ ok: failures.length === 0, fetched: summary, added, failures },
+    let recheck: Record<string, number> | null = null;
+    try {
+      recheck = await recheckBarrie(today, body.dryRun === true);
+    } catch (e) {
+      failures.push((e as Error).message);
+    }
+    return json({ ok: failures.length === 0, fetched: summary, added, recheck, failures },
       failures.length ? 500 : 200);
   } catch (e) {
     return json({ ok: false, error: (e as Error).message }, 500);

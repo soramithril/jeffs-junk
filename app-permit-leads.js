@@ -15,7 +15,7 @@
 // customer's name on another tenant's permit), no phone number looked up by company name.
 //
 // The list has three piles, newest first in each: call back today, names a company, no name.
-// The work is shown in the town's own words. The kinds below only drive the filter buttons.
+// The work is shown in the town's own words, never sorted into kinds of ours.
 //
 // A lead is never deleted. Marking it (booked / call back / not interested /
 // door hanger / in Prospects / skipped) moves it out of the way, and the
@@ -27,20 +27,9 @@
 (function(){
   'use strict';
 
-  // ── Kinds of work ────────────────────────────────────────────────────────
-  // Order matters: first match wins. A "new deck" is a small job, not a new
-  // build, so the small-job words are tested before the new-build ones.
-  var KINDS = [
-    ['demo',  /demol/i],
-    ['small', /deck|porch|pool|fence|shed|accessory|sign|tent|septic|sewage|solar|plumbing|carport|garage/i],
-    ['reno',  /second (suite|dwelling)|basement|alter|renov|interior|addition|repair|change of use|finish|below grade|fire damage/i],
-    ['build', /new|single|detached|dwelling|townhouse|semi|apartment|high-rise|sfd|duplex|stor(e)?y|model/i],
-    ['comm',  /commercial|industrial|institutional|retail|tenant|office|warehouse/i]
-  ];
-  var KIND_LABEL = { demo:'Demolition', small:'Small job', reno:'Renovation', build:'New build', comm:'Commercial', other:'Other' };
   // embed = the card is being shown inside the Prospects page's own layout, so a
   // change redraws that page instead of this screen.
-  var S = { rows:[], drive:{}, town:'', kind:'', done:false, sel:null, loaded:false, newCount:null, embed:false, marking:null, reads:0, day:'' };
+  var S = { rows:[], drive:{}, town:'', done:false, sel:null, loaded:false, newCount:null, embed:false, marking:null, reads:0, day:'' };
 
   function esc(s){
     return String(s==null?'':s).replace(/[&<>"']/g,function(c){
@@ -90,11 +79,6 @@
     return String(a||'').toLowerCase().replace(/\b[a-z]/g, function(c){ return c.toUpperCase(); });
   }
 
-  function kindOf(x){
-    for(var i=0;i<KINDS.length;i++){ if(KINDS[i][1].test(x.work)) return KINDS[i][0]; }
-    return 'other';
-  }
-
   // ── Which pile a permit is in ─────────────────────────────────────────────
   //   due   — we said we'd call back and the day has come.
   //   named — the permit names a company.
@@ -127,7 +111,6 @@
     S.drive = {};
     (r[1].data||[]).forEach(function(d){ S.drive[String(d.city).toLowerCase()] = d.minutes; });
     S.rows.forEach(function(x){
-      x.kind = kindOf(x);
     });
     S.rows.forEach(function(x){ x.pot = potential(x); });
     S.loaded = true;
@@ -145,7 +128,6 @@
   function visible(){
     return S.rows.filter(function(x){
       if(S.town && x.town !== S.town) return false;
-      if(S.kind && x.kind !== S.kind) return false;
       if(!S.done && !isOpen(x)) return false;
       return true;
     });
@@ -319,10 +301,9 @@
     }
     S.sel = sel ? sel.id : null;
 
-    var towns = {}, kinds = {};
+    var towns = {};
     live.forEach(function(x){
       towns[x.town] = (towns[x.town]||0) + 1;
-      if(!S.town || x.town === S.town) kinds[x.kind] = (kinds[x.kind]||0) + 1;
     });
 
     var top = '<div class="jpl-top">'
@@ -342,10 +323,6 @@
           }).join('')
       + '</div>'
       + '<div class="jpl-chips">'
-        + chip('All work', null, !S.kind, 'setKind(\'\')')
-        + ['demo','build','reno','comm','small','other'].filter(function(k){ return kinds[k]; }).map(function(k){
-            return chip(KIND_LABEL[k], kinds[k], S.kind === k, 'setKind(\'' + k + '\')');
-          }).join('')
         + chip('Show dealt with', null, S.done, 'toggleDone()')
       + '</div></div>';
 
@@ -438,13 +415,12 @@
       styles();
       el.innerHTML = '<div style="padding:60px;text-align:center;color:var(--jjp-dim);font-size:14px">Loading…</div>';
       if(!(await load()) || JJProspects.screen() !== 'permits') return;      // or they have moved to another tab
-      if(id){ S.town = ''; S.kind = ''; S.sel = id; }
+      if(id){ S.town = ''; S.sel = id; }
       render();
     },
     // Draw the screen again from what is loaded.
     draw(){ render(); },
-    setTown(t){ S.town = t; S.kind = ''; render(); },
-    setKind(k){ S.kind = k; render(); },
+    setTown(t){ S.town = t; render(); },
     toggleDone(){ S.done = !S.done; render(); },
     select(id){ S.sel = id; render(); },
 
