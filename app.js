@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '859';
+var APP_VERSION = '860';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -3015,6 +3015,8 @@ function currentTier(){ return _staffView ? 'office' : currentRole; }
 function canAccessAnalytics(){ return ['developer','owner','lead'].indexOf(currentTier())!==-1; }
 // Owners and the dev only: staff check-in, user management.
 function canAccessOwner(){ return ['developer','owner'].indexOf(currentTier())!==-1; }
+// The crew's hours. Not the leads: the database answers these three tiers only.
+function canAccessTimeClock(){ return JJTimeClock.allowed(currentTier()); }
 // Jake alone: usage stats and the staff-view preview itself.
 function canAccessDev(){ return currentTier()==='developer'; }
 
@@ -3069,6 +3071,9 @@ function go(name){
   }
   // Staff check-in shows who is in and out — owners only, not the marketing or sales lead.
   if(OWNER_PAGES.indexOf(name)!==-1 && !canAccessOwner()){
+    toast('⚠ You don\'t have access to this page.');return;
+  }
+  if(name==='timeclock' && !canAccessTimeClock()){
     toast('⚠ You don\'t have access to this page.');return;
   }
   if(name==='usage' && !canAccessDev()){
@@ -3186,6 +3191,8 @@ function render(name, bg){
   else if(name==='messages') renderMessages();
   else if(name==='photoquotes') renderPhotoQuotes();
   else if(name==='prospects'){ if(typeof renderProspects==='function') renderProspects(); }
+  // Not on a background refresh: nothing on it depends on jobs, and it would wipe an open form.
+  else if(name==='timeclock'){ if(!bg) JJTimeClock.open(document.getElementById('timeclock-page')); }
   else if(name==='clients'){ renderClients(); setTimeout(function(){ atabsSync('csort'); }, 60); }
   else if(name==='analytics') switchAnalyticsTab(_anaTab||'overview');
   else if(name==='pricing') renderPricing();
@@ -7010,6 +7017,7 @@ var PALETTE_PAGES=[
   {p:'vehicles',      n:'Vehicles',          h:'The fleet', a:'trucks'},
   {p:'maintenance',   n:'Maintenance',       h:'Vehicles > Maintenance', a:'repairs service shop'},
   {p:'damage',        n:'Damage Reports',    h:'What got broken', a:'drd'},
+  {p:'timeclock',     n:'Time Clock',        h:'Crew hours, time off & call-outs', a:'hours punches clock in out week payroll quickbooks time off vacation phones snow call-out'},
   {p:'documents',     n:'Documents',         h:'Business PDFs', a:'files paperwork'},
   {p:'writtenquotes', n:'Written Quotes',    h:'Typed quotes for clients, as a PDF', a:'quote quotes estimate pdf'},
   {p:'suggestions',   n:'Suggestions',       h:'The note board', a:'notes ideas'},
@@ -14770,6 +14778,7 @@ var NAV_TILE={
   "go('bininventory')":'binFleet', "goJwg('schedule')":'schedule', "go('landscaping')":'extraJobs',
   "goJwg('summer')":'lawn', "goJwg('winter')":'snow', "go('messages')":'messages',
   "go('pricing')":'binPricing', "go('drdcalc')":'furnQuote', "go('photoquotes')":'quotes', "go('prospects')":'prospects',
+  "go('timeclock')":'timeClock',
   "go('livejobs')":'liveJobs', "go('dispatch')":'dispatch', "go('vehicles')":'vehicles',
   "go('documents')":'documents', "go('writtenquotes')":'writtenQuotes', "go('suggestions')":'suggestions',
   "go('bookings')":'bookings', "go('emailtemplates')":'emailTemplates',
@@ -15532,6 +15541,10 @@ async function loadSignedInApp() {
   if(typeof refreshSuggBadge==='function') refreshSuggBadge();
   if(typeof startMessages==='function') startMessages();
   if(typeof startPhotoQuotes==='function') startPhotoQuotes();
+  if(canAccessTimeClock() && !window.JJPhoneMode) JJTimeClock.watch(function(n){
+    var el=document.getElementById('nav-tc-badge');
+    el.textContent=n; el.style.display=n?'inline-flex':'none';
+  });
   document.getElementById('login-screen').style.display = 'none';
   document.body.classList.add('signed-in');
   // Keep the push service worker registered/updated on devices that enabled it
@@ -15556,6 +15569,9 @@ function applySettingsVisibility(){
   if(navLabel)navLabel.style.display=show?'':'none';
   document.querySelectorAll('.admin-only').forEach(function(el){
     el.style.display=show?'':'none';
+  });
+  document.querySelectorAll('.timeclock-only').forEach(function(el){
+    el.style.display=canAccessTimeClock()?'':'none';
   });
   // The follow-ups-due number beside Prospects in the menu.
   if(show && window.JJProspects) JJProspects.badge();
@@ -15585,7 +15601,7 @@ function trackPageView(page){
 }
 var PAGE_LABELS={dashboard:'Dashboard',jobs:'All Jobs',clients:'Clients',landscaping:'Extra Jobs',
   jwgscheduler:'JWG Scheduler',documents:'Documents',writtenquotes:'Written Quotes',junkquotes:'Junk Quotes',photoquotes:'Needs Quoting',suggestions:'Suggestions',messages:'Messages',livejobs:'Live Jobs',
-  dispatch:'Dispatch',crew:'Crew Schedule',damage:'Damage Reports',
+  timeclock:'Time Clock',dispatch:'Dispatch',crew:'Crew Schedule',damage:'Damage Reports',
   vehicles:'Vehicles',maintenance:'Vehicles · Maintenance tab',
   bininventory:'Bin Fleet',binmap:'Bin Fleet · Map tab',
   analytics:'Analytics · Overview',utilization:'Analytics · Bin Utilization',

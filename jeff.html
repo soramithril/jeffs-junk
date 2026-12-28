@@ -30,6 +30,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Geist+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app-timeclock.css?v=859">
 <style>
 *{box-sizing:border-box}
 html,body{margin:0}
@@ -362,6 +363,8 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
 <script src="app-permit-leads.js?v=859"></script>
 <script src="app-prospects.js?v=858"></script>
 <script src="phone-jobs.js?v=849"></script>
+<!-- The dashboard's own Time Clock page, as a tab here. -->
+<script src="app-timeclock.js?v=859"></script>
 <script>
 (function(){
   "use strict";
@@ -373,7 +376,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
   var SHRUNK = document.documentElement.classList.contains('shrunk');   // see app-narrow.js
   try { isJake = localStorage.getItem('jjDashUser') === 'Jake'; } catch(e){}
 
-  var SCREENS = ['home','quotes','prospects','jobs','photos','trucks'];
+  var SCREENS = ['home','quotes','prospects','jobs','photos','trucks','timeclock'];
   function startScreen(){ var h=location.hash.slice(1); return SCREENS.indexOf(h)>=0 ? h : 'home'; }
   var state = {
     screen:startScreen(), dayOffset:0, cal:null, truckIdx:0, filter:'all',
@@ -533,7 +536,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
   // Pulling the screen down. Resolves to the words to show.
   function refreshAll(){
     var before = PQPhone.count();
-    return Promise.all([PQPhone.refresh(), loadAll()]).then(function(r){
+    return Promise.all([PQPhone.refresh(), loadAll(), JJTimeClock.refresh()]).then(function(r){
       if(!r[0] || state.jobsErr) return 'Couldn\'t reach the office';
       var n = PQPhone.count() - before;
       return n > 0 ? n+' new to price' : 'All up to date';
@@ -951,6 +954,9 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
   // ---------- screens ----------
   // Who gets the Prospects tab: Josh does the rounds; Jake sees it too so he can check it.
   function hasProspects(){ return !!state.me && (state.me.name==='Josh' || state.me.name==='Jake'); }
+
+  // Who gets the Time Clock tab: the same people as on the dashboard.
+  function hasTimeClock(){ return !!state.me && JJTimeClock.allowed(state.me.role); }
 
   // Junk Quote visits that are mine to do: my name is on them, or nobody's is yet.
   // The quote date wins over the booking date (same rule as the dashboard's jobSchedDate).
@@ -1483,6 +1489,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
   }
 
   var TAB_ICON = {
+    timeclock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
     home:'<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/>',
     quotes:'<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3"/>',
     prospects:'<path d="M12 21s7-6.2 7-11.500A7 7 0 0 0 5 9.500C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/>',
@@ -1492,7 +1499,9 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
   function tabList(){
     var tabs=[['home','Today'],['quotes','Quotes']];
     if(hasProspects()) tabs.push(['prospects','Prospects']);
-    return tabs.concat([['jobs','The Day'],['trucks','Trucks']]);
+    tabs.push(['jobs','The Day'],['trucks','Trucks']);
+    if(hasTimeClock()) tabs.push(['timeclock','Time Clock']);
+    return tabs;
   }
   function tabOf(viewKey){
     var on = viewKey==='photos' ? 'quotes' : viewKey;
@@ -1502,9 +1511,9 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     var el=document.getElementById('tabs');
     if(viewKey==='splash'){ el.innerHTML=''; return; }
     var on = viewKey==='photos' ? 'quotes' : viewKey, tabs=tabList(), w='(100% - 12px) / '+tabs.length;
-    var n=PQPhone.count();
+    var n={ quotes:PQPhone.count(), timeclock:state.clockN };
     el.innerHTML='<span class="blob" style="width:calc('+w+');left:calc(6px + '+w+' * '+tabOf(viewKey)+')"></span>'+tabs.map(function(t){
-      return '<div data-act="tab" data-arg="'+t[0]+'"'+(t[0]===on?' class="on"':'')+'><svg viewBox="0 0 24 24">'+TAB_ICON[t[0]]+'</svg>'+t[1]+(t[0]==='quotes'&&n?'<em>'+n+'</em>':'')+'</div>';
+      return '<div data-act="tab" data-arg="'+t[0]+'"'+(t[0]===on?' class="on"':'')+'><svg viewBox="0 0 24 24">'+TAB_ICON[t[0]]+'</svg>'+t[1]+(n[t[0]]?'<em>'+n[t[0]]+'</em>':'')+'</div>';
     }).join('');
   }
 
@@ -1798,6 +1807,10 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     // Reuse the dashboard's login: show a splash until we have a session (no session
     // redirects to index.html), then the app.
     var viewKey = (!state.authChecked || !state.authed) ? 'splash' : state.screen;
+    // A link straight to the Time Clock waits to hear who is signed in; it isn't for everyone.
+    if(viewKey==='timeclock' && !hasTimeClock()) viewKey = state.me ? 'home' : 'splash';
+    // It draws itself, so a redraw for something else (a truck moved) leaves an open form alone.
+    if(viewKey==='timeclock' && lastScreen==='timeclock'){ renderTabs(viewKey); renderSheet(); renderToast(); renderBusy(); return; }
     var html;
     if(viewKey==='splash') html='<div style="flex:1 0 auto;display:flex;align-items:center;justify-content:center;color:#98a0aa;font-size:15px;background:linear-gradient(180deg,#f7f9f7,#edf1ee)">Loading…</div>';
     else if(viewKey==='home') html=homeHTML();
@@ -1805,6 +1818,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     else if(viewKey==='prospects') html=prospectsHTML();
     else if(viewKey==='jobs') html=jobsHTML();
     else if(viewKey==='photos') html=photosHTML();
+    else if(viewKey==='timeclock') html='<div class="hx screenpad tc-phone" style="padding:0"></div>';
     else html=trucksHTML();
 
     var changed = viewKey!==lastScreen;
@@ -1814,6 +1828,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     var keepScroll = (changed || isStatic) ? 0 : scroll.scrollTop;
     screen.innerHTML = html;
     scroll.scrollTop = keepScroll;
+    if(viewKey==='timeclock') JJTimeClock.open(screen.firstElementChild);
     var from = lastScreen;
     lastScreen = viewKey;
 
@@ -1893,8 +1908,9 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
   }
   async function loadMe(user){
     var name = (user.email||'').split('@')[0];
-    try{ var r = await db.from('user_profiles').select('username').eq('id', user.id).single(); if(r.data && r.data.username) name=r.data.username; }catch(e){}
-    state.me = { name:name, id:user.id };
+    try{ var r = await db.from('user_profiles').select('username,role').eq('id', user.id).single(); if(r.data && r.data.username) name=r.data.username; }catch(e){}
+    state.me = { name:name, id:user.id, role:r && r.data ? String(r.data.role).toLowerCase() : '' };
+    if(hasTimeClock()) JJTimeClock.watch(function(n){ state.clockN=n; renderTabs(lastScreen); });
     // The dashboard's Prospects code logs who made the call and shows its messages this way.
     window.currentUser = { displayName:name, email:user.email };
     var c = await db.from('crew_members').select('id').eq('name', name).limit(1);
@@ -1925,7 +1941,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
   // so the new copy never asks twice. Not while a price or a sheet is open.
   function freshCheck(){
     // state.busy: a photo upload or a save is in flight. Reloading then dropped the photos.
-    if(document.querySelector('.pqp-panel') || state.logFor || state.scriptFor || state.qview || state.busy) return;
+    if(document.querySelector('.pqp-panel') || state.logFor || state.scriptFor || state.qview || state.busy || JJTimeClock.busy()) return;
     fetch('jeff.html', { method:'HEAD', cache:'no-store' }).then(function(r){
       var server = Date.parse(r.headers.get('Last-Modified'));
       if(!r.ok || !server) return;
@@ -1936,7 +1952,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
   freshCheck();
   // A shrunk computer window widened again: back to the dashboard, once nothing is open here.
   if(SHRUNK) setInterval(function(){
-    if(window.innerWidth <= 900 || document.querySelector('.pqp-panel') || state.logFor || state.scriptFor || state.qview || state.jview || state.jbook || state.busy) return;
+    if(window.innerWidth <= 900 || document.querySelector('.pqp-panel') || state.logFor || state.scriptFor || state.qview || state.jview || state.jbook || state.busy || JJTimeClock.busy()) return;
     sessionStorage.removeItem('jjShrunk');
     location.replace('index.html');
   }, 500);
