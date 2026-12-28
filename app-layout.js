@@ -11,10 +11,11 @@
    leaves a comment where it stood, which is how it finds its way home.
 
    Since the phone look (app-desk-look.js, 2026-12-17) the columns come dressed in that
-   look. It is the only layout on a screen wide enough for three columns (Jake removed the
-   Classic layout switch 2026-12-18); narrower than that the page is today's layout. */
+   look. It is the only layout on a computer (Jake removed the Classic layout switch
+   2026-12-18). Under 1400px the three columns become two, then one (app-layout.css,
+   2026-12-28); at 900px and under a computer window opens the phone app (app-narrow.js). */
 (function(){
-  var WIDE = window.matchMedia('(min-width: 1400px)');
+  var WIDE = window.matchMedia('(min-width: 901px)');
   var COLS = {
     left:  ['dash-needs-you', 'dash-review-followups', 'sec-bookings'],
     mid:   ['card-binavail', 'card-today-jobs'],

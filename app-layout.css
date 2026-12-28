@@ -48,3 +48,38 @@
 #view-dashboard:has(#jjl-grid) #global-search-wrap{flex:0 1 560px;margin-left:auto;margin-top:0}
 #view-dashboard:has(#jjl-grid) .gs-input{padding:10px 170px 10px 12px;font-size:14px}
 
+/* Narrower computer windows keep the new look (Jake, 2026-12-28); before, anything under
+   1400px fell back to the old dashboard. Two columns: bins and today's jobs, with the
+   other two stacked beside them. Under 1180px, one column, and the search box gets its own
+   line in the header. app-desk-look.css loads after this file, hence the longer selectors. */
+@media (max-width:1399px){
+  #view-dashboard.dk.dk #dk-sheet{padding:24px 28px 60px}
+  #view-dashboard.dk #dk-sheet .jjl-grid{grid-template-columns:minmax(0,62fr) minmax(0,38fr)!important;grid-template-rows:auto 1fr;gap:0 20px!important}
+  #view-dashboard.dk #dk-sheet .jjl-mid{grid-column:1;grid-row:1/3}
+  #view-dashboard.dk #dk-sheet .jjl-left{grid-column:2;grid-row:1;position:static}
+  #view-dashboard.dk #dk-sheet .jjl-right{grid-column:2;grid-row:2;position:static}
+  #view-dashboard.dk #dk-sheet .jjl-grid .jjl-left>.dash-section:last-child{margin-bottom:22px!important}
+  #view-dashboard.dk #dk-sheet .djj-biz{max-width:100%;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis}
+  #view-dashboard.dk #dk-sheet .jj-bin [data-bincount]{font-size:44px!important}
+  #view-dashboard.dk #dk-hero .dk-top{padding:32px 28px 0}
+  #view-dashboard.dk #dk-hero .dk-hi{flex:0 0 auto}
+  #view-dashboard.dk #dk-hero .dk-hi h1{font-size:38px;white-space:nowrap}
+  #view-dashboard.dk #dk-hero #dash-strip-date{white-space:nowrap}
+  #view-dashboard.dk #dk-hero #dash-strip{flex:1 1 0;min-width:0;max-width:700px;margin-left:auto}
+  #view-dashboard.dk #dk-hero .djj-jumpbar{padding:26px 28px 0}
+  #view-dashboard.dk #dk-hero .djj-seg{min-width:0;padding-right:20px!important;margin-right:20px}
+  #view-dashboard.dk #dk-hero .dday-road{padding:0 28px!important}
+  #view-dashboard.dk #dk-hero .dday-top{right:28px}
+}
+@media (max-width:1179px){
+  #view-dashboard.dk #dk-sheet .jjl-grid{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:none}
+  #view-dashboard.dk #dk-sheet .jjl-grid .jjl-col{grid-column:1;grid-row:auto}
+  #view-dashboard.dk #dk-sheet .jjl-grid .jjl-mid>.dash-section:last-child{margin-bottom:22px!important}
+  #view-dashboard.dk #dk-hero .dk-top{flex-wrap:wrap;gap:14px;padding-top:24px}
+  #view-dashboard.dk #dk-hero .dk-hi{flex-basis:100%}
+  #view-dashboard.dk #dk-hero .dk-hi h1{font-size:32px}
+  #view-dashboard.dk #dk-hero #dash-strip{flex-basis:100%;max-width:none}
+  #view-dashboard.dk #dk-hero .djj-jumpbar{padding-top:18px}
+  #view-dashboard.dk #dk-hero .djj-seg{padding-right:14px!important;margin-right:14px;font-size:13px!important}
+  #view-dashboard.dk #dk-hero .djj-seg .djj-seg-badge{font-size:34px!important}
+}
