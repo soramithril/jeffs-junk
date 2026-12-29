@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '865';
+var APP_VERSION = '866';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -115,27 +115,39 @@ function _showUpdateWhenFree(){
 }
 function _showUpdateBanner(){
   if(document.getElementById('update-banner')) return;
-  // Pokopia-style window open (v548): white frame + green panel spin in and
-  // spring open, logo badge pulses over it. Markup ships in its FINAL state —
-  // stale-HTML / reduced-motion users (no JJMotion) see a finished card.
+  // The truck drives in with the news and drives off on the click. Everything that moves
+  // is a transform or a fade in style.css (.upd-*), so it stays smooth on any office PC.
+  // It replaced a blurred, resizing window that lagged (Jake, 2026-12-28).
   var o = document.createElement('div');
   o.id = 'update-banner';
-  o.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(10,12,15,0.92);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:24px';
   o.innerHTML =
-    '<div id="upd-frame" style="position:relative;flex-shrink:0;background:#fff;border-radius:40px;width:min(520px,calc(100vw - 48px));box-shadow:0 20px 60px rgba(0,0,0,0.6)">'+
-      '<div id="upd-panel" style="position:absolute;inset:5px;background:var(--accent);border-radius:35px"></div>'+
-      '<div id="upd-sheet" style="position:relative;margin:30px;background:#fff;border-radius:15px;padding:36px 28px;text-align:center">'+
-        '<div style="font-size:22px;font-weight:800;margin-bottom:10px;color:var(--text)">New version available</div>'+
-        '<div style="font-size:14px;color:var(--text-secondary);line-height:1.5;margin-bottom:26px">A newer version of the dashboard is ready. Update now to get the latest features and fixes.</div>'+
-        '<button style="background:var(--accent-hero);color:#fff;border:0;border-radius:10px;padding:14px 28px;font-size:16px;font-weight:700;cursor:pointer;width:100%;font-family:inherit">Update now</button>'+
-      '</div>'+
-    '</div>'+
-    '<div id="upd-badge" style="display:none;position:absolute;left:50%;top:50%;width:74px;height:74px;margin:-37px 0 0 -37px;border-radius:50%;background:rgb(253,251,247);overflow:hidden;align-items:center;justify-content:center;box-shadow:0 6px 24px rgba(0,0,0,0.35)">'+
-      '<img src="assets/jeffs-junk-logo.png" alt="" style="width:86%;height:auto">'+
+    '<div class="upd-card">'+
+      '<img class="upd-truck" src="assets/mascots/truck-r.webp" alt="" width="235" height="144" draggable="false">'+
+      '<div class="upd-road"></div>'+
+      '<div class="upd-title">Fresh update, just hauled in</div>'+
+      '<div class="upd-text">It only takes a second'+(currentUser ? ', and you\'ll stay signed in' : '')+'.</div>'+
+      '<button type="button" class="upd-btn">Update now</button>'+
     '</div>';
-  o.onclick = function(){ location.reload(); };
+  o.onclick = function(){
+    o.onclick = null;
+    _staySignedInForUpdate();
+    o.querySelector('.upd-btn').textContent = 'Updating…';
+    o.classList.add('going');
+    setTimeout(function(){ location.reload(); }, 450);
+  };
   document.body.appendChild(o);
-  if(window.JJMotion && JJMotion.updateTakeover) JJMotion.updateTakeover(o);
+}
+// An update must not cost a password (Jake, 2026-12-28). Clicking it leaves a note in this
+// tab for the page that loads next: who was signed in, and when. That page reads it once,
+// and only within a minute, so a normal refresh or a reopened browser still asks.
+function _staySignedInForUpdate(){
+  if(!currentUser || !appLoaded) return;
+  sessionStorage.setItem('jjAfterUpdate', currentUser.id+'|'+Date.now());
+}
+function _takeUpdateNote(userId){
+  var parts=(sessionStorage.getItem('jjAfterUpdate')||'').split('|');
+  sessionStorage.removeItem('jjAfterUpdate');
+  return parts[0]===userId && Date.now()-parts[1]<60000;
 }
 setTimeout(_checkForUpdate, 30*1000);
 setInterval(_checkForUpdate, 5*60*1000);
@@ -318,6 +330,30 @@ else _decorateGhostButtons();
 // ═══════════════════════════════════════
 var SUPABASE_URL = 'https://okoqzbdyfjfgcdgmcamq.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_zN3Npl7I-6qUjilF_fhLnQ_5aMtilJk';
+// The "View only" login (role viewer, Jake 2026-12-28) looks and never saves. The database
+// refuses its saves by itself (migration 20261229_view_only_login.sql). This stops them in
+// the page too, with words a person can read, along with the server tools that send emails
+// or cost money. It sits ahead of createClient so every request goes through it.
+var VIEW_ONLY_TOOLS = ['truck-details','geotab-proxy'];
+function _viewOnlyAllows(url, method){
+  if(url.indexOf(SUPABASE_URL)!==0) return true;
+  var path = url.slice(SUPABASE_URL.length);
+  if(path.indexOf('/functions/v1/')===0) return VIEW_ONLY_TOOLS.indexOf(path.split(/[/?]/)[3])!==-1;
+  if(method==='GET' || method==='HEAD') return true;
+  return /^\/(auth\/v1\/|rest\/v1\/rpc\/|storage\/v1\/object\/(sign|list)\/)/.test(path);
+}
+var _plainFetch = window.fetch.bind(window);
+window.fetch = function(input, init){
+  if(currentRole==='viewer'){
+    var url = String((input && input.url) || input);
+    var method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+    if(!_viewOnlyAllows(url, method)){
+      return Promise.resolve(new Response(JSON.stringify({message:'View only, nothing was saved'}),
+        {status:403, headers:{'Content-Type':'application/json'}}));
+    }
+  }
+  return _plainFetch(input, init);
+};
 var db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // ── Chart.js global defaults: rounded bars + gradient fills (Dribbble v18) ──
@@ -2998,8 +3034,8 @@ function animateView(viewEl){
   });
 }
 
-// Access tier, read from the signed-in person's profile. One of six values:
-// developer, owner, lead, office, yard, display. This is the only thing that
+// Access tier, read from the signed-in person's profile. One of eight values:
+// developer, owner, lead, office, viewer, yard, display, crew. This is the only thing that
 // decides what a page shows, so moving someone between tiers is a profile edit
 // rather than a code change — it replaced a hardcoded list of usernames.
 var currentRole = '';
@@ -3013,7 +3049,7 @@ var _canDeleteReal = false;
 // person were office. currentRole itself is left alone, so the way back out works.
 function currentTier(){ return _staffView ? 'office' : currentRole; }
 // Money and strategy: analytics, margins, bookings, email templates, team, prospects.
-function canAccessAnalytics(){ return ['developer','owner','lead'].indexOf(currentTier())!==-1; }
+function canAccessAnalytics(){ return ['developer','owner','lead','viewer'].indexOf(currentTier())!==-1; }
 // Owners and the dev only: staff check-in, user management.
 function canAccessOwner(){ return ['developer','owner'].indexOf(currentTier())!==-1; }
 // The crew's hours. Not the leads: the database answers these three tiers only.
@@ -4074,7 +4110,7 @@ function removeCrewMember(id){
 // Supabase (Authentication → Add user); a trigger gives each one a profile with no role,
 // so it shows up here with no access until someone picks its tier.
 var _userManagerUsers = [];
-// The six access tiers. The value is what lands in user_profiles.role and drives
+// The access tiers. The value is what lands in user_profiles.role and drives
 // every visibility check in the app; the label is what this dropdown shows. The
 // old list offered Owner/Manager/Driver/User — none of which the database
 // recognised, so picking any of them silently stripped a person's access.
@@ -4083,6 +4119,7 @@ var ROLE_TIERS = [
   ['owner','Owner','everything except dev tools'],
   ['lead','Lead','every page, no deleting'],
   ['office','Office','day-to-day work only'],
+  ['viewer','View only','sees the pages, can\'t change anything'],
   ['yard','Yard','back-shop kiosk'],
   ['display','Display','read-only wallboard'],
   ['crew','Crew','Furniture Bank pickup iPad']
@@ -15157,8 +15194,13 @@ db.auth.getSession().then(function(r) {
   // signed in (jjPhoneApp, Jake 2026-12-15) use that phone's session, as jeff.html does.
   // They have no other tab to ask, so they skip that 400 ms wait.
   var phoneApp = !!window.JJPhoneMode && localStorage.getItem('jjPhoneApp') === '1';
-  return (phoneApp ? Promise.resolve(false) : _askForSignedInTab(session.user.email)).then(function(vouched) {
-    if (vouched || phoneApp) {
+  // Two more that skip it: the page an update just reloaded, and the browser the
+  // View only login lives in, which stays signed in (Jake 2026-12-28).
+  var afterUpdate = _takeUpdateNote(session.user.id);
+  var viewOnly = localStorage.getItem('jjViewOnly') === session.user.id;
+  var staysIn = phoneApp || afterUpdate || viewOnly;
+  return (staysIn ? Promise.resolve(true) : _askForSignedInTab(session.user.email)).then(function(letIn) {
+    if (letIn) {
       // Joining, not signing in: no JJLoginArt.advance() — the artwork moves on only
       // when someone actually types their password.
       currentUser = session.user;
@@ -15485,6 +15527,9 @@ async function loadSignedInApp() {
   var role  = (r.data && r.data.role) ? String(r.data.role).toLowerCase() : 'office';
   currentUser.displayName = uname;
   currentRole = role;
+  // Written from the role the database just gave, so nobody else's browser keeps it.
+  if (role === 'viewer') localStorage.setItem('jjViewOnly', currentUser.id);
+  else if (r.data) localStorage.removeItem('jjViewOnly');
   // Darrin's login is for the back-shop inventory kiosk only — if it ever lands on
   // the main dashboard (any browser, any PC), send it to inventory.html. Sign out
   // first: his login must never stay remembered anywhere (Jake's rule), and a
@@ -15540,8 +15585,11 @@ async function loadSignedInApp() {
   applySettingsVisibility();
   trackPageView('dashboard');
   if(typeof refreshSuggBadge==='function') refreshSuggBadge();
-  if(typeof startMessages==='function') startMessages();
-  if(typeof startPhotoQuotes==='function') startPhotoQuotes();
+  // Staff messages are private to the staff, so the View only login never opens them.
+  if(role!=='viewer'){
+    if(typeof startMessages==='function') startMessages();
+    if(typeof startPhotoQuotes==='function') startPhotoQuotes();
+  }
   if(canAccessTimeClock() && !window.JJPhoneMode) JJTimeClock.watch(function(n){
     var el=document.getElementById('nav-tc-badge');
     el.textContent=n; el.style.display=n?'inline-flex':'none';
@@ -15592,6 +15640,7 @@ function applySettingsVisibility(){
 var _lastPv='';
 function trackPageView(page){
   if(!currentUser||!currentUser.displayName)return;
+  if(currentRole==='viewer')return; // looks only, writes nothing
   if(canAccessDev())return; // the dev reads the report — their own clicks don't count
   if(page==='usage')return; // don't let checking the report inflate the numbers
   if(page===_lastPv)return; // ignore re-clicks of the page you're already on
@@ -15922,6 +15971,8 @@ function lockScreenIfDue() {
   if (!currentUser) return false;
   // The 4:15 desk handover is for office desks; the phone app stays signed in (Jake 2026-12-15).
   if (window.JJPhoneMode) return false;
+  // Nobody hands over the View only login, and it saves nothing under anyone's name.
+  if (currentRole === 'viewer') return false;
   if (!sessionOverdue()) return false;
   showDeskLock();
   return true;
