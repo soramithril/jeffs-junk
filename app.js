@@ -122,7 +122,7 @@ function _showUpdateBanner(){
   o.id = 'update-banner';
   o.innerHTML =
     '<div class="upd-card">'+
-      '<img class="upd-truck" src="assets/mascots/truck-r.webp" alt="" width="235" height="144" draggable="false">'+
+      '<img class="upd-truck" src="assets/mascots/truck-r.webp" alt="" width="235" height="138" draggable="false">'+
       '<div class="upd-road"></div>'+
       '<div class="upd-title">Fresh update, just hauled in</div>'+
       '<div class="upd-text">It only takes a second'+(currentUser ? ', and you\'ll stay signed in' : '')+'.</div>'+
@@ -374,7 +374,7 @@ function emptyStateHTML(icon, title, text){
 // One of Jeff's Junk's little guys (the website mascots, assets/mascots). Only for
 // good-news moments — an empty list, a finished day — never as a row or button icon:
 // below ~80px their faces turn to mush, and on every row they'd be noise (v800).
-var MASCOT_SIZE = {junk:[237,240], bin:[520,348], truck:[520,295], 'truck-r':[392,240], couch:[285,240], computer:[438,520], dirt:[234,240], wheel:[456,520], sticker:[466,520]};
+var MASCOT_SIZE = {junk:[237,240], bin:[520,348], truck:[520,295], 'truck-r':[520,306], couch:[285,240], computer:[438,520], dirt:[234,240], wheel:[456,520], sticker:[466,520]};
 function mascotHTML(name, height){
   var sz = MASCOT_SIZE[name];
   if(!sz) throw new Error('mascotHTML: no little guy called ' + name);
