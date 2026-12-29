@@ -4107,3 +4107,23 @@ input[type=number],time,.timestamp{font-variant-numeric:tabular-nums;}
   #assign-crew-modal .ac-tick{position:absolute;top:-7px;right:5px}
   #assign-crew-modal .ac-foot{margin:10px -14px 0;padding:9px 14px calc(10px + env(safe-area-inset-bottom))}
 }
+
+/* ── The update screen (Jake, 2026-12-28) ──
+   Only transform and opacity move, and nothing is blurred, so it never lags. */
+#update-banner{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:24px;
+  background:radial-gradient(circle at 50% 42%,#1f7a43 0,#0f3d23 55%,#0a2616 100%);cursor:pointer;overflow:hidden;animation:upd-fade .2s ease-out}
+.upd-card{position:relative;width:min(440px,100%);background:#fff;border-radius:24px;padding:106px 28px 28px;margin-top:60px;text-align:center;
+  box-shadow:0 18px 40px rgba(0,0,0,.35);animation:upd-rise .45s cubic-bezier(.2,1.25,.4,1) both}
+.upd-truck{position:absolute;left:50%;top:-52px;width:235px;height:144px;margin-left:-117px;animation:upd-drive-in .7s .12s cubic-bezier(.2,.9,.3,1.12) both}
+.upd-road{height:3px;border-radius:2px;margin:-14px 34px 22px;background:repeating-linear-gradient(90deg,#c9d3cc 0 18px,transparent 18px 30px)}
+.upd-title{font-size:24px;font-weight:800;line-height:1.2;color:#15191c;margin-bottom:8px}
+.upd-text{font-size:16px;line-height:1.45;color:#4b555c;margin-bottom:24px}
+.upd-btn{width:100%;border:0;border-radius:14px;padding:16px 28px;font-family:inherit;font-size:17px;font-weight:700;color:#fff;background:#15803d;cursor:pointer;transition:transform .1s}
+.upd-btn:hover{background:#126b33}
+.upd-btn:active{transform:scale(.97)}
+#update-banner.going .upd-truck{animation:upd-drive-off .45s cubic-bezier(.5,0,.9,.4) forwards}
+@keyframes upd-fade{from{opacity:0}}
+@keyframes upd-rise{from{opacity:0;transform:translateY(40px)}}
+@keyframes upd-drive-in{from{transform:translateX(-90vw)}}
+@keyframes upd-drive-off{20%{transform:translateX(-14px)}to{transform:translateX(90vw)}}
+@media (prefers-reduced-motion:reduce){.upd-card,.upd-truck,#update-banner.going .upd-truck{animation:none}}
