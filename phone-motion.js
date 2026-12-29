@@ -376,7 +376,7 @@
     play('veil', veil, [{ opacity:0 }, { opacity:1 }], 200);
     await play('bin', bin, [{ transform:'translateY('+(-top-260)+'px) rotate(-16deg) scale(.94,1.08)' }, { transform:'translateY(0) rotate(0) scale(.94,1.08)' }], 460, { ease:'cubic-bezier(.5,0,1,.7)' });
     if(!skipping){
-      dust(W/2, top + 178);
+      dust(W/2, top + 199);
       confetti(W/2, top + 40, 56);
       play('shake', glass(), [{ transform:'translateY(9px)' }, { transform:'translateY(-5px)' }, { transform:'translateY(3px)' }, NONE], 280);
       word.style.opacity = 1;
