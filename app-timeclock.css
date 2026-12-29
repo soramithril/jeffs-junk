@@ -53,7 +53,7 @@
 /* to do */
 :is(.tcl,.tc-dlg) .tc-sect{margin:6px 2px -6px}:is(.tcl,.tc-dlg) .tc-deck{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:16px;align-items:start}
 :is(.tcl,.tc-dlg) .tc-item{display:flex;flex-direction:column;gap:12px}:is(.tcl,.tc-dlg) .tc-ihead{display:flex;align-items:center;gap:12px}:is(.tcl,.tc-dlg) .tc-ihead b{font-size:17px}
-:is(.tcl,.tc-dlg) p.big{font-size:20px;font-weight:700;letter-spacing:-.01em;line-height:1.2}:is(.tcl,.tc-dlg) .tc-quote{padding:9px 13px;border-radius:10px;background:var(--soft)}
+:is(.tcl,.tc-dlg) .tc-sent{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px}:is(.tcl,.tc-dlg) p.big{font-size:20px;font-weight:700;letter-spacing:-.01em;line-height:1.2}:is(.tcl,.tc-dlg) .tc-quote{padding:9px 13px;border-radius:10px;background:var(--soft)}
 :is(.tcl,.tc-dlg) .tc-pills{display:flex;flex-wrap:wrap;gap:6px}:is(.tcl,.tc-dlg) dl{display:flex;flex-direction:column;gap:5px}:is(.tcl,.tc-dlg) dl div{display:flex;gap:12px;justify-content:space-between}:is(.tcl,.tc-dlg) dt{color:var(--mu)}:is(.tcl,.tc-dlg) dd{text-align:right;font-weight:600}
 :is(.tcl,.tc-dlg) .tc-item .tc-acts .tc-b{flex:1 1 auto}:is(.tcl,.tc-dlg) .tc-card.on{display:flex;flex-direction:column;gap:12px}
 

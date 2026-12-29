@@ -466,7 +466,7 @@ async function drawApprove() {
         <p>${d.truck_id ? 'Only approve it if you just set up a tablet for this vehicle.' : `Only approve it if ${esc(d.crew_name)} just set up this phone.`}</p>
         <div class="tc-acts"><button class="tc-b go" type="button" data-ok="${esc(d.id)}">Approve</button><button class="tc-b no" type="button" data-no="${esc(d.id)}">Not them</button></div></article>`).join('')}</div>` : ''}
       ${answered.length ? `<details class="tc-card tc-fold"><summary>Time off already answered ${count(answered.length)}</summary><div class="tc-rows">${answered.map((t) => `<div class="tc-row">${face(t.crew_name)}
-        <span class="tc-grow"><b>${esc(t.crew_name)}</b><span class="tc-muted">${esc(t.kind_label || t.kind)} · ${esc(fmtRange(t.start, t.end))}${t.decision_note ? ` · “${esc(t.decision_note)}”` : ''}</span></span>
+        <span class="tc-grow"><b>${esc(t.crew_name)}</b><span class="tc-muted">${esc(t.kind_label || t.kind)} · ${esc(fmtRange(t.start, t.end))}${t.decision_note ? ` · “${esc(t.decision_note)}”` : ''}</span><span class="tc-muted">${esc(sentOn(t))}</span></span>
         ${t.status === 'approved' ? '<span class="tc-pill ok">Approved</span>' : '<span class="tc-pill bad">Said no</span>'}</div>`).join('')}</div></details>` : ''}`;
     $('view').querySelectorAll('[data-off]').forEach((c) => wireOff(c, c.dataset.off));
     $('view').querySelectorAll('[data-i]').forEach((c) => wireReview(c, review[+c.dataset.i]));
@@ -482,10 +482,18 @@ function fmtRange(start, end) {
   return start === end ? fmtDay(start) : `${fmtDay(start)} – ${fmtDay(end)} (${n} days)`;
 }
 
+// When a request came in, by the server's clock, and how long before the first day off.
+const sentOn = (t) => `Sent ${fmtDay(torontoDate(new Date(t.created_at)))} at ${fmtTime(t.created_at)}`;
+function sentAhead(t) {
+  const n = daysBetween(torontoDate(new Date(t.created_at)), t.start);
+  return n > 0 ? `<span class="tc-pill">${n === 1 ? '1 day' : `${n} days`} before</span>` : `<span class="tc-pill org">${n ? 'Sent after the day off' : 'Sent the same day'}</span>`;
+}
+
 const kindOf = (icon, words) => `<p class="tc-kind ${icon}">${ICON[icon]}${words}</p>`;
 const offCard = (t) => `<article class="tc-item" data-off="${esc(t.id)}">${kindOf('sun', 'Time off')}
-  <div class="tc-ihead">${face(t.crew_name)}<span class="tc-grow"><b>${esc(t.crew_name)}</b><span class="tc-muted">${esc(t.kind_label || t.kind)} · asked ${esc(fmtWhen(t.created_at))}</span></span></div>
+  <div class="tc-ihead">${face(t.crew_name)}<span class="tc-grow"><b>${esc(t.crew_name)}</b><span class="tc-muted">${esc(t.kind_label || t.kind)}</span></span></div>
   <p class="big">${esc(fmtRange(t.start, t.end))}</p>
+  <p class="tc-sent">${esc(sentOn(t))} ${sentAhead(t)}</p>
   ${t.note ? `<p class="tc-quote">“${esc(t.note)}”</p>` : ''}
   <div class="tc-acts tc-first"><button class="tc-b go" type="button" data-do="ok">Approve</button><button class="tc-b no" type="button" data-do="no">Say no</button></div>
   <form class="tc-edit" hidden><label><span class="tc-noteLabel"></span><textarea class="tc-note"></textarea></label>
