@@ -309,7 +309,8 @@ async function drawHome() {
     ].join('');
 
     const on = rows.filter((r) => r.state !== 'off');
-    head('Time Clock', longFmt.format(now), [[on.length, 'working now'], [off.length + review.length + phones.length, 'to approve', 'approve'],
+    const hour = Number(tzParts(now).hour);
+    head(hour >= 4 && hour < 12 ? 'Good morning' : hour >= 12 && hour < 18 ? 'Good afternoon' : 'Good evening', longFmt.format(now), [[on.length, 'working now'], [off.length + review.length + phones.length, 'to approve', 'approve'],
       [Math.round(week.reduce((n, r) => n + Number(r.total_hours || 0), 0)), 'hours this week', 'week']]);
     const finished = (r) => r.last_punch && r.last_punch.kind === 'clock_out' && torontoDate(new Date(r.last_punch.at)) === todayStr();
     const out = rows.filter((r) => r.state === 'off');
@@ -489,7 +490,7 @@ function sentAhead(t) {
   return n > 0 ? `<span class="tc-pill">${n === 1 ? '1 day' : `${n} days`} before</span>` : `<span class="tc-pill org">${n ? 'Sent after the day off' : 'Sent the same day'}</span>`;
 }
 
-const kindOf = (icon, words) => `<p class="tc-kind ${icon}">${ICON[icon]}${words}</p>`;
+const kindOf = (icon, words) => `<p class="tc-kind k-${icon}">${ICON[icon]}${words}</p>`;
 const offCard = (t) => `<article class="tc-item" data-off="${esc(t.id)}">${kindOf('sun', 'Time off')}
   <div class="tc-ihead">${face(t.crew_name)}<span class="tc-grow"><b>${esc(t.crew_name)}</b><span class="tc-muted">${esc(t.kind_label || t.kind)}</span></span></div>
   <p class="big">${esc(fmtRange(t.start, t.end))}</p>
