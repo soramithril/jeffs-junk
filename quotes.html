@@ -298,7 +298,7 @@ button[disabled]{cursor:not-allowed}
       });
       var j = await r.json();
       if(!r.ok || j.error) throw new Error(j.error || 'HTTP ' + r.status);
-      g.items = j.items.concat(j.other).map(function(x){ return { name: x.name, qty: x.qty, look: x.look, photos: x.photos.map(function(n){ return photos[n - 1]; }) }; });
+      g.items = j.items.concat(j.other).map(function(x){ return { name: x.name, qty: x.qty, look: x.look, photos: x.photos.map(function(n){ return photos[n - 1]; }), spots: x.spots.map(function(s){ return { url: photos[s.photo - 1], box: s.box }; }) }; });
       g.skipped = photos.length - j.looked_at;
       g.state = 'ask';
     } catch(e){ console.error('Furniture Bank guess failed:', e); g.state = 'error'; }

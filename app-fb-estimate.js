@@ -10,7 +10,8 @@
 // Nothing is saved until Confirm: quote_fb_items and quote_fb_estimate {price, by, at}.
 //
 // _fbe = the quote on screen: {id, city, photos, kinds, items, typed, state, from, estimate, looked, key}
-//   items: [{name, qty, ok, photos?, look?, fee?}]. ok = ticked. photos = the photos it shows in, best
+//   items: [{name, qty, ok, photos?, spots?, look?, fee?}]. ok = ticked. spots = where to draw its box:
+//     [{url, box: [top, left, bottom, right]}], each 0 to 1000 across the photo. photos = the photos it shows in, best
 //     first; none = added without a photo. fee is only on items that are not on our price list.
 //   state: none | busy | error | edit | ok.   from: phone | ai | hand.   typed: the price typed over ours.
 //   looked: the photos the AI looked at.   key: what was saved when it was opened.
@@ -57,8 +58,11 @@ async function fbeCount(){
   try {
     var j = await furniturePhotoCount(photos);
     mine.items = j.items.concat(j.other).map(function(x){
-      return {name: x.name, qty: x.qty, look: x.look, photos: x.photos.map(function(n){ return photos[n - 1]; }), ok: false};
+      return {name: x.name, qty: x.qty, look: x.look, photos: x.photos.map(function(n){ return photos[n - 1]; }),
+        spots: x.spots.map(function(s){ return {url: photos[s.photo - 1], box: s.box}; }), ok: false};
     });
+    // Numbered on the photos and in the list, so keep them in photo order.
+    mine.items.sort(function(a, b){ return photos.indexOf(a.photos[0]) - photos.indexOf(b.photos[0]); });
     mine.looked = photos.slice(0, j.looked_at);
     mine.from = 'ai'; mine.typed = null; mine.state = 'edit';
   } catch(e){ console.error('Furniture Bank estimate: photo count failed:', e); mine.state = 'error'; }
@@ -113,6 +117,26 @@ function _fbeHome(x){
   var at = (x.photos || []).map(function(u){ return _fbe.photos.indexOf(u); }).filter(function(n){ return n >= 0; });
   return at.length ? at[0] : -1;
 }
+// The photo with a numbered box on each item: orange until it is ticked, then green.
+function _fbePic(u, n){
+  var boxes = _fbe.items.map(function(x, i){
+    return (x.spots || []).filter(function(s){ return s.url === u; }).map(function(s){
+      var b = s.box;
+      return '<span class="fbe-box' + (x.ok ? ' ok' : '') + '" style="top:' + b[0] / 10 + '%;left:' + b[1] / 10 + '%;height:' + (b[2] - b[0]) / 10 + '%;width:' + (b[3] - b[1]) / 10 + '%">'
+        + '<em' + (b[1] > 550 ? ' class="r"' : '') + '>' + (i + 1) + ' ' + escHtml(x.name) + '</em></span>';
+    }).join('');
+  }).join('');
+  return '<button type="button" class="fbe-pic" onclick="fbeZoom(' + n + ')" aria-label="Open photo ' + (n + 1) + '"><img src="' + _cloudinaryDeliveryUrl(u, {width: 1000}) + '" alt="" loading="lazy">' + boxes + '</button>';
+}
+// The confirmed price in words, to paste into an email to the customer.
+function _fbeText(){
+  var f = _fbe, p = f.estimate.price, n = {}, r = fbeSums(f.items, f.city).receipt;
+  f.items.forEach(function(x){ n[x.name] = (n[x.name] || 0) + x.qty; });
+  return 'Furniture Bank pickup\n\n' + Object.keys(n).map(function(k){ return n[k] + ' x ' + k; }).join('\n')
+    + '\n\nPrice: $' + p.toFixed(2) + '\nHST: $' + furnitureHst(p).toFixed(2) + '\nTotal: $' + (p + furnitureHst(p)).toFixed(2)
+    + (r ? '\n\nEstimated tax receipt value: $' + r.toFixed(2) : '');
+}
+async function fbeCopy(){ await navigator.clipboard.writeText(_fbeText()); toast('Copied. Paste it into your email.'); }
 function _fbeLeft(){ return _fbe.items.filter(function(x){ return !x.ok; }).length; }
 function fbeZoom(n){
   window._lightboxPhotos = _fbe.photos; window._lightboxIdx = n;
@@ -159,9 +183,9 @@ function fbeRender(){
     var fee = _fbeFee(x), listed = _fbeListed(x.name), home = _fbeHome(x);
     var also = (x.photos || []).map(function(u){ return f.photos.indexOf(u); }).filter(function(n){ return n >= 0 && n !== home; }).map(function(n){ return n + 1; });
     var small = [x.look ? escHtml(x.look) : '', listed ? '' : 'Not on the price list', also.length ? 'Also in photo ' + also.join(' and ') + ', counted once' : ''].filter(Boolean).join('<br>');
-    return '<div class="fbe-row' + (edit && x.ok ? ' ok' : '') + '">'
+    return '<div class="fbe-row' + (x.ok ? ' ok' : '') + '">'
       + (edit ? '<button type="button" class="tick" role="checkbox" aria-checked="' + !!x.ok + '" aria-label="' + escHtml(x.name) + ' is right" onclick="fbeTick(' + i + ')">' + (x.ok ? '✓' : '') + '</button>' : '')
-      + '<b>' + escHtml(x.name) + (small ? '<small>' + small + '</small>' : '') + '</b>'
+      + (byPhoto ? '<span class="num">' + (i + 1) + '</span>' : '') + '<b>' + escHtml(x.name) + (small ? '<small>' + small + '</small>' : '') + '</b>'
       + (edit ? '<button type="button" onclick="fbeQty(' + i + ',-1)" aria-label="One less">−</button><span class="n">' + x.qty + '</span><button type="button" onclick="fbeQty(' + i + ',1)" aria-label="One more">+</button>' : '<span class="n">× ' + x.qty + '</span>')
       + (edit && !listed ? '<label class="fee">$<input type="number" min="0" step="5" value="' + (fee == null ? '' : fee) + '" placeholder="each" aria-label="Price for one ' + escHtml(x.name) + '" oninput="fbeFee(' + i + ',this.value)"></label>'
           : '<span class="p">' + (fee == null ? '' : _qvMoney(fee * x.qty)) + '</span>')
@@ -183,8 +207,7 @@ function fbeRender(){
       : again.length ? 'Nothing new. Same ' + escHtml(again.map(function(x){ return x.name; }).join(', ')) + ' as photo ' + (_fbeHome(again[0]) + 1) + '.'
       : f.looked && f.looked.indexOf(u) < 0 ? 'Not looked at yet.' : 'No items from this photo.';
     return '<div class="fbe-ph' + (edit && here.length && !left ? ' ok' : '') + '"><div class="fbe-ph-h">'
-      + '<button type="button" class="fbe-pic" onclick="fbeZoom(' + n + ')" aria-label="Open photo ' + (n + 1) + '"><img src="' + _cloudinaryDeliveryUrl(u, {width: 400}) + '" alt="" loading="lazy"></button>'
-      + '<div><b>Photo ' + (n + 1) + '</b>' + (f.kinds[u] === 'both' ? '<small>Has junk in it too. Remove anything that is not going.</small>' : '') + (says ? '<small class="says">' + says + '</small>' : '') + '</div></div>'
+      + '<div><b>Photo ' + (n + 1) + '</b>' + (f.kinds[u] === 'both' ? '<small>Has junk in it too. Remove anything that is not going.</small>' : '') + (says ? '<small class="says">' + says + '</small>' : '') + '</div></div>' + _fbePic(u, n)
       + under(n) + adder(n, 'Add from photo ' + (n + 1)) + '</div>';
   }).join('') + (f.items.some(function(x){ return _fbeHome(x) < 0; }) ? '<div class="fbe-ph"><b>Not from a photo</b>' + under(-1) + '</div>' : '');
   var done = f.items.length - _fbeLeft();
@@ -193,5 +216,5 @@ function fbeRender(){
   var look = f.photos.length && f.state !== 'busy' && f.state !== 'ok' ? '<button type="button" class="fbe-link" onclick="fbeAgain()">' + (f.state === 'error' ? 'Try again' : f.state === 'none' ? 'Work it out from ' + nP : 'Look at the photos again') + '</button>' : '';
   el.innerHTML = '<div class="detail-section fbe"><div class="detail-section-title">🛋 Furniture Bank estimate</div>'
     + (sub ? '<div class="fbe-sub">' + sub + '</div>' : '') + count + rows + add + '<div id="fbe-foot">' + _fbeFoot() + '</div>'
-    + (f.state === 'ok' ? '<button type="button" class="fbe-link" onclick="fbeChange()">Change it</button>' : look) + '</div>';
+    + (f.state === 'ok' ? '<button type="button" class="fbe-ok" onclick="fbeCopy()">Copy for email</button><button type="button" class="fbe-link" onclick="fbeChange()">Change it</button>' : look) + '</div>';
 }

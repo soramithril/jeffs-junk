@@ -5,9 +5,10 @@
 // quoting whether it is right before a single item goes on the quote.
 //
 // Body: {photos:[Cloudinary URLs]}. Answer: {items:[line], other:[line], looked_at}, where a line is
-// {name, qty, look, photos}: look = a few words to tell it apart ("brown, left side"), photos = the
+// {name, qty, look, photos, spots}: look = a few words to tell it apart ("brown, left side"), photos = the
 // numbers of the photos it shows in (1 = the first one sent), clearest view first. Pieces that are
-// in different photos come as separate lines, so a name can repeat.
+// in different photos come as separate lines, so a name can repeat. spots = where to draw it:
+// [{photo, box: [top, left, bottom, right]}], each 0 to 1000 across that photo.
 // `name` in items is always an exact name from furniture_prices (the schema's enum).
 // GEMINI_API_KEY is the same Edge Function secret ai-advisor and photo-estimate use.
 // Deployed with verify_jwt on; the signed-in check below keeps it to staff.
@@ -41,8 +42,8 @@ async function countItems(photos: string[], key: string) {
   if (list.error) throw list.error;
   const names = list.data.map((r) => r.name as string);
 
-  const fields = { qty: { type: 'INTEGER' }, look: { type: 'STRING' }, photos: { type: 'ARRAY', items: { type: 'INTEGER' } } };
-  const line = { type: 'OBJECT', properties: { name: { type: 'STRING' }, ...fields }, required: ['name', 'qty', 'look', 'photos'] };
+  const fields = { qty: { type: 'INTEGER' }, look: { type: 'STRING' }, spots: { type: 'ARRAY', items: { type: 'OBJECT', properties: { photo: { type: 'INTEGER' }, box_2d: { type: 'ARRAY', items: { type: 'INTEGER' } } }, required: ['photo', 'box_2d'] } } };
+  const line = { type: 'OBJECT', properties: { name: { type: 'STRING' }, ...fields }, required: ['name', 'qty', 'look', 'spots'] };
   const schema = {
     type: 'OBJECT',
     properties: {
@@ -58,7 +59,7 @@ async function countItems(photos: string[], key: string) {
     'items: every piece of furniture in the photos that matches a name on our price list, with how many. Use the closest matching name; pick by size where the list has sizes (for example by number of seats, or bed size).',
     'other: anything the customer plainly wants taken that has no reasonable match on the price list, named in a few plain words, with how many.',
     'Count each physical item once, even when it shows in several photos. Count sets piece by piece (four dining chairs are qty 4).',
-    'photos: the numbers of the photos that piece shows in, clearest view first. Give pieces that are in different photos separate lines, even when they have the same name. A piece you already listed is never listed again for another photo: add that photo number to its line.',
+    'spots: every place the line shows, clearest view first: photo is the photo number, box_2d is a tight box around it as [ymin, xmin, ymax, xmax], each 0 to 1000. When a line has several pieces, give each piece its own box, or one box around them when they stand together. Give pieces that are in different photos separate lines, even when they have the same name. A piece you already listed is never listed again for another photo: add a spot for that photo to its line.',
     'look: two to five plain words that tell the piece apart in its photo, such as its colour and where it stands.',
     'Leave out the room itself, fixtures, and small clutter. If you are not reasonably sure an item is there, leave it out.',
     'Our price list: ' + names.join('; ') + '.',
@@ -85,10 +86,15 @@ async function countItems(photos: string[], key: string) {
   const finish = data?.candidates?.[0]?.finishReason ?? '';
   if (!text) throw new Error('gemini gave no answer (finishReason ' + finish + ')');
   if (finish === 'MAX_TOKENS') throw new Error('gemini answer was cut off');
-  type Line = { name: string; qty: number; look: string; photos: number[] };
+  type Line = { name: string; qty: number; look: string; spots: { photo: number; box_2d: number[] }[] };
   const seen = JSON.parse(text) as { items: Line[]; other: Line[] };
   const real = (lines: Line[]) => lines.filter((l) => l.qty > 0)
-    .map((l) => ({ ...l, photos: [...new Set(l.photos)].filter((n) => n >= 1 && n <= photos.length) }));
+    .map((l) => {
+      const there = l.spots.filter((s) => s.photo >= 1 && s.photo <= photos.length);
+      // A box that makes no sense is left out; the item still belongs to that photo.
+      const boxed = there.filter(({ box_2d: b }) => b.length === 4 && b.every((n) => n >= 0 && n <= 1000) && b[2] > b[0] && b[3] > b[1]);
+      return { name: l.name, qty: l.qty, look: l.look, photos: [...new Set(there.map((s) => s.photo))], spots: boxed.map((s) => ({ photo: s.photo, box: s.box_2d })) };
+    });
   return { items: real(seen.items), other: real(seen.other) };
 }
 
