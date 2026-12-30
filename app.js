@@ -3077,7 +3077,7 @@ function currentTier(){ return _staffView ? 'office' : currentRole; }
 function canAccessAnalytics(){ return ['developer','owner','lead','viewer'].indexOf(currentTier())!==-1; }
 // Owners and the dev only: staff check-in, user management.
 function canAccessOwner(){ return ['developer','owner'].indexOf(currentTier())!==-1; }
-// The crew's hours. Not the leads: the database answers these three tiers only.
+// The crew's hours: everyone in the office. Not the shared crew, yard and TV logins.
 function canAccessTimeClock(){ return JJTimeClock.allowed(currentTier()); }
 // Jake alone: usage stats and the staff-view preview itself.
 function canAccessDev(){ return currentTier()==='developer'; }

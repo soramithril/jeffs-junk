@@ -468,7 +468,7 @@ const truckKinds = (l) => TRUCK_KINDS.map(([title, re]) => [title, l.filter((t) 
 const truckOpts = (l, cur) => truckKinds(l).map(([title, x]) => `<optgroup label="${title}">${x.map((t) => `<option value="${esc(t.id)}"${t.id === cur ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</optgroup>`).join('');
 
 // ---------- Who drives what (015, office 017) ----------
-const vehKind = (c) => c.office ? 'office' : c.locked ? 'locked' : c.plow || c.salt || c.day ? 'usual' : 'own';
+const vehKind = (c) => c.office === 'none' ? 'none' : c.office ? 'office' : c.locked ? 'locked' : c.plow || c.salt || c.day ? 'usual' : 'own';
 const WORK = [['plow', 'Plowing', 'When plowing'], ['salt', 'Salting', 'When only salting'], ['day', 'Daytime', 'Daytime work (bins, junk)']];
 async function drawVehicles() {
   const data = await rpc('tc_admin_vehicles');
@@ -481,6 +481,7 @@ function putVehicles(data) {
     locked: () => `<span>${esc(name(c.locked))}</span>`,
     usual: () => WORK.filter(([k]) => c[k]).map(([k, w]) => `<span><i>${w}</i>${esc(name(c[k]))}</span>`).join(''),
     own: () => '',
+    none: () => '',
     office: () => `<span>${c.office === 'always' ? 'Always' : 'Usually, picks a vehicle when driving'}</span>`,
   })[vehKind(c)]();
   const group = (k, title, text) => {
@@ -492,6 +493,7 @@ function putVehicles(data) {
     + group('locked', 'Always the same vehicle', 'Nothing to pick. They go straight into it.')
     + group('usual', 'Depends on the work', 'The right one is already picked. They can still change it.')
     + group('own', 'Picks their own', 'Tap someone to give them a vehicle.')
+    + group('none', 'Doesn’t clock in', 'Left out of hours, start times, notes and calling the crew in.')
     + '<p class="tc-foot">During a snow run that’s their plowing vehicle, and during a salt run their salting one. With neither on, 5 am to 5 pm is daytime work, and at night they pick. Office is only picked ahead in the daytime. Someone missing? Add them under Team first.</p>';
   $('view').querySelectorAll('[data-crew]').forEach((b) => b.addEventListener('click', () => openVehicle(data, data.crew.find((c) => c.id === b.dataset.crew))));
 }
@@ -502,6 +504,7 @@ function openVehicle(data, c) {
   const pick = (v, title, text, more) => `<div class="tc-opt"><label><input type="radio" name="vk" value="${v}"${k === v ? ' checked' : ''}><span><b>${title}</b><span class="tc-muted">${text}</span></span></label>${more ? `<div class="tc-more" data-for="${v}">${more}</div>` : ''}</div>`;
   const el = openSheet(c.name, `<form class="tc-form">
     ${pick('own', 'Picks their own', 'They choose from the list at clock-in.')}
+    ${pick('none', 'Doesn’t clock in', 'For the bosses. No hours, start times or notes, and the crew app won’t open for them. They can still use this page.')}
     ${pick('office', 'Office', 'Not in a vehicle. No warnings for being off the crew schedule.', `<label>How often<select name="office"><option value="always">Always: never asked about a vehicle</option><option value="usual"${c.office === 'usual' ? ' selected' : ''}>Usually: can pick a vehicle instead</option></select></label>`)}
     ${pick('locked', 'Always the same vehicle', 'Nothing to pick. They go straight into it.', `<label>Vehicle<select name="locked">${opts(c.locked, 'Pick a vehicle')}</select></label>`)}
     ${pick('usual', 'Depends on the work', 'The right one is already picked. They can still change it.', WORK.map(([w, , l]) => `<label>${l}<select name="${w}">${opts(c[w], 'They pick')}</select></label>`).join(''))}
@@ -516,7 +519,7 @@ function openVehicle(data, c) {
   f.addEventListener('submit', (e) => {
     e.preventDefault();
     const kind = el2.vk.value, v = (n, on) => kind === on && el2[n].value || null;
-    const a = { p_crew: c.id, p_locked: v('locked', 'locked'), p_plow: v('plow', 'usual'), p_salt: v('salt', 'usual'), p_day: v('day', 'usual'), p_office: v('office', 'office') };
+    const a = { p_crew: c.id, p_locked: v('locked', 'locked'), p_plow: v('plow', 'usual'), p_salt: v('salt', 'usual'), p_day: v('day', 'usual'), p_office: kind === 'none' ? 'none' : v('office', 'office') };
     if (kind === 'locked') el2.locked.setCustomValidity(a.p_locked ? '' : 'Pick the vehicle.');
     if (kind === 'usual') el2.plow.setCustomValidity(a.p_plow || a.p_salt || a.p_day ? '' : 'Pick at least one vehicle.');
     if (!f.reportValidity()) return;
@@ -1033,7 +1036,7 @@ setInterval(() => {
 }, 60000);
 
 window.JJTimeClock = {
-  allowed: (role) => ['owner', 'lead', 'developer'].includes(role),   // the same list as tc_is_office in the database
+  allowed: (role) => ['owner', 'lead', 'developer', 'office'].includes(role),   // the same list as tc_is_office in the database
   open,
   watch(fn) {
     onCount = fn;
