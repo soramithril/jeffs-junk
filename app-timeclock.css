@@ -181,3 +181,9 @@
 .tc-phone .tcl .tc-back{position:absolute;left:14px;top:calc(env(safe-area-inset-top, 0px) + 8px);color:#b9f3cd}
 .tc-phone .tcl .tc-tabs{background:rgba(255,255,255,.6)}
 @media (prefers-reduced-motion:reduce){:is(.tcl,.tc-dlg) *,:is(.tcl,.tc-dlg) ::before,:is(.tcl,.tc-dlg) ::after{animation:none!important;transition:none!important}}
+
+/* Tomorrow: start times and notes */
+.tcl .tc-tmr{display:flex;flex-direction:column;gap:12px}.tcl .tc-tmr h2 .tc-muted{font-weight:500;margin-left:6px}.tcl .tc-tmr h3{margin-top:8px}
+.tcl .tc-tl{display:flex;gap:14px}.tcl .tc-tl b{flex:none;width:92px}.tcl .tc-tl.org b{color:#7a3206}.tcl .tc-tl span{flex:1;min-width:0}
+.tcl .tc-tmr .tc-line .tc-pill{flex:none}.tcl .tc-tmr .tc-line b{overflow-wrap:anywhere}
+.tc-dlg [hidden]{display:none!important}

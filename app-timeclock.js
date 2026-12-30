@@ -294,7 +294,7 @@ async function act(btn, fn, reload, done) {
 
 // ---------- Today ----------
 async function drawHome() {
-  const [rows, week] = await Promise.all([rpc('tc_admin_board'), rpc('tc_admin_week', { p_week_start: sundayOf(todayStr()) }), loadInbox()]);
+  const [rows, week, tmr] = await Promise.all([rpc('tc_admin_board'), rpc('tc_admin_week', { p_week_start: sundayOf(todayStr()) }), rpc('tc_admin_tomorrow'), loadInbox()]);
   return () => {
     const now = new Date();
     const people = (list, f) => { const n = [...new Set(list.map(f))]; return n.length > 3 ? `${n.slice(0, 2).join(', ')} and ${n.length - 2} more` : n.join(', ').replace(/, ([^,]*)$/, ' and $1'); };
@@ -322,6 +322,7 @@ async function drawHome() {
       ${needs ? `<section class="tc-card tc-needs"><h2>Needs you</h2><div class="tc-lines">${needs}</div></section>`
         : `<section class="tc-card tc-clear"><span class="tc-ic">${ICON.check}</span><div><b>All caught up</b><span class="tc-muted">Nothing is waiting on you.</span></div></section>`}
       ${open.map((c) => `<button type="button" class="tc-run" ${c.kind === 'other' ? 'data-go="callouts"' : `data-snow="${esc(c.id)}"`}><span class="tc-ic">${ICON.snow}</span><span class="tc-grow"><b>${esc(CO_KIND[c.kind])} is on</b><span>Started ${esc(fmtWhen(c.starts_at))} · ${esc(c.clocked_in)} clocked in</span></span><span class="tc-chev">${ICON.go}</span></button>`).join('')}
+      ${tomorrowCard(tmr)}
       </div><div class="tc-main">
       <section class="tc-card"><h2>Working now ${count(on.length, 'ok')}</h2>
         ${on.length ? `<div class="tc-people">${on.map((r) => `<button type="button" class="tc-person" data-crew="${esc(r.crew_id)}">${face(r.name, true)}
@@ -334,7 +335,79 @@ async function drawHome() {
       <p class="tc-foot">Tap a person to see or fix their times today. This page updates by itself.</p>`;
     $('view').querySelectorAll('[data-crew]').forEach((b) => b.addEventListener('click', () => openDay(b.dataset.crew, todayStr())));
     wireSnow();
+    wireTomorrow(tmr);
   };
+}
+
+// ---------- Tomorrow: start times and notes to the crew ----------
+// The start set here beats the schedule for that person and day. The crew see it on their Clock screen, in a pop-up and as a 6 pm message.
+const names = (l) => l.map((p) => esc(p.name)).join(', ');
+function tomorrowCard(d) {
+  const crew = d.people.filter((p) => !p.office || p.status === 'work'), by = (s) => crew.filter((p) => p.status === s);
+  const starts = [...new Set(by('work').map((p) => p.start))].sort(), away = [...by('off'), ...by('away')], unset = by('unset');
+  const line = (t, l, cls) => l.length ? `<div class="tc-tl ${cls || ''}"><b>${t}</b><span>${names(l)}</span></div>` : '';
+  const seen = (n) => n.people.filter((p) => p.seen).length;
+  return `<section class="tc-card tc-tmr"><h2>Tomorrow <span class="tc-muted">${esc(fmtDay(d.date))}</span></h2>
+    ${starts.length ? starts.map((t) => line(fmtClock(t), by('work').filter((p) => p.start === t))).join('') + line('Off', away) + line('No time yet', unset, 'org')
+      : `<p>No start times yet. The crew’s phones say “The office will let you know.”</p>${line('Off', away)}`}
+    <button class="tc-b ${starts.length && !unset.length ? '' : 'go '}wide" type="button" id="tc-setStart">${ICON.late}Set start time</button>
+    <h3>Notes to the crew</h3>
+    ${d.notes.length ? `<div class="tc-lines">${d.notes.map((n) => `<button type="button" class="tc-line" data-note="${esc(n.id)}"><span class="tc-grow"><b>${esc(n.text)}</b><span class="tc-muted">${esc(fmtWhen(n.at))}</span></span><span class="tc-pill ${seen(n) === n.people.length ? 'ok' : 'org'}">Seen by ${seen(n)} of ${n.people.length}</span></button>`).join('')}</div>` : '<p class="tc-muted">Nothing up right now.</p>'}
+    <button class="tc-b wide" type="button" id="tc-newNote">Send a note</button></section>`;
+}
+function wireTomorrow(d) {
+  $('setStart').addEventListener('click', () => openStart(d));
+  $('newNote').addEventListener('click', () => openNote(d));
+  $('view').querySelectorAll('[data-note]').forEach((b) => b.addEventListener('click', () => openSeen(d.notes.find((n) => n.id === b.dataset.note))));
+}
+// "Everyone" or a list of names, the same as calling the crew in.
+const whoField = (people, all, legend) => `<fieldset><legend>${legend}</legend><div class="tc-seg"><label><input type="radio" name="who" value="all" checked><span>${all}</span></label><label><input type="radio" name="who" value="pick"><span>Pick names</span></label></div>
+  <div class="tc-names" hidden>${people.map((p) => `<label><input type="checkbox" name="crew" value="${esc(p.id)}"><span>${esc(p.name)}</span></label>`).join('')}</div></fieldset>`;
+const picked = (f) => f.elements.who.value === 'pick' ? [...f.querySelectorAll('[name=crew]:checked')].map((x) => x.value) : null;
+function wireSend(el, go, done) {
+  const f = el.querySelector('form'), box = el.querySelector('.tc-names');
+  f.addEventListener('change', () => { box.hidden = f.elements.who.value !== 'pick'; });
+  f.addEventListener('submit', (e) => {
+    e.preventDefault(); clearError();
+    const ids = picked(f);
+    if (ids && !ids.length) { showError('Pick at least one name, or choose everyone.'); return; }
+    act(f.querySelector('[type=submit]'), () => go(f, ids), async () => { closeSheet(); await show('today'); }, done(f));
+  });
+  return f;
+}
+function openStart(d) {
+  const now = d.people.map((p) => p.start).filter(Boolean).sort()[0] || '07:00';
+  const f = wireSend(openSheet('Set start time', `<form class="tc-form">
+    <label>Which day?<input type="date" name="day" required value="${esc(d.date)}" min="${esc(todayStr())}" max="${esc(addDays(todayStr(), 14))}"></label>
+    <fieldset><legend>Working?</legend><div class="tc-seg"><label><input type="radio" name="what" value="start" checked><span>Yes</span></label><label><input type="radio" name="what" value="off"><span>Day off</span></label><label><input type="radio" name="what" value="clear"><span>Clear it</span></label></div></fieldset>
+    <label id="tc-startAt">Start time<input type="time" name="at" required step="300" value="${esc(now)}"></label>
+    <p class="tc-muted" id="tc-undoSay" hidden>Takes back what you set here. The regular schedule counts again.</p>
+    ${whoField(d.people, 'Whole crew', 'Who is it for?')}
+    <p class="tc-muted">Whole crew leaves out anyone who already has that day off and anyone who’s always in the office. Their phones show it right away, with a message at 6 pm the night before, or within minutes if you change it after that.</p>
+    <div class="tc-acts"><button class="tc-b go big" type="submit">Save</button></div></form>`),
+  (g, ids) => rpc('tc_admin_start_set', { p_day: g.elements.day.value, p_what: g.elements.what.value, p_start: g.elements.what.value === 'start' ? g.elements.at.value : null, p_crew: ids }), () => 'Saved');
+  f.addEventListener('change', () => { const w = f.elements.what.value; $('startAt').hidden = w !== 'start'; f.elements.at.disabled = w !== 'start'; $('undoSay').hidden = w !== 'clear'; });
+}
+function openNote(d) {
+  wireSend(openSheet('Send a note', `<form class="tc-form">
+    <label>What do you want to say?<textarea name="text" rows="3" maxlength="200" required placeholder="Bring your winter boots"></textarea></label>
+    ${whoField(d.people, 'Everyone', 'Who is it for?')}
+    <label>Show it until the end of<input type="date" name="until" required value="${esc(d.date)}" min="${esc(todayStr())}" max="${esc(addDays(todayStr(), 31))}"></label>
+    <p class="tc-muted">It pops up when they open the app, and you see who has seen it. For anything urgent, still text or call.</p>
+    <div class="tc-acts"><button class="tc-b go big" type="submit">Send</button></div></form>`),
+  (f, ids) => rpc('tc_admin_note_new', { p_text: f.elements.text.value, p_crew: ids, p_until: f.elements.until.value }), () => 'Note sent');
+}
+function openSeen(n) {
+  const yes = n.people.filter((p) => p.seen), no = n.people.filter((p) => !p.seen);
+  const el = openSheet('Note', `<div class="tc-form"><p class="tc-quote">${esc(n.text)}</p><p class="tc-muted">Sent ${esc(fmtWhen(n.at))}. Shows until the end of ${esc(fmtDay(n.until))}.</p>
+    ${no.length ? `<h3>Not seen yet (${no.length})</h3><div class="tc-rows">${no.map((p) => `<div class="tc-row">${face(p.name)}<b class="tc-grow">${esc(p.name)}</b></div>`).join('')}</div>` : ''}
+    ${yes.length ? `<h3>Seen (${yes.length})</h3><div class="tc-rows">${yes.map((p) => `<div class="tc-row">${face(p.name, true)}<b class="tc-grow">${esc(p.name)}</b><span class="tc-muted">${esc(fmtWhen(p.seen))}</span></div>`).join('')}</div>` : ''}
+    <div class="tc-acts"><button class="tc-b no" type="button">Take it down</button></div></div>`);
+  el.querySelector('.tc-b.no').addEventListener('click', async (e) => {
+    const b = e.currentTarget;
+    if (!await ask('Take this note down?', 'It disappears from the crew’s phones.', 'Take it down', true)) return;
+    act(b, () => rpc('tc_admin_note_remove', { p_id: n.id }), async () => { closeSheet(); await show('today'); }, 'Note taken down');
+  });
 }
 function wireSnow() {
   $('view').querySelectorAll('[data-snow]').forEach((b) => b.addEventListener('click', () => {
