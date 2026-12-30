@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '867';
+var APP_VERSION = '877';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -1079,7 +1079,7 @@ var sizeOrder = {'4 yard':0,'7 yard':1,'14 yard':2,'20 yard':3};
 // photo upload adds to its list — without them Job details said "Photos (0)" and an upload
 // wiped the job's other photos (fixed 2026-10-27). Edit (openEdit) does its own fresh select('*').
 // Partial jobs in memory must only be saved via patchJob(), never saveSingleJob.
-var JOB_LIST_COLS = 'job_id,service,status,name,names,phone,phones,emails,address,city,date,time,price,quoted_amount,est_duration_min,paid,notes,items,referral,confirmed,email_sent,no_email,bin_size,bin_duration,bin_dropoff,bin_dropoff_time,bin_pickup,bin_pickup_time,bin_instatus,bin_side,bin_bid,bin_live_load,bin_will_call,wanted_date,deposit,deposit_paid,etransfer_refund_sent,created_at,updated_at,created_by,edited_by,created_by_email,edited_by_email,pay_method,recurring,recur_interval,material_type,tools_needed,email_confirmed,swap_count,business_name,fb_date,fb_time,junk_date,junk_time,completed_by_vehicle,client_cid,assigned_crew_ids,dropoff_crew_id,pickup_crew_id,job_name,crew_size,tasks,po_number,completed,completed_at,truck_size,review_ask,review_asked_at,photos,internal_notes,material_paid_by,material_product,material_qty,dump_spot';
+var JOB_LIST_COLS = 'job_id,service,status,name,names,phone,phones,emails,address,city,date,time,price,quoted_amount,est_duration_min,paid,notes,items,referral,confirmed,email_sent,no_email,bin_size,bin_duration,bin_dropoff,bin_dropoff_time,bin_pickup,bin_pickup_time,bin_instatus,bin_side,bin_bid,bin_live_load,bin_will_call,wanted_date,deposit,deposit_paid,etransfer_refund_sent,created_at,updated_at,created_by,edited_by,created_by_email,edited_by_email,pay_method,recurring,recur_interval,material_type,tools_needed,email_confirmed,swap_count,business_name,fb_date,fb_time,junk_date,junk_time,completed_by_vehicle,client_cid,assigned_crew_ids,dropoff_crew_id,pickup_crew_id,job_name,crew_size,tasks,po_number,completed,completed_at,truck_size,review_ask,review_asked_at,photos,photo_kinds,internal_notes,material_paid_by,material_product,material_qty,dump_spot';
 // Client columns. addresses MUST stay in this list: dbToClient falls back to deriving it from the
 // address text when it's absent, and any save writes that derivation back over the real list.
 var CLIENT_LIST_COLS ='cid,name,business_name,names,phone,phones,email,emails,address,addresses,city,referral,notes,internal_notes,photos,created_at,blacklisted,customer_type,do_not_email,contact_person,playbook,billing_note,no_confirmation_needed,billable';
@@ -1162,6 +1162,9 @@ function dbToJob(r) {
     completed:  r.completed || false,
     completedAt: r.completed_at || '',
     photos:        r.photos           || [],
+    // Read only here: left out of jobToDb on purpose, so saving the form can't wipe it.
+    // Written by quotes.html, jeff.html and app-quote-visit.js.
+    photoKinds:    r.photo_kinds      || {},
   };
 }
 
@@ -10749,10 +10752,12 @@ function toggleBin(){
   _placeScopeField(svc);
   // Anytime is a Junk Removal designation (Jake 2026-08-02): rare and specific —
   // "we told them we can come whenever" — NOT a substitute for leaving the time blank.
-  // Material Delivery has it too (Jake 2026-12-18: "any time, or specific times").
+  // Material Delivery has it too (Jake 2026-12-18: "any time, or specific times"), and so do
+  // quote visits (Jake 2026-12-30), where a time or Anytime has to be picked (see saveJob).
   // The button hides (and clears) for every other service sharing this time input.
+  document.getElementById('junk-time-req').style.display=svc==='Junk Quote'?'':'none';
   var jtAny=document.getElementById('f-junk-time-any');
-  if(jtAny){ var showAnytime=(svc==='Junk Removal'||isMat); jtAny.style.display=showAnytime?'':'none'; if(!showAnytime) _setAnytime('f-junk-time',jtAny,false); }
+  if(jtAny){ var showAnytime=(svc==='Junk Removal'||svc==='Junk Quote'||isMat); jtAny.style.display=showAnytime?'':'none'; if(!showAnytime) _setAnytime('f-junk-time',jtAny,false); }
   // Show junk schedule section for Junk Quote, Junk Removal, Landscaping and Material
   // Delivery (all of them keep their date in junk_date)
   var junkSchedWrap=document.getElementById('junk-schedule-wrap');
@@ -11144,12 +11149,15 @@ function _lightboxNav(delta){
 
 function _renderJobPhotosDetail(j){
   var photos = j.photos || [];
+  // Quotes, and jobs booked from a sorted quote: junk, Furniture Bank and both apart.
+  var sorted = j.service==='Junk Quote' || qvPhotosSorted(j);
   var thumbs = photos.map(function(url, i){
-    var thumb = _cloudinaryDeliveryUrl(url, {width:200});
+    var thumb = _cloudinaryDeliveryUrl(url, {width:560});
     return '<div class="photo-thumb" onclick="_openPhotoLightbox('+i+',\'job\',\''+j.id+'\')">'
       + '<img src="'+thumb+'" alt="" loading="lazy">'
+      + (sorted ? qvKindPicker(j, i) : '')
       + '</div>';
-  }).join('');
+  });
   // One big target: click it to pick files, drag photos onto it (from an email), or copy a
   // photo and press Ctrl+V while the job is open (_jobPhotoPaste below).
   var addBtn = '<input type="file" id="photo-input-'+j.id+'" accept="image/*" multiple style="display:none" onchange="_addPhotosToJob(\''+j.id+'\',this)">'
@@ -11164,10 +11172,11 @@ function _renderJobPhotosDetail(j){
     printBtn += '<button type="button" class="btn btn-ghost btn-sm" style="margin-left:8px" onclick="drdcQuoteFromJob(\''+j.id+'\')">🛋 Furniture quote from these</button>';
   // Landscaping detail can carry lots of photos — render them smaller so the info isn't pushed off-screen.
   var gridCls = (j.service==='Extra Jobs') ? 'photo-thumb-grid photo-thumb-grid-sm' : 'photo-thumb-grid';
-  return '<div class="detail-section" id="detail-photos-'+j.id+'">'
+  return '<div class="detail-section det-photo-sec" id="detail-photos-'+j.id+'">'
     + '<div class="detail-section-title" style="display:flex;align-items:center">📷 Photos ('+photos.length+')'+printBtn+'</div>'
     + addBtn
-    + '<div class="'+gridCls+'" id="detail-photos-grid-'+j.id+'">'+thumbs+'</div>'
+    + (sorted ? qvPhotoGroups(j, thumbs) : '')
+    + '<div class="'+gridCls+'" id="detail-photos-grid-'+j.id+'">'+(sorted ? qvUnsortedThumbs(j, thumbs) : thumbs.join(''))+'</div>'
     + '</div>';
 }
 
@@ -12438,7 +12447,7 @@ async function saveJob(e){
   if(visibleDate) date = visibleDate;
 
   // Clear previous field errors
-  ['f-svc','f-names','f-date','f-referral','f-addr','f-city','f-bdrop','f-bpick','f-junk-date','f-fb-date','f-est-duration','f-mat-product','f-mat-qty'].forEach(clearErr);
+  ['f-svc','f-names','f-date','f-referral','f-addr','f-city','f-bdrop','f-bpick','f-junk-date','f-junk-time','f-fb-date','f-est-duration','f-mat-product','f-mat-qty'].forEach(clearErr);
 
   // Validate and collect errors
   var errs = [];
@@ -12452,6 +12461,11 @@ async function saveJob(e){
       if(!firstErrField) firstErrField=dateField.id;
     }
   } else if(!date && !landscapeNoDate && !isMaybe) { showErr('f-date'); errs.push('Date is required.'); if(!firstErrField) firstErrField='f-date'; }
+  // A quote visit needs its time or Anytime: with neither, the phone app shows the quoter a
+  // dash (quote 40922, 2026-12-30). Visits already past can still be edited without one.
+  if(svc==='Junk Quote' && !isMaybe && !(visibleDate && visibleDate<todayStr()) && !_timeFieldVal('f-junk-time')){
+    showErr('f-junk-time'); errs.push('Pick a time for the quote visit, or press Anytime.'); if(!firstErrField) firstErrField='f-junk-time';
+  }
   // Extra Jobs are JWG's own work — nobody phoned in off an ad, so there is no source
   // to record and demanding one just taught people to pick a junk answer.
   if(!referral && !editId && svc!=='Extra Jobs') { showErr('f-referral'); errs.push('Referral source is required.'); if(!firstErrField) firstErrField='f-referral'; }
@@ -13334,7 +13348,11 @@ async function openDetail(id, returnCid){
   var detAddrCell=detAddr
     ? escHtml(detAddr)+' <a href="'+escHtml(mapsDirUrl(detAddr))+'" target="_blank" rel="noopener" style="color:var(--accent);font-size:12px;white-space:nowrap;margin-left:6px">'+lineIcon('directions',14)+' Directions</a>'
     : '—';
-  document.getElementById('det-body').innerHTML='<div class="det-main">'+
+  // A quote has its own layout (Jake, 2026-12-30): the visit across the top, big photos on
+  // the left, everything else on the right (#det-body.det-q in style.css).
+  var isQuote=j.service==='Junk Quote', detBody=document.getElementById('det-body');
+  detBody.classList.toggle('det-q',isQuote);
+  detBody.innerHTML=(isQuote?'<div id="det-quote-top"></div><div class="det-photos">'+_renderJobPhotosDetail(j)+'</div>':'')+'<div class="det-main">'+
     (j.service==='Junk Quote'?'<div id="det-quote-box" data-qid="'+j.id+'"></div>':'<div id="det-fromquote-box" data-jid="'+j.id+'"></div>')   // filled by app-quote-followup.js
     +(j.service==='Extra Jobs'&&(j.jobName||j.crewSize||j.tasks||j.poNumber)?'<div class="detail-section" style="border-bottom:none;padding-bottom:0;margin-bottom:6px">'
       +(j.jobName?'<div style="font-family:Bebas Neue,sans-serif;font-size:28px;letter-spacing:1px;color:#65a30d;line-height:1.1">🌿 '+escHtml(j.jobName)+'</div>':'')
@@ -13359,7 +13377,7 @@ async function openDetail(id, returnCid){
       +'<div class="detail-item" style="grid-column:1/-1"><label>Who pays CARR</label><span>'+escHtml(materialPaidByText(j.materialPaidBy))+'</span></div></div></div>':'')
     +_renderItemsDetail(j)
     +bin
-    +_renderJobPhotosDetail(j)
+    +(isQuote?'':_renderJobPhotosDetail(j))
     +(j.payMethod?'<div class="detail-section"><div class="detail-section-title">💳 Payment</div><div class="detail-grid"><div class="detail-item"><label>Payment Method</label><span>'+escHtml(j.payMethod)+'</span></div></div>'+etransferNote+'</div>':'')
     +(j.notes?'<div class="detail-section"><div class="detail-section-title">'+(j.service==='Extra Jobs'?'📋 Job Details / Scope':'📝 Notes')+'</div><p style="font-size:14px;line-height:1.6;white-space:pre-wrap">'+escHtml(j.notes)+'</p></div>':'')
     +(j.internalNotes?'<div class="detail-section" style="background:rgba(234,179,8,.05);border:1px solid rgba(234,179,8,.35)"><div class="detail-section-title" style="color:#eab308">🔒 Internal Notes <span style="font-weight:400;color:var(--muted);font-size:11px">— does not print</span></div><p style="font-size:14px;line-height:1.6;white-space:pre-wrap">'+escHtml(j.internalNotes)+'</p></div>':'')
@@ -14848,10 +14866,10 @@ if(document.readyState==='loading') document.addEventListener('DOMContentLoaded'
 // the detail-view toggleWillCall(id,e) which patches an existing job by id).
 // Called with no arg from the button (toggles current state) OR with a boolean
 // from newJob/editJob to force a specific state.
-// ── 'Anytime' schedule time (Junk Removal only) ──
+// ── 'Anytime' schedule time (Junk Removal, Junk Quote, Material Delivery) ──
 // A rare, specific promise — "we told the customer we can come whenever" — NOT the
 // same as leaving the time blank (most jobs simply have no set time). The button is
-// offered only for Junk Removal (toggleBin gates it). Stored as 'anytime' in the text
+// offered only for those services (toggleBin gates it). Stored as 'anytime' in the text
 // time columns; ft(), _fmtTime() and timeVal() translate it back out. The clock
 // parsers in Dispatch / the JWG feed return null for it, and their call sites
 // null-check (Dispatch's guards fixed in v526), so an Anytime job routes as

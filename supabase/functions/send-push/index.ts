@@ -89,8 +89,9 @@ function sendTo(cfg: Record<string, string>, subs: Record<string, string>[], tit
   ));
 }
 
-// '13:30' -> '1:30'
+// '13:30' -> '1:30'. A quote visit can be booked as 'anytime'.
 function clock(t: string): string {
+  if (t === 'anytime') return 'Anytime';
   const [h, m] = t.split(':').map(Number);
   return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')}`;
 }
