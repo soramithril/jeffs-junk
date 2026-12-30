@@ -317,6 +317,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
 .pktag{position:absolute;left:12px;bottom:14px;font-style:normal;font-size:14px;font-weight:800;border-radius:99px;padding:6px 13px;color:#fff;background:#475569}.pktag.junk{background:#15803d}.pktag.fb{background:#6d28d9}.pktag.both{background:#c2410c}
 #sheet .qvslides a,#sheet .jvph a{position:relative}#sheet .jvph .pktag{left:4px;right:4px;bottom:4px;font-size:10px;padding:2px 3px;text-align:center;line-height:1.1;border-radius:7px}
 .pkh{display:flex;align-items:center;gap:7px;font-size:14px;font-weight:800;color:#5b6472;margin:13px 0 8px}.pkh::before{content:"";width:11px;height:11px;border-radius:50%;background:currentColor}.pkh.junk{color:#15803d}.pkh.fb{color:#6d28d9}.pkh.both{color:#c2410c}
+[data-act="selPhoto"]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .pkok{position:absolute;left:4px;bottom:4px;width:22px;height:22px;border-radius:50%;background:#0a84ff;color:#fff;font-size:13px;font-weight:800;line-height:22px;text-align:center;pointer-events:none}.pklater{text-align:center;padding:13px 0 3px;font-size:14px;font-weight:700;color:#15803d;text-decoration:underline;cursor:pointer}
 .pkhint{font-size:13px;color:#5b6472;margin-top:10px}.pkb{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}.pkb div{display:flex;align-items:center;justify-content:center;text-align:center;min-height:54px;border-radius:14px;padding:6px;font-size:15px;font-weight:800;line-height:1.15;color:#fff;cursor:pointer}.pkb .junk{background:#15803d}.pkb .fb{background:#6d28d9}.pkb .both{background:#c2410c}
 #sheet .jvph{display:flex;flex-wrap:wrap;gap:8px;padding:10px 0}#sheet .jvph a{width:76px;height:76px;border-radius:12px;background:#dfe6e1 center/cover no-repeat}
@@ -374,6 +375,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
 <script src="app-permit-leads.js?v=859"></script>
 <script src="app-prospects.js?v=858"></script>
 <script src="phone-jobs.js?v=869"></script>
+<script src="photo-drag.js?v=870"></script>
 <!-- The dashboard's own Time Clock page, as a tab here. -->
 <script src="app-timeclock.js?v=863"></script>
 <script>
@@ -943,11 +945,18 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     var had = state.psel && state.psel.id===bits[0] ? state.psel.urls : [];
     setState({ psel:{ id:bits[0], urls: had.indexOf(url)>=0 ? had.filter(function(u){ return u!==url; }) : had.concat(url) } });
   }
-  async function markPhotos(arg){
-    var bits = String(arg).split('|');
-    var job=(state.jobs||[]).filter(function(j){ return j.job_id===bits[0]; })[0];
+  function markPhotos(arg){ var bits = String(arg).split('|'); return sortInto(bits[0], state.psel.urls, bits[1]); }
+  // Dragging one of the picked photos takes all the picked ones with it.
+  function dropPhoto(el, kind){
+    var bits = el.getAttribute('data-arg').split('|');
+    var job=(state.jobs||[]).filter(function(j){ return j.job_id===bits[0]; })[0], url = job.photos[parseInt(bits[1],10)];
+    var sel = state.psel && state.psel.id===bits[0] ? state.psel.urls : [];
+    sortInto(bits[0], sel.indexOf(url)>=0 ? sel : [url], kind);
+  }
+  async function sortInto(jobId, urls, kind){
+    var job=(state.jobs||[]).filter(function(j){ return j.job_id===jobId; })[0];
     var kinds = Object.assign({}, job.photo_kinds);
-    state.psel.urls.forEach(function(u){ kinds[u] = bits[1]; });
+    urls.forEach(function(u){ kinds[u] = kind; });
     var r = await db.from('jobs').update({photo_kinds:kinds}).eq('job_id', job.job_id);
     if(r.error){ showToast('⚠ Couldn\'t save that, try again'); return; }
     job.photo_kinds = kinds;
@@ -1707,7 +1716,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
             body = PhoneJobs.KINDS.concat([['','Not sorted']]).map(function(k){
               var mine = photos.map(function(u, idx){ return (kinds[u]||'')===k[0] ? tileOf(u, idx) : ''; }).filter(Boolean);
               return mine.length ? '<div class="pkh '+k[0]+'">'+k[1]+' ('+mine.length+')</div><div style="display:flex;flex-wrap:wrap;gap:8px">'+mine.join('')+'</div>' : '';
-            }).join('')+(picked.length ? '' : '<div class="pkhint">Tap photos to pick them, then say what they are.</div>')+kindButtons;
+            }).join('')+(picked.length ? '' : '<div class="pkhint">Drag a photo to its pile, or tap photos to pick them.</div>')+kindButtons;
           } else {
           var tiles = photos.map(tileOf).join('');
           body = '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:13px">'+tiles+
@@ -1987,6 +1996,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     var fn = ACTS[t.getAttribute('data-act')];
     if(fn) fn(t.getAttribute('data-arg'));
   });
+  PhotoDrag.attach(document.querySelector('.glass'), '[data-act="selPhoto"]', dropPhoto);
   document.getElementById('jeff-photo-input').addEventListener('change', onPhoto);
 
   // ---------- auth boot ----------

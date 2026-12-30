@@ -13,7 +13,7 @@
 
 // The answers plus what the boxes need beside them. Callers add job_id/price/dates
 // themselves where their own select lacks them (PostgREST must not see a column twice).
-var QV_COLS = 'quote_bins,quote_bins_max,quote_crew,quote_hours,quote_flags,quote_fb,quote_visit_note,assigned_crew_ids,photos,photo_kinds';
+var QV_COLS = 'quote_bins,quote_bins_max,quote_crew,quote_hours,quote_flags,quote_fb,quote_fb_items,quote_visit_note,assigned_crew_ids,photos,photo_kinds';
 
 // ── What is in each quote photo (Jake, 2026-12-30): junk, Furniture Bank, or both, picked
 // when the photo is taken (quotes.html, jeff.html). jobs.photo_kinds maps a photo's URL to
@@ -122,6 +122,8 @@ function qvBoxHtml(q, x, below){
   var fb = q.quote_fb === 'maybe'
     ? '<div style="background:#fff7ed;color:#9a3412;border-radius:10px;padding:9px 12px;font-size:14px;font-weight:700">Furniture Bank: maybe. Ask the customer when you call.</div>'
     : '<div style="font-size:14px;font-weight:700;color:' + (q.quote_fb === 'yes' ? '#6d28d9' : 'var(--muted)') + '">Furniture Bank: ' + qvFb(q) + '</div>';
+  // The items the person at the quote confirmed on the phone.
+  if((q.quote_fb_items || []).length) fb += '<div style="display:flex;flex-wrap:wrap;gap:6px">' + q.quote_fb_items.map(function(i){ return chip('<b>' + Number(i.qty) + '</b> × ' + escHtml(i.name)); }).join('') + '</div>';
   var sent = x.sent
     ? 'Filled in on the phone' + (x.sent.changed_by ? ' by ' + escHtml(x.sent.changed_by) : '') + ' · '
       + new Date(x.sent.changed_at).toLocaleString('en-CA', {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'})

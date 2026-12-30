@@ -56,6 +56,14 @@ button[disabled]{cursor:not-allowed}
 .kh.junk{color:#15803d}.kh.fb{color:#6d28d9}.kh.both{color:#c2410c}
 .thumbs button{position:relative;aspect-ratio:1;border:none;border-radius:12px;background:#cfd6dc center/cover no-repeat;padding:0}
 .thumbs button.on{outline:4px solid #0a84ff;outline-offset:-1px}.thumbs button.on::after{content:"✓";position:absolute;right:6px;bottom:6px;width:26px;height:26px;border-radius:50%;background:#0a84ff;color:#fff;font-weight:800;font-size:15px;line-height:26px;text-align:center}
+.thumbs button{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.guess{background:#fff;border:2px solid #6d28d9;border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.guess h3{margin:0;font-size:19px;font-weight:800;color:#5b21b6}.guess p{margin:0;font-size:14px;color:#5b6472;line-height:1.4}
+.gi{display:flex;align-items:center;gap:8px;border-top:1px solid #e6e1f5;padding-top:10px}.gi b{flex:1;min-width:0;font-size:16.5px}
+.gi button{width:44px;height:44px;border-radius:12px;border:2px solid #cfd5db;background:#fff;font-size:22px;font-weight:800}.gi span{min-width:26px;text-align:center;font-size:20px;font-weight:800}
+.guess select{width:100%;min-height:48px;border:2px solid #cfd5db;border-radius:12px;background:#fff;font:inherit;font-size:16px;font-weight:700;color:#17223a;padding:0 10px}
+.gyes{min-height:54px;border:none;border-radius:14px;background:#6d28d9;color:#fff;font-size:17px;font-weight:800}
+.guess .later{color:#5b21b6;padding:0}
 .grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -92,6 +100,7 @@ button[disabled]{cursor:not-allowed}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0"></script>
 <script src="phone-sounds.js?v=828"></script>
+<script src="photo-drag.js?v=870"></script>
 </head>
 <body>
 <div class="app" id="app"></div>
@@ -199,7 +208,7 @@ button[disabled]{cursor:not-allowed}
   }
 
   // ---------- data ----------
-  var COLS = 'job_id,name,address,city,junk_date,junk_time,date,time,notes,status,assigned_crew_ids,photos,photo_kinds,price,quote_bins,quote_bins_max,quote_crew,quote_hours,quote_flags,quote_fb,quote_visit_note';
+  var COLS = 'job_id,name,address,city,junk_date,junk_time,date,time,notes,status,assigned_crew_ids,photos,photo_kinds,price,quote_bins,quote_bins_max,quote_crew,quote_hours,quote_flags,quote_fb,quote_fb_items,quote_visit_note';
   async function loadMe(user){
     var r = await db.from('user_profiles').select('username').eq('id', user.id).single();
     if(r.error) throw new Error('Could not load your profile: ' + r.error.message);
@@ -236,8 +245,10 @@ button[disabled]{cursor:not-allowed}
       crew: row.quote_crew != null ? row.quote_crew : null,
       hours: row.quote_hours != null ? Number(row.quote_hours) : null,
       price: row.price != null ? String(row.price) : '',
-      saving: false, saveErr: ''
+      guess: null, saving: false, saveErr: ''
     };
+    // Already said on an earlier visit: shown as settled until the photos change.
+    if(row.quote_fb_items) A.guess = { state: 'ok', key: fbPhotos().join(), items: row.quote_fb_items };
     render(); window.scrollTo(0, 0);
   }
   // What is in each photo: junk, Furniture Bank or both. Picked as it is taken, or after by
@@ -246,6 +257,57 @@ button[disabled]{cursor:not-allowed}
   var KINDS = [['junk', 'Junk'], ['fb', 'Furniture Bank'], ['both', 'Both']];
   function kindOf(u){ return A.kinds[u] || (S.q.photo_kinds || {})[u] || ''; }
   function allPhotos(){ var have = S.q.photos || []; return have.concat(A.photos.filter(function(u){ return have.indexOf(u) < 0; })); }
+  // ---------- what is going to Furniture Bank (Jake, 2026-12-30) ----------
+  // The AI on the desktop Furniture Quote page (furniture-photo-count) counts the photos
+  // marked Furniture Bank or Both, and the person at the quote says whether it is right.
+  // Nothing it says is sent to the office until they do.
+  // A.guess = { state: 'busy' | 'ask' | 'ok' | 'error', key: the photos counted, items }
+  var FB_NAMES = null;   // the furniture price list, for adding what the AI missed
+  function fbPhotos(){ return allPhotos().filter(function(u){ return kindOf(u) === 'fb' || kindOf(u) === 'both'; }); }
+  async function loadFbNames(){
+    if(FB_NAMES) return;
+    var l = await db.from('furniture_prices').select('name').eq('active', true).order('name');
+    if(l.error) throw new Error('Could not load the furniture list: ' + l.error.message);
+    FB_NAMES = l.data.map(function(x){ return x.name; });
+  }
+  async function guessItems(){
+    var photos = fbPhotos(), key = photos.join(), mine = A;
+    if(!photos.length){ A.guess = null; return; }
+    if(A.guess && A.guess.key === key && A.guess.state !== 'error') return;
+    var g = A.guess = { state: 'busy', key: key, items: [] };
+    try {
+      await loadFbNames();
+      var sess = await db.auth.getSession();
+      var r = await fetch(SB_URL + '/functions/v1/furniture-photo-count', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + sess.data.session.access_token },
+        body: JSON.stringify({ photos: photos })
+      });
+      var j = await r.json();
+      if(!r.ok || j.error) throw new Error(j.error || 'HTTP ' + r.status);
+      g.items = j.items.concat(j.other).map(function(x){ return { name: x.name, qty: x.qty }; });
+      g.skipped = photos.length - j.looked_at;
+      g.state = 'ask';
+    } catch(e){ console.error('Furniture Bank guess failed:', e); g.state = 'error'; }
+    if(A === mine && A.guess === g && S.step === 2) render();
+  }
+  function guessHtml(){
+    var g = A.guess;
+    if(!g) return '';
+    if(g.state === 'busy') return '<div class="guess"><h3>Looking at your photos…</h3><p>Working out what is going to Furniture Bank.</p></div>';
+    if(g.state === 'error') return '<div class="guess"><h3>Couldn\'t read the photos</h3><p>The office can pick the items from your photos instead.</p><button type="button" class="later" data-act="gRetry">Try again</button></div>';
+    if(g.state === 'ok') return '<div class="guess"><h3>Going to Furniture Bank</h3><p style="font-size:16px;font-weight:700;color:#17223a">' + esc(fbItemsText(g.items)) + '</p><button type="button" class="later" data-act="gChange">Change</button></div>';
+    return '<div class="guess"><h3>' + (g.items.length ? 'Is this right?' : 'Nothing spotted in the photos') + '</h3>'
+      + '<p>' + (g.items.length ? 'This is a guess from your Furniture Bank photos. Fix anything that\'s off, and take out anything that is junk.' : 'Add the items yourself, or skip it.')
+        + (g.skipped > 0 ? ' It only looked at the first 10 photos.' : '') + '</p>'
+      + g.items.map(function(x, i){
+          return '<div class="gi"><b>' + esc(x.name) + '</b><button type="button" data-act="gQty" data-i="' + i + '" data-d="-1" aria-label="One less">−</button><span>' + x.qty + '</span><button type="button" data-act="gQty" data-i="' + i + '" data-d="1" aria-label="One more">+</button></div>';
+        }).join('')
+      + '<select id="g-add" aria-label="Add something it missed"><option value="">+ Add something it missed</option>' + FB_NAMES.map(function(n){ return '<option>' + esc(n) + '</option>'; }).join('') + '</select>'
+      + (g.items.length ? '<button type="button" class="gyes" data-act="gYes">Yes, that\'s right</button>' : '')
+      + '<button type="button" class="later" data-act="gSkip">Skip, let the office pick</button></div>';
+  }
+  function fbItemsText(items){ return items.map(function(x){ return x.qty + ' × ' + x.name; }).join(', '); }
   function kindCounts(){
     return KINDS.concat([['', 'not sorted']]).map(function(k){
       var n = allPhotos().filter(function(u){ return kindOf(u) === k[0]; }).length;
@@ -298,6 +360,7 @@ button[disabled]{cursor:not-allowed}
       edited_by: S.me
     };
     if(Object.keys(A.kinds).length) fields.photo_kinds = Object.assign({}, cur.data.photo_kinds, A.kinds);
+    fields.quote_fb_items = A.fb !== 'no' && A.guess && A.guess.state === 'ok' ? A.guess.items : null;
     if(price != null) fields.price = price;
     // An unassigned quote becomes the sender's, so "Quoted By" has a name.
     if(!(cur.data.assigned_crew_ids || []).length && S.crewId) fields.assigned_crew_ids = [S.crewId];
@@ -317,6 +380,7 @@ button[disabled]{cursor:not-allowed}
     if(!S.me){ app.innerHTML = '<div class="body"><div class="empty">' + (S.loadErr ? esc(S.loadErr) : 'Loading…') + '</div></div>'; return; }
     app.innerHTML = S.q ? visitHtml() : listHtml();
     var pr = $('price'); if(pr) pr.addEventListener('input', function(){ A.price = pr.value; });
+    var ga = $('g-add'); if(ga) ga.addEventListener('change', function(){ if(!ga.value) return; var had = A.guess.items.find(function(x){ return x.name === ga.value; }); if(had) had.qty++; else A.guess.items.push({ name: ga.value, qty: 1 }); render(); });
     var nt = $('note'); if(nt) nt.addEventListener('input', function(){ A.note = nt.value; });
   }
 
@@ -391,7 +455,7 @@ button[disabled]{cursor:not-allowed}
             }).join('') + '</div>' : '';
           }).join('')
         + (A.uploading ? '<div class="thumbs"><div>Uploading…</div></div>' : '')
-        + (total && !n ? '<div class="qsub">Tap photos to pick them, then say what they are.</div>' : '');
+        + (total && !n ? '<div class="qsub">Drag a photo to its pile, or tap photos to pick them.</div>' : '');
       if(A.uploading){ next = { label: 'Uploading…', off: true, act: 'next' }; }
       else if(!total){ next = { label: 'Take a photo first', off: true, act: 'next' }; }
       else next.label = 'Next (' + total + ' photo' + (total === 1 ? '' : 's') + ')';
@@ -411,9 +475,11 @@ button[disabled]{cursor:not-allowed}
         + '<div class="grid3">'
           + ['yes', 'maybe', 'no'].map(function(v){ return '<button type="button" class="opt yn ' + v + (A.fb === v ? ' on' : '') + '" data-act="fb" data-v="' + v + '">' + v.charAt(0).toUpperCase() + v.slice(1) + '</button>'; }).join('')
         + '</div>'
-        + (A.fb === 'yes' ? '<div class="note fb">The office picks the items from your photos. Furniture Bank goes on its own truck and is charged on top.</div>' : '')
-        + (A.fb === 'maybe' ? '<div class="note warn" style="border:none;font-weight:600">Marked "to be decided". The office asks the customer when they call back.</div>' : '');
+        + (A.fb === 'yes' ? '<div class="note fb">' + (A.guess ? '' : 'The office picks the items from your photos. ') + 'Furniture Bank goes on its own truck and is charged on top.</div>' : '')
+        + (A.fb === 'maybe' ? '<div class="note warn" style="border:none;font-weight:600">Marked "to be decided". The office asks the customer when they call back.</div>' : '')
+        + (A.fb && A.fb !== 'no' ? guessHtml() : '');
       if(!A.fb) next = { label: 'Furniture Bank: yes, maybe or no', off: true, act: 'next' };
+      else if(A.fb !== 'no' && A.guess && A.guess.state === 'ask') next = { label: 'Check the list first', off: true, act: 'next' };
     } else if(st === 3){
       var crew = crewNow(), hours = hoursNow(), sc = sugCrew(binsTop()), sh = sugHours(binsTop(), A.ticks);
       var low = crew < sc || hours < sh;
@@ -442,7 +508,7 @@ button[disabled]{cursor:not-allowed}
           + '<dt>Photos</dt><dd>' + esc(kindCounts() || '0') + '</dd>'
           + '<dt>Size</dt><dd>' + esc(binsText(A.bins, A.binsMax)) + '</dd>'
           + '<dt>Harder</dt><dd>' + esc(tk.length ? tk.join(', ') : 'Nothing') + '</dd>'
-          + '<dt>Furniture Bank</dt><dd>' + esc({ yes: 'Yes', maybe: 'To be decided', no: 'No' }[A.fb]) + '</dd>'
+          + '<dt>Furniture Bank</dt><dd>' + esc({ yes: 'Yes', maybe: 'To be decided', no: 'No' }[A.fb]) + (A.fb !== 'no' && A.guess && A.guess.state === 'ok' ? '<br>' + esc(fbItemsText(A.guess.items)) : '') + '</dd>'
           + '<dt>Crew</dt><dd>' + crewNow() + ' guys, about ' + hoursNow() + ' h</dd>'
           + '<dt>Price</dt><dd>' + (A.sentPrice != null ? '$' + A.sentPrice.toFixed(2) : 'On the paper form') + '</dd>'
           + '<dt>Notes</dt><dd style="white-space:pre-line">' + esc(A.note.trim() || 'None') + '</dd>'
@@ -472,11 +538,16 @@ button[disabled]{cursor:not-allowed}
     },
     tick: function(el){ var t = TICKS[Number(el.getAttribute('data-i'))]; A.ticks[t] = !A.ticks[t]; A.hours = null; render(); },
     fb: function(el){ A.fb = el.getAttribute('data-v'); render(); },
+    gQty: function(el){ var i = Number(el.getAttribute('data-i')), x = A.guess.items[i]; x.qty += Number(el.getAttribute('data-d')); if(x.qty < 1) A.guess.items.splice(i, 1); render(); },
+    gYes: function(){ A.guess.state = 'ok'; render(); },
+    gChange: function(){ var g = A.guess; loadFbNames().then(function(){ g.state = 'ask'; render(); }); },
+    gSkip: function(){ A.guess = null; render(); },
+    gRetry: function(){ guessItems(); render(); },
     crew: function(el){ A.crew = Math.min(6, Math.max(1, crewNow() + Number(el.getAttribute('data-d')))); render(); },
     hours: function(el){ A.hours = Math.min(10, Math.max(0.5, hoursNow() + Number(el.getAttribute('data-d')))); render(); },
     next: function(){
       // Photos marked for Furniture Bank answer that question; it can still be changed.
-      if(S.step === 0){ A.sel = []; if(!A.fb && allPhotos().some(function(u){ return kindOf(u) === 'fb' || kindOf(u) === 'both'; })) A.fb = 'yes'; }
+      if(S.step === 0){ A.sel = []; if(!A.fb && allPhotos().some(function(u){ return kindOf(u) === 'fb' || kindOf(u) === 'both'; })) A.fb = 'yes'; guessItems(); }
       S.step++; render(); window.scrollTo(0, 0); },
     send: function(){ send(); },
     back: function(){
@@ -492,6 +563,12 @@ button[disabled]{cursor:not-allowed}
     var el = e.target.closest('[data-act]');
     if(!el || el.disabled) return;
     ACTS[el.getAttribute('data-act')](el);
+  });
+  // Dragging one of the picked photos takes all the picked ones with it.
+  PhotoDrag.attach($('app'), '[data-act="pick"]', function(el, kind){
+    var u = el.getAttribute('data-u');
+    (A.sel.indexOf(u) >= 0 ? A.sel : [u]).forEach(function(x){ A.kinds[x] = kind; });
+    A.sel = []; render();
   });
   $('photo-in').addEventListener('change', onPhotos);
   document.addEventListener('visibilitychange', function(){ if(!document.hidden && S.me && !S.q) loadRows(); });
