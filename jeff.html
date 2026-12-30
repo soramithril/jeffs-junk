@@ -105,13 +105,13 @@ html.shrunk .glass{border-radius:0}
 .lbl::before,.lbl::after{content:"";height:1px;width:30px;background:linear-gradient(90deg,transparent,#a9c2b1)}.lbl::after{transform:scaleX(-1)}
 .lbl small{font-size:11px;font-weight:800;letter-spacing:0;text-transform:none;color:#fff;background:#ff9f0a;border-radius:99px;padding:2px 8px}
 .reel{display:flex;gap:10px;padding:0 16px 4px;overflow-x:auto;scroll-snap-type:x proximity;scroll-padding:0 16px;scrollbar-width:none}.reel::-webkit-scrollbar{display:none}
-.nx{margin:0 16px;background:radial-gradient(300px 160px at 0% 0%,#1d5a37,transparent 70%),linear-gradient(165deg,#0f2f1d,#0a1f13);color:#fff;border-radius:22px;padding:15px;display:flex;flex-direction:column;gap:12px;box-shadow:0 10px 22px rgba(16,24,20,.2)}
+.nx{margin:0 16px;background:radial-gradient(300px 160px at 0% 0%,#1d5a37,transparent 70%),linear-gradient(165deg,#0f2f1d,#0a1f13);color:#fff;border-radius:22px;padding:12px 15px;display:flex;flex-direction:column;gap:8px;box-shadow:0 10px 22px rgba(16,24,20,.2)}
 .nx .top{display:flex;align-items:center;gap:13px}
 .nx .tm{flex:none;font-size:27px;font-weight:600;letter-spacing:-.04em;color:#30d158;line-height:1}
-.nx b{font-size:15px;display:block;letter-spacing:-.01em}.nx .ad{font-size:12.5px;color:#9db0a5}
-.nx .cust{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12.5px;color:#9db0a5}
-.nx .cust b{font-size:12.5px;color:#30d158}.nx .cust b.new{color:#ffd60a}
-.nx .cust i{font-style:normal;font-size:11.5px;font-weight:700;border-radius:99px;padding:2px 8px;background:rgba(255,255,255,.12);color:#fff}
+.nx .nm{font-size:23px;font-weight:700;display:block;letter-spacing:-.03em;line-height:1.1}.nx .ad{font-size:15px;color:#c3d2c9;display:block;margin-top:4px;line-height:1.25}
+.nx .cust{display:flex;flex-wrap:wrap;align-items:center;gap:7px;font-size:14px;color:#c3d2c9}
+.nx .cust b{font-size:14.5px;color:#30d158}.nx .cust b.new{color:#ffd60a}
+.nx .cust i{font-style:normal;font-size:13px;font-weight:700;border-radius:99px;padding:3px 10px;background:rgba(255,255,255,.12);color:#fff}
 .nx .btns{display:flex;gap:8px}
 .nx .btns a,.nx .btns div{flex:1;text-align:center;border-radius:14px;padding:11px 0;font-size:14px;font-weight:700;background:rgba(255,255,255,.1);color:#fff;text-decoration:none;cursor:pointer}
 .nx .btns .go{background:#30d158;color:#03230e}
@@ -1036,9 +1036,10 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     var next = visits.filter(function(v){ return !v.sent; })[0];
     var nextCard = !loaded ? '<div class="emptyx">Loading…</div>'
       : state.jobsErr && !state.jobs.length ? '<div class="emptyx pa" data-act="retryJobs">Couldn\'t load your day. Tap to try again.</div>'
-      : next ? '<div class="nx"><div class="top"><span class="tm">'+esc(next.time||'Today')+'</span><div style="min-width:0"><b>Quote visit · '+esc(next.name)+'</b><span class="ad">'+esc(next.addr)+'</span></div></div>'+custLine(next)+
+      : next ? '<div class="nx"><div class="top"><span class="tm">'+esc(next.time||'Today')+'</span><div style="min-width:0"><b class="nm">'+esc(next.name)+'</b><span class="ad">'+esc(next.addr)+'</span></div></div>'+custLine(next)+
           '<div class="btns">'+(next.addr?'<a href="'+mapsUrl(next.addr)+'" target="_blank" rel="noopener">Directions</a>':'')+'<div class="go pa" data-act="openVisit" data-arg="'+esc(next.id)+'">Start quote</div></div></div>'
       : '<div class="emptyx">No quote visits left today.</div>';
+    var nextUp = '<div class="lbl">Next up'+(next?' · quote visit':'')+'</div>'+nextCard;
 
     var flagged=TRUCKS().filter(function(t){ return t.alerts && t.alerts.length; });
     flagged.sort(function(a,b){ return (b.worst==='bad'?1:0)-(a.worst==='bad'?1:0); });
@@ -1052,9 +1053,11 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
         (showDash?'<span class="dash pa" data-act="goDash">⇄ Full dashboard</span>':'')+
         '<div class="stats">'+stats.map(function(x){ return '<div><b>'+x[0]+'</b><span>'+x[1]+'</span></div>'; }).join('')+'</div></div>'+
       '<div class="sheet">'+
+        // The visit that is on now goes above what is waiting on a price (Jake, 2026-12-30).
+        (next ? nextUp : '')+
         (toPrice ? '<div class="lbl">Needs your price <small>'+toPrice+' waiting</small></div><div class="reel">'+PQPhone.tiles()+'</div>'
           : PQPhone.ready() && PQPhone.quoting() ? '<div class="lbl">Needs your price</div><div class="emptyx allpriced"><img src="'+PhoneMotion.mascot('couch')+'" alt=""><b>All priced</b>Nothing is waiting on you.</div>' : '')+
-        '<div class="lbl">Next up</div>'+nextCard+
+        (next ? '' : nextUp)+
         (teamToday.length ? '<div class="lbl">Today\'s quotes<small>'+teamToday.length+'</small></div><div class="cardx">'+teamToday.map(visitRow).join('')+'</div>' : '')+
         truckRow+
         '<div class="wrapx">'+PQPhone.alertsRow()+'</div>'+
