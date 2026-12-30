@@ -51,6 +51,7 @@ button[disabled]{cursor:not-allowed}
 .kinds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .kinds button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;min-height:104px;border:none;border-radius:18px;color:#fff;font-weight:800;font-size:16.5px;line-height:1.15;padding:8px 6px}
 .kinds .junk{background:#15803d}.kinds .fb{background:#6d28d9}.kinds .both{background:#c2410c}
+.thumbs:empty{display:none}
 .later{border:none;background:none;color:#15803d;font-size:15px;font-weight:700;text-decoration:underline;padding:8px 0;min-height:44px}
 .kh{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:800;color:#5b6472;margin-top:4px}.kh::before{content:"";width:12px;height:12px;border-radius:50%;background:currentColor}
 .kh.junk{color:#15803d}.kh.fb{color:#6d28d9}.kh.both{color:#c2410c}
@@ -209,10 +210,9 @@ button[disabled]{cursor:not-allowed}
   async function onPhotos(e){
     var files = Array.prototype.slice.call(e.target.files || []);
     e.target.value = '';
-    var kind = A.shotKind;
     for(var i = 0; i < files.length; i++){
       A.uploading++; A.photoErr = ''; render();
-      try { var u = await upload(files[i]); A.photos.push(u); if(kind) A.kinds[u] = kind; }
+      try { var u = await upload(files[i]); A.photos.push(u); }
       catch(err){ A.photoErr = err.message + '. Try that one again.'; }
       A.uploading--; render();
     }
@@ -249,7 +249,7 @@ button[disabled]{cursor:not-allowed}
     var ticks = {};
     (row.quote_flags || []).forEach(function(t){ ticks[t] = true; });
     A = {
-      photos: [], kinds: {}, sel: [], shotKind: '', uploading: 0, photoErr: '',
+      photos: [], kinds: {}, sel: [], sorting: false, uploading: 0, photoErr: '',
       bins: bins, binsMax: row.quote_bins_max != null ? Number(row.quote_bins_max) : null,
       note: row.quote_visit_note || '',
       ticks: ticks, fb: row.quote_fb || null,
@@ -263,8 +263,8 @@ button[disabled]{cursor:not-allowed}
     if(row.quote_fb_items) A.guess = { state: 'ok', key: fbPhotos().join(), items: row.quote_fb_items };
     render(); window.scrollTo(0, 0);
   }
-  // What is in each photo: junk, Furniture Bank or both. Picked as it is taken, or after by
-  // tapping photos and marking them. A.kinds is what was said on this visit; the quote's own
+  // What is in each photo: junk, Furniture Bank or both. Said on its own
+  // screen after all the photos are in, by tapping photos and marking them. A.kinds is what was said on this visit; the quote's own
   // photo_kinds is what was there before. Not in either = not sorted.
   var KINDS = [['junk', 'Junk'], ['fb', 'Furniture Bank'], ['both', 'Both']];
   function kindOf(u){ return A.kinds[u] || (S.q.photo_kinds || {})[u] || ''; }
@@ -546,31 +546,39 @@ button[disabled]{cursor:not-allowed}
     var top = '<div class="top"><div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap">'
       + '<span class="bebas nm">' + esc(q.name || 'Quote ' + q.job_id) + '</span>'
       + '<span class="ad">' + esc([q.address, q.city].filter(Boolean).join(', ')) + '</span></div>'
-      + (st < 4 ? '<div class="dots">' + [0, 1, 2, 3].map(function(i){ return '<i class="' + (i <= st ? 'on' : '') + '"></i>'; }).join('') + '</div>' : '')
+      + (st < 4 ? '<div class="dots">' + [0, 1, 2, 3, 4].map(function(i){ return '<i class="' + (i <= st + (st || A.sorting ? 1 : 0) ? 'on' : '') + '"></i>'; }).join('') + '</div>' : '')
       + '</div>';
     var body = '', next = { label: 'Next', off: false, act: 'next' };
     var total = allPhotos().length;
     if(st === 0){
-      var n = A.sel.length;
-      var cam = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h2l1.5-2h7L17 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><circle cx="12" cy="13" r="3.5"></circle></svg>';
-      body = '<div class="q">' + (n ? 'Mark ' + n + ' photo' + (n === 1 ? '' : 's') + ' as' : 'Take photos of everything') + '</div>'
-        + '<div class="qsub">' + (n ? 'Both means some of it is junk and some could go to Furniture Bank.' : 'What are you taking a photo of? Both means some of each.') + '</div>'
-        + '<div class="kinds">' + KINDS.map(function(k){
-            return '<button type="button" class="' + k[0] + '" data-act="' + (n ? 'mark' : 'photo') + '" data-k="' + k[0] + '">' + (n ? '' : cam) + k[1] + '</button>';
-          }).join('') + '</div>'
-        + (n ? '<button type="button" class="later" data-act="unpick">Never mind</button>' : '<button type="button" class="later" data-act="photo" data-k="">Add photos, sort them after</button>')
-        + (A.photoErr ? '<div class="note err">' + esc(A.photoErr) + '</div>' : '')
-        + KINDS.concat([['', 'Not sorted']]).map(function(k){
-            var mine = allPhotos().filter(function(u){ return kindOf(u) === k[0]; });
-            return mine.length ? '<div class="kh ' + k[0] + '">' + k[1] + ' (' + mine.length + ')</div><div class="thumbs">' + mine.map(function(u){
-              return '<button type="button" data-act="pick" data-u="' + esc(u) + '" aria-label="Pick this photo" class="' + (A.sel.indexOf(u) >= 0 ? 'on' : '') + '" style="background-image:url(\'' + esc(thumb(u)) + '\')"></button>';
-            }).join('') + '</div>' : '';
-          }).join('')
-        + (A.uploading ? '<div class="thumbs"><div>Uploading…</div></div>' : '')
-        + (total && !n ? '<div class="qsub">Drag a photo to its pile, or tap photos to pick them.</div>' : '');
-      if(A.uploading){ next = { label: 'Uploading…', off: true, act: 'next' }; }
-      else if(!total){ next = { label: 'Take a photo first', off: true, act: 'next' }; }
-      else next.label = 'Next (' + total + ' photo' + (total === 1 ? '' : 's') + ')';
+      var n = A.sel.length, loose = allPhotos().filter(function(u){ return !kindOf(u); }).length;
+      var pile = function(us){ return '<div class="thumbs">' + us.map(function(u){
+        return '<button type="button" data-act="pick" data-u="' + esc(u) + '" aria-label="Pick this photo" class="' + (A.sel.indexOf(u) >= 0 ? 'on' : '') + '" style="background-image:url(\'' + esc(thumb(u)) + '\')"></button>';
+      }).join('') + '</div>'; };
+      if(!A.sorting){
+        // First every photo, with nothing to decide (Jake, 2026-12-30). Sorting is its own screen.
+        body = '<div class="q">Take photos of everything</div><div class="qsub">Just get them all. You sort them next.</div>'
+          + '<button type="button" class="shot" data-act="photo"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h2l1.5-2h7L17 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><circle cx="12" cy="13" r="3.5"></circle></svg>' + (total ? 'Add more photos' : 'Add photos') + '</button>'
+          + (A.photoErr ? '<div class="note err">' + esc(A.photoErr) + '</div>' : '')
+          + '<div class="thumbs">' + allPhotos().map(function(u){ return '<div style="background-image:url(\'' + esc(thumb(u)) + '\')"></div>'; }).join('') + (A.uploading ? '<div>Uploading…</div>' : '') + '</div>';
+        if(A.uploading) next = { label: 'Uploading…', off: true, act: 'next' };
+        else if(!total) next = { label: 'Take a photo first', off: true, act: 'next' };
+        else next.label = 'Next: sort ' + total + ' photo' + (total === 1 ? '' : 's');
+      } else {
+        // Nothing picked: the buttons take everything that is still not sorted.
+        body = '<div class="q">' + (n ? 'Mark ' + n + ' photo' + (n === 1 ? '' : 's') + ' as' : loose ? 'What is in the photos?' : 'All sorted') + '</div>'
+          + '<div class="qsub">' + (n || !loose ? 'Both means some of it is junk and some could go to Furniture Bank.' : 'Tap photos to pick them, or use a button for ' + (loose === total ? 'all of them' : 'the ' + loose + ' left') + '.') + '</div>'
+          + (n || loose ? '<div class="kinds">' + KINDS.map(function(k){
+              return '<button type="button" class="' + k[0] + '" data-act="mark" data-k="' + k[0] + '">' + (n ? '' : loose === total ? 'All ' : 'Rest: ') + (n || k[0] === 'fb' ? k[1] : k[1].toLowerCase()) + '</button>';
+            }).join('') + '</div>' : '')
+          + (n ? '<button type="button" class="later" data-act="unpick">Never mind</button>' : '')
+          + [['', 'Not sorted']].concat(KINDS).map(function(k){
+              var mine = allPhotos().filter(function(u){ return kindOf(u) === k[0]; });
+              return mine.length ? '<div class="kh ' + k[0] + '">' + k[1] + ' (' + mine.length + ')</div>' + pile(mine) : '';
+            }).join('')
+          + (n ? '' : '<div class="qsub">' + (loose ? 'You can also hold a photo and drag it to its pile.' : 'Wrong pile? Tap the photo, or hold and drag it.') + '</div>');
+        next.label = loose ? 'Next (' + loose + ' not sorted)' : 'Next';
+      }
     } else if(st === 1){
       body = '<div class="q">How many bins will it take?</div><div class="qsub">Your best guess. 14 yard bins.</div>'
         + '<div class="grid4">' + BINS.map(function(o, i){
@@ -647,10 +655,10 @@ button[disabled]{cursor:not-allowed}
     open: function(el){ openQuote(el.getAttribute('data-id')); },
     reload: function(){ loadRows(); },
     jeff: function(){ ACTS.list(); },
-    photo: function(el){ A.shotKind = el.getAttribute('data-k'); $('photo-in').click(); },
+    photo: function(){ $('photo-in').click(); },
     pick: function(el){ var u = el.getAttribute('data-u'), i = A.sel.indexOf(u); if(i >= 0) A.sel.splice(i, 1); else A.sel.push(u); render(); },
     unpick: function(){ A.sel = []; render(); },
-    mark: function(el){ A.sel.forEach(function(u){ A.kinds[u] = el.getAttribute('data-k'); }); A.sel = []; render(); },
+    mark: function(el){ (A.sel.length ? A.sel : allPhotos().filter(function(u){ return !kindOf(u); })).forEach(function(u){ A.kinds[u] = el.getAttribute('data-k'); }); A.sel = []; render(); },
     bins: function(el){
       var o = BINS[Number(el.getAttribute('data-i'))];
       A.bins = o[0]; A.binsMax = o.length > 1 ? o[1] : null; A.crew = null; A.hours = null; render();
@@ -665,6 +673,7 @@ button[disabled]{cursor:not-allowed}
     crew: function(el){ A.crew = Math.min(6, Math.max(1, crewNow() + Number(el.getAttribute('data-d')))); render(); },
     hours: function(el){ A.hours = Math.min(10, Math.max(0.5, hoursNow() + Number(el.getAttribute('data-d')))); render(); },
     next: function(){
+      if(S.step === 0 && !A.sorting){ A.sorting = true; render(); window.scrollTo(0, 0); return; }
       // Photos marked for Furniture Bank answer that question; it can still be changed.
       if(S.step === 0){ A.sel = []; if(!A.fb && allPhotos().some(function(u){ return kindOf(u) === 'fb' || kindOf(u) === 'both'; })) A.fb = 'yes'; guessItems(); }
       S.step++; render(); window.scrollTo(0, 0); },
@@ -682,6 +691,7 @@ button[disabled]{cursor:not-allowed}
     hold: function(){ saveAsk(A.pick, A.at == null ? null : hhmm(A.at)); },
     back: function(){
       if(S.step > 0){ S.step--; render(); return; }
+      if(A.sorting){ A.sorting = false; A.sel = []; render(); return; }
       if(A.photos.length && !confirm('Leave without sending? The photos you took will not be saved on the quote.')) return;
       ACTS.list();
     },
