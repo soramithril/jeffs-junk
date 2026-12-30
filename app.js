@@ -1082,7 +1082,7 @@ var sizeOrder = {'4 yard':0,'7 yard':1,'14 yard':2,'20 yard':3};
 var JOB_LIST_COLS = 'job_id,service,status,name,names,phone,phones,emails,address,city,date,time,price,quoted_amount,est_duration_min,paid,notes,items,referral,confirmed,email_sent,no_email,bin_size,bin_duration,bin_dropoff,bin_dropoff_time,bin_pickup,bin_pickup_time,bin_instatus,bin_side,bin_bid,bin_live_load,bin_will_call,wanted_date,deposit,deposit_paid,etransfer_refund_sent,created_at,updated_at,created_by,edited_by,created_by_email,edited_by_email,pay_method,recurring,recur_interval,material_type,tools_needed,email_confirmed,swap_count,business_name,fb_date,fb_time,junk_date,junk_time,completed_by_vehicle,client_cid,assigned_crew_ids,dropoff_crew_id,pickup_crew_id,job_name,crew_size,tasks,po_number,completed,completed_at,truck_size,review_ask,review_asked_at,photos,photo_kinds,internal_notes,material_paid_by,material_product,material_qty,dump_spot';
 // Client columns. addresses MUST stay in this list: dbToClient falls back to deriving it from the
 // address text when it's absent, and any save writes that derivation back over the real list.
-var CLIENT_LIST_COLS ='cid,name,business_name,names,phone,phones,email,emails,address,addresses,city,referral,notes,internal_notes,photos,created_at,blacklisted,customer_type,do_not_email,contact_person,playbook,billing_note,no_confirmation_needed,billable';
+var CLIENT_LIST_COLS ='cid,name,business_name,names,phone,phones,email,emails,address,addresses,city,referral,notes,internal_notes,photos,created_at,blacklisted,blacklist_reason,customer_type,do_not_email,contact_person,playbook,billing_note,no_confirmation_needed,billable';
 
 // ── Map Supabase DB row → local job object ─────────────────
 function dbToJob(r) {
@@ -1258,6 +1258,7 @@ function dbToClient(r) {
     photos:   r.photos  || [],
     createdAt: r.created_at || '',
     blacklisted: r.blacklisted || false,
+    blacklistReason: r.blacklist_reason || '',
     // homeowner | contractor | business (Marketing filters, contractor badge).
     customerType: r.customer_type,
     // Said no to marketing emails: every Marketing export leaves them out.
@@ -1377,6 +1378,7 @@ function clientToDb(c) {
     // what is there.
     customer_type: c.customerType,
     do_not_email: c.doNotEmail,
+    blacklist_reason: c.blacklistReason,
     no_confirmation_needed: c.noConfirmationNeeded || false,
     billable: c.billable || false,
     contact_person: c.contactPerson || '',
@@ -2581,7 +2583,7 @@ function openAddClient(){
     // — the form is reused, so whatever was last loaded is still sitting in it.
     var cin=document.getElementById('c-internal-notes');if(cin)cin.value='';
     _clientPhotos=[]; _renderClientPhotos();
-    var blEl=document.getElementById('c-blacklisted');if(blEl)blEl.checked=false;
+    setClientBlacklistFields(false,'');
     document.getElementById('c-customer-type').value='homeowner';
     document.getElementById('c-do-not-email').checked=false;
     var ncEl=document.getElementById('c-no-confirm');if(ncEl)ncEl.checked=false;
@@ -2624,7 +2626,7 @@ async function editClient(cid){
   document.getElementById('c-notes').value=cl.notes||'';
   var cin=document.getElementById('c-internal-notes');if(cin)cin.value=cl.internalNotes||'';
   _clientPhotos=(cl.photos||[]).slice(); _renderClientPhotos();
-  var blEl=document.getElementById('c-blacklisted');if(blEl)blEl.checked=cl.blacklisted||false;
+  setClientBlacklistFields(cl.blacklisted,cl.blacklistReason);
   document.getElementById('c-customer-type').value=cl.customerType;
   document.getElementById('c-do-not-email').checked=cl.doNotEmail;
   var ncEl=document.getElementById('c-no-confirm');if(ncEl)ncEl.checked=cl.noConfirmationNeeded||false;
@@ -2632,6 +2634,16 @@ async function editClient(cid){
   var errEl=document.getElementById('err-c-name');if(errEl)errEl.style.display='none';
   closeM('client-detail-modal');
   document.getElementById('client-modal').classList.add('open');
+}
+
+// The Blacklisted tick and the reason under it, which only shows while it is ticked.
+function setClientBlacklistFields(on, reason){
+  document.getElementById('c-blacklisted').checked=on;
+  document.getElementById('c-blacklist-reason').value=reason;
+  toggleBlacklistReason();
+}
+function toggleBlacklistReason(){
+  document.getElementById('c-blacklist-reason-wrap').style.display=document.getElementById('c-blacklisted').checked?'block':'none';
 }
 
 // A second click on Add Client while the first save was still running minted a second
@@ -2659,6 +2671,15 @@ async function saveClient(e){
   if(refVal==='__add_new__') refVal='';
   if(!refVal){
     _showValidationErrorModal(['Referral source is required.'], 'c-referral');
+    return;
+  }
+  // Blacklisting someone needs a reason (Jake, 2026-12-30). The few blacklisted before this
+  // have none on file and nobody remembers them all, so those still save without one.
+  var isBl=document.getElementById('c-blacklisted').checked;
+  var blReason=isBl?document.getElementById('c-blacklist-reason').value.trim():'';
+  var was=clients.find(function(c){return c.cid===editClientId;});
+  if(isBl&&!blReason&&!(was&&was.blacklisted&&!was.blacklistReason)){
+    _showValidationErrorModal(['Say why this customer is blacklisted.'], 'c-blacklist-reason');
     return;
   }
   // Collect phones with types
@@ -2740,7 +2761,8 @@ async function saveClient(e){
     notes:document.getElementById('c-notes').value.trim(),
     internalNotes:(document.getElementById('c-internal-notes')||{value:''}).value.trim(),
     photos:_clientPhotos.slice(),
-    blacklisted:document.getElementById('c-blacklisted')?document.getElementById('c-blacklisted').checked:false,
+    blacklisted:isBl,
+    blacklistReason:blReason,
     customerType:document.getElementById('c-customer-type').value,
     doNotEmail:document.getElementById('c-do-not-email').checked,
     noConfirmationNeeded:document.getElementById('c-no-confirm')?document.getElementById('c-no-confirm').checked:false,
@@ -7331,7 +7353,7 @@ function setJobFormBlacklistWarning(cl){
   var on=!!(cl&&cl.blacklisted);
   el.style.display=on?'block':'none';
   var nm=document.getElementById('f-client-blacklist-name');
-  if(nm)nm.textContent=on?((cl.name||'This customer')+' is blacklisted. Check with Jeff or Jake before you book this in.'):'';
+  if(nm)nm.textContent=on?((cl.name||'This customer')+' is blacklisted. Check with Jeff or Jake before you book this in.'+(cl.blacklistReason?' Why: '+cl.blacklistReason:'')):'';
 }
 
 // A billable account is invoiced after the job with no pre-authorization taken, and it almost
@@ -8083,6 +8105,7 @@ function makeClientRow(row){
   return '<div class="mcl-row'+(bl?' bl':'')+'" onclick="openClientDetailSafe(event,\''+cid+'\')">'
     +'<div class="mcl-main">'
       +'<div class="mcl-name">'+escHtml(name)+(bl?'<span class="mcl-bl">BLACKLISTED</span>':'')+'</div>'
+      +(bl?'<div class="mcl-why">'+blacklistWhyHtml(row)+'</div>':'')
       +'<div class="mcl-chips">'+chips+'</div>'
     +'</div>'
     +(phone?'<a class="mcl-tel" href="tel:'+phone+'" onclick="event.stopPropagation()">'+escHtml(phone)+'</a>':'')
@@ -8098,6 +8121,10 @@ function clientsClearAllFilters(){
   var everyoneTab=document.getElementById('cshow-everyone');
   setClientShow('everyone', everyoneTab);   // re-renders
   clearClientRangeFilters();                // clears the range panel + re-renders
+}
+// Why they are blacklisted, on the card itself so nobody has to open the customer.
+function blacklistWhyHtml(c){
+  return c.blacklistReason ? '<b>Why:</b> '+escHtml(c.blacklistReason) : '<i>No reason written down yet</i>';
 }
 function makeClientCard(row){
   var today6mo = new Date(Date.now()-180*86400000).toISOString().slice(0,10);
@@ -8133,7 +8160,7 @@ function makeClientCard(row){
   var cardStyle='border-radius:14px;box-shadow:var(--shadow-sm);cursor:pointer;overflow:hidden;'
     +(bl?'background:#2a0e11;border:2px solid var(--bad);'
         :'background:var(--surface);border:1px solid var(--border-strong);'+(row.customerType==='contractor'?'border-left:4px solid #2563eb;':''));
-  var band = bl?'<div style="background:var(--bad-ink);color:#fff;font-size:12px;font-weight:800;letter-spacing:.6px;text-align:center;padding:7px 10px">BLACKLISTED — do not book</div>':'';
+  var band = bl?'<div style="background:var(--bad-ink);color:#fff;font-size:12px;font-weight:800;letter-spacing:.6px;text-align:center;padding:7px 10px">BLACKLISTED — do not book</div><div style="background:#fff;color:#7f1d1d;font-size:14px;line-height:1.4;padding:9px 14px;overflow-wrap:anywhere">'+blacklistWhyHtml(row)+'</div>':'';
   var line=function(icon,val,muted){return '<div style="display:flex;align-items:center;gap:8px;font-size:13px;color:'+(muted?cMuted:cTxt2)+';min-width:0"><span style="flex:none;width:15px;text-align:center">'+icon+'</span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+escHtml(val)+'</span></div>';};
   // Padding moved off the card and onto an inner wrapper so the band can run edge to edge.
   return '<div'+(bl?' class="client-card-blacklisted"':'')+' onclick="openClientDetailSafe(event,\''+cid+'\')" style="'+cardStyle+'">'
@@ -8257,7 +8284,7 @@ async function openClientDetail(cid){
   }).join('')||'—';
   var emailsHtml=emails.map(function(e){return'<div><a href="mailto:'+escHtml(e)+'" style="color:var(--accent)">'+escHtml(e)+'</a></div>';}).join('')||'—';
   document.getElementById('cdet-body').innerHTML =
-    '<div class="cdet-side">'+(cl.blacklisted?'<div style="background:rgba(220,38,38,.12);border:1px solid rgba(220,38,38,.3);border-radius:10px;padding:10px 16px;margin-bottom:12px;font-size:13px;color:var(--bad);font-weight:600">🚫 This client is blacklisted — do not contact for promotions</div>':'')
+    '<div class="cdet-side">'+(cl.blacklisted?'<div style="background:rgba(220,38,38,.12);border:1px solid rgba(220,38,38,.3);border-radius:10px;padding:10px 16px;margin-bottom:12px;font-size:13px;color:var(--bad);font-weight:600">🚫 This client is blacklisted — do not contact for promotions<div style="margin-top:4px;font-weight:500">'+blacklistWhyHtml(cl)+'</div></div>':'')
     +(cl.doNotEmail?'<div style="background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:9px 14px;margin-bottom:12px;font-size:13px;color:var(--text);font-weight:700">✉️ Do not email: opted out of marketing</div>':'')
     +(cl.customerType==='contractor'?'<div style="background:rgba(37,99,235,.08);border:1px solid rgba(37,99,235,.3);border-radius:10px;padding:9px 14px;margin-bottom:12px;font-size:13px;color:#2563eb;font-weight:700;display:flex;align-items:center;gap:7px">🏗️ Contractor account</div>':'')
     +onRentHtml
@@ -16903,7 +16930,7 @@ async function doMergeClients() {
   // ── What the list above misses: staff-only notes add up, a flag set on either record
   //    stays set (a blacklisted duplicate used to merge into a clean record and vanish),
   //    photos are pooled, and one-value fields fill in where the kept record is blank. ──
-  ['internalNotes','billingNote'].forEach(function(f){
+  ['internalNotes','billingNote','blacklistReason'].forEach(function(f){
     var pVal = (merged[f]||'').trim(), sVal = (sc[f]||'').trim();
     if (sVal && pVal.toLowerCase().indexOf(sVal.toLowerCase()) === -1) merged[f] = pVal ? pVal + '\n' + sVal : sVal;
   });
