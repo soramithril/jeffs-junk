@@ -2267,7 +2267,7 @@
         </div>
         <div id="junk-datetime-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
           <div class="form-group"><label id="junk-date-label">Job Date <span class="req-mark">required</span></label><input id="f-junk-date" type="date"><div class="field-error-msg" id="err-f-junk-date">Job Date is missing.</div></div>
-          <div class="form-group"><label id="junk-time-label">Job Time</label><div style="display:flex;gap:6px"><input id="f-junk-time" type="time" style="flex:1"><button type="button" id="f-junk-time-any" class="anytime-btn" onclick="toggleAnytime('f-junk-time',this)">🕐 Anytime</button></div></div>
+          <div class="form-group"><label><span id="junk-time-label">Job Time</span> <span class="req-mark" id="junk-time-req" style="display:none">required</span></label><div style="display:flex;gap:6px"><input id="f-junk-time" type="time" style="flex:1"><button type="button" id="f-junk-time-any" class="anytime-btn" onclick="toggleAnytime('f-junk-time',this)">🕐 Anytime</button></div><div class="field-error-msg" id="err-f-junk-time">Pick a time, or press Anytime.</div></div>
         </div>
         <div id="cd-note-junk" role="status"></div>
         <div id="quote-amount-wrap" style="display:none;margin-top:10px">
@@ -3306,7 +3306,7 @@
 <script src="app-fun.js?v=706"></script>
 <script src="app-icons-3d.js?v=788"></script>
 <script src="app-timeclock.js?v=863"></script>
-<script src="app.js?v=867"></script>
+<script src="app.js?v=868"></script>
 <script src="app-maybe.js?v=849"></script>
 <script src="app-closed-days.js?v=817"></script>
 <script src="app-marketing.js?v=830"></script>

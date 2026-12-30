@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '867';
+var APP_VERSION = '868';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -10749,10 +10749,12 @@ function toggleBin(){
   _placeScopeField(svc);
   // Anytime is a Junk Removal designation (Jake 2026-08-02): rare and specific —
   // "we told them we can come whenever" — NOT a substitute for leaving the time blank.
-  // Material Delivery has it too (Jake 2026-12-18: "any time, or specific times").
+  // Material Delivery has it too (Jake 2026-12-18: "any time, or specific times"), and so do
+  // quote visits (Jake 2026-12-30), where a time or Anytime has to be picked (see saveJob).
   // The button hides (and clears) for every other service sharing this time input.
+  document.getElementById('junk-time-req').style.display=svc==='Junk Quote'?'':'none';
   var jtAny=document.getElementById('f-junk-time-any');
-  if(jtAny){ var showAnytime=(svc==='Junk Removal'||isMat); jtAny.style.display=showAnytime?'':'none'; if(!showAnytime) _setAnytime('f-junk-time',jtAny,false); }
+  if(jtAny){ var showAnytime=(svc==='Junk Removal'||svc==='Junk Quote'||isMat); jtAny.style.display=showAnytime?'':'none'; if(!showAnytime) _setAnytime('f-junk-time',jtAny,false); }
   // Show junk schedule section for Junk Quote, Junk Removal, Landscaping and Material
   // Delivery (all of them keep their date in junk_date)
   var junkSchedWrap=document.getElementById('junk-schedule-wrap');
@@ -12438,7 +12440,7 @@ async function saveJob(e){
   if(visibleDate) date = visibleDate;
 
   // Clear previous field errors
-  ['f-svc','f-names','f-date','f-referral','f-addr','f-city','f-bdrop','f-bpick','f-junk-date','f-fb-date','f-est-duration','f-mat-product','f-mat-qty'].forEach(clearErr);
+  ['f-svc','f-names','f-date','f-referral','f-addr','f-city','f-bdrop','f-bpick','f-junk-date','f-junk-time','f-fb-date','f-est-duration','f-mat-product','f-mat-qty'].forEach(clearErr);
 
   // Validate and collect errors
   var errs = [];
@@ -12452,6 +12454,11 @@ async function saveJob(e){
       if(!firstErrField) firstErrField=dateField.id;
     }
   } else if(!date && !landscapeNoDate && !isMaybe) { showErr('f-date'); errs.push('Date is required.'); if(!firstErrField) firstErrField='f-date'; }
+  // A quote visit needs its time or Anytime: with neither, the phone app shows the quoter a
+  // dash (quote 40922, 2026-12-30). Visits already past can still be edited without one.
+  if(svc==='Junk Quote' && !isMaybe && !(visibleDate && visibleDate<todayStr()) && !_timeFieldVal('f-junk-time')){
+    showErr('f-junk-time'); errs.push('Pick a time for the quote visit, or press Anytime.'); if(!firstErrField) firstErrField='f-junk-time';
+  }
   // Extra Jobs are JWG's own work — nobody phoned in off an ad, so there is no source
   // to record and demanding one just taught people to pick a junk answer.
   if(!referral && !editId && svc!=='Extra Jobs') { showErr('f-referral'); errs.push('Referral source is required.'); if(!firstErrField) firstErrField='f-referral'; }
@@ -14848,10 +14855,10 @@ if(document.readyState==='loading') document.addEventListener('DOMContentLoaded'
 // the detail-view toggleWillCall(id,e) which patches an existing job by id).
 // Called with no arg from the button (toggles current state) OR with a boolean
 // from newJob/editJob to force a specific state.
-// ── 'Anytime' schedule time (Junk Removal only) ──
+// ── 'Anytime' schedule time (Junk Removal, Junk Quote, Material Delivery) ──
 // A rare, specific promise — "we told the customer we can come whenever" — NOT the
 // same as leaving the time blank (most jobs simply have no set time). The button is
-// offered only for Junk Removal (toggleBin gates it). Stored as 'anytime' in the text
+// offered only for those services (toggleBin gates it). Stored as 'anytime' in the text
 // time columns; ft(), _fmtTime() and timeVal() translate it back out. The clock
 // parsers in Dispatch / the JWG feed return null for it, and their call sites
 // null-check (Dispatch's guards fixed in v526), so an Anytime job routes as
