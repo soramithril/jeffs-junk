@@ -333,28 +333,30 @@ async function renderQuoteDetailBox(id){
   var q = r.data;
   var x = qvHas(q) ? await qvExtras(id) : null;
   if(document.getElementById('det-quote-box') !== el || el.dataset.qid !== id) return;   // another job opened meanwhile
-  if(q.status === 'Cancelled'){ el.innerHTML = ''; return; }
-  // The phone answers sit above whichever box follows (open, booked or not going ahead).
-  var visit = qvHas(q) ? qvBoxHtml(q, x, true) : (q.quote_outcome ? '' : qvEmptyHtml());
+  var top = document.getElementById('det-quote-top');
+  if(q.status === 'Cancelled'){ el.innerHTML = ''; top.innerHTML = ''; return; }
+  top.innerHTML = qvHas(q) ? qvTopHtml(q, x) : (q.quote_outcome ? '' : qvEmptyHtml());
+  // The rest of the phone answers sit under whichever box it is (open, booked, not going ahead).
+  var found = qvHas(q) ? qvFoundHtml(q, x) : '';
   var note = q.quote_note
     ? '<div style="font-size:14px;margin-top:8px;color:var(--text-secondary)">' + (q.quote_followed_up_at ? '📞 ' + _qfShortDate(q.quote_followed_up_at.slice(0, 10)) + ': ' : '') + escHtml(q.quote_note) + '</div>'
     : '';
   var reopen = '<button onclick="qfReopen(\'' + id + '\')" style="margin-top:10px;background:none;border:none;padding:0;font-family:inherit;font-size:13px;font-weight:700;color:var(--muted);text-decoration:underline;cursor:pointer">Not right? Reopen this quote</button>';
   if(q.quote_outcome === 'booked'){
-    el.innerHTML = visit + '<div style="background:#dcfce7;border:2px solid #16a34a;border-radius:14px;padding:16px 18px;margin-bottom:14px">'
+    el.innerHTML = '<div style="background:#dcfce7;border:2px solid #16a34a;border-radius:14px;padding:16px 18px;margin-bottom:14px">'
       + '<div style="font-size:22px;font-weight:900;color:#15803d">✅ BOOKED</div>'
       + '<div style="font-size:15px;font-weight:700;margin-top:4px">This quote became job ' + escHtml(q.quote_job_id || '') + '.</div>'
       + (q.quote_job_id ? '<button class="djj-btn green" onclick="openDetail(\'' + q.quote_job_id + '\')" style="margin-top:10px;font-size:14px;padding:10px 18px;border-radius:10px">Open job ' + escHtml(q.quote_job_id) + '</button>' : '')
-      + note + '<div>' + reopen + '</div></div>';
+      + note + '<div>' + reopen + '</div></div>' + found;
     return;
   }
   if(q.quote_outcome === 'lost'){
-    el.innerHTML = visit + '<div style="background:#f1f5f9;border:2px solid #94a3b8;border-radius:14px;padding:16px 18px;margin-bottom:14px">'
+    el.innerHTML = '<div style="background:#f1f5f9;border:2px solid #94a3b8;border-radius:14px;padding:16px 18px;margin-bottom:14px">'
       + '<div style="font-size:22px;font-weight:900;color:#475569">✕ NOT GOING AHEAD</div>'
-      + note + '<div>' + reopen + '</div></div>';
+      + note + '<div>' + reopen + '</div></div>' + found;
     return;
   }
-  el.innerHTML = visit + '<div style="background:#fffbeb;border:2px solid #f59e0b;border-radius:14px;padding:16px 18px;margin-bottom:14px">'
+  el.innerHTML = '<div style="background:#fffbeb;border:2px solid #f59e0b;border-radius:14px;padding:16px 18px;margin-bottom:14px">'
     + '<div style="font-size:15px;font-weight:900;color:#b45309;text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px">Did this quote turn into a job?</div>'
     + '<button class="djj-btn green" onclick="qfConvert(\'' + id + '\')" style="width:100%;justify-content:center;font-size:19px;padding:16px 20px;border-radius:12px">⚡ Convert quote to job</button>'
     + '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">'
@@ -362,5 +364,5 @@ async function renderQuoteDetailBox(id){
     + '</div>'
     + '<div id="qf-det-' + id + '"></div>'
     + note
-  + '</div>';
+  + '</div>' + found;
 }

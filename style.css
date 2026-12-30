@@ -2035,6 +2035,47 @@ body.startup-loading .gs-hint::after{content:'Loading clients…';font-size:13px
 .photo-kind-pick{ position:absolute; left:0; right:0; bottom:0; width:100%; height:26px; border:none; padding:0 4px; font-family:inherit; font-size:12px; font-weight:700; color:#fff; background:#475569; cursor:pointer; }
 .photo-kind-pick.junk{ background:#15803d; } .photo-kind-pick.fb{ background:#6d28d9; } .photo-kind-pick.both{ background:#c2410c; }
 
+/* Photos on a job's details: big enough to see what is in them, with one solid button to add
+   more (Jake, 2026-12-30). Extra Jobs can carry dozens, so theirs stay a size smaller. */
+.det-photo-sec .photo-thumb-grid,.det-photo-sec .photo-thumb-grid:has(.photo-kind-pick){ grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:12px; }
+.det-photo-sec .photo-thumb-grid.photo-thumb-grid-sm{ grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); }
+@media(max-width:700px){ .det-photo-sec .photo-thumb-grid,.det-photo-sec .photo-thumb-grid:has(.photo-kind-pick){ grid-template-columns:repeat(2,minmax(0,1fr)); } }
+.det-photo-sec .photo-thumb{ aspect-ratio:4/3; border-radius:14px; }
+.det-photo-sec .photo-kind-pick{ height:36px; font-size:15px; padding:0 8px; }
+.det-photo-sec .photo-kind-head{ font-size:17px; }
+.det-photo-sec .photo-drop-zone{ min-height:92px; border:2px solid #2563eb; background:#2563eb; color:#fff; border-radius:16px; }
+.det-photo-sec .photo-drop-zone:hover{ background:#1d4ed8; }
+.det-photo-sec .photo-drop-zone.is-over{ background:#1e40af; border:3px dashed #fff; }
+.det-photo-sec .photo-drop-zone-main{ font-size:22px; font-weight:800; }
+.det-photo-sec .photo-drop-zone-sub{ color:rgba(255,255,255,.92); font-size:14px; }
+
+/* A quote's details (openDetail): visit across the top, photos left, the rest right. */
+.qvt{ display:flex; flex-wrap:wrap; align-items:center; gap:14px 30px; background:#15803d; color:#fff; border-radius:18px; padding:18px 24px; margin-bottom:18px; }
+.qvt span{ display:block; font-size:14px; font-weight:600; margin-top:4px; }
+.qvt-p{ font-size:46px; font-weight:900; line-height:1; } .qvt-n{ font-size:30px; font-weight:900; line-height:1; }
+.qvt-by{ margin-left:auto; text-align:right; } .qvt-by b{ font-size:17px; font-weight:800; }
+.det-q>.det-photos{ order:1; } .det-q>.det-actions{ order:2; }   /* phone mode: photos after the details, as before */
+#det-body.det-q .detail-section{ background:var(--surface); border:1px solid var(--border); border-radius:18px; padding:18px 20px; margin:0 0 16px; }
+#det-body.det-q .detail-section-title{ font-size:18px; font-weight:800; letter-spacing:0; text-transform:none; color:var(--text); flex-wrap:wrap; gap:8px; }
+#det-body.det-q .det-main .detail-grid{ grid-template-columns:minmax(0,1fr); gap:0; }
+#det-body.det-q .det-main .detail-item{ display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:4px 16px; padding:10px 0; border-top:1px solid var(--border); }
+#det-body.det-q .det-main .detail-item:first-child{ border-top:none; }
+#det-body.det-q .det-main .detail-item label{ font-size:15px; letter-spacing:0; text-transform:none; margin:0; }
+#det-body.det-q .det-main .detail-item>span{ text-align:right; margin-left:auto; overflow-wrap:anywhere; }
+@media(min-width:1100px){
+  #det-body.det-q{ display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); grid-template-rows:auto auto 1fr; column-gap:22px; align-items:start; }
+  .det-q>#det-quote-top{ grid-column:1/-1; }
+  .det-q>.det-photos{ grid-column:1; grid-row:2; order:0; }
+  #det-body.det-q>.det-main{ grid-column:2; grid-row:2/4; padding-right:0; border-right:none; }
+  #det-body.det-q>.det-actions{ grid-column:1; grid-row:3; position:static; order:0; margin-top:4px; padding-top:0; border-top:none; }
+}
+/* Kelly's big screen: the buttons get their own column, as on every other job. */
+@media(min-width:1900px){
+  #det-body.det-q{ grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) 560px; grid-template-rows:auto 1fr; }
+  #det-body.det-q>.det-main{ grid-row:2; }
+  #det-body.det-q>.det-actions{ grid-column:3; grid-row:2; }
+}
+
 /* Possible Jobs cards */
 .pj-card{border:1px solid var(--border);border-left:4px solid #65a30d;border-radius:0 var(--radius-lg) var(--radius-lg) 0;background:var(--surface);padding:14px 16px;margin-bottom:12px;cursor:pointer;transition:transform .12s ease,box-shadow .12s ease,border-color .12s ease;}
 .pj-card:hover{transform:translateY(-1px);box-shadow:0 6px 18px rgba(0,0,0,.08);border-left-color:#3f6212;}

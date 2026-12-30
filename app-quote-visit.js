@@ -153,6 +153,30 @@ function qvBoxHtml(q, x, below){
     + '</div></div>';
 }
 
+// On the quote's own Job details the visit is split in two: the numbers in a band across the
+// top (qvTopHtml) and the rest in a card on the right (qvFoundHtml).
+function qvTopHtml(q, x){
+  var who = qvWho(q);
+  var num = function(big, small){ return '<div><div class="qvt-n">' + escHtml(big) + '</div><span>' + escHtml(small) + '</span></div>'; };
+  return '<div class="qvt">'
+    + (q.price != null ? '<div><div class="qvt-p">' + _qvMoney(q.price) + '</div><span>' + (who ? escHtml(who) + '\'s price' : 'quoted') + '</span></div>' : '')
+    + num(qvBinsNum(q), qvBinsWord(q)) + num(String(q.quote_crew), 'guys') + num(qvHours(q.quote_hours), 'hours')
+    + '<div class="qvt-by"><b>Quote visit done</b><span>' + (x.sent
+        ? 'On the phone' + (x.sent.changed_by ? ' by ' + escHtml(x.sent.changed_by) : '') + ', ' + new Date(x.sent.changed_at).toLocaleString('en-CA', {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'})
+        : 'On the phone, at the customer\'s place') + '</span></div></div>';
+}
+function qvFoundHtml(q, x){
+  var who = qvWho(q);
+  var row = function(label, html){ return html ? '<div class="detail-item"><label>' + label + '</label><span>' + html + '</span></div>' : ''; };
+  var items = (q.quote_fb_items || []).map(function(i){ return Number(i.qty) + ' × ' + escHtml(i.name); }).join(', ');
+  return '<div class="detail-section"><div class="detail-section-title">What ' + (who ? escHtml(who) : 'they') + ' found</div><div class="detail-grid">'
+    + row('Furniture Bank', (q.quote_fb === 'maybe' ? '<b style="color:#c2410c">Maybe. Ask the customer when you call.</b>' : qvFb(q)) + (items ? '<br>' + items : ''))
+    + row('Makes it harder', (q.quote_flags || []).map(escHtml).join(', '))
+    + row('Team prices', x.team.map(function(p){ return escHtml(p.quoter_name) + ' ' + _qvMoney(p.price) + (p.price_high != null ? '–' + _qvMoney(p.price_high) : '') + (p.note ? ' (' + escHtml(p.note) + ')' : ''); }).join('<br>'))
+    + row('Visit notes', escHtml(q.quote_visit_note || '').replace(/\n/g, '<br>'))
+    + '</div></div>';
+}
+
 // Where the box will be, before anyone has done the visit on the phone.
 function qvEmptyHtml(){
   return '<div class="qv-box" style="border:2px dashed var(--border-strong);border-radius:16px;padding:14px 16px;margin-bottom:14px;display:flex;align-items:center;gap:12px;color:var(--muted)">'

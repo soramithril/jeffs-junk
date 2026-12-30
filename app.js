@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '870';
+var APP_VERSION = '871';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -11152,7 +11152,7 @@ function _renderJobPhotosDetail(j){
   // Quotes, and jobs booked from a sorted quote: junk, Furniture Bank and both apart.
   var sorted = j.service==='Junk Quote' || qvPhotosSorted(j);
   var thumbs = photos.map(function(url, i){
-    var thumb = _cloudinaryDeliveryUrl(url, {width:200});
+    var thumb = _cloudinaryDeliveryUrl(url, {width:560});
     return '<div class="photo-thumb" onclick="_openPhotoLightbox('+i+',\'job\',\''+j.id+'\')">'
       + '<img src="'+thumb+'" alt="" loading="lazy">'
       + (sorted ? qvKindPicker(j, i) : '')
@@ -11172,7 +11172,7 @@ function _renderJobPhotosDetail(j){
     printBtn += '<button type="button" class="btn btn-ghost btn-sm" style="margin-left:8px" onclick="drdcQuoteFromJob(\''+j.id+'\')">🛋 Furniture quote from these</button>';
   // Landscaping detail can carry lots of photos — render them smaller so the info isn't pushed off-screen.
   var gridCls = (j.service==='Extra Jobs') ? 'photo-thumb-grid photo-thumb-grid-sm' : 'photo-thumb-grid';
-  return '<div class="detail-section" id="detail-photos-'+j.id+'">'
+  return '<div class="detail-section det-photo-sec" id="detail-photos-'+j.id+'">'
     + '<div class="detail-section-title" style="display:flex;align-items:center">📷 Photos ('+photos.length+')'+printBtn+'</div>'
     + addBtn
     + (sorted ? qvPhotoGroups(j, thumbs) : '')
@@ -13348,7 +13348,11 @@ async function openDetail(id, returnCid){
   var detAddrCell=detAddr
     ? escHtml(detAddr)+' <a href="'+escHtml(mapsDirUrl(detAddr))+'" target="_blank" rel="noopener" style="color:var(--accent);font-size:12px;white-space:nowrap;margin-left:6px">'+lineIcon('directions',14)+' Directions</a>'
     : '—';
-  document.getElementById('det-body').innerHTML='<div class="det-main">'+
+  // A quote has its own layout (Jake, 2026-12-30): the visit across the top, big photos on
+  // the left, everything else on the right (#det-body.det-q in style.css).
+  var isQuote=j.service==='Junk Quote', detBody=document.getElementById('det-body');
+  detBody.classList.toggle('det-q',isQuote);
+  detBody.innerHTML=(isQuote?'<div id="det-quote-top"></div><div class="det-photos">'+_renderJobPhotosDetail(j)+'</div>':'')+'<div class="det-main">'+
     (j.service==='Junk Quote'?'<div id="det-quote-box" data-qid="'+j.id+'"></div>':'<div id="det-fromquote-box" data-jid="'+j.id+'"></div>')   // filled by app-quote-followup.js
     +(j.service==='Extra Jobs'&&(j.jobName||j.crewSize||j.tasks||j.poNumber)?'<div class="detail-section" style="border-bottom:none;padding-bottom:0;margin-bottom:6px">'
       +(j.jobName?'<div style="font-family:Bebas Neue,sans-serif;font-size:28px;letter-spacing:1px;color:#65a30d;line-height:1.1">🌿 '+escHtml(j.jobName)+'</div>':'')
@@ -13373,7 +13377,7 @@ async function openDetail(id, returnCid){
       +'<div class="detail-item" style="grid-column:1/-1"><label>Who pays CARR</label><span>'+escHtml(materialPaidByText(j.materialPaidBy))+'</span></div></div></div>':'')
     +_renderItemsDetail(j)
     +bin
-    +_renderJobPhotosDetail(j)
+    +(isQuote?'':_renderJobPhotosDetail(j))
     +(j.payMethod?'<div class="detail-section"><div class="detail-section-title">💳 Payment</div><div class="detail-grid"><div class="detail-item"><label>Payment Method</label><span>'+escHtml(j.payMethod)+'</span></div></div>'+etransferNote+'</div>':'')
     +(j.notes?'<div class="detail-section"><div class="detail-section-title">'+(j.service==='Extra Jobs'?'📋 Job Details / Scope':'📝 Notes')+'</div><p style="font-size:14px;line-height:1.6;white-space:pre-wrap">'+escHtml(j.notes)+'</p></div>':'')
     +(j.internalNotes?'<div class="detail-section" style="background:rgba(234,179,8,.05);border:1px solid rgba(234,179,8,.35)"><div class="detail-section-title" style="color:#eab308">🔒 Internal Notes <span style="font-weight:400;color:var(--muted);font-size:11px">— does not print</span></div><p style="font-size:14px;line-height:1.6;white-space:pre-wrap">'+escHtml(j.internalNotes)+'</p></div>':'')
