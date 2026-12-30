@@ -105,14 +105,17 @@ html.shrunk .glass{border-radius:0}
 .lbl::before,.lbl::after{content:"";height:1px;width:30px;background:linear-gradient(90deg,transparent,#a9c2b1)}.lbl::after{transform:scaleX(-1)}
 .lbl small{font-size:11px;font-weight:800;letter-spacing:0;text-transform:none;color:#fff;background:#ff9f0a;border-radius:99px;padding:2px 8px}
 .reel{display:flex;gap:10px;padding:0 16px 4px;overflow-x:auto;scroll-snap-type:x proximity;scroll-padding:0 16px;scrollbar-width:none}.reel::-webkit-scrollbar{display:none}
-.nx{margin:0 16px;background:radial-gradient(300px 160px at 0% 0%,#1d5a37,transparent 70%),linear-gradient(165deg,#0f2f1d,#0a1f13);color:#fff;border-radius:22px;padding:12px 15px;display:flex;flex-direction:column;gap:8px;box-shadow:0 10px 22px rgba(16,24,20,.2)}
-.nx .top{display:flex;align-items:center;gap:13px}
-.nx .tm{flex:none;font-size:27px;font-weight:600;letter-spacing:-.04em;color:#30d158;line-height:1}
-.nx .nm{font-size:23px;font-weight:700;display:block;letter-spacing:-.03em;line-height:1.1}.nx .ad{font-size:15px;color:#c3d2c9;display:block;margin-top:4px;line-height:1.25}
-.nx .cust{display:flex;flex-wrap:wrap;align-items:center;gap:7px;font-size:14px;color:#c3d2c9}
-.nx .cust b{font-size:14.5px;color:#30d158}.nx .cust b.new{color:#ffd60a}
-.nx .cust i{font-style:normal;font-size:13px;font-weight:700;border-radius:99px;padding:3px 10px;background:rgba(255,255,255,.12);color:#fff}
-.nx .btns{display:flex;gap:8px}
+.nx{margin:0 16px;background:radial-gradient(300px 160px at 0% 0%,#1d5a37,transparent 70%),linear-gradient(165deg,#0f2f1d,#0a1f13);color:#fff;border-radius:22px;padding:15px;box-shadow:0 10px 22px rgba(16,24,20,.2)}
+.nx .r1{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.nx .when{font-size:15px;font-weight:800;color:#30d158;letter-spacing:-.01em}
+.nx .bdg{font-size:12.5px;font-weight:800;border-radius:99px;padding:4px 11px;white-space:nowrap;background:rgba(48,209,88,.18);color:#5fe386}.nx .bdg.new{background:#ffd60a;color:#2b2300}
+.nx .nm{font-size:27px;font-weight:800;letter-spacing:-.035em;line-height:1.1;margin-top:9px;overflow-wrap:anywhere}
+.nx .ad{font-size:15.5px;color:#c3d2c9;margin-top:4px;line-height:1.25}
+.nx .hist{font-size:13.5px;color:#c3d2c9;margin-top:9px}.nx .hist b{color:#fff}
+.nx .tiles{display:flex;margin-top:12px;background:rgba(255,255,255,.07);border-radius:14px;padding:8px 0}
+.nx .tiles div{flex:1;text-align:center;padding:0 2px;border-left:1px solid rgba(255,255,255,.12)}.nx .tiles div:first-child{border-left:none}
+.nx .tiles b{display:block;font-size:20px;font-weight:800;line-height:1.1}.nx .tiles span{display:block;font-size:11.5px;line-height:1.15;color:#c3d2c9;margin-top:2px}
+.nx .btns{display:flex;gap:8px;margin-top:14px}
 .nx .btns a,.nx .btns div{flex:1;text-align:center;border-radius:14px;padding:11px 0;font-size:14px;font-weight:700;background:rgba(255,255,255,.1);color:#fff;text-decoration:none;cursor:pointer}
 .nx .btns .go{background:#30d158;color:#03230e}
 .quiet{margin:0 16px;background:#fff;border-radius:18px;padding:13px 15px;box-shadow:inset 0 1px 0 #fff,0 12px 26px -14px rgba(14,58,33,.35),0 2px 5px rgba(14,58,33,.06);display:flex;align-items:center;gap:10px;font-size:14px;cursor:pointer}
@@ -705,11 +708,11 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
         });
     })).then(function(){ setState({}); });
   }
-  // "Past customer · 5 jobs · last Nov 2025", then how many of each kind.
-  function custLine(v){
+  // What the card says about them: jobs in total, how many of each kind, the last one, and
+  // earlier quotes. null until it is loaded, 'err' if it could not be.
+  function custInfo(v){
     var rows = state.custHist[v.cid];
-    if(!rows) return '';
-    if(rows==='err') return '<div class="cust"><span>Couldn\'t load their history</span></div>';
+    if(!rows || rows==='err') return rows || null;
     var T = todayISO(), n = { bin:0, removal:0, bank:0, other:0 }, quotes = 0, last = '';
     rows.forEach(function(j){
       if(j.job_id===v.id) return;
@@ -718,13 +721,35 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
       var d = j.bin_dropoff || j.junk_date || j.fb_date || j.date || '';
       if(d<=T && d>last) last = d;
     });
-    var total = n.bin+n.removal+n.bank+n.other;
-    var many = function(c, word){ return c+' '+word+(c===1?'':'s'); };
-    var pills = [[n.bin,'bin'],[n.removal,'removal'],[n.bank,'furniture bank'],[n.other,'other job'],[quotes,'earlier quote']]
-      .filter(function(x){ return x[0]; }).map(function(x){ return '<i>'+many(x[0],x[1])+'</i>'; }).join('');
-    var head = total ? '<b>Past customer</b><span>'+many(total,'job')+(last ? ' · last '+new Date(last+'T12:00:00').toLocaleDateString('en-US',{month:'short', year:'numeric'}) : '')+'</span>'
-      : '<b class="new">New customer</b>';
-    return '<div class="cust">'+head+pills+'</div>';
+    return { total:n.bin+n.removal+n.bank+n.other, last:last,
+             kinds:[[n.bin,'bin'],[n.removal,'removal'],[n.bank,'furniture bank'],[n.other,'other job'],[quotes,'earlier quote']].filter(function(k){ return k[0]; }) };
+  }
+  // The Next up card. look 'A' = their history as one line, 'B' = as a row of numbers.
+  function nextCardHTML(v, c, look){
+    var word = function(k){ return k[1]+(k[0]===1?'':'s'); };
+    var line = function(ks){ return ks.map(function(k){ return k[0]+' '+word(k); }).join(', '); };
+    var badge = !c || c==='err' ? '' : c.total ? '<span class="bdg">Past customer</span>' : '<span class="bdg new">New customer</span>';
+    var hist = !c ? '' : c==='err' ? '<div class="hist">Couldn\'t load their history</div>'
+      : !c.total ? (c.kinds.length ? '<div class="hist">'+line(c.kinds)+'</div>' : '')
+      : look==='A' ? '<div class="hist"><b>'+c.total+' job'+(c.total===1?'':'s')+'</b> · '+line(c.kinds)+'</div>'
+      : '<div class="tiles">'+c.kinds.map(function(k){ return '<div><b>'+k[0]+'</b><span>'+word(k)+'</span></div>'; }).join('')+
+          (c.last ? '<div><b>'+new Date(c.last+'T12:00:00').toLocaleDateString('en-US',{month:'short'})+'</b><span>last, '+c.last.slice(0,4)+'</span></div>' : '')+'</div>';
+    return '<div class="nx"><div class="r1"><span class="when">Today'+(v.time ? ', '+esc(v.time==='Anytime' ? 'anytime' : v.time) : '')+'</span>'+badge+'</div>'+
+      '<div class="nm">'+esc(v.name)+'</div><div class="ad">'+esc(v.addr)+'</div>'+hist+
+      // The example card (no id) has buttons that do nothing.
+      '<div class="btns">'+(!v.id ? '<div>Directions</div><div class="go">Start quote</div>'
+        : (v.addr?'<a href="'+mapsUrl(v.addr)+'" target="_blank" rel="noopener">Directions</a>':'')+'<div class="go pa" data-act="openVisit" data-arg="'+esc(v.id)+'">Start quote</div>')+'</div></div>';
+  }
+  // TEMPORARY (2026-12-30): Jake compares A and B on his phone, then one goes. A new customer
+  // looks the same in both, so an example past customer stands in unless the real one is past.
+  function compareCards(next){
+    var c = next && custInfo(next), real = c && c.total, out = '';
+    if(next && !real) out = '<div class="lbl">Next up · quote visit</div>'+nextCardHTML(next, c, 'A');
+    var v = real ? next : { name:'Example Customer', addr:'12 Example Street, Barrie', time:'1:30' };
+    var ci = real ? c : { total:4, last:'2025-11-03', kinds:[[2,'bin'],[1,'removal'],[1,'furniture bank']] };
+    return out+['A','B'].map(function(look){
+      return '<div class="lbl">'+look+(real ? ' · next up' : ' · example, past customer')+'</div>'+nextCardHTML(v, ci, look);
+    }).join('');
   }
   // Today's bin stops, how many and how many done: the same count as buildTodayBinLegs in app.js.
   function binStops(){
@@ -1036,10 +1061,10 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     var next = visits.filter(function(v){ return !v.sent; })[0];
     var nextCard = !loaded ? '<div class="emptyx">Loading…</div>'
       : state.jobsErr && !state.jobs.length ? '<div class="emptyx pa" data-act="retryJobs">Couldn\'t load your day. Tap to try again.</div>'
-      : next ? '<div class="nx"><div class="top"><span class="tm">'+esc(next.time||'Today')+'</span><div style="min-width:0"><b class="nm">'+esc(next.name)+'</b><span class="ad">'+esc(next.addr)+'</span></div></div>'+custLine(next)+
-          '<div class="btns">'+(next.addr?'<a href="'+mapsUrl(next.addr)+'" target="_blank" rel="noopener">Directions</a>':'')+'<div class="go pa" data-act="openVisit" data-arg="'+esc(next.id)+'">Start quote</div></div></div>'
+      : next ? nextCardHTML(next, custInfo(next), 'A')
       : '<div class="emptyx">No quote visits left today.</div>';
-    var nextUp = '<div class="lbl">Next up'+(next?' · quote visit':'')+'</div>'+nextCard;
+    var comparing = loaded && who==='Jake';
+    var nextUp = comparing && next ? compareCards(next) : '<div class="lbl">Next up'+(next?' · quote visit':'')+'</div>'+nextCard+(comparing ? compareCards(null) : '');
 
     var flagged=TRUCKS().filter(function(t){ return t.alerts && t.alerts.length; });
     flagged.sort(function(a,b){ return (b.worst==='bad'?1:0)-(a.worst==='bad'?1:0); });
