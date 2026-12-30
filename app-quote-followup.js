@@ -163,10 +163,10 @@ async function renderJunkQuotesPage(){
   }).join('');
   var empty = {open:'Every quote has been followed up. 👍', booked:'No booked quotes yet this year.', lost:'Nothing here.'}[_qfTab];
 
-  root.innerHTML = '<div class="page-header"><div>'
-      + '<div class="page-title page-title-sm">📞 Junk Quotes</div>'
+  root.innerHTML = '<div class="page-header"><div class="guy-hd">' + mascotHTML('computer', 66) + '<div>'
+      + '<div class="page-title page-title-sm">Junk Quotes</div>'
       + '<div class="page-sub">This year\'s quote visits — which ones turned into jobs, and the ones still waiting on a call.</div>'
-    + '</div></div>'
+    + '</div></div></div>'
     + '<div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px">'
       + tile('open', '📞 Need a follow-up', '#b45309', '#fef3c7')
       + tile('booked', '✅ Booked', '#15803d', '#dcfce7')

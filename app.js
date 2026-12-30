@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '879';
+var APP_VERSION = '880';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -371,9 +371,9 @@ function emptyStateHTML(icon, title, text){
     +'</div>';
 }
 
-// One of Jeff's Junk's little guys (the website mascots, assets/mascots). Only for
-// good-news moments — an empty list, a finished day — never as a row or button icon:
-// below ~80px their faces turn to mush, and on every row they'd be noise (v800).
+// One of Jeff's Junk's little guys (the website mascots, assets/mascots). Good for empty
+// lists, titles and the big buttons (Jake, 2026-12-30). Never on list rows, small tabs or
+// error pop-ups: tiny faces turn to mush, and a smile on bad news looks wrong.
 var MASCOT_SIZE = {junk:[237,240], bin:[520,348], truck:[520,295], 'truck-r':[520,306], couch:[285,240], computer:[438,520], dirt:[234,240], wheel:[456,520], sticker:[466,520], 'envelope-wave':[520,440]};
 function mascotHTML(name, height){
   var sz = MASCOT_SIZE[name];
@@ -381,6 +381,9 @@ function mascotHTML(name, height){
   return '<img class="jj-mascot" src="assets/mascots/'+name+'.webp" alt="" draggable="false"'
     +' width="'+Math.round(sz[0]*height/sz[1])+'" height="'+height+'">';
 }
+// Which little guy goes with each kind of job: the new job picker and the job page's header.
+var SVC_GUY = {'Bin Rental':'bin', 'Junk Removal':'junk', 'Junk Quote':'computer', 'Furniture Pickup':'couch',
+  'Furniture Delivery':'couch', 'Extra Jobs':'dirt', 'Material Delivery':'truck-r'};
 // The little guy on each Today's jobs group heading (v803): bin on drop-offs and pickups,
 // junk box, computer on quotes, couch on furniture, dirt pile on extra jobs. The two bin
 // groups share one guy, so each gets a small arrow (v807): down = set down, up = lifted away.
@@ -6047,7 +6050,7 @@ function makeJobRowWithSvc(j){
     +(isCancelled?'<span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;color:var(--bad);padding:8px 4px">'+iconTile('cancelled',{size:13})+'Cancelled</span>':'<button class="btn btn-ghost btn-sm" data-action="cancel" data-jid="'+j.id+'" style="font-size:11px;padding:6px 10px;color:var(--bad);border-color:rgba(220,38,38,.3)" title="Cancel job">🚫</button>')
     +'<button class="btn btn-ghost btn-sm" data-action="edit" data-jid="'+j.id+'" style="font-size:14px;padding:8px 13px">'+lineIcon('edit',15)+'</button><button class="btn btn-danger btn-sm" data-action="del" data-jid="'+j.id+'" style="font-size:14px;padding:8px 13px">'+lineIcon('del',15)+'</button></div></td></tr>';
 }
-function emptyJobRow(cols){return '<tr><td colspan="'+cols+'"><div class="empty-state" style="padding:24px"><div class="ei" style="font-size:28px">📋</div><h3>No jobs</h3></div></td></tr>';}
+function emptyJobRow(cols){return '<tr><td colspan="'+cols+'"><div class="empty-state" style="padding:24px"><div class="empty-state-icon">'+mascotHTML('junk',96)+'</div><h3>No jobs</h3></div></td></tr>';}
 function makeCancelledRow(j){
   if(isMobileView()) return makeJobCard(j);
   return '<tr data-jid="'+j.id+'" class="job-row" style="opacity:.65">'
@@ -13281,6 +13284,7 @@ async function openDetail(id, returnCid){
   if(_ji>=0) jobs[_ji]=j; else jobs.push(j);
   // Customer leads, job number supports — it was the other way round.
   document.getElementById('det-ttl').textContent = j.name || ('Job '+j.id);
+  document.getElementById('det-guy').innerHTML = SVC_GUY[j.service] ? mascotHTML(SVC_GUY[j.service], 66) : '';
   // When opened from a client's job list, show a clickable "Back to <client>" crumb
   // so you can return and pick another job. Otherwise show the normal breadcrumb.
   // 43 places open a job and only ONE ever passed the client through, so this link almost
@@ -14729,17 +14733,13 @@ function setFormSvc(value){
   });
   toggleBin();
 }
-// Paint emboss tiles into the static new-job service picker (tile on top, label
-// below). Runs once on load; pickSvc/_setSvcBtnState only toggle styling, so the
-// painted content persists. The button label already equals its data-svc value.
+// Paint a little guy into each button of the static new-job service picker (guy on
+// top, label below). Runs once on load; pickSvc/_setSvcBtnState only toggle styling, so
+// the painted content persists. The button label already equals its data-svc value.
 function paintSvcPickerIcons(){
-  if(!window.JWGIcons) return;
   document.querySelectorAll('#f-svc-picker .svc-pick-btn[data-svc]').forEach(function(b){
-    if(b.querySelector('.jwg-emboss')) return;               // already painted
-    var svc=b.getAttribute('data-svc'), tile=svcTile(svc,22);
-    if(!tile) return;
-    b.innerHTML=tile+'<span>'+svc+'</span>';
-    b.style.flexDirection='column'; b.style.gap='5px'; b.style.alignItems='center';
+    var svc=b.getAttribute('data-svc');
+    b.innerHTML=mascotHTML(SVC_GUY[svc],60)+'<span>'+svc+'</span>';
   });
 }
 // Jobs page service filter tabs. Small tile + label; the "All Services" tab has

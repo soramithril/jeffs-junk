@@ -1757,6 +1757,18 @@ body.startup-loading .gs-hint::after{content:'Loading clients…';font-size:13px
 .jj-mascot{flex:none;display:block;max-width:100%;height:auto;user-select:none;filter:drop-shadow(0 6px 8px rgba(0,0,0,.12))}
 .empty-state-icon:has(.jj-mascot){width:auto;height:auto;background:none;border-radius:0;margin-bottom:10px}
 .empty-state-icon .jj-mascot{margin:0 auto}
+/* A little guy beside a page title, a pop-up title or the job's name (Jake, 2026-12-30). */
+.guy-hd{display:flex;align-items:center;gap:16px}
+.guy-hd>.jj-mascot,#det-guy .jj-mascot{height:66px;width:auto;margin:-8px 0}
+.modal-title.guy-ttl{display:flex;align-items:center;gap:12px}
+.guy-ttl .jj-mascot{height:58px;width:auto;margin:-14px 0}
+html.jj-phone #det-guy{display:none}   /* the phone's green band is the customer's name only */
+/* The new job picker: a little guy on top of each kind of job. */
+#f-svc-picker .svc-pick-btn{flex-direction:column;align-items:center;gap:6px}
+#f-svc-picker .jj-mascot{height:60px;width:auto;object-fit:contain}
+#f-svc-picker .svc-pick-active .jj-mascot{background:#fff;border-radius:12px;padding:3px 12px;filter:none}   /* the green bin vanished on the green button */
+@media(min-width:1700px){#f-svc-picker .svc-pick-btn{font-size:16px !important}}
+@media(max-width:700px){#f-svc-picker .jj-mascot{height:44px} .guy-hd>.jj-mascot{height:50px}}
 
 /* ── JOB FORM SECTIONS ── */
 .job-form-section-label{
