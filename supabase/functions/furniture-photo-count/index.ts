@@ -4,7 +4,10 @@
 // prices anything and never saves anything: the page shows the count and asks the person
 // quoting whether it is right before a single item goes on the quote.
 //
-// Body: {photos:[Cloudinary URLs]}. Answer: {items:[{name,qty}], other:[{name,qty}], looked_at}.
+// Body: {photos:[Cloudinary URLs]}. Answer: {items:[line], other:[line], looked_at}, where a line is
+// {name, qty, look, photos}: look = a few words to tell it apart ("brown, left side"), photos = the
+// numbers of the photos it shows in (1 = the first one sent), clearest view first. Pieces that are
+// in different photos come as separate lines, so a name can repeat.
 // `name` in items is always an exact name from furniture_prices (the schema's enum).
 // GEMINI_API_KEY is the same Edge Function secret ai-advisor and photo-estimate use.
 // Deployed with verify_jwt on; the signed-in check below keeps it to staff.
@@ -38,11 +41,12 @@ async function countItems(photos: string[], key: string) {
   if (list.error) throw list.error;
   const names = list.data.map((r) => r.name as string);
 
-  const line = { type: 'OBJECT', properties: { name: { type: 'STRING' }, qty: { type: 'INTEGER' } }, required: ['name', 'qty'] };
+  const fields = { qty: { type: 'INTEGER' }, look: { type: 'STRING' }, photos: { type: 'ARRAY', items: { type: 'INTEGER' } } };
+  const line = { type: 'OBJECT', properties: { name: { type: 'STRING' }, ...fields }, required: ['name', 'qty', 'look', 'photos'] };
   const schema = {
     type: 'OBJECT',
     properties: {
-      items: { type: 'ARRAY', items: { ...line, properties: { name: { type: 'STRING', enum: names }, qty: { type: 'INTEGER' } } } },
+      items: { type: 'ARRAY', items: { ...line, properties: { name: { type: 'STRING', enum: names }, ...fields } } },
       other: { type: 'ARRAY', items: line },
     },
     required: ['items', 'other'],
@@ -54,12 +58,14 @@ async function countItems(photos: string[], key: string) {
     'items: every piece of furniture in the photos that matches a name on our price list, with how many. Use the closest matching name; pick by size where the list has sizes (for example by number of seats, or bed size).',
     'other: anything the customer plainly wants taken that has no reasonable match on the price list, named in a few plain words, with how many.',
     'Count each physical item once, even when it shows in several photos. Count sets piece by piece (four dining chairs are qty 4).',
+    'photos: the numbers of the photos that piece shows in, clearest view first. Give pieces that are in different photos separate lines, even when they have the same name. A piece you already listed is never listed again for another photo: add that photo number to its line.',
+    'look: two to five plain words that tell the piece apart in its photo, such as its colour and where it stands.',
     'Leave out the room itself, fixtures, and small clutter. If you are not reasonably sure an item is there, leave it out.',
     'Our price list: ' + names.join('; ') + '.',
   ].join('\n');
 
   const t0 = Date.now();
-  const parts: unknown[] = [{ text: prompt }, ...await Promise.all(photos.map(photoPart))];
+  const parts: unknown[] = [{ text: prompt }, ...(await Promise.all(photos.map(photoPart))).flatMap((p, i) => [{ text: 'Photo ' + (i + 1) + ':' }, p])];
   const t1 = Date.now();
   const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${key}`, {
     method: 'POST',
@@ -79,9 +85,11 @@ async function countItems(photos: string[], key: string) {
   const finish = data?.candidates?.[0]?.finishReason ?? '';
   if (!text) throw new Error('gemini gave no answer (finishReason ' + finish + ')');
   if (finish === 'MAX_TOKENS') throw new Error('gemini answer was cut off');
-  const seen = JSON.parse(text) as { items: { name: string; qty: number }[]; other: { name: string; qty: number }[] };
-  const real = (l: { qty: number }) => l.qty > 0;
-  return { items: seen.items.filter(real), other: seen.other.filter(real) };
+  type Line = { name: string; qty: number; look: string; photos: number[] };
+  const seen = JSON.parse(text) as { items: Line[]; other: Line[] };
+  const real = (lines: Line[]) => lines.filter((l) => l.qty > 0)
+    .map((l) => ({ ...l, photos: [...new Set(l.photos)].filter((n) => n >= 1 && n <= photos.length) }));
+  return { items: real(seen.items), other: real(seen.other) };
 }
 
 Deno.serve(async (req) => {

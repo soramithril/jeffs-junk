@@ -13,6 +13,12 @@
 
 // The answers plus what the boxes need beside them. Callers add job_id/price/dates
 // themselves where their own select lacks them (PostgREST must not see a column twice).
+// Furniture Bank items added up by name: the same item in two photos is saved as two lines.
+function _qvFbTotals(q){
+  var n = {};
+  (q.quote_fb_items || []).forEach(function(i){ n[i.name] = (n[i.name] || 0) + Number(i.qty); });
+  return Object.keys(n).map(function(k){ return {name: k, qty: n[k]}; });
+}
 var QV_COLS = 'quote_bins,quote_bins_max,quote_crew,quote_hours,quote_flags,quote_fb,quote_fb_items,quote_fb_estimate,quote_visit_note,quote_ask,assigned_crew_ids,photos,photo_kinds';
 
 // ── What is in each quote photo (Jake, 2026-12-30): junk, Furniture Bank, or both, picked
@@ -134,7 +140,7 @@ function qvBoxHtml(q, x, below){
     ? '<div style="background:#fff7ed;color:#9a3412;border-radius:10px;padding:9px 12px;font-size:14px;font-weight:700">Furniture Bank: maybe. Ask the customer when you call.</div>'
     : '<div style="font-size:14px;font-weight:700;color:' + (q.quote_fb === 'yes' ? '#6d28d9' : 'var(--muted)') + '">Furniture Bank: ' + qvFb(q) + '</div>';
   // The items the person at the quote confirmed on the phone.
-  if((q.quote_fb_items || []).length) fb += '<div style="display:flex;flex-wrap:wrap;gap:6px">' + q.quote_fb_items.map(function(i){ return chip('<b>' + Number(i.qty) + '</b> × ' + escHtml(i.name)); }).join('') + '</div>';
+  if((q.quote_fb_items || []).length) fb += '<div style="display:flex;flex-wrap:wrap;gap:6px">' + _qvFbTotals(q).map(function(i){ return chip('<b>' + Number(i.qty) + '</b> × ' + escHtml(i.name)); }).join('') + '</div>';
   var sent = x.sent
     ? 'Filled in on the phone' + (x.sent.changed_by ? ' by ' + escHtml(x.sent.changed_by) : '') + ' · '
       + new Date(x.sent.changed_at).toLocaleString('en-CA', {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'})
@@ -182,7 +188,7 @@ function qvTopHtml(q, x){
 function qvFoundHtml(q, x){
   var who = qvWho(q);
   var row = function(label, html){ return html ? '<div class="detail-item"><label>' + label + '</label><span>' + html + '</span></div>' : ''; };
-  var items = (q.quote_fb_items || []).map(function(i){ return Number(i.qty) + ' × ' + escHtml(i.name); }).join(', ');
+  var items = _qvFbTotals(q).map(function(i){ return Number(i.qty) + ' × ' + escHtml(i.name); }).join(', ');
   return '<div class="detail-section"><div class="detail-section-title">What ' + (who ? escHtml(who) : 'they') + ' found</div><div class="detail-grid">'
     + row('Day they asked for', qvAskText(q.quote_ask))
     + row('Furniture Bank', (q.quote_fb === 'maybe' ? '<b style="color:#c2410c">Maybe. Ask the customer when you call.</b>' : qvFb(q)) + (items ? '<br>' + items : '') + (q.quote_fb_estimate ? '<br>' + _qvMoney(q.quote_fb_estimate.price) + ' plus HST' : ''))
