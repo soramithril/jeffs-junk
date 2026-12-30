@@ -58,17 +58,21 @@ async function countItems(photos: string[], key: string) {
     'Our price list: ' + names.join('; ') + '.',
   ].join('\n');
 
+  const t0 = Date.now();
   const parts: unknown[] = [{ text: prompt }, ...await Promise.all(photos.map(photoPart))];
+  const t1 = Date.now();
   const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${key}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       contents: [{ parts }],
-      generationConfig: { temperature: 0.2, maxOutputTokens: 8000, responseMimeType: 'application/json', responseSchema: schema },
+      // Low thinking: on the default a count of 6 photos took 45 s (2026-12-30).
+      generationConfig: { temperature: 0.2, maxOutputTokens: 8000, thinkingConfig: { thinkingLevel: 'low' }, responseMimeType: 'application/json', responseSchema: schema },
     }),
   });
   if (!resp.ok) throw new Error('gemini ' + resp.status + ': ' + (await resp.text()).slice(0, 400));
   const data = await resp.json();
+  console.log(`furniture-photo-count: ${photos.length} photos fetched in ${t1 - t0} ms, counted in ${Date.now() - t1} ms`);
   // Gemini 3.x can return thinking parts before the answer; take every non-thought part.
   const text = ((data?.candidates?.[0]?.content?.parts ?? []) as Array<Record<string, unknown>>)
     .filter((p) => p.thought !== true && typeof p.text === 'string').map((p) => p.text as string).join('');

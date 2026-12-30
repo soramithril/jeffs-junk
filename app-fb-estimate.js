@@ -48,11 +48,16 @@ function fbeOpen(q){
   if(_fbe.state === 'none' && photos.length && !same) fbeCount();
 }
 
-async function fbeCount(){
+// Each quote's count is kept until the page is reloaded, so closing a quote and coming back
+// picks the same one up, finished or not. again = the button: throw it out and look afresh.
+var _fbeLooks = {};
+async function fbeCount(again){
   var mine = _fbe, photos = mine.photos;
   mine.state = 'busy'; fbeRender();
   try {
-    var j = await furniturePhotoCount(photos);
+    var key = photos.join(' ');
+    if(again || !_fbeLooks[key]) _fbeLooks[key] = furniturePhotoCount(photos);
+    var j = await _fbeLooks[key];
     mine.items = j.items.concat(j.other).map(function(x){ return {name: x.name, qty: x.qty}; });
     mine.skipped = photos.length - j.looked_at;
     mine.from = 'ai'; mine.typed = null; mine.state = 'edit';
@@ -124,7 +129,7 @@ function fbeRender(){
   var nP = f.photos.length + ' photo' + (f.photos.length === 1 ? '' : 's');
   var sub = {
     none: f.photos.length ? '' : 'No photos are marked Furniture Bank yet. Mark them under Photos, or add the items here.',
-    busy: 'Looking at ' + nP + ' to see what is going…',
+    busy: '<div class="pu-row"><span class="pu-spin"></span><span>Looking at ' + nP + ' to see what is going. This can take up to a minute. You can close this quote and come back.</span></div>',
     error: 'Couldn\'t read the photos this time. Try again, or add the items here.',
     ok: f.state === 'ok' ? 'Confirmed by ' + escHtml(f.estimate.by) + ', ' + new Date(f.estimate.at).toLocaleDateString('en-US', {month: 'short', day: 'numeric'}) : '',
     edit: !f.items.length ? (f.from === 'ai' ? 'Nothing was spotted in the photos. Add the items here.' : 'Add the items here.')
@@ -142,7 +147,7 @@ function fbeRender(){
   var add = f.state === 'busy' || f.state === 'ok' ? '' : '<select class="fbe-add" aria-label="Add an item" onchange="fbeAdd(this.value)"><option value="">+ Add an item</option>'
     + DRD_ORDER.map(function(k){ var it = DRD_ITEMS[k]; return '<option value="' + escHtml(it.name) + '">' + escHtml(it.name) + ' ($' + it.fee + ')</option>'; }).join('')
     + '<option value="*">Something not on the list…</option></select>';
-  var look = f.photos.length && f.state !== 'busy' && f.state !== 'ok' ? '<button type="button" class="fbe-link" onclick="fbeCount()">' + (f.state === 'error' ? 'Try again' : f.state === 'none' ? 'Work it out from ' + nP : 'Look at the photos again') + '</button>' : '';
+  var look = f.photos.length && f.state !== 'busy' && f.state !== 'ok' ? '<button type="button" class="fbe-link" onclick="fbeCount(true)">' + (f.state === 'error' ? 'Try again' : f.state === 'none' ? 'Work it out from ' + nP : 'Look at the photos again') + '</button>' : '';
   el.innerHTML = '<div class="detail-section fbe"><div class="detail-section-title">🛋 Furniture Bank estimate</div>'
     + (sub ? '<div class="fbe-sub">' + sub + '</div>' : '') + rows + add + '<div id="fbe-foot">' + _fbeFoot() + '</div>'
     + (f.state === 'ok' ? '<button type="button" class="fbe-link" onclick="fbeChange()">Change it</button>' : look) + '</div>';
