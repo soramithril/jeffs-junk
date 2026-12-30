@@ -220,7 +220,7 @@ button[disabled]{cursor:not-allowed}
   }
 
   // ---------- data ----------
-  var COLS = 'job_id,name,address,city,junk_date,junk_time,date,time,notes,status,assigned_crew_ids,photos,photo_kinds,price,quote_bins,quote_bins_max,quote_crew,quote_hours,quote_flags,quote_fb,quote_fb_items,quote_visit_note,quote_ask';
+  var COLS = 'job_id,name,address,city,junk_date,junk_time,date,time,notes,status,assigned_crew_ids,photos,photo_kinds,price,quote_bins,quote_bins_max,quote_crew,quote_hours,quote_flags,quote_fb,quote_fb_items,quote_fb_guess,quote_visit_note,quote_ask';
   async function loadMe(user){
     var r = await db.from('user_profiles').select('username').eq('id', user.id).single();
     if(r.error) throw new Error('Could not load your profile: ' + r.error.message);
@@ -290,6 +290,15 @@ button[disabled]{cursor:not-allowed}
     var g = A.guess = { state: 'busy', key: key, items: [] };
     try {
       await loadFbNames();
+      // Looked at already, on this visit or before: use that. The free plan allows 20 looks a day.
+      var had = A.fbGuess || S.q.quote_fb_guess;
+      if(had && photos.slice(0, 10).every(function(u){ return had.looked.indexOf(u) >= 0; })){
+        g.items = JSON.parse(JSON.stringify(had.items.filter(function(x){ return !x.photos.length || x.photos.some(function(u){ return photos.indexOf(u) >= 0; }); })));
+        g.skipped = photos.length - 10;
+        g.state = 'ask';
+        if(A === mine && A.guess === g && S.step === 2) render();
+        return;
+      }
       var sess = await db.auth.getSession();
       var r = await fetch(SB_URL + '/functions/v1/furniture-photo-count', {
         method: 'POST',
@@ -301,6 +310,8 @@ button[disabled]{cursor:not-allowed}
       g.items = j.items.concat(j.other).map(function(x){ return { name: x.name, qty: x.qty, look: x.look, photos: x.photos.map(function(n){ return photos[n - 1]; }), spots: x.spots.map(function(s){ return { url: photos[s.photo - 1], box: s.box }; }) }; });
       g.skipped = photos.length - j.looked_at;
       g.state = 'ask';
+      // Saved with the visit, whatever is done with it, so the office does not look again.
+      mine.fbGuess = { items: JSON.parse(JSON.stringify(g.items)), looked: photos.slice(0, j.looked_at), at: new Date().toISOString() };
     } catch(e){ console.error('Furniture Bank guess failed:', e); g.state = 'error'; }
     if(A === mine && A.guess === g && S.step === 2) render();
   }
@@ -380,6 +391,7 @@ button[disabled]{cursor:not-allowed}
     };
     if(Object.keys(A.kinds).length) fields.photo_kinds = Object.assign({}, cur.data.photo_kinds, A.kinds);
     fields.quote_fb_items = A.fb !== 'no' && A.guess && A.guess.state === 'ok' ? A.guess.items : null;
+    if(A.fbGuess) fields.quote_fb_guess = A.fbGuess;
     // The office's price was for the old list.
     if(fbItemsText(fields.quote_fb_items || []) !== fbItemsText(cur.data.quote_fb_items || [])) fields.quote_fb_estimate = null;
     if(price != null) fields.price = price;

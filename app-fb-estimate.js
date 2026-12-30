@@ -7,7 +7,9 @@
 //     same sums as the Furniture Quote page. The final price can be typed over.
 // Items are listed photo by photo, each under the photo that shows it best, and ticked off one at a
 // time; Confirm waits for every tick, so nothing is counted twice or missed (Jake, 2026-12-30).
-// Nothing is saved until Confirm: quote_fb_items and quote_fb_estimate {price, by, at}.
+// The AI's look is saved on the quote the first time (quote_fb_guess {items, looked, at}), so opening
+// it again never spends another one: the free plan allows 20 a day. What the office picks is saved
+// at Confirm: quote_fb_items and quote_fb_estimate {price, by, at}.
 //
 // _fbe = the quote on screen: {id, city, photos, kinds, items, typed, state, from, estimate, looked, key}
 //   items: [{name, qty, ok, photos?, spots?, look?, fee?}]. ok = ticked. spots = where to draw its box:
@@ -44,9 +46,16 @@ function fbeSums(items, city){
 function fbeOpen(q){
   var photos = _fbePhotos(q), saved = q.quote_fb_items || [], key = JSON.stringify([saved, q.quote_fb_estimate]);
   if(q.quote_fb !== 'yes' && q.quote_fb !== 'maybe' && !photos.length && !saved.length){ _fbe = null; return; }
-  var work = _fbes[q.job_id];
-  if(!work || work.state === 'ok' || work.key !== key) work = _fbes[q.job_id] = {id: q.job_id, items: saved.map(function(x){ return Object.assign({}, x, {ok: true}); }),
+  var work = _fbes[q.job_id], guess = q.quote_fb_guess;
+  if(guess && !photos.some(function(u){ return guess.looked.indexOf(u) >= 0; })) guess = null;   // it was of other photos
+  if(!work || work.state === 'ok' || work.key !== key || (guess && (work.state === 'none' || work.state === 'error'))) work = _fbes[q.job_id] = {id: q.job_id, items: saved.map(function(x){ return Object.assign({}, x, {ok: true}); }),
     typed: null, state: q.quote_fb_estimate ? 'ok' : saved.length ? 'edit' : 'none', from: 'phone', estimate: q.quote_fb_estimate, looked: null, key: key};
+  if(guess && work.state === 'none'){
+    // Leave out what was only in photos that are not going to Furniture Bank any more.
+    work.items = guess.items.filter(function(x){ return !x.photos.length || x.photos.some(function(u){ return photos.indexOf(u) >= 0; }); })
+      .map(function(x){ return Object.assign({}, x, {ok: false}); });
+    work.looked = guess.looked; work.from = 'ai'; work.state = 'edit';
+  }
   _fbe = work; work.city = q.city || ''; work.photos = photos; work.kinds = q.photo_kinds || {};
   fbeRender();
   if(work.state === 'none' && photos.length) fbeCount();
@@ -65,8 +74,14 @@ async function fbeCount(){
     mine.items.sort(function(a, b){ return photos.indexOf(a.photos[0]) - photos.indexOf(b.photos[0]); });
     mine.looked = photos.slice(0, j.looked_at);
     mine.from = 'ai'; mine.typed = null; mine.state = 'edit';
+    _fbeSaveGuess(mine.id, {items: mine.items.map(function(x){ var y = Object.assign({}, x); delete y.ok; return y; }), looked: mine.looked, at: new Date().toISOString()});
   } catch(e){ console.error('Furniture Bank estimate: photo count failed:', e); mine.state = 'error'; }
   if(_fbe === mine) fbeRender();
+}
+// Straight to the database, not patchJob: nobody edited the quote.
+async function _fbeSaveGuess(id, guess){
+  var r = await db.from('jobs').update({quote_fb_guess: guess}).eq('job_id', id);
+  if(r.error){ console.error('Furniture Bank estimate: guess not saved:', r.error); toast('⚠ The photo guess could not be saved on the quote.', 'error'); }
 }
 function fbeAgain(){
   if(_fbe.items.some(function(x){ return x.ok; }) && !confirm('This starts the list over and clears your ticks. Carry on?')) return;
