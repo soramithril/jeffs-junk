@@ -18,6 +18,20 @@
     ['Furniture Pickup','couch','Furniture pickup'],    ['Material Delivery','dirt','Material delivery'], ['Extra Jobs','shingles','Extra job']
   ];
 
+  // What is in a quote photo (Jake, 2026-12-30). jobs.photo_kinds maps a photo's URL to one
+  // of these; not in it = not sorted. Also in app-quote-visit.js (QV_KINDS) and quotes.html.
+  var PHOTO_KINDS = [['junk','Junk'], ['fb','Furniture Bank'], ['both','Both']];
+  function sortPhotos(j){
+    var kinds = j.photo_kinds || {}, all = j.photos || [];
+    return PHOTO_KINDS.map(function(k){ return k[0]; }).concat(undefined).reduce(function(out, k){
+      return out.concat(all.filter(function(u){ return kinds[u]===k; }));
+    }, []);
+  }
+  function kindTag(j, u){
+    var k = PHOTO_KINDS.filter(function(x){ return x[0]===(j.photo_kinds||{})[u]; })[0];
+    return k ? '<i class="pktag '+k[0]+'">'+k[1]+'</i>' : '';
+  }
+
   // The job, its bin, the drivers' names and the crew list, read the way the office pop-up reads them.
   async function load(db, id){
     var r = await db.from('jobs').select('*').eq('job_id', id).single();
@@ -156,7 +170,7 @@
     if(lines===null) items = '<p>The furniture list is on the office view (Everything else, below).</p>';
     else if(lines.length) items = '<div class="jvlist">'+lines.map(function(s){ return '<div>• '+esc(s)+'</div>'; }).join('')+'</div>';
 
-    var photos = (j.photos||[]).length ? '<div class="jvph">'+j.photos.map(function(u){ return '<a href="'+esc(u)+'" target="_blank" rel="noopener" style="background-image:url(\''+esc(String(u).replace('/upload/','/upload/w_240,c_fill/'))+'\')"></a>'; }).join('')+'</div>' : '';
+    var photos = (j.photos||[]).length ? '<div class="jvph">'+sortPhotos(j).map(function(u){ return '<a href="'+esc(u)+'" target="_blank" rel="noopener" style="background-image:url(\''+esc(String(u).replace('/upload/','/upload/w_240,c_fill/'))+'\')">'+kindTag(j, u)+'</a>'; }).join('')+'</div>' : '';
     var pay = kv('Method', esc(j.pay_method))+(j.pay_method==='E-Transfer' && j.bin_instatus==='pickedup' ? kv('Refund', j.etransfer_refund_sent ? 'Sent' : '<i>Not sent yet</i>') : '');
     var who = kv('Booked by', j.created_by ? esc(j.created_by)+'<i> · '+esc(stamp(j.created_at))+'</i>' : '')+
       kv('Last changed', j.edited_by ? esc(j.edited_by)+'<i> · '+esc(stamp(j.updated_at))+'</i>' : '')+
@@ -197,5 +211,5 @@
       '<p class="jvnote">Same booking as the office computer:<br>same checks, same job numbers, same emails.</p></div>';
   }
 
-  window.PhoneJobs = { load:load, loadHistory:loadHistory, viewHTML:viewHTML, bookHTML:bookHTML };
+  window.PhoneJobs = { load:load, loadHistory:loadHistory, viewHTML:viewHTML, bookHTML:bookHTML, KINDS:PHOTO_KINDS, sortPhotos:sortPhotos, kindTag:kindTag };
 })();

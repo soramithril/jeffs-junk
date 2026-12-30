@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '868';
+var APP_VERSION = '869';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -1079,7 +1079,7 @@ var sizeOrder = {'4 yard':0,'7 yard':1,'14 yard':2,'20 yard':3};
 // photo upload adds to its list — without them Job details said "Photos (0)" and an upload
 // wiped the job's other photos (fixed 2026-10-27). Edit (openEdit) does its own fresh select('*').
 // Partial jobs in memory must only be saved via patchJob(), never saveSingleJob.
-var JOB_LIST_COLS = 'job_id,service,status,name,names,phone,phones,emails,address,city,date,time,price,quoted_amount,est_duration_min,paid,notes,items,referral,confirmed,email_sent,no_email,bin_size,bin_duration,bin_dropoff,bin_dropoff_time,bin_pickup,bin_pickup_time,bin_instatus,bin_side,bin_bid,bin_live_load,bin_will_call,wanted_date,deposit,deposit_paid,etransfer_refund_sent,created_at,updated_at,created_by,edited_by,created_by_email,edited_by_email,pay_method,recurring,recur_interval,material_type,tools_needed,email_confirmed,swap_count,business_name,fb_date,fb_time,junk_date,junk_time,completed_by_vehicle,client_cid,assigned_crew_ids,dropoff_crew_id,pickup_crew_id,job_name,crew_size,tasks,po_number,completed,completed_at,truck_size,review_ask,review_asked_at,photos,internal_notes,material_paid_by,material_product,material_qty,dump_spot';
+var JOB_LIST_COLS = 'job_id,service,status,name,names,phone,phones,emails,address,city,date,time,price,quoted_amount,est_duration_min,paid,notes,items,referral,confirmed,email_sent,no_email,bin_size,bin_duration,bin_dropoff,bin_dropoff_time,bin_pickup,bin_pickup_time,bin_instatus,bin_side,bin_bid,bin_live_load,bin_will_call,wanted_date,deposit,deposit_paid,etransfer_refund_sent,created_at,updated_at,created_by,edited_by,created_by_email,edited_by_email,pay_method,recurring,recur_interval,material_type,tools_needed,email_confirmed,swap_count,business_name,fb_date,fb_time,junk_date,junk_time,completed_by_vehicle,client_cid,assigned_crew_ids,dropoff_crew_id,pickup_crew_id,job_name,crew_size,tasks,po_number,completed,completed_at,truck_size,review_ask,review_asked_at,photos,photo_kinds,internal_notes,material_paid_by,material_product,material_qty,dump_spot';
 // Client columns. addresses MUST stay in this list: dbToClient falls back to deriving it from the
 // address text when it's absent, and any save writes that derivation back over the real list.
 var CLIENT_LIST_COLS ='cid,name,business_name,names,phone,phones,email,emails,address,addresses,city,referral,notes,internal_notes,photos,created_at,blacklisted,customer_type,do_not_email,contact_person,playbook,billing_note,no_confirmation_needed,billable';
@@ -1162,6 +1162,9 @@ function dbToJob(r) {
     completed:  r.completed || false,
     completedAt: r.completed_at || '',
     photos:        r.photos           || [],
+    // Read only here: left out of jobToDb on purpose, so saving the form can't wipe it.
+    // Written by quotes.html, jeff.html and app-quote-visit.js.
+    photoKinds:    r.photo_kinds      || {},
   };
 }
 
@@ -11146,12 +11149,15 @@ function _lightboxNav(delta){
 
 function _renderJobPhotosDetail(j){
   var photos = j.photos || [];
+  // Quotes, and jobs booked from a sorted quote: junk, Furniture Bank and both apart.
+  var sorted = j.service==='Junk Quote' || qvPhotosSorted(j);
   var thumbs = photos.map(function(url, i){
     var thumb = _cloudinaryDeliveryUrl(url, {width:200});
     return '<div class="photo-thumb" onclick="_openPhotoLightbox('+i+',\'job\',\''+j.id+'\')">'
       + '<img src="'+thumb+'" alt="" loading="lazy">'
+      + (sorted ? qvKindPicker(j, i) : '')
       + '</div>';
-  }).join('');
+  });
   // One big target: click it to pick files, drag photos onto it (from an email), or copy a
   // photo and press Ctrl+V while the job is open (_jobPhotoPaste below).
   var addBtn = '<input type="file" id="photo-input-'+j.id+'" accept="image/*" multiple style="display:none" onchange="_addPhotosToJob(\''+j.id+'\',this)">'
@@ -11169,7 +11175,8 @@ function _renderJobPhotosDetail(j){
   return '<div class="detail-section" id="detail-photos-'+j.id+'">'
     + '<div class="detail-section-title" style="display:flex;align-items:center">📷 Photos ('+photos.length+')'+printBtn+'</div>'
     + addBtn
-    + '<div class="'+gridCls+'" id="detail-photos-grid-'+j.id+'">'+thumbs+'</div>'
+    + (sorted ? qvPhotoGroups(j, thumbs) : '')
+    + '<div class="'+gridCls+'" id="detail-photos-grid-'+j.id+'">'+(sorted ? qvUnsortedThumbs(j, thumbs) : thumbs.join(''))+'</div>'
     + '</div>';
 }
 

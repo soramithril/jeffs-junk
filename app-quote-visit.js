@@ -13,7 +13,55 @@
 
 // The answers plus what the boxes need beside them. Callers add job_id/price/dates
 // themselves where their own select lacks them (PostgREST must not see a column twice).
-var QV_COLS = 'quote_bins,quote_bins_max,quote_crew,quote_hours,quote_flags,quote_fb,quote_visit_note,assigned_crew_ids,photos';
+var QV_COLS = 'quote_bins,quote_bins_max,quote_crew,quote_hours,quote_flags,quote_fb,quote_visit_note,assigned_crew_ids,photos,photo_kinds';
+
+// ── What is in each quote photo (Jake, 2026-12-30): junk, Furniture Bank, or both, picked
+// when the photo is taken (quotes.html, jeff.html). jobs.photo_kinds maps a photo's URL to
+// 'junk' | 'fb' | 'both'; a photo that is not in it has not been sorted.
+var QV_KINDS = [['junk', 'Junk'], ['fb', 'Furniture Bank'], ['both', 'Both']];
+
+function qvPhotosSorted(j){ return (j.photos || []).some(function(u){ return j.photoKinds[u]; }); }
+
+// "4 junk, 2 Furniture Bank, 1 both", or '' when none are sorted.
+function qvKindCounts(photos, kinds){
+  return QV_KINDS.map(function(k){
+    var n = photos.filter(function(u){ return kinds[u] === k[0]; }).length;
+    return n ? n + ' ' + (k[0] === 'fb' ? k[1] : k[1].toLowerCase()) : '';
+  }).filter(Boolean).join(', ');
+}
+
+// A quote's Photos section: one block a kind. thumbs is one piece of HTML a photo, in order.
+function qvPhotoGroups(j, thumbs){
+  var html = QV_KINDS.map(function(k){
+    var mine = thumbs.filter(function(t, i){ return j.photoKinds[j.photos[i]] === k[0]; });
+    return mine.length ? '<div class="photo-kind-head ' + k[0] + '">' + k[1] + ' (' + mine.length + ')</div><div class="photo-thumb-grid photo-kind-grid">' + mine.join('') + '</div>' : '';
+  }).join('');
+  var left = j.photos.filter(function(u){ return !j.photoKinds[u]; }).length;
+  return html + (left ? '<div class="photo-kind-head">Not sorted (' + left + ')</div>' : '');
+}
+function qvUnsortedThumbs(j, thumbs){
+  return thumbs.filter(function(t, i){ return !j.photoKinds[j.photos[i]]; }).join('');
+}
+function qvKindPicker(j, i){
+  var now = j.photoKinds[j.photos[i]] || '';
+  return '<select class="photo-kind-pick ' + now + '" aria-label="What is in this photo" onclick="event.stopPropagation()" onchange="qvSetKind(\'' + j.id + '\',' + i + ',this.value)">'
+    + (now ? '' : '<option value="" selected>Sort…</option>')
+    + QV_KINDS.map(function(k){ return '<option value="' + k[0] + '"' + (k[0] === now ? ' selected' : '') + '>' + k[1] + '</option>'; }).join('') + '</select>';
+}
+async function qvSetKind(jobId, i, kind){
+  var url = jobs.find(function(x){ return x.id === jobId; }).photos[i];
+  // Read it fresh: someone may be sorting the same quote on a phone.
+  var cur = await db.from('jobs').select('photo_kinds').eq('job_id', jobId).single();
+  if(cur.error){ toast('⚠ Not saved: ' + cur.error.message, 'error'); return; }
+  var kinds = Object.assign({}, cur.data.photo_kinds);
+  kinds[url] = kind;
+  var r = await patchJob(jobId, {photo_kinds: kinds});
+  if(r.error) return;   // patchJob already said so
+  var j = jobs.find(function(x){ return x.id === jobId; });
+  j.photoKinds = kinds;
+  var section = document.getElementById('detail-photos-' + jobId);
+  if(section) section.outerHTML = _renderJobPhotosDetail(j);
+}
 
 function qvHas(q){ return !!q && q.quote_bins != null; }
 
@@ -82,7 +130,7 @@ function qvBoxHtml(q, x, below){
     return chip('<b>' + escHtml(p.quoter_name) + '</b> ' + _qvMoney(p.price) + (p.price_high != null ? '–' + _qvMoney(p.price_high) : '')
       + (p.note ? ' <span style="font-weight:500;color:var(--muted)">' + escHtml(p.note) + '</span>' : ''));
   }).join('');
-  var nPhotos = (q.photos || []).length;
+  var nPhotos = (q.photos || []).length, kindCounts = qvKindCounts(q.photos || [], q.photo_kinds || {});
   return '<div class="qv-box" style="border:2px solid #15803d;border-radius:16px;overflow:hidden;margin-bottom:14px;background:color-mix(in oklab,var(--surface) 93%,#16a34a)">'
     + '<div style="display:flex;align-items:center;gap:12px;background:#15803d;color:#fff;padding:12px 16px">'
       + '<span style="font-size:26px;line-height:1">📱</span>'
@@ -99,7 +147,7 @@ function qvBoxHtml(q, x, below){
       + fb
       + (q.quote_visit_note ? '<div style="font-size:14px;line-height:1.45;white-space:pre-line;background:var(--surface);' + edge + ';border-radius:10px;padding:9px 12px"><b>' + (who ? escHtml(who) + '\'s notes' : 'Visit notes') + ':</b> ' + escHtml(q.quote_visit_note) + '</div>' : '')
       + (team ? '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span style="font-size:13px;font-weight:700;color:var(--muted)">Team prices:</span>' + team + '</div>' : '')
-      + (nPhotos ? '<div style="font-size:13px;font-weight:700;color:#15803d">📷 ' + nPhotos + ' photo' + (nPhotos === 1 ? '' : 's') + ' from the visit' + (below ? (nPhotos === 1 ? ' is' : ' are') + ' below, under Photos' : '') + '</div>' : '')
+      + (nPhotos ? '<div style="font-size:13px;font-weight:700;color:#15803d">📷 ' + nPhotos + ' photo' + (nPhotos === 1 ? '' : 's') + ' from the visit' + (below ? (nPhotos === 1 ? ' is' : ' are') + ' below, under Photos' : '') + (kindCounts ? ': ' + kindCounts : '') + '</div>' : '')
     + '</div></div>';
 }
 

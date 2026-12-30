@@ -111,7 +111,7 @@ html.shrunk .glass{border-radius:0}
 .nx .bdg{font-size:12.5px;font-weight:800;border-radius:99px;padding:4px 11px;white-space:nowrap;background:rgba(48,209,88,.18);color:#5fe386}.nx .bdg.new{background:#ffd60a;color:#2b2300}
 .nx .nm{font-size:27px;font-weight:800;letter-spacing:-.035em;line-height:1.1;margin-top:9px;overflow-wrap:anywhere}
 .nx .ad{font-size:15.5px;color:#c3d2c9;margin-top:4px;line-height:1.25}
-.nx .hist{font-size:13.5px;color:#c3d2c9;margin-top:9px}.nx .hist b{color:#fff}
+.nx .hist{font-size:13.5px;color:#c3d2c9;margin-top:9px}
 .nx .tiles{display:flex;margin-top:12px;background:rgba(255,255,255,.07);border-radius:14px;padding:8px 0}
 .nx .tiles div{flex:1;text-align:center;padding:0 2px;border-left:1px solid rgba(255,255,255,.12)}.nx .tiles div:first-child{border-left:none}
 .nx .tiles b{display:block;font-size:20px;font-weight:800;line-height:1.1}.nx .tiles span{display:block;font-size:11.5px;line-height:1.15;color:#c3d2c9;margin-top:2px}
@@ -314,6 +314,11 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
 #sheet .jvkv{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid #eef1ee;font-size:14.5px}#sheet .jvkv:first-child{border-top:none}
 #sheet .jvkv span{flex:none;color:#74807a}#sheet .jvkv b{text-align:right;font-weight:600;min-width:0;overflow-wrap:anywhere}#sheet .jvkv i{color:#98a0aa;font-weight:500}
 #sheet .jvlist{padding:8px 0;font-size:14.5px;line-height:1.6}
+.pktag{position:absolute;left:12px;bottom:14px;font-style:normal;font-size:14px;font-weight:800;border-radius:99px;padding:6px 13px;color:#fff;background:#475569}.pktag.junk{background:#15803d}.pktag.fb{background:#6d28d9}.pktag.both{background:#c2410c}
+#sheet .qvslides a,#sheet .jvph a{position:relative}#sheet .jvph .pktag{left:4px;right:4px;bottom:4px;font-size:10px;padding:2px 3px;text-align:center;line-height:1.1;border-radius:7px}
+.pkh{display:flex;align-items:center;gap:7px;font-size:14px;font-weight:800;color:#5b6472;margin:13px 0 8px}.pkh::before{content:"";width:11px;height:11px;border-radius:50%;background:currentColor}.pkh.junk{color:#15803d}.pkh.fb{color:#6d28d9}.pkh.both{color:#c2410c}
+.pkok{position:absolute;left:4px;bottom:4px;width:22px;height:22px;border-radius:50%;background:#0a84ff;color:#fff;font-size:13px;font-weight:800;line-height:22px;text-align:center;pointer-events:none}.pklater{text-align:center;padding:13px 0 3px;font-size:14px;font-weight:700;color:#15803d;text-decoration:underline;cursor:pointer}
+.pkhint{font-size:13px;color:#5b6472;margin-top:10px}.pkb{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}.pkb div{display:flex;align-items:center;justify-content:center;text-align:center;min-height:54px;border-radius:14px;padding:6px;font-size:15px;font-weight:800;line-height:1.15;color:#fff;cursor:pointer}.pkb .junk{background:#15803d}.pkb .fb{background:#6d28d9}.pkb .both{background:#c2410c}
 #sheet .jvph{display:flex;flex-wrap:wrap;gap:8px;padding:10px 0}#sheet .jvph a{width:76px;height:76px;border-radius:12px;background:#dfe6e1 center/cover no-repeat}
 #sheet .jvmore{padding:11px 0;font-weight:700;color:#0f7a36;font-size:14px;border-top:1px solid #eef1ee;cursor:pointer}
 #sheet .jvh{padding:9px 0;border-top:1px solid #eef1ee;font-size:13.5px}#sheet .jvh i{display:block;font-style:normal;font-size:12px;color:#98a0aa}#sheet .jvh span{display:block;color:#55625b;overflow-wrap:anywhere}
@@ -368,7 +373,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
      through it, so the phone and the dashboard can never rank or log differently. -->
 <script src="app-permit-leads.js?v=859"></script>
 <script src="app-prospects.js?v=858"></script>
-<script src="phone-jobs.js?v=849"></script>
+<script src="phone-jobs.js?v=869"></script>
 <!-- The dashboard's own Time Clock page, as a tab here. -->
 <script src="app-timeclock.js?v=863"></script>
 <script>
@@ -386,7 +391,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
   function startScreen(){ var h=location.hash.slice(1); return SCREENS.indexOf(h)>=0 ? h : 'home'; }
   var state = {
     screen:startScreen(), dayOffset:0, cal:null, truckIdx:0, filter:'all',
-    toast:'', busy:'', fleet:null, fleetErr:false, jobs:null, geo:null, custHist:{}, syncedAt:'',
+    toast:'', busy:'', fleet:null, fleetErr:false, jobs:null, geo:null, custHist:{}, psel:null, syncedAt:'',
     authChecked:false, authed:false, me:null, crewId:null,
     pros:null, prosErr:false, logFor:null,  // Prospects tab: the round, and the door being logged
     pall:null, pmode:null, ptowns:savedTowns(), pgo:savedTowns().length>0, pnear:null, pmore:false, logBack:false, scriptFor:null,  // Visit / Call (2026-12-17)
@@ -396,7 +401,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
   var lastScreen = null;
   // What the trucks on the roads and in the bay last showed, so each only moves for news.
   var lastTruck = null, roadAt = null, hiddenAt = Date.now();
-  var toastTimer = null, feedTimer = null, pendingJob = null;
+  var toastTimer = null, feedTimer = null, pendingJob = null; var pendingKind = '';
   // Photos that uploaded fine but whose attach-to-job step failed, kept so the
   // retry only has to re-run that last quick step rather than re-shoot everything.
   var _pendingPhotoSave = null;
@@ -507,7 +512,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
   function loadQuoteHistory(){
     if(!state.me) return Promise.resolve();
     var q = db.from('jobs')
-      .select('job_id,name,address,city,status,date,junk_date,price,photos,assigned_crew_ids,quote_bins,quote_bins_max,quote_crew,quote_hours,quote_flags,quote_fb,quote_visit_note,quote_outcome,quote_job_id')
+      .select('job_id,name,address,city,status,date,junk_date,price,photos,photo_kinds,assigned_crew_ids,quote_bins,quote_bins_max,quote_crew,quote_hours,quote_flags,quote_fb,quote_visit_note,quote_outcome,quote_job_id')
       .eq('service','Junk Quote').not('junk_date','is',null)
       // Up to today, plus any later-dated visit that was answered early, so it can be opened.
       .or('junk_date.lte.'+todayISO()+',quote_bins.not.is.null')
@@ -677,7 +682,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
         setState({ geo:g });
       });
     var jobs = db.from('jobs')
-      .select('job_id,service,status,bin_instatus,name,city,address,time,date,bin_dropoff,bin_pickup,bin_dropoff_time,bin_pickup_time,junk_date,junk_time,fb_date,fb_time,photos,bin_size,assigned_crew_ids,quote_bins,client_cid')
+      .select('job_id,service,status,bin_instatus,name,city,address,time,date,bin_dropoff,bin_pickup,bin_dropoff_time,bin_pickup_time,junk_date,junk_time,fb_date,fb_time,photos,bin_size,assigned_crew_ids,quote_bins,client_cid,photo_kinds')
       .neq('status','Cancelled')
       .or('date.gte.'+since+',bin_dropoff.gte.'+since+',bin_pickup.gte.'+since+',junk_date.gte.'+since+',fb_date.gte.'+since)
       .limit(1500)
@@ -724,32 +729,19 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     return { total:n.bin+n.removal+n.bank+n.other, last:last,
              kinds:[[n.bin,'bin'],[n.removal,'removal'],[n.bank,'furniture bank'],[n.other,'other job'],[quotes,'earlier quote']].filter(function(k){ return k[0]; }) };
   }
-  // The Next up card. look 'A' = their history as one line, 'B' = as a row of numbers.
-  function nextCardHTML(v, c, look){
+  // The Next up card.
+  function nextCardHTML(v, c){
     var word = function(k){ return k[1]+(k[0]===1?'':'s'); };
     var line = function(ks){ return ks.map(function(k){ return k[0]+' '+word(k); }).join(', '); };
     var badge = !c || c==='err' ? '' : c.total ? '<span class="bdg">Past customer</span>' : '<span class="bdg new">New customer</span>';
     var hist = !c ? '' : c==='err' ? '<div class="hist">Couldn\'t load their history</div>'
       : !c.total ? (c.kinds.length ? '<div class="hist">'+line(c.kinds)+'</div>' : '')
-      : look==='A' ? '<div class="hist"><b>'+c.total+' job'+(c.total===1?'':'s')+'</b> · '+line(c.kinds)+'</div>'
       : '<div class="tiles">'+c.kinds.map(function(k){ return '<div><b>'+k[0]+'</b><span>'+word(k)+'</span></div>'; }).join('')+
           (c.last ? '<div><b>'+new Date(c.last+'T12:00:00').toLocaleDateString('en-US',{month:'short'})+'</b><span>last, '+c.last.slice(0,4)+'</span></div>' : '')+'</div>';
     return '<div class="nx"><div class="r1"><span class="when">Today'+(v.time ? ', '+esc(v.time==='Anytime' ? 'anytime' : v.time) : '')+'</span>'+badge+'</div>'+
       '<div class="nm">'+esc(v.name)+'</div><div class="ad">'+esc(v.addr)+'</div>'+hist+
-      // The example card (no id) has buttons that do nothing.
-      '<div class="btns">'+(!v.id ? '<div>Directions</div><div class="go">Start quote</div>'
-        : (v.addr?'<a href="'+mapsUrl(v.addr)+'" target="_blank" rel="noopener">Directions</a>':'')+'<div class="go pa" data-act="openVisit" data-arg="'+esc(v.id)+'">Start quote</div>')+'</div></div>';
-  }
-  // TEMPORARY (2026-12-30): Jake compares A and B on his phone, then one goes. A new customer
-  // looks the same in both, so an example past customer stands in unless the real one is past.
-  function compareCards(next){
-    var c = next && custInfo(next), real = c && c.total, out = '';
-    if(next && !real) out = '<div class="lbl">Next up · quote visit</div>'+nextCardHTML(next, c, 'A');
-    var v = real ? next : { name:'Example Customer', addr:'12 Example Street, Barrie', time:'1:30' };
-    var ci = real ? c : { total:4, last:'2025-11-03', kinds:[[2,'bin'],[1,'removal'],[1,'furniture bank']] };
-    return out+['A','B'].map(function(look){
-      return '<div class="lbl">'+look+(real ? ' · next up' : ' · example, past customer')+'</div>'+nextCardHTML(v, ci, look);
-    }).join('');
+      '<div class="btns">'+(v.addr?'<a href="'+mapsUrl(v.addr)+'" target="_blank" rel="noopener">Directions</a>':'')+
+        '<div class="go pa" data-act="openVisit" data-arg="'+esc(v.id)+'">Start quote</div></div></div>';
   }
   // Today's bin stops, how many and how many done: the same count as buildTodayBinLegs in app.js.
   function binStops(){
@@ -878,14 +870,14 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     if(!_pendingPhotoSave) { setBusy(''); return; }
     var pend=_pendingPhotoSave;
     setBusy('Saving…','Attaching the photos to the job');
-    var r = await db.from('jobs').update({photos:pend.urls}).eq('job_id', pend.jobId);
+    var r = await db.from('jobs').update(pend.fields).eq('job_id', pend.jobId);
     if(r.error){
       setBusy("Still couldn't save", 'The photos are safe — try again when you have signal.');
       return;
     }
     _pendingPhotoSave = null;
     var job=(state.jobs||[]).filter(function(j){ return j.job_id===pend.jobId; })[0];
-    if(job){ job.photos=pend.urls; }
+    if(job) Object.assign(job, pend.fields);
     setBusy('');
     JJSound.play('pop');
     showToast('✅ Photos saved to the job');
@@ -906,10 +898,12 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
   function setBusy(title, note){ state.busy=title||''; state.busyNote=note||''; renderBusy(); }
 
   // Add photos to a REAL job: upload each to Cloudinary, append the URL to jobs.photos.
-  function addPhoto(jobId){ pendingJob=jobId; var el=document.getElementById('jeff-photo-input'); if(el){ el.value=''; el.click(); } }
+  // On a quote you say what is in the photo first (Jake, 2026-12-30): arg = 'jobId|kind'.
+  // PhoneJobs.KINDS has the three; jobs.photo_kinds maps a photo's URL to one of them.
+  function addPhoto(arg){ var bits=String(arg).split('|'); pendingJob=bits[0]; pendingKind=bits[1]||''; var el=document.getElementById('jeff-photo-input'); if(el){ el.value=''; el.click(); } }
   async function onPhoto(e){
     var files = Array.prototype.slice.call(e.target.files||[]);
-    var jobId = pendingJob;
+    var jobId = pendingJob, kind = pendingKind;
     if(!jobId || !files.length) return;
     var urls=[], failed=0;
     for(var i=0;i<files.length;i++){
@@ -921,22 +915,44 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
       setBusy('Uploading…', 'Saving to the job…');
       var job=(state.jobs||[]).filter(function(j){ return j.job_id===jobId; })[0];
       var next=((job&&job.photos)||[]).concat(urls);
-      var r = await db.from('jobs').update({photos:next}).eq('job_id', jobId);
+      var fields = {photos:next};
+      if(kind){ fields.photo_kinds = Object.assign({}, job && job.photo_kinds); urls.forEach(function(u){ fields.photo_kinds[u]=kind; }); }
+      var r = await db.from('jobs').update(fields).eq('job_id', jobId);
       if(r.error){
         // The photos ARE uploaded — only attaching them to the job failed. Dropping
         // them behind a bubble that fades in 2.2s meant Jeff pocketed the phone and
         // never knew; the job showed nothing and he had to shoot them all again.
         // Hold the screen and offer a retry that just re-runs this last quick step.
-        _pendingPhotoSave = { jobId: jobId, urls: next };
+        _pendingPhotoSave = { jobId: jobId, fields: fields };
         setBusy('Couldn\'t save to the job', 'The photos uploaded fine — the last step failed. Tap Try again.');
         return;
       }
       _pendingPhotoSave = null;
-      if(job){ job.photos=next; }
+      if(job) Object.assign(job, fields);
       render();
     }
     setBusy('');
     showToast(urls.length ? ('📷 '+urls.length+' added'+(failed?' · '+failed+' failed':'')) : '⚠ Upload failed');
+  }
+
+  // Tap quote photos to pick them, then Junk / Furniture Bank / Both marks them all, so
+  // photos can be added first and sorted after. state.psel = {id, urls:[…]}, one job at a time.
+  function selPhoto(arg){
+    var bits = String(arg).split('|');
+    var job=(state.jobs||[]).filter(function(j){ return j.job_id===bits[0]; })[0], url = job.photos[parseInt(bits[1],10)];
+    var had = state.psel && state.psel.id===bits[0] ? state.psel.urls : [];
+    setState({ psel:{ id:bits[0], urls: had.indexOf(url)>=0 ? had.filter(function(u){ return u!==url; }) : had.concat(url) } });
+  }
+  async function markPhotos(arg){
+    var bits = String(arg).split('|');
+    var job=(state.jobs||[]).filter(function(j){ return j.job_id===bits[0]; })[0];
+    var kinds = Object.assign({}, job.photo_kinds);
+    state.psel.urls.forEach(function(u){ kinds[u] = bits[1]; });
+    var r = await db.from('jobs').update({photo_kinds:kinds}).eq('job_id', job.job_id);
+    if(r.error){ showToast('⚠ Couldn\'t save that, try again'); return; }
+    job.photo_kinds = kinds;
+    setState({ psel:null });
+    showToast('✅ Photos sorted');
   }
 
   // Take a photo off a job. The file stays in Cloudinary — the unsigned upload preset has
@@ -994,7 +1010,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     pastEdit:function(id){ location.href='quotes.html?from=jeff&back='+state.screen+'&q='+encodeURIComponent(id); },
     moreQuotes:function(){ setState({ qhistMore:true }); },
     retryQuotes:function(){ showToast('🔄 Trying again…'); loadQuoteHistory(); },
-    delPhoto:delPhoto,
+    delPhoto:delPhoto, selPhoto:selPhoto, markPhotos:markPhotos,
     retryJobs:function(){ showToast('🔄 Trying again…'); loadJobs(); },
     jvOpen:function(id){ openJobSheet({ jview:{ id:id } }); loadJobView(id); },
     jvRetry:function(){ var id=state.jview.id; state.jview={ id:id }; renderSheet(); loadJobView(id); },
@@ -1061,10 +1077,9 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     var next = visits.filter(function(v){ return !v.sent; })[0];
     var nextCard = !loaded ? '<div class="emptyx">Loading…</div>'
       : state.jobsErr && !state.jobs.length ? '<div class="emptyx pa" data-act="retryJobs">Couldn\'t load your day. Tap to try again.</div>'
-      : next ? nextCardHTML(next, custInfo(next), 'A')
+      : next ? nextCardHTML(next, custInfo(next))
       : '<div class="emptyx">No quote visits left today.</div>';
-    var comparing = loaded && who==='Jake';
-    var nextUp = comparing && next ? compareCards(next) : '<div class="lbl">Next up'+(next?' · quote visit':'')+'</div>'+nextCard+(comparing ? compareCards(null) : '');
+    var nextUp = '<div class="lbl">Next up'+(next?' · quote visit':'')+'</div>'+nextCard;
 
     var flagged=TRUCKS().filter(function(t){ return t.alerts && t.alerts.length; });
     flagged.sort(function(a,b){ return (b.worst==='bad'?1:0)-(a.worst==='bad'?1:0); });
@@ -1364,8 +1379,8 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     var row=function(k,v){ return v ? '<dt>'+k+'</dt><dd>'+esc(String(v))+'</dd>' : ''; };
     var bins = j.quote_bins!=null ? binsText(j.quote_bins)+(j.quote_bins_max!=null ? '–'+binsText(j.quote_bins_max) : '') : '';
     var res = visitResult(j);
-    var ph = j.photos||[];
-    var slides = ph.map(function(u){ return '<a href="'+esc(u)+'" target="_blank" rel="noopener" style="background-image:url(\''+esc(u)+'\')"></a>'; }).join('');
+    var ph = PhoneJobs.sortPhotos(j);
+    var slides = ph.map(function(u){ return '<a href="'+esc(u)+'" target="_blank" rel="noopener" style="background-image:url(\''+esc(u)+'\')">'+PhoneJobs.kindTag(j, u)+'</a>'; }).join('');
     var where = esc([shortDay(j.junk_date), [j.address,j.city].filter(Boolean).join(', ')].filter(Boolean).join(' · '));
     var back = '<div class="qvback pa" data-act="pastClose" aria-label="Back">‹</div>';
     var top = (ph.length
@@ -1673,20 +1688,35 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
       cards = '<div style="background:#fff;border:1px solid #e7eae8;border-radius:22px;padding:34px 20px;text-align:center;box-shadow:0 6px 16px rgba(20,40,25,.05)"><div style="font-size:38px">📷</div><div style="font-size:14px;color:#98a0aa;margin-top:8px">No jobs here right now.</div></div>';
     } else {
       cards = list.map(function(j){
-        var photos = j.photos || [];
+        var photos = j.photos || [], isQuote = j.service==='Junk Quote', picked = state.psel && state.psel.id===j.job_id ? state.psel.urls : [];
+        // A quote's photos are sorted as they are taken: one button for each pile.
+        var kindButtons = '<div class="pkhint" style="margin-top:12px">'+(picked.length ? '<b>Mark '+picked.length+' photo'+(picked.length===1?'':'s')+' as:</b>' : '📷 Add photos of:')+'</div><div class="pkb">'+PhoneJobs.KINDS.map(function(k){
+          return '<div class="pa '+k[0]+'" data-act="'+(picked.length?'markPhotos':'addPhoto')+'" data-arg="'+esc(j.job_id)+'|'+k[0]+'">'+k[1]+'</div>';
+        }).join('')+'</div>'+(picked.length ? '' : '<div class="pklater pa" data-act="addPhoto" data-arg="'+esc(j.job_id)+'">Add photos, sort them after</div>');
         var badgeFg = svcColor(j.service);
         var body;
         if(photos.length){
-          var tiles = photos.map(function(u, idx){
-            return '<div style="position:relative;width:58px;height:58px;flex:0 0 auto">'+
-                '<div style="width:58px;height:58px;border-radius:12px;background-image:url(\''+cloudinaryThumb(u,120)+'\');background-size:cover;background-position:center"></div>'+
+          var tileOf = function(u, idx){
+            return '<div style="position:relative;width:58px;flex:0 0 auto">'+
+                '<div'+(isQuote?' class="pa" data-act="selPhoto" data-arg="'+esc(j.job_id)+'|'+idx+'"':'')+' style="width:58px;height:58px;border-radius:12px;background-image:url(\''+cloudinaryThumb(u,120)+'\');background-size:cover;background-position:center'+(picked.indexOf(u)>=0?';outline:4px solid #0a84ff;outline-offset:-1px':'')+'"></div>'+(picked.indexOf(u)>=0?'<span class="pkok">✓</span>':'')+
                 '<div class="pa" data-act="delPhoto" data-arg="'+esc(j.job_id)+'|'+idx+'" style="position:absolute;top:-5px;right:-5px;width:24px;height:24px;border-radius:50%;background:#e5484d;color:#fff;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:800;line-height:1;box-shadow:0 2px 7px rgba(0,0,0,.3);cursor:pointer">×</div>'+
               '</div>';
-          }).join('');
+          };
+          if(isQuote){
+            var kinds = j.photo_kinds||{};
+            body = PhoneJobs.KINDS.concat([['','Not sorted']]).map(function(k){
+              var mine = photos.map(function(u, idx){ return (kinds[u]||'')===k[0] ? tileOf(u, idx) : ''; }).filter(Boolean);
+              return mine.length ? '<div class="pkh '+k[0]+'">'+k[1]+' ('+mine.length+')</div><div style="display:flex;flex-wrap:wrap;gap:8px">'+mine.join('')+'</div>' : '';
+            }).join('')+(picked.length ? '' : '<div class="pkhint">Tap photos to pick them, then say what they are.</div>')+kindButtons;
+          } else {
+          var tiles = photos.map(tileOf).join('');
           body = '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:13px">'+tiles+
               '<div class="pa" data-act="addPhoto" data-arg="'+esc(j.job_id)+'" style="width:58px;height:58px;border-radius:12px;background:#f1f4f2;border:2px dashed #cdd6ce;display:flex;align-items:center;justify-content:center;color:#9aa2ab;font-size:26px;cursor:pointer">+</div>'+
             '</div>'+
             '<div class="pa" data-act="addPhoto" data-arg="'+esc(j.job_id)+'" style="margin-top:14px;display:flex;align-items:center;justify-content:center;gap:9px;background:linear-gradient(150deg,#16a34a,#12813b);color:#fff;border-radius:15px;padding:15px 0;font-size:16px;font-weight:800;box-shadow:0 10px 22px rgba(22,163,74,.3);cursor:pointer">📷 Add Photos</div>';
+          }
+        } else if(isQuote){
+          body = kindButtons;
         } else {
           body = '<div class="pa" data-act="addPhoto" data-arg="'+esc(j.job_id)+'" style="margin-top:13px;border:2px dashed #d4ddd6;border-radius:15px;padding:20px 0;text-align:center;background:#fafcfa;cursor:pointer">'+
               '<div style="font-size:30px">📷</div>'+

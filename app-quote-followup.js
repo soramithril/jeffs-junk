@@ -224,7 +224,7 @@ async function qfReopen(id){
 // added after its own, the notes go at the end under "From quote N:". Returns what was
 // copied, in words, or '' when there was nothing to copy.
 async function _qfCarryToJob(quoteId, job){
-  var r = await db.from('jobs').select('photos,notes,quote_hours').eq('job_id', quoteId).single();
+  var r = await db.from('jobs').select('photos,photo_kinds,notes,quote_hours').eq('job_id', quoteId).single();
   if(r.error) throw new Error('Could not load quote ' + quoteId + ': ' + r.error.message);
   var have = job.photos || [];
   var add = (r.data.photos || []).filter(function(p){ return have.indexOf(p) < 0; });
@@ -233,6 +233,7 @@ async function _qfCarryToJob(quoteId, job){
   var fields = {}, said = [];
   if(add.length){
     fields.photos = have.concat(add);
+    if(r.data.photo_kinds) fields.photo_kinds = r.data.photo_kinds;
     said.push(add.length + ' photo' + (add.length === 1 ? '' : 's'));
   }
   if(qNotes && (job.notes || '').indexOf(tag) < 0){
@@ -250,6 +251,7 @@ async function _qfCarryToJob(quoteId, job){
   var local = jobs.find(function(j){ return j.id === job.job_id; });
   if(local){
     if(fields.photos) local.photos = fields.photos.slice();
+    if(fields.photo_kinds) local.photoKinds = fields.photo_kinds;
     if(fields.notes) local.notes = fields.notes;
     if(fields.est_duration_min != null) local.estDurationMin = fields.est_duration_min;
   }
@@ -259,6 +261,17 @@ async function _qfCarryToJob(quoteId, job){
 // Called by saveJob once a job made with Convert to job has saved.
 function quoteMarkBooked(quoteId, jobId){
   _qfPatch(quoteId, {quote_outcome:'booked', quote_job_id:jobId});
+  _qfCopyPhotoKinds(quoteId, jobId);
+}
+
+// The form carries the quote's photos to the new job; this carries what is in each one.
+async function _qfCopyPhotoKinds(quoteId, jobId){
+  var r = await db.from('jobs').select('photo_kinds').eq('job_id', quoteId).single();
+  if(r.error) throw new Error('Could not load quote ' + quoteId + ' photo kinds: ' + r.error.message);
+  if(!r.data.photo_kinds) return;
+  var w = await patchJob(jobId, {photo_kinds: r.data.photo_kinds});
+  var local = jobs.find(function(j){ return j.id === jobId; });
+  if(!w.error && local) local.photoKinds = r.data.photo_kinds;
 }
 
 // Every change redraws every place that shows quotes, wherever it was made.
@@ -315,7 +328,7 @@ async function renderFromQuoteBox(jobId){
 async function renderQuoteDetailBox(id){
   var el = document.getElementById('det-quote-box');
   if(!el) return;
-  var r = await db.from('jobs').select(QF_COLS + ',quote_flags,quote_fb,quote_visit_note,assigned_crew_ids,photos').eq('job_id', id).single();
+  var r = await db.from('jobs').select(QF_COLS + ',quote_flags,quote_fb,quote_visit_note,assigned_crew_ids,photos,photo_kinds').eq('job_id', id).single();
   if(r.error) throw new Error('Quote box query failed: ' + r.error.message);
   var q = r.data;
   var x = qvHas(q) ? await qvExtras(id) : null;
