@@ -942,6 +942,9 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
   function selPhoto(arg){
     var bits = String(arg).split('|');
     var job=(state.jobs||[]).filter(function(j){ return j.job_id===bits[0]; })[0], url = job.photos[parseInt(bits[1],10)];
+    // A sorted photo can't be picked until they are all sorted, so it isn't marked by mistake.
+    var kinds = job.photo_kinds||{};
+    if(kinds[url] && job.photos.some(function(u){ return !kinds[u]; })) return;
     var had = state.psel && state.psel.id===bits[0] ? state.psel.urls : [];
     setState({ psel:{ id:bits[0], urls: had.indexOf(url)>=0 ? had.filter(function(u){ return u!==url; }) : had.concat(url) } });
   }
@@ -1722,7 +1725,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
             var kinds = j.photo_kinds||{};
             body = [['','Not sorted']].concat(PhoneJobs.KINDS).map(function(k){
               var mine = photos.map(function(u, idx){ return (kinds[u]||'')===k[0] ? tileOf(u, idx) : ''; }).filter(Boolean);
-              return mine.length ? '<div class="pkh '+k[0]+'">'+k[1]+' ('+mine.length+')</div><div style="display:flex;flex-wrap:wrap;gap:8px">'+mine.join('')+'</div>' : '';
+              return mine.length ? '<div class="pkh '+k[0]+'">'+k[1]+' ('+mine.length+')</div><div style="display:flex;flex-wrap:wrap;gap:8px'+(k[0] && loose ? ';opacity:.55' : '')+'">'+mine.join('')+'</div>' : '';
             }).join('')+(picked.length ? '' : '<div class="pkhint">Drag a photo to its pile, or tap photos to pick them.</div>')+sortButtons+addButton;
           } else {
           var tiles = photos.map(tileOf).join('');

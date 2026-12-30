@@ -342,7 +342,7 @@ async function renderFromQuoteBox(jobId){
 async function renderQuoteDetailBox(id){
   var el = document.getElementById('det-quote-box');
   if(!el) return;
-  var r = await db.from('jobs').select(QF_COLS + ',quote_flags,quote_fb,quote_fb_items,quote_visit_note,assigned_crew_ids,photos,photo_kinds').eq('job_id', id).single();
+  var r = await db.from('jobs').select(QF_COLS + ',quote_flags,quote_fb,quote_fb_items,quote_fb_estimate,quote_visit_note,assigned_crew_ids,photos,photo_kinds').eq('job_id', id).single();
   if(r.error) throw new Error('Quote box query failed: ' + r.error.message);
   var q = r.data;
   var x = qvHas(q) ? await qvExtras(id) : null;
@@ -379,5 +379,6 @@ async function renderQuoteDetailBox(id){
     + '</div>'
     + '<div id="qf-det-' + id + '"></div>'
     + note
-  + '</div>' + found;
+  + '</div><div id="det-fb-est"></div>' + found;
+  fbeOpen(q);
 }

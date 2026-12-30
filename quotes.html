@@ -52,6 +52,7 @@ button[disabled]{cursor:not-allowed}
 .kinds button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;min-height:104px;border:none;border-radius:18px;color:#fff;font-weight:800;font-size:16.5px;line-height:1.15;padding:8px 6px}
 .kinds .junk{background:#15803d}.kinds .fb{background:#6d28d9}.kinds .both{background:#c2410c}
 .thumbs:empty{display:none}
+.thumbs.locked button{opacity:.55}
 .later{border:none;background:none;color:#15803d;font-size:15px;font-weight:700;text-decoration:underline;padding:8px 0;min-height:44px}
 .kh{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:800;color:#5b6472;margin-top:4px}.kh::before{content:"";width:12px;height:12px;border-radius:50%;background:currentColor}
 .kh.junk{color:#15803d}.kh.fb{color:#6d28d9}.kh.both{color:#c2410c}
@@ -357,7 +358,7 @@ button[disabled]{cursor:not-allowed}
     A.saving = true; A.saveErr = ''; render();
     var id = S.q.job_id;
     // Read the photos fresh: the office may have added some since the list loaded.
-    var cur = await db.from('jobs').select('photos,photo_kinds,assigned_crew_ids').eq('job_id', id).single();
+    var cur = await db.from('jobs').select('photos,photo_kinds,quote_fb_items,assigned_crew_ids').eq('job_id', id).single();
     if(cur.error){ A.saving = false; A.saveErr = 'Not sent: ' + cur.error.message + '. Check your signal and try again.'; render(); return; }
     var have = cur.data.photos || [];
     var fields = {
@@ -373,6 +374,8 @@ button[disabled]{cursor:not-allowed}
     };
     if(Object.keys(A.kinds).length) fields.photo_kinds = Object.assign({}, cur.data.photo_kinds, A.kinds);
     fields.quote_fb_items = A.fb !== 'no' && A.guess && A.guess.state === 'ok' ? A.guess.items : null;
+    // The office's price was for the old list.
+    if(fbItemsText(fields.quote_fb_items || []) !== fbItemsText(cur.data.quote_fb_items || [])) fields.quote_fb_estimate = null;
     if(price != null) fields.price = price;
     // An unassigned quote becomes the sender's, so "Quoted By" has a name.
     if(!(cur.data.assigned_crew_ids || []).length && S.crewId) fields.assigned_crew_ids = [S.crewId];
@@ -552,7 +555,7 @@ button[disabled]{cursor:not-allowed}
     var total = allPhotos().length;
     if(st === 0){
       var n = A.sel.length, loose = allPhotos().filter(function(u){ return !kindOf(u); }).length;
-      var pile = function(us){ return '<div class="thumbs">' + us.map(function(u){
+      var pile = function(us, locked){ return '<div class="thumbs' + (locked ? ' locked' : '') + '">' + us.map(function(u){
         return '<button type="button" data-act="pick" data-u="' + esc(u) + '" aria-label="Pick this photo" class="' + (A.sel.indexOf(u) >= 0 ? 'on' : '') + '" style="background-image:url(\'' + esc(thumb(u)) + '\')"></button>';
       }).join('') + '</div>'; };
       if(!A.sorting){
@@ -574,9 +577,9 @@ button[disabled]{cursor:not-allowed}
           + (n ? '<button type="button" class="later" data-act="unpick">Never mind</button>' : '')
           + [['', 'Not sorted']].concat(KINDS).map(function(k){
               var mine = allPhotos().filter(function(u){ return kindOf(u) === k[0]; });
-              return mine.length ? '<div class="kh ' + k[0] + '">' + k[1] + ' (' + mine.length + ')</div>' + pile(mine) : '';
+              return mine.length ? '<div class="kh ' + k[0] + '">' + k[1] + ' (' + mine.length + ')</div>' + pile(mine, k[0] && loose) : '';
             }).join('')
-          + (n ? '' : '<div class="qsub">' + (loose ? 'You can also hold a photo and drag it to its pile.' : 'Wrong pile? Tap the photo, or hold and drag it.') + '</div>');
+          + (n ? '' : '<div class="qsub">' + (loose ? 'You can also hold a photo and drag it to its pile.' + (loose < total ? ' Sorted ones are locked until the rest are done.' : '') : 'Wrong pile? Tap the photo, or hold and drag it.') + '</div>');
         next.label = loose ? 'Next (' + loose + ' not sorted)' : 'Next';
       }
     } else if(st === 1){
@@ -656,7 +659,9 @@ button[disabled]{cursor:not-allowed}
     reload: function(){ loadRows(); },
     jeff: function(){ ACTS.list(); },
     photo: function(){ $('photo-in').click(); },
-    pick: function(el){ var u = el.getAttribute('data-u'), i = A.sel.indexOf(u); if(i >= 0) A.sel.splice(i, 1); else A.sel.push(u); render(); },
+    // A photo already in its pile can't be picked until every photo is sorted, so it never gets
+    // marked along with the others by mistake (Jake, 2026-12-30). Dragging it still moves it.
+    pick: function(el){ var u = el.getAttribute('data-u'); if(kindOf(u) && allPhotos().some(function(x){ return !kindOf(x); })) return; var i = A.sel.indexOf(u); if(i >= 0) A.sel.splice(i, 1); else A.sel.push(u); render(); },
     unpick: function(){ A.sel = []; render(); },
     mark: function(el){ (A.sel.length ? A.sel : allPhotos().filter(function(u){ return !kindOf(u); })).forEach(function(u){ A.kinds[u] = el.getAttribute('data-k'); }); A.sel = []; render(); },
     bins: function(el){

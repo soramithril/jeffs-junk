@@ -176,6 +176,19 @@ function drdcViewPhoto(i){
   document.getElementById('photo-lightbox-modal').classList.add('open');
 }
 
+// What the AI sees in these photos: {items:[{name,qty}], other:[{name,qty}], looked_at}. Also
+// used by the Furniture Bank estimate on a quote (app-fb-estimate.js).
+async function furniturePhotoCount(photos){
+  var sess=await db.auth.getSession();
+  var r=await fetch(SUPABASE_URL+'/functions/v1/furniture-photo-count',{
+    method:'POST',
+    headers:{'Content-Type':'application/json','Authorization':'Bearer '+sess.data.session.access_token},
+    body:JSON.stringify({photos:photos})
+  });
+  var j=await r.json();
+  if(!r.ok||j.error) throw new Error((j.error||('HTTP '+r.status))+(j.detail?' — '+j.detail:''));
+  return j;
+}
 async function drdcAiCount(){
   var run=++_drdcAiRun;
   var photos=drdcPhotos.slice();
@@ -183,14 +196,7 @@ async function drdcAiCount(){
   drdcRenderAi();
   var next;
   try{
-    var sess=await db.auth.getSession();
-    var r=await fetch(SUPABASE_URL+'/functions/v1/furniture-photo-count',{
-      method:'POST',
-      headers:{'Content-Type':'application/json','Authorization':'Bearer '+sess.data.session.access_token},
-      body:JSON.stringify({photos:photos})
-    });
-    var j=await r.json();
-    if(!r.ok||j.error) throw new Error((j.error||('HTTP '+r.status))+(j.detail?' — '+j.detail:''));
+    var j=await furniturePhotoCount(photos);
     // The AI answers with names from the price list; the quote works in list positions.
     var byName={};
     DRD_ITEMS.forEach(function(it,i){ if(!it.hidden) byName[it.name.toLowerCase()]=i; });

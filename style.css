@@ -4177,3 +4177,18 @@ input[type=number],time,.timestamp{font-variant-numeric:tabular-nums;}
 @keyframes upd-drive-in{from{transform:translateX(-90vw)}}
 @keyframes upd-drive-off{20%{transform:translateX(-14px)}to{transform:translateX(90vw)}}
 @media (prefers-reduced-motion:reduce){.upd-card,.upd-truck,#update-banner.going .upd-truck{animation:none}}
+
+/* Furniture Bank estimate on a quote (app-fb-estimate.js) */
+.fbe{ border:2px solid #6d28d9 !important; }
+.fbe-sub{ font-size:14px; color:var(--text-secondary); margin:-4px 0 8px; line-height:1.4; }
+.fbe-row{ display:flex; align-items:center; gap:8px; padding:9px 0; border-top:1px solid var(--border); }
+.fbe-row b{ flex:1; min-width:0; font-size:15.5px; } .fbe-row small,.fbe-total small{ display:block; font-size:12.5px; font-weight:600; color:var(--muted); }
+.fbe-row button{ width:34px; height:34px; border:1.5px solid var(--border-strong); border-radius:10px; background:var(--surface); color:var(--text); font-size:18px; font-weight:800; cursor:pointer; }
+.fbe-row button.x{ border:none; color:#b91c1c; } .fbe-row .n{ min-width:22px; text-align:center; font-weight:800; } .fbe-row .p{ min-width:58px; text-align:right; font-weight:700; }
+.fbe .fee,.fbe .big{ display:flex; align-items:center; gap:3px; margin:0; font-weight:800; color:var(--text); letter-spacing:0; text-transform:none; }
+.fbe input{ border:1.5px solid var(--border-strong); border-radius:10px; background:var(--surface); color:var(--text); font:inherit; padding:6px 8px; } .fbe .fee input{ width:72px; } .fbe .big{ font-size:26px; } .fbe .big input{ width:120px; text-align:right; }
+.fbe-add{ width:100%; min-height:44px; margin-top:8px; border:1.5px dashed #6d28d9; border-radius:12px; background:var(--surface); color:var(--text); font:inherit; font-size:15px; font-weight:700; padding:0 12px; }
+.fbe-total{ display:flex; align-items:center; justify-content:space-between; gap:14px; margin-top:14px; padding-top:12px; border-top:2px solid var(--border-strong); font-size:16px; }
+.fbe-tax{ font-size:14px; color:var(--text-secondary); margin-top:6px; line-height:1.5; }
+.fbe-ok{ width:100%; min-height:50px; margin-top:12px; border:none; border-radius:12px; background:#6d28d9; color:#fff; font:inherit; font-size:17px; font-weight:800; cursor:pointer; } .fbe-ok:disabled{ background:#64748b; cursor:not-allowed; }
+.fbe-link{ display:block; margin-top:10px; padding:4px 0; border:none; background:none; color:#6d28d9; font:inherit; font-size:14px; font-weight:700; text-decoration:underline; cursor:pointer; }
