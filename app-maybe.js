@@ -129,22 +129,7 @@ function renderMaybeFolder(){
   }).join('');
 }
 
-// ── Job pop-up ────────────────────────────────────────────────────────────────
-// Takes the place of the booking actions (email, confirm, drop, pickup...) in openDetail.
-function maybeDetailActions(j){
-  var days=_maybeDays(j);
-  return '<div class="mbf-detail">'
-    +'<div class="mbf-detail-bar">Waiting on customer · '+(j.wantedDate?'wants '+_maybeDay(j.wantedDate):'no date yet')+' · '+_maybeWait(days)+'</div>'
-    +'<div class="mbf-detail-btns">'
-      +'<button type="button" class="btn mbf-yes" onclick="maybeSaidYes(\''+j.id+'\')">Customer said yes</button>'
-      +'<button type="button" class="btn btn-ghost" onclick="maybeSaidNo(\''+j.id+'\')">Customer said no</button>'
-    +'</div>'
-    +'<div class="mbf-detail-note">Not booked yet: we have their details but they haven\'t said yes. No emails or confirmations go out, it isn\'t on the schedule and it holds no bin.</div>'
-  +'</div>'
-  +'<div class="det-action-group"><div class="det-group-label">Actions</div><div class="det-btn-grid">'
-    +'<button class="btn btn-primary det-full" onclick="openEdit(\''+j.id+'\')" style="padding:14px 20px;font-size:15px;justify-content:center">'+lineIcon('edit',14)+' Edit Job</button>'
-  +'</div></div>';
-}
+// (The yes and no on the job's own page are in its green box: _jbOwnHtml, app-job-page.js.)
 
 // ── "Customer said yes" ───────────────────────────────────────────────────────
 // Asks for the day, filled in with the one they wanted, and books it: status and dates in

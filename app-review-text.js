@@ -48,10 +48,8 @@ function reviewTextBody(j){
 // The Job details button. Separate from reviewBtnHtml on purpose: that one swaps
 // itself in place by id, and two buttons under one id would double up on redraw.
 function reviewTextBtnHtml(j){
-  if(j.service === 'Extra Jobs') return '';
-  return '<button class="btn btn-ghost" onclick="openReviewText(\'' + j.id + '\')" '
-    + 'title="Opens Messages on a phone, or a QR code to scan from this screen" '
-    + 'style="justify-content:center;border-color:rgba(37,99,235,.4);color:#2563eb;font-weight:700">💬 Text review request</button>';
+  var no = j.status === 'Maybe' ? 'Not booked yet' : j.service === 'Extra Jobs' ? 'Extra jobs have no customer to ask' : '';
+  return _jbBtn({i: '💬', t: 'Text review', on: no ? '' : _jbCall('openReviewText', j.id), tip: no || 'Opens Messages on a phone, or a QR code to scan from this screen'});
 }
 
 async function openReviewText(jobId){

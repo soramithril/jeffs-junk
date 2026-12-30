@@ -45,7 +45,7 @@ function fbeSums(items, city){
 // Called by renderQuoteDetailBox each time it draws an open quote.
 function fbeOpen(q){
   var photos = _fbePhotos(q), saved = q.quote_fb_items || [], key = JSON.stringify([saved, q.quote_fb_estimate]);
-  if(q.quote_fb !== 'yes' && q.quote_fb !== 'maybe' && !photos.length && !saved.length){ _fbe = null; return; }
+  if(q.quote_fb !== 'yes' && q.quote_fb !== 'maybe' && !photos.length && !saved.length){ fbeClose(); return; }
   var work = _fbes[q.job_id], guess = q.quote_fb_guess;
   if(guess && !photos.some(function(u){ return guess.looked.indexOf(u) >= 0; })) guess = null;   // it was of other photos
   if(!work || work.state === 'ok' || work.key !== key || (guess && (work.state === 'none' || work.state === 'error'))) work = _fbes[q.job_id] = {id: q.job_id, items: saved.map(function(x){ return Object.assign({}, x, {ok: true}); }),
@@ -60,6 +60,9 @@ function fbeOpen(q){
   fbeRender();
   if(work.state === 'none' && photos.length) fbeCount();
 }
+
+// Nothing for Furniture Bank on this quote, or it is booked or not going ahead.
+function fbeClose(){ _fbe = null; document.getElementById('det-fb-est').innerHTML = ''; document.getElementById('det-body').classList.remove('has-fbe'); }
 
 async function fbeCount(){
   var mine = _fbe, photos = mine.photos;
@@ -132,13 +135,16 @@ function _fbeHome(x){
   var at = (x.photos || []).map(function(u){ return _fbe.photos.indexOf(u); }).filter(function(n){ return n >= 0; });
   return at.length ? at[0] : -1;
 }
-// The photo with a numbered box on each item: orange until it is ticked, then green.
+// The photo with a numbered box on each item: orange until it is ticked, then green. Once the
+// estimate is confirmed each item has its own colour, on the photo and in the list.
+var FBE_COLOURS = ['#b91c1c', '#1d4ed8', '#15803d', '#a21caf', '#b45309', '#0f766e', '#6d28d9', '#be185d', '#334155', '#4d7c0f'];
+function _fbeColour(i){ return '--n:' + FBE_COLOURS[i % FBE_COLOURS.length]; }
 function _fbePic(u, n){
   var boxes = _fbe.items.map(function(x, i){
     return (x.spots || []).filter(function(s){ return s.url === u; }).map(function(s){
       var b = s.box;
-      return '<span class="fbe-box' + (x.ok ? ' ok' : '') + '" style="top:' + b[0] / 10 + '%;left:' + b[1] / 10 + '%;height:' + (b[2] - b[0]) / 10 + '%;width:' + (b[3] - b[1]) / 10 + '%">'
-        + '<em' + (b[1] > 550 ? ' class="r"' : '') + '>' + (i + 1) + ' ' + escHtml(x.name) + '</em></span>';
+      return '<span class="fbe-box' + (x.ok ? ' ok' : '') + '" style="' + _fbeColour(i) + ';top:' + b[0] / 10 + '%;left:' + b[1] / 10 + '%;height:' + (b[2] - b[0]) / 10 + '%;width:' + (b[3] - b[1]) / 10 + '%">'
+        + '<em' + (b[1] > 550 ? ' class="r"' : '') + '>' + (i + 1) + (_fbe.state === 'ok' ? '' : ' ' + escHtml(x.name)) + '</em></span>';
     }).join('');
   }).join('');
   return '<button type="button" class="fbe-pic" onclick="fbeZoom(' + n + ')" aria-label="Open photo ' + (n + 1) + '"><img src="' + _cloudinaryDeliveryUrl(u, {width: 1000}) + '" alt="" loading="lazy">' + boxes + '</button>';
@@ -183,7 +189,7 @@ function fbeRender(){
   var el = document.getElementById('det-fb-est'), f = _fbe;
   if(!el || !f) return;
   if(!Object.keys(ourPricesV2).length){ el.innerHTML = ''; throw new Error('Furniture Bank estimate: the price sheet is not loaded'); }
-  var edit = f.state === 'edit';
+  var edit = f.state === 'edit', j = jobs.find(function(x){ return x.id === f.id; });
   var nP = f.photos.length + ' photo' + (f.photos.length === 1 ? '' : 's');
   var sub = {
     none: f.photos.length ? '' : 'No photos are marked Furniture Bank yet. Mark them under Photos, or add the items here.',
@@ -198,7 +204,7 @@ function fbeRender(){
     var fee = _fbeFee(x), listed = _fbeListed(x.name), home = _fbeHome(x);
     var also = (x.photos || []).map(function(u){ return f.photos.indexOf(u); }).filter(function(n){ return n >= 0 && n !== home; }).map(function(n){ return n + 1; });
     var small = [x.look ? escHtml(x.look) : '', listed ? '' : 'Not on the price list', also.length ? 'Also in photo ' + also.join(' and ') + ', counted once' : ''].filter(Boolean).join('<br>');
-    return '<div class="fbe-row' + (x.ok ? ' ok' : '') + '">'
+    return '<div class="fbe-row' + (x.ok ? ' ok' : '') + '" style="' + _fbeColour(i) + '">'
       + (edit ? '<button type="button" class="tick" role="checkbox" aria-checked="' + !!x.ok + '" aria-label="' + escHtml(x.name) + ' is right" onclick="fbeTick(' + i + ')">' + (x.ok ? '✓' : '') + '</button>' : '')
       + (byPhoto ? '<span class="num">' + (i + 1) + '</span>' : '') + '<b>' + escHtml(x.name) + (small ? '<small>' + small + '</small>' : '') + '</b>'
       + (edit ? '<button type="button" onclick="fbeQty(' + i + ',-1)" aria-label="One less">−</button><span class="n">' + x.qty + '</span><button type="button" onclick="fbeQty(' + i + ',1)" aria-label="One more">+</button>' : '<span class="n">× ' + x.qty + '</span>')
@@ -222,14 +228,19 @@ function fbeRender(){
       : again.length ? 'Nothing new. Same ' + escHtml(again.map(function(x){ return x.name; }).join(', ')) + ' as photo ' + (_fbeHome(again[0]) + 1) + '.'
       : f.looked && f.looked.indexOf(u) < 0 ? 'Not looked at yet.' : 'No items from this photo.';
     return '<div class="fbe-ph' + (edit && here.length && !left ? ' ok' : '') + '"><div class="fbe-ph-h">'
-      + '<div><b>Photo ' + (n + 1) + '</b>' + (f.kinds[u] === 'both' ? '<small>Has junk in it too. Remove anything that is not going.</small>' : '') + (says ? '<small class="says">' + says + '</small>' : '') + '</div></div>' + _fbePic(u, n)
-      + under(n) + adder(n, 'Add from photo ' + (n + 1)) + '</div>';
+      + '<div><b>Photo ' + (n + 1) + '</b>' + (f.kinds[u] === 'both' ? '<small>Has junk in it too. Remove anything that is not going.</small>' : '') + (says ? '<small class="says">' + says + '</small>' : '') + '</div>' + qvKindPicker(j, j.photos.indexOf(u)) + '</div><div class="fbe-ph-b">' + _fbePic(u, n)
+      + '<div>' + under(n) + adder(n, 'Add from photo ' + (n + 1)) + '</div></div></div>';
   }).join('') + (f.items.some(function(x){ return _fbeHome(x) < 0; }) ? '<div class="fbe-ph"><b>Not from a photo</b>' + under(-1) + '</div>' : '');
+  if(byPhoto) rows = '<div class="fbe-cards">' + rows + '</div>';
+  // Its photos are beside their own lists, so the Photos section leaves them out (app-job-page.css).
+  // A PDF can't be drawn on, so when one is marked Furniture Bank the Photos section keeps them all.
+  document.getElementById('det-body').classList.toggle('has-fbe', !!byPhoto && f.photos.length > 0
+    && f.photos.length === j.photos.filter(function(u){ return j.photoKinds[u] === 'fb' || j.photoKinds[u] === 'both'; }).length);
   var done = f.items.length - _fbeLeft();
   var count = edit && f.items.length ? '<div class="fbe-count"><b>' + done + ' of ' + f.items.length + ' checked</b><i><u style="width:' + Math.round(100 * done / f.items.length) + '%"></u></i></div>' : '';
   var add = adder(-1, byPhoto ? 'Add something not in a photo' : 'Add an item');
   var look = f.photos.length && f.state !== 'busy' && f.state !== 'ok' ? '<button type="button" class="fbe-link" onclick="fbeAgain()">' + (f.state === 'error' ? 'Try again' : f.state === 'none' ? 'Work it out from ' + nP : 'Look at the photos again') + '</button>' : '';
-  el.innerHTML = '<div class="detail-section fbe"><div class="detail-section-title">🛋 Furniture Bank estimate</div>'
+  el.innerHTML = '<div class="detail-section fbe' + (f.state === 'ok' ? ' done' : '') + '"><div class="detail-section-title">' + mascotHTML('couch', 56) + 'Furniture Bank estimate</div>'
     + (sub ? '<div class="fbe-sub">' + sub + '</div>' : '') + count + rows + add + '<div id="fbe-foot">' + _fbeFoot() + '</div>'
     + (f.state === 'ok' ? '<button type="button" class="fbe-ok" onclick="fbeCopy()">Copy for email</button><button type="button" class="fbe-link" onclick="fbeChange()">Change it</button>' : look) + '</div>';
 }
