@@ -40,6 +40,8 @@ db.channel('quote-popup')
   .on('postgres_changes', {event:'UPDATE', schema:'public', table:'jobs'}, function(payload){
     var q = payload.new;
     if(!currentUser || !q || q.service !== 'Junk Quote' || q.quote_bins == null) return;
+    // The day the customer asked for is saved a moment after the quote itself.
+    if(q.quote_ask){ _qpAsk(q); return; }
     _qpCheck(q).catch(function(e){ console.error('Quote pop-up:', e); });
   })
   .subscribe();
@@ -55,6 +57,16 @@ async function _qpCheck(q){
   if(first.changed_by && first.changed_by === currentUser.displayName) return;   // you sent it
   if(document.getElementById('qp-' + q.job_id)) return;
   _qpShow(q, first.changed_by || 'Someone');
+}
+
+// "Jake asked to hold Tue, Jan 5 at 10:30 AM": once per ask, in place of the quote's card.
+var _qpAsked = {};
+function _qpAsk(q){
+  var a = q.quote_ask, key = q.job_id + a.at;
+  if(!a.date || _qpAsked[key] || a.by === currentUser.displayName || Date.now() - new Date(a.at).getTime() > QP_FRESH_MS) return;
+  _qpAsked[key] = true;
+  qpClose(q.job_id);
+  _qpShow(q, a.by || 'Someone');
 }
 
 function _qpShow(q, who){
@@ -83,7 +95,7 @@ function _qpShow(q, who){
     + '<div class="qp-top"><span>📱 Phone quote · just now</span>'
       + '<button class="qp-later" onclick="qpClose(\'' + id + '\')">Later</button></div>'
     + '<div class="qp-mid">' + stack
-      + '<div style="min-width:0"><div class="qp-who">' + escHtml(who) + ' finished a quote</div>'
+      + '<div style="min-width:0"><div class="qp-who">' + escHtml(who) + (q.quote_ask && q.quote_ask.date ? ' asked to hold ' + qvAskText(q.quote_ask) : ' finished a quote') + '</div>'
       + '<div class="qp-meta">' + meta + '</div></div></div>'
     + '<div class="qp-btns">'
       + '<button class="btn-primary" style="border:none" onclick="qpOpen(\'' + id + '\')">Open quote</button>'

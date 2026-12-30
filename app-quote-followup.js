@@ -28,7 +28,7 @@
 var QF_START = '2026-01-01';   // the tally counts this year's quotes
 var QF_FRESH_DAYS = 14;        // how far back the dashboard looks
 var QF_SNOOZE_DAYS = 3;        // "Followed up" brings the quote back after this many days
-var QF_COLS = 'job_id,name,status,date,junk_date,price,address,city,quote_outcome,quote_job_id,quote_note,quote_followed_up_at,quote_bins,quote_bins_max,quote_crew,quote_hours';
+var QF_COLS = 'job_id,name,status,date,junk_date,price,address,city,quote_outcome,quote_job_id,quote_note,quote_followed_up_at,quote_bins,quote_bins_max,quote_crew,quote_hours,quote_ask';
 var _qfFresh = [];             // the dashboard's quote rows, filled by refreshQuoteNeedsYou
 var _qfTab = 'open';           // Junk Quotes page: which outcome is listed
 
@@ -62,6 +62,13 @@ function _qfChased(q){
     : '';
 }
 
+// The day asked for at the end of the visit: what to confirm when you call.
+function _qfAsk(q){
+  return q.quote_ask
+    ? '<div style="font-size:14px;font-weight:800;color:#6d28d9;margin-top:4px">📅 ' + (q.quote_ask.date ? 'Asked for ' + qvAskText(q.quote_ask) + '. Not booked yet.' : 'No date yet') + '</div>'
+    : '';
+}
+
 async function _qfQuery(since){
   var r = await db.from('jobs').select(QF_COLS).eq('service', 'Junk Quote')
     .or('junk_date.gte.' + since + ',date.gte.' + since);
@@ -91,7 +98,7 @@ function qfNeedsYouRowHtml(q){
       + '<div style="flex:1 1 220px;min-width:0;cursor:pointer" onclick="openDetail(\'' + q.job_id + '\')">'
         + '<div style="font-size:15px;font-weight:700">' + escHtml(q.name || ('Quote ' + q.job_id)) + ' — follow up on the quote</div>'
         + '<div style="font-size:13px;color:var(--muted)">' + _qfMeta(q, todayStr()) + '</div>'
-        + _qfChased(q)
+        + _qfAsk(q) + _qfChased(q)
       + '</div>'
       + '<div style="display:flex;flex-wrap:wrap;gap:8px">' + _qfButtons(q.job_id, 'card', true) + '</div>'
     + '</div>'
@@ -131,7 +138,7 @@ async function renderJunkQuotesPage(){
     var right, extra = '';
     if(_qfTab === 'open'){
       right = _qfButtons(q.job_id, 'page', true);
-      extra = _qfChased(q);
+      extra = _qfAsk(q) + _qfChased(q);
     } else if(_qfTab === 'booked'){
       right = q.quote_job_id ? '<button class="djj-btn green" onclick="openDetail(\'' + q.quote_job_id + '\')" style="font-size:14px;padding:10px 18px;border-radius:10px">Open job ' + escHtml(q.quote_job_id) + '</button>' : '';
       if(q.quote_note) extra = '<div style="font-size:13px;color:var(--muted);margin-top:4px">' + escHtml(q.quote_note) + '</div>';
@@ -302,9 +309,16 @@ async function qfConvert(id){
   // The phone quote's hours fill the new job's estimated time (the form keeps minutes
   // for Junk Removal). Crew, bins and the harder ticks stay on the quote and show on
   // the job through renderFromQuoteBox and the printed sheet.
-  var v = await db.from('jobs').select('quote_hours').eq('job_id', id).single();
+  var v = await db.from('jobs').select('quote_hours,quote_ask').eq('job_id', id).single();
   if(v.error) throw new Error('Could not load quote ' + id + ' hours: ' + v.error.message);
   if(v.data.quote_hours != null) setEstDuration(Math.round(Number(v.data.quote_hours) * 60));
+  // The day they asked for fills in too, unless it has gone by. The office can change it.
+  var ask = v.data.quote_ask;
+  if(ask && ask.date && ask.date >= todayStr()){
+    document.getElementById('f-junk-date').value = ask.date;
+    _fillTimeField('f-junk-time', ask.time || '');
+    document.getElementById('f-junk-date').dispatchEvent(new Event('change', {bubbles: true}));
+  }
 }
 
 // The way back: a job that a quote was booked as names that quote at the top of its
@@ -358,6 +372,7 @@ async function renderQuoteDetailBox(id){
   }
   el.innerHTML = '<div style="background:#fffbeb;border:2px solid #f59e0b;border-radius:14px;padding:16px 18px;margin-bottom:14px">'
     + '<div style="font-size:15px;font-weight:900;color:#b45309;text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px">Did this quote turn into a job?</div>'
+    + (q.quote_ask && q.quote_ask.date ? '<div style="font-size:18px;font-weight:800;margin-bottom:10px">📅 They asked for ' + qvAskText(q.quote_ask) + '<div style="font-size:14px;font-weight:600;color:var(--text-secondary)">Not booked yet. Call to confirm, then convert it. The date fills in for you.</div></div>' : '')
     + '<button class="djj-btn green" onclick="qfConvert(\'' + id + '\')" style="width:100%;justify-content:center;font-size:19px;padding:16px 20px;border-radius:12px">⚡ Convert quote to job</button>'
     + '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">'
       + _qfButtons(id, 'det', false)

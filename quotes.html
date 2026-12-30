@@ -97,10 +97,21 @@ button[disabled]{cursor:not-allowed}
 .btn.go[disabled]{background:#cfd5db;color:#5b6472}
 .empty{font-size:15px;color:#5b6472;line-height:1.5;padding:8px 2px}
 .check{width:64px;height:64px;border-radius:50%;background:#16a34a;color:#fff;display:flex;align-items:center;justify-content:center}
+.day{background:#fff;border:2px solid #cfd5db;border-radius:16px;padding:12px 14px;text-align:left;width:100%}
+.day .dt{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:18px;font-weight:800}.day em{font-style:normal;font-size:14.5px;font-weight:800;border-radius:99px;padding:4px 12px;background:#e5e9ed;color:#3c4652;white-space:nowrap}
+.day p{margin:7px 0 0;font-size:14.5px;font-weight:600;color:#4b5563}
+.day.good,.day.open{border-color:#16a34a}.day.good em,.day.open em{background:#15803d;color:#fff}.day.tight{border-color:#f59e0b}.day.tight em{background:#fef3c7;color:#92400e}.day.full em{background:#fee2e2;color:#991b1b}.day.unsure em{background:#dbeafe;color:#1e40af}
+.day.closed,.day.drops{background:#e7ebee;border-color:#dde2e7}.day.on{outline:4px solid #17223a;outline-offset:-1px}
+.bar{height:12px;border-radius:9px;background:#e8ecef;display:flex;overflow:hidden;margin-top:9px}.bar i{background:#64748b}.bar u{background:#22c55e}.day.tight .bar u{background:#f59e0b}.day.full .bar u{background:#ef4444}.day.unsure .bar u{background:#60a5fa}
+.key{display:flex;gap:18px;font-size:13.5px;font-weight:700;color:#4b5563}.key i{display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:6px}
+.tl{display:flex;flex-direction:column;gap:8px}.tl>div{display:grid;grid-template-columns:62px 1fr;align-items:center}.tl span{font-weight:800;font-size:15.5px}.tl p{margin:0;border-radius:14px;padding:12px 15px;background:#fff;border:2px solid #dde2e7;font-size:14.5px;font-weight:600;color:#4b5563}.tl b{display:block;font-size:17px;color:#17223a}
+.tl .me p,.tl .me b{background:#15803d;border-color:#15803d;color:#fff}.tl .dr p{background:none;border:none;border-left:4px dotted #94a3b8;border-radius:0;margin-left:14px;padding:4px 14px}
+.nodate{min-height:56px;border:2px solid #17223a;border-radius:14px;background:#fff;font-size:17px;font-weight:800;width:100%}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0"></script>
 <script src="phone-sounds.js?v=828"></script>
 <script src="photo-drag.js?v=870"></script>
+<script src="quote-days.js?v=1"></script>
 </head>
 <body>
 <div class="app" id="app"></div>
@@ -208,7 +219,7 @@ button[disabled]{cursor:not-allowed}
   }
 
   // ---------- data ----------
-  var COLS = 'job_id,name,address,city,junk_date,junk_time,date,time,notes,status,assigned_crew_ids,photos,photo_kinds,price,quote_bins,quote_bins_max,quote_crew,quote_hours,quote_flags,quote_fb,quote_fb_items,quote_visit_note';
+  var COLS = 'job_id,name,address,city,junk_date,junk_time,date,time,notes,status,assigned_crew_ids,photos,photo_kinds,price,quote_bins,quote_bins_max,quote_crew,quote_hours,quote_flags,quote_fb,quote_fb_items,quote_visit_note,quote_ask';
   async function loadMe(user){
     var r = await db.from('user_profiles').select('username').eq('id', user.id).single();
     if(r.error) throw new Error('Could not load your profile: ' + r.error.message);
@@ -245,7 +256,8 @@ button[disabled]{cursor:not-allowed}
       crew: row.quote_crew != null ? row.quote_crew : null,
       hours: row.quote_hours != null ? Number(row.quote_hours) : null,
       price: row.price != null ? String(row.price) : '',
-      guess: null, saving: false, saveErr: ''
+      guess: null, saving: false, saveErr: '',
+      ask: row.quote_ask || null, days: null, daysErr: '', nDays: 7, pick: '', at: null
     };
     // Already said on an earlier visit: shown as settled until the photos change.
     if(row.quote_fb_items) A.guess = { state: 'ok', key: fbPhotos().join(), items: row.quote_fb_items };
@@ -372,6 +384,106 @@ button[disabled]{cursor:not-allowed}
     JJSound.play('quote');
     S.step = 4; render(); window.scrollTo(0, 0);
     loadRows();
+    loadDays();
+  }
+
+  // ---------- when can we do it? (sums in quote-days.js) ----------
+  // The quote is already sent by now. This only adds the day the customer would like
+  // (quote_ask), or that there is no date yet. The office confirms; nothing is booked here.
+  var DAYS_AHEAD = 60;
+  async function loadDays(){
+    A.daysErr = '';
+    var mine = A, from = dayOff(1), to = dayOff(DAYS_AHEAD);
+    var r = await Promise.all([
+      db.from('jobs').select('job_id,status,junk_date,date,junk_time,time,est_duration_min,city').eq('service', 'Junk Removal')
+        .or('and(junk_date.gte.' + from + ',junk_date.lte.' + to + '),and(junk_date.is.null,date.gte.' + from + ',date.lte.' + to + ')'),
+      db.from('jobs').select('job_id,status,quote_ask,quote_hours,city').eq('service', 'Junk Quote').is('quote_outcome', null).gte('quote_ask->>date', from).lte('quote_ask->>date', to),
+      db.from('closed_days').select('day,kind').gte('day', from),
+      db.from('city_drive_times').select('city,minutes')
+    ]);
+    if(A !== mine) return;   // another quote was opened meanwhile
+    var bad = r.find(function(x){ return x.error; });
+    if(bad){ A.daysErr = 'Could not load the schedule: ' + bad.error.message; render(); return; }
+    var d = { jobs: {}, closed: {}, towns: {} };
+    var add = function(on, j){ (d.jobs[on] = d.jobs[on] || []).push(j); };
+    r[0].data.forEach(function(j){ if(j.status !== 'Cancelled' && j.status !== 'Maybe') add(day(j), { time: time(j), mins: j.est_duration_min, city: j.city }); });
+    // Days other quotes have asked for count too, so two people aren't told the same spot.
+    r[1].data.forEach(function(q){
+      if(q.job_id === S.q.job_id || q.status === 'Cancelled') return;
+      add(q.quote_ask.date, { time: q.quote_ask.time, mins: q.quote_hours * 60, city: q.city, asked: true });
+    });
+    r[2].data.forEach(function(c){ d.closed[c.day] = c.kind; });
+    r[3].data.forEach(function(c){ d.towns[QuoteDays.norm(c.city)] = c.minutes; });
+    A.days = d; render();
+  }
+  function planFor(on){ return QuoteDays.plan(A.days.jobs[on] || [], { mins: hoursNow() * 60, city: S.q.city }, A.days.closed[on], A.days.towns); }
+  function clock(m){ return (Math.floor(m / 60) % 12 || 12) + ':' + ('0' + m % 60).slice(-2); }
+  function hhmm(m){ return ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + m % 60).slice(-2); }
+  function ampm(m){ return clock(m) + (m < 720 ? ' AM' : ' PM'); }
+  function hrs(m){ var h = Math.round(m / 6) / 10; return h + (h === 1 ? ' hour' : ' hours'); }
+  function dayShort(on){ return new Date(on + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }); }
+  function askText(a){
+    if(!a) return 'Not asked';
+    if(!a.date) return 'No date yet';
+    var m = a.time ? Number(a.time.slice(0, 2)) * 60 + Number(a.time.slice(3)) : null;
+    return dayShort(a.date) + (m == null ? ', no time yet' : ' at ' + ampm(m));
+  }
+  function workDays(){
+    var out = [];
+    for(var n = 1; n <= DAYS_AHEAD; n++){ var on = dayOff(n), w = new Date(on + 'T12:00:00').getDay(); if(w && w !== 6) out.push(on); }
+    return out;
+  }
+  function dayCard(on){
+    var p = planFor(on), off = p.state === 'closed' || p.state === 'drops', mins = hoursNow() * 60;
+    var tag = { closed: 'Closed', drops: 'Drop-offs only', open: 'Wide open', good: 'Good', tight: 'Tight', full: 'Full', check: 'Check with office' }[p.state];
+    var why = {
+      closed: '', drops: 'No junk jobs that day.', check: p.why + '.', full: hrs(p.booked) + ' of 8 already taken.',
+      open: 'Nothing booked yet.', good: 'First time that fits: ' + (p.starts.length ? ampm(p.starts[0]) : ''),
+      tight: p.booked ? 'Only a few times fit. ' + (p.booked + mins === QuoteDays.FULL ? 'This fills the day.' : '') : 'This takes the whole day.'
+    }[p.state];
+    return '<button type="button" class="day ' + (p.state === 'check' ? 'unsure' : p.state) + (A.ask && A.ask.date === on ? ' on' : '') + '" data-act="day" data-d="' + on + '"' + (off ? ' disabled' : '') + '>'
+      + '<span class="dt">' + esc(dayShort(on)) + '<em>' + tag + '</em></span>'
+      + (off ? '' : '<span class="bar"><i style="width:' + Math.min(100, p.booked / 4.8) + '%"></i><u style="width:' + Math.min(100 - Math.min(100, p.booked / 4.8), mins / 4.8) + '%"></u></span>')
+      + (why ? '<p>' + esc(why) + '</p>' : '') + '</button>';
+  }
+  function daysHtml(){
+    var head = '<div style="color:#15803d;font-weight:800;font-size:16px">✓ Sent to the office</div><div class="q">When can we do it?</div>'
+      + '<div class="qsub"><b>' + hrs(hoursNow() * 60) + ', ' + crewNow() + ' guys' + (S.q.city ? ', ' + esc(S.q.city) : '') + '.</b> Tap a day to see where it fits. The office confirms it.</div>'
+      + '<button type="button" class="nodate" data-act="noDate"' + (A.saving ? ' disabled' : '') + '>No date yet</button>'
+      + (A.saveErr ? '<div class="note err">' + esc(A.saveErr) + '</div>' : '');
+    if(A.daysErr) return head + '<div class="note err">' + esc(A.daysErr) + '</div><button type="button" class="later" data-act="daysAgain">Try again</button>';
+    if(!A.days) return head + '<div class="empty">Loading the schedule…</div>';
+    var all = workDays();
+    return head + '<div class="key"><span><i style="background:#64748b"></i>Taken</span><span><i style="background:#22c55e"></i>This job</span></div>'
+      + all.slice(0, A.nDays).map(dayCard).join('')
+      + (A.nDays < all.length ? '<button type="button" class="later" data-act="moreDays">Show more days</button>' : '');
+  }
+  function dayHtml(){
+    var p = planFor(A.pick), mins = hoursNow() * 60, me = A.at;
+    var row = function(t, cls, h){ return '<div class="' + cls + '"><span>' + t + '</span><p>' + h + '</p></div>'; };
+    var mine = me == null ? '' : row(clock(me), 'me', '<b>' + esc(S.q.name || 'This job') + '</b>' + hrs(mins) + ', done about ' + ampm(me + mins));
+    var before = p.jobs.filter(function(j){ return me != null && j.start != null && j.start < me; });
+    var rest = p.jobs.filter(function(j){ return before.indexOf(j) < 0; });
+    var job = function(j){ return row(j.start == null ? 'No time' : clock(j.start), '', '<b>' + (j.asked ? 'Asked for on another quote' : 'Junk removal') + (j.city ? ', ' + esc(j.city) : '') + '</b>' + (j.mins ? hrs(j.mins) : 'No length yet')); };
+    var gap = function(j){ return me == null || !j || j.start == null ? '' : row('', 'dr', 'Drive, up to ' + j.drive + ' min'); };
+    return '<div class="q">' + esc(new Date(A.pick + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })) + '</div>'
+      + '<div class="qsub">' + (p.booked ? hrs(p.booked) + ' taken, ' + hrs(p.booked + mins) + ' with this one. A full day is 8.' : p.jobs.length ? '' : 'Nothing booked yet.') + '</div>'
+      + (p.state === 'full' ? '<div class="note warn">This day is full. You can still ask, but the office may say no.</div>' : '')
+      + (p.state === 'check' ? '<div class="note" style="background:#dbeafe;color:#1e40af">' + esc(p.why) + ', so the app can\'t tell which times fit. Ask for the day and the office picks the time.</div>' : '')
+      + '<div class="tl">' + before.map(job).join('') + gap(before[before.length - 1]) + mine + gap(rest[0]) + rest.map(job).join('') + '</div>'
+      + '<div class="q" style="font-size:19px">Start time</div><div class="grid3">'
+        + '<button type="button" class="opt yn no' + (me == null ? ' on' : '') + '" data-act="at" data-m="">No time yet</button>'
+        + p.starts.map(function(m){ return '<button type="button" class="opt yn' + (me === m ? ' on' : '') + '" data-act="at" data-m="' + m + '">' + clock(m) + '</button>'; }).join('') + '</div>'
+      + '<div class="note" style="background:#eaf7ee;color:#14532d">Tell them: "' + (me == null ? 'I\'ll ask for ' + esc(dayShort(A.pick)) : esc(dayShort(A.pick)) + ' at ' + clock(me) + ' looks good') + '. The office will call to confirm."</div>'
+      + (A.saveErr ? '<div class="note err">' + esc(A.saveErr) + '</div>' : '');
+  }
+  async function saveAsk(on, at){
+    A.saving = true; A.saveErr = ''; render();
+    var ask = { date: on, time: at, by: S.me, at: new Date().toISOString() };
+    var w = await db.from('jobs').update({ quote_ask: ask, edited_by: S.me }).eq('job_id', S.q.job_id).select('job_id');
+    A.saving = false;
+    if(w.error || !w.data.length){ A.saveErr = 'Not saved: ' + (w.error ? w.error.message : 'your sign-in is not allowed to change quotes') + '. The quote itself was sent.'; render(); return; }
+    A.ask = ask; S.step = 6; render(); window.scrollTo(0, 0);
   }
 
   // ---------- screens ----------
@@ -500,6 +612,12 @@ button[disabled]{cursor:not-allowed}
         + '<textarea id="note" class="notes" rows="3" placeholder="Gate code, where to park, what they\'re keeping…">' + esc(A.note) + '</textarea>'
         + (A.saveErr ? '<div class="note err">' + esc(A.saveErr) + '</div>' : '');
       next = { label: A.saving ? 'Sending…' : 'Send to office', off: A.saving, act: 'send' };
+    } else if(st === 4){
+      body = daysHtml();
+      next = null;
+    } else if(st === 5){
+      body = dayHtml();
+      next = { label: A.saving ? 'Sending…' : 'Ask office to hold it', off: A.saving, act: 'hold' };
     } else {
       var tk = picked();
       body = '<div class="check"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg></div>'
@@ -511,13 +629,14 @@ button[disabled]{cursor:not-allowed}
           + '<dt>Furniture Bank</dt><dd>' + esc({ yes: 'Yes', maybe: 'To be decided', no: 'No' }[A.fb]) + (A.fb !== 'no' && A.guess && A.guess.state === 'ok' ? '<br>' + esc(fbItemsText(A.guess.items)) : '') + '</dd>'
           + '<dt>Crew</dt><dd>' + crewNow() + ' guys, about ' + hoursNow() + ' h</dd>'
           + '<dt>Price</dt><dd>' + (A.sentPrice != null ? '$' + A.sentPrice.toFixed(2) : 'On the paper form') + '</dd>'
+          + '<dt>Day</dt><dd>' + esc(askText(A.ask)) + (A.ask && A.ask.date ? '<br><span style="color:#5b6472">Not booked until the office confirms</span>' : '') + '</dd>'
           + '<dt>Notes</dt><dd style="white-space:pre-line">' + esc(A.note.trim() || 'None') + '</dd>'
         + '</dl>'
         + '<div class="qsub">It\'s on the Junk Quotes page with the photos, ready to call back.</div>';
       next = { label: 'Back to my quotes', off: false, act: 'list' };
     }
-    var foot = '<div class="foot">'
-      + (st < 4 ? '<button type="button" class="btn back" data-act="back"' + (A.saving ? ' disabled' : '') + '>Back</button>' : '')
+    var foot = !next ? '' : '<div class="foot">'
+      + (st < 4 || st === 5 ? '<button type="button" class="btn back" data-act="back"' + (A.saving ? ' disabled' : '') + '>Back</button>' : '')
       + '<button type="button" class="btn go" data-act="' + next.act + '"' + (next.off ? ' disabled' : '') + '>' + esc(next.label) + '</button>'
     + '</div>';
     return top + '<div class="body">' + body + '</div>' + foot;
@@ -550,6 +669,17 @@ button[disabled]{cursor:not-allowed}
       if(S.step === 0){ A.sel = []; if(!A.fb && allPhotos().some(function(u){ return kindOf(u) === 'fb' || kindOf(u) === 'both'; })) A.fb = 'yes'; guessItems(); }
       S.step++; render(); window.scrollTo(0, 0); },
     send: function(){ send(); },
+    daysAgain: function(){ loadDays(); render(); },
+    moreDays: function(){ A.nDays += 7; render(); },
+    noDate: function(){ saveAsk(null, null); },
+    day: function(el){
+      A.pick = el.getAttribute('data-d'); A.saveErr = '';
+      var p = planFor(A.pick);
+      A.at = p.starts.length ? p.starts[0] : null;
+      S.step = 5; render(); window.scrollTo(0, 0);
+    },
+    at: function(el){ var m = el.getAttribute('data-m'); A.at = m === '' ? null : Number(m); render(); },
+    hold: function(){ saveAsk(A.pick, A.at == null ? null : hhmm(A.at)); },
     back: function(){
       if(S.step > 0){ S.step--; render(); return; }
       if(A.photos.length && !confirm('Leave without sending? The photos you took will not be saved on the quote.')) return;

@@ -13,7 +13,7 @@
 
 // The answers plus what the boxes need beside them. Callers add job_id/price/dates
 // themselves where their own select lacks them (PostgREST must not see a column twice).
-var QV_COLS = 'quote_bins,quote_bins_max,quote_crew,quote_hours,quote_flags,quote_fb,quote_fb_items,quote_visit_note,assigned_crew_ids,photos,photo_kinds';
+var QV_COLS = 'quote_bins,quote_bins_max,quote_crew,quote_hours,quote_flags,quote_fb,quote_fb_items,quote_visit_note,quote_ask,assigned_crew_ids,photos,photo_kinds';
 
 // ── What is in each quote photo (Jake, 2026-12-30): junk, Furniture Bank, or both, picked
 // when the photo is taken (quotes.html, jeff.html). jobs.photo_kinds maps a photo's URL to
@@ -61,6 +61,16 @@ async function qvSetKind(jobId, i, kind){
   j.photoKinds = kinds;
   var section = document.getElementById('detail-photos-' + jobId);
   if(section) section.outerHTML = _renderJobPhotosDetail(j);
+}
+
+// The day the customer asked for at the end of the visit (quotes.html, jobs.quote_ask):
+// {date, time}, date null = no date yet, nothing at all = not asked. A request, never a booking.
+function qvAskText(a){
+  if(!a) return '';
+  if(!a.date) return 'No date yet';
+  var d = new Date(a.date + 'T' + (a.time || '12:00') + ':00');
+  return d.toLocaleDateString('en-US', {weekday: 'short', month: 'short', day: 'numeric'})
+    + (a.time ? ' at ' + d.toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit'}) : ', no time yet');
 }
 
 function qvHas(q){ return !!q && q.quote_bins != null; }
@@ -128,6 +138,7 @@ function qvBoxHtml(q, x, below){
     ? 'Filled in on the phone' + (x.sent.changed_by ? ' by ' + escHtml(x.sent.changed_by) : '') + ' · '
       + new Date(x.sent.changed_at).toLocaleString('en-CA', {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'})
     : 'Filled in on the phone at the customer\'s place';
+  if(q.quote_ask) fb += '<div style="font-size:14px;font-weight:700">📅 Day they asked for: ' + qvAskText(q.quote_ask) + '</div>';
   var team = x.team.map(function(p){
     return chip('<b>' + escHtml(p.quoter_name) + '</b> ' + _qvMoney(p.price) + (p.price_high != null ? '–' + _qvMoney(p.price_high) : '')
       + (p.note ? ' <span style="font-weight:500;color:var(--muted)">' + escHtml(p.note) + '</span>' : ''));
@@ -170,6 +181,7 @@ function qvFoundHtml(q, x){
   var row = function(label, html){ return html ? '<div class="detail-item"><label>' + label + '</label><span>' + html + '</span></div>' : ''; };
   var items = (q.quote_fb_items || []).map(function(i){ return Number(i.qty) + ' × ' + escHtml(i.name); }).join(', ');
   return '<div class="detail-section"><div class="detail-section-title">What ' + (who ? escHtml(who) : 'they') + ' found</div><div class="detail-grid">'
+    + row('Day they asked for', qvAskText(q.quote_ask))
     + row('Furniture Bank', (q.quote_fb === 'maybe' ? '<b style="color:#c2410c">Maybe. Ask the customer when you call.</b>' : qvFb(q)) + (items ? '<br>' + items : ''))
     + row('Makes it harder', (q.quote_flags || []).map(escHtml).join(', '))
     + row('Team prices', x.team.map(function(p){ return escHtml(p.quoter_name) + ' ' + _qvMoney(p.price) + (p.price_high != null ? '–' + _qvMoney(p.price_high) : '') + (p.note ? ' (' + escHtml(p.note) + ')' : ''); }).join('<br>'))
