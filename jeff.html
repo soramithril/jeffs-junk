@@ -109,6 +109,9 @@ html.shrunk .glass{border-radius:0}
 .nx .top{display:flex;align-items:center;gap:13px}
 .nx .tm{flex:none;font-size:27px;font-weight:600;letter-spacing:-.04em;color:#30d158;line-height:1}
 .nx b{font-size:15px;display:block;letter-spacing:-.01em}.nx .ad{font-size:12.5px;color:#9db0a5}
+.nx .cust{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12.5px;color:#9db0a5}
+.nx .cust b{font-size:12.5px;color:#30d158}.nx .cust b.new{color:#ffd60a}
+.nx .cust i{font-style:normal;font-size:11.5px;font-weight:700;border-radius:99px;padding:2px 8px;background:rgba(255,255,255,.12);color:#fff}
 .nx .btns{display:flex;gap:8px}
 .nx .btns a,.nx .btns div{flex:1;text-align:center;border-radius:14px;padding:11px 0;font-size:14px;font-weight:700;background:rgba(255,255,255,.1);color:#fff;text-decoration:none;cursor:pointer}
 .nx .btns .go{background:#30d158;color:#03230e}
@@ -380,7 +383,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
   function startScreen(){ var h=location.hash.slice(1); return SCREENS.indexOf(h)>=0 ? h : 'home'; }
   var state = {
     screen:startScreen(), dayOffset:0, cal:null, truckIdx:0, filter:'all',
-    toast:'', busy:'', fleet:null, fleetErr:false, jobs:null, geo:null, syncedAt:'',
+    toast:'', busy:'', fleet:null, fleetErr:false, jobs:null, geo:null, custHist:{}, syncedAt:'',
     authChecked:false, authed:false, me:null, crewId:null,
     pros:null, prosErr:false, logFor:null,  // Prospects tab: the round, and the door being logged
     pall:null, pmode:null, ptowns:savedTowns(), pgo:savedTowns().length>0, pnear:null, pmore:false, logBack:false, scriptFor:null,  // Visit / Call (2026-12-17)
@@ -671,7 +674,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
         setState({ geo:g });
       });
     var jobs = db.from('jobs')
-      .select('job_id,service,status,bin_instatus,name,city,address,time,date,bin_dropoff,bin_pickup,bin_dropoff_time,bin_pickup_time,junk_date,junk_time,fb_date,fb_time,photos,bin_size,assigned_crew_ids,quote_bins')
+      .select('job_id,service,status,bin_instatus,name,city,address,time,date,bin_dropoff,bin_pickup,bin_dropoff_time,bin_pickup_time,junk_date,junk_time,fb_date,fb_time,photos,bin_size,assigned_crew_ids,quote_bins,client_cid')
       .neq('status','Cancelled')
       .or('date.gte.'+since+',bin_dropoff.gte.'+since+',bin_pickup.gte.'+since+',junk_date.gte.'+since+',fb_date.gte.'+since)
       .limit(1500)
@@ -683,9 +686,45 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
       .then(function(r){
         if(r.error){ setState({ jobsErr:true }); return; }
         setState({ jobs: r.data||[], jobsErr:false });
+        return loadCustHist();
       })
       .catch(function(){ setState({ jobsErr:true }); });
     return Promise.all([geo, jobs]);
+  }
+  // What each of today's quote customers has booked with us before, for the Next up card
+  // (Jake, 2026-12-30). By customer number, which every job carries.
+  function loadCustHist(){
+    var T = todayISO(), cids = {};
+    teamVisits().forEach(function(v){ if(v.day===T && !v.sent && v.cid) cids[v.cid] = true; });
+    return Promise.all(Object.keys(cids).map(function(cid){
+      return db.from('jobs').select('job_id,service,date,junk_date,fb_date,bin_dropoff')
+        .eq('client_cid', cid).not('status','in','(Cancelled,Postponed,Maybe)')
+        .then(function(r){
+          if(r.error) console.error('customer history:', r.error);
+          state.custHist[cid] = r.error ? 'err' : r.data;
+        });
+    })).then(function(){ setState({}); });
+  }
+  // "Past customer · 5 jobs · last Nov 2025", then how many of each kind.
+  function custLine(v){
+    var rows = state.custHist[v.cid];
+    if(!rows) return '';
+    if(rows==='err') return '<div class="cust"><span>Couldn\'t load their history</span></div>';
+    var T = todayISO(), n = { bin:0, removal:0, bank:0, other:0 }, quotes = 0, last = '';
+    rows.forEach(function(j){
+      if(j.job_id===v.id) return;
+      if(j.service==='Junk Quote'){ quotes++; return; }
+      n[j.service==='Bin Rental' ? 'bin' : j.service==='Junk Removal' ? 'removal' : /^Furniture/.test(j.service) ? 'bank' : 'other']++;
+      var d = j.bin_dropoff || j.junk_date || j.fb_date || j.date || '';
+      if(d<=T && d>last) last = d;
+    });
+    var total = n.bin+n.removal+n.bank+n.other;
+    var many = function(c, word){ return c+' '+word+(c===1?'':'s'); };
+    var pills = [[n.bin,'bin'],[n.removal,'removal'],[n.bank,'furniture bank'],[n.other,'other job'],[quotes,'earlier quote']]
+      .filter(function(x){ return x[0]; }).map(function(x){ return '<i>'+many(x[0],x[1])+'</i>'; }).join('');
+    var head = total ? '<b>Past customer</b><span>'+many(total,'job')+(last ? ' · last '+new Date(last+'T12:00:00').toLocaleDateString('en-US',{month:'short', year:'numeric'}) : '')+'</span>'
+      : '<b class="new">New customer</b>';
+    return '<div class="cust">'+head+pills+'</div>';
   }
   // Today's bin stops, how many and how many done: the same count as buildTodayBinLegs in app.js.
   function binStops(){
@@ -966,7 +1005,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
   function teamVisits(){
     return (state.jobs||[]).filter(function(j){ return j.service==='Junk Quote'; }).map(function(j){
       var tm = j.junk_date ? j.junk_time : j.time, crew = j.assigned_crew_ids || [];
-      return { id:j.job_id, day:visitDay(j), name:j.name||'Quote '+j.job_id, addr:[j.address,j.city].filter(Boolean).join(', '),
+      return { id:j.job_id, cid:j.client_cid, day:visitDay(j), name:j.name||'Quote '+j.job_id, addr:[j.address,j.city].filter(Boolean).join(', '),
                time:prettyTime(tm), tk:timeKey(tm), sent:j.quote_bins!=null,
                mine: !state.crewId || !crew.length || crew.indexOf(state.crewId)>=0,
                who: crew.map(function(id){ return (state.crewNames||{})[id]; }).filter(Boolean) };
@@ -997,7 +1036,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     var next = visits.filter(function(v){ return !v.sent; })[0];
     var nextCard = !loaded ? '<div class="emptyx">Loading…</div>'
       : state.jobsErr && !state.jobs.length ? '<div class="emptyx pa" data-act="retryJobs">Couldn\'t load your day. Tap to try again.</div>'
-      : next ? '<div class="nx"><div class="top"><span class="tm">'+esc(next.time||'Today')+'</span><div style="min-width:0"><b>Quote visit · '+esc(next.name)+'</b><span class="ad">'+esc(next.addr)+'</span></div></div>'+
+      : next ? '<div class="nx"><div class="top"><span class="tm">'+esc(next.time||'Today')+'</span><div style="min-width:0"><b>Quote visit · '+esc(next.name)+'</b><span class="ad">'+esc(next.addr)+'</span></div></div>'+custLine(next)+
           '<div class="btns">'+(next.addr?'<a href="'+mapsUrl(next.addr)+'" target="_blank" rel="noopener">Directions</a>':'')+'<div class="go pa" data-act="openVisit" data-arg="'+esc(next.id)+'">Start quote</div></div></div>'
       : '<div class="emptyx">No quote visits left today.</div>';
 
