@@ -2668,17 +2668,9 @@ html.jj-phone #det-guy{display:none}   /* the phone's green band is the customer
 .tj-arrow{position:absolute;right:-6px;bottom:-2px;width:22px;height:22px;border-radius:50%;background:#1f2a24;color:#fff;font:800 14px/22px Inter,sans-serif;text-align:center;letter-spacing:0;box-shadow:0 0 0 2px var(--surface,#fff)}
 /* The print button is the one job-row button with no word, so it keeps its icon, in grey (v805) */
 .djj-btn.print img{filter:grayscale(1) opacity(.7)}
-/* The day road under the green Today's jobs bar (renderDayRoad, v803) */
-.dday-road{padding:12px 20px 4px}
-.dday-top{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--muted)}
-.dday-top b{color:var(--text);font-size:14px}
-.dday-track{position:relative;height:66px}
-.dday-track::before,.dday-fill{content:"";position:absolute;left:0;bottom:6px;height:10px;border-radius:99px}
-.dday-track::before{right:0;background:var(--n3)}
-.dday-fill{background:var(--accent-hero);transition:width .8s ease}
-.dday-yard{position:absolute;right:0;bottom:2px;width:18px;height:18px;border-radius:50%;background:var(--surface);border:3px solid var(--border-strong);box-sizing:border-box}
-.dday-truck{position:absolute;bottom:9px;z-index:1;transition:left .8s ease}
-@media (prefers-reduced-motion:reduce){.dday-fill,.dday-truck{transition:none}}
+/* How many of today's bin stops are done, under the green Today's jobs bar (renderDayRoad) */
+#dash-day-road:not(:empty){padding:12px 20px 0;font-size:13px;color:var(--muted)}
+#dash-day-road b{color:var(--text);font-size:14px}
 
 /* ── LEDGER LISTS (v632, desktop only) ───────────────────────────────────────
    A card per row meant 40 borders and 40 shadows down a busy day, and the eye
@@ -3028,6 +3020,12 @@ body.pal-open{overflow:hidden;}
 /* Glow is tinted per card (--binGlow, set inline per size) so the colour
    identity carries even when you're not reading the number. Tints are gentle
    on purpose — see the v484 note on the top edge. */
+/* A bin with its measurements (binPicHTML) */
+.bin-pic{position:relative;width:100%;max-width:320px;aspect-ratio:16/9;margin:20px 0 4px;--measure:#5f9a78;--measure-text:var(--text)}
+.bin-pic.all-out{opacity:.35;filter:grayscale(.4)}
+.bin-pic img,.bin-pic svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.bin-pic line{stroke:var(--measure);stroke-width:8;stroke-linecap:round}
+.bin-pic text{font:650 84px Geist,Inter,system-ui,sans-serif;fill:var(--measure-text);text-anchor:middle;dominant-baseline:central;letter-spacing:-2px}
 .jj-bin-breathe{position:absolute;inset:0;background:radial-gradient(120px 90px at 50% 8%,var(--binGlow,rgba(34,197,94,.10)),transparent 70%);pointer-events:none;}
 /* NO .jj-bin-edge (added v483, removed v484). It put a third green horizontal
    line into one block — fleet-deployed bar above, card top edge, availability

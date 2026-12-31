@@ -46,19 +46,8 @@ body:has(#view-dashboard.dk.active)::after{display:none!important}
 #view-dashboard.dk .djj-seg:focus-visible{outline:2px solid var(--lit);outline-offset:6px;border-radius:8px}
 #view-dashboard.dk #jb-maybe-seg[style*="none"]{display:none!important}
 #view-dashboard.dk #jb-booked-emails{grid-area:1/2;align-self:start;margin:4px 0 0 8px!important;background:#ff9f0a!important;color:#231500!important;border:0!important;height:20px!important;padding:0 8px!important;font-size:11.5px!important}
-#view-dashboard.dk #dash-day-road{position:absolute;z-index:4;left:0;right:0;bottom:44px;padding:0!important;margin:0!important;border:0!important;background:none!important}
-#view-dashboard.dk .dday-road{padding:0 40px!important;margin:0!important;background:none!important;border:0!important}
-#view-dashboard.dk .dday-top{position:absolute;right:40px;bottom:96px;left:auto;margin:0!important;color:#fff!important;font-size:14px!important;display:block!important}
-#view-dashboard.dk .dday-top>span:first-child{display:inline-flex;gap:6px;background:rgba(6,26,15,.72);color:#e6f5eb!important;border-radius:99px;padding:9px 16px;font-weight:500}
-#view-dashboard.dk .dday-top b{color:#fff!important;font-weight:700!important}
-#view-dashboard.dk .dday-end{display:none!important}
-#view-dashboard.dk .dday-track{height:0!important;background:none!important;margin:0!important;overflow:visible!important;position:relative}
-#view-dashboard.dk .dday-fill,
-#view-dashboard.dk .dday-yard{display:none!important}
-#view-dashboard.dk .dday-stop{position:absolute;bottom:-7px;width:17px;height:17px;margin-left:-8px;border-radius:50%;background:#dcefe3;border:3px solid #2c6a45;box-sizing:border-box;transition:background .3s,transform .4s}
-#view-dashboard.dk .dday-stop.ok{background:var(--lit)}
-#view-dashboard.dk .dday-truck{position:absolute;bottom:4px!important;top:auto!important;width:132px;transform-origin:50% 100%;z-index:2;transition:left 1.5s cubic-bezier(.35,.05,.2,1)!important}
-#view-dashboard.dk .dday-truck img{width:132px!important;height:auto!important;display:block;filter:drop-shadow(0 6px 5px rgba(0,0,0,.35))}
+#view-dashboard.dk #dash-day-road{position:relative;z-index:4;padding:24px 40px 0!important;color:#e6f5eb;font-size:16px;font-weight:500;text-shadow:0 1px 10px rgba(0,0,0,.65);pointer-events:none}
+#view-dashboard.dk #dash-day-road b{color:#fff;font-weight:700}
 #view-dashboard.dk #dk-sheet{position:relative;z-index:6;margin-top:-26px;background:var(--sheet);border-radius:30px 30px 0 0;padding:30px 40px 60px}
 #view-dashboard.dk .jjl-grid{gap:22px!important;grid-template-columns:minmax(0,27fr) minmax(0,50fr) minmax(0,25fr)!important;margin:0!important}
 #view-dashboard.dk .jjl-col>*{margin-bottom:22px!important}
@@ -135,8 +124,9 @@ body:has(#view-dashboard.dk.active)::after{display:none!important}
 #view-dashboard.dk .jj-bin{background:none!important;border:0!important;box-shadow:none!important;padding:0 4px!important;overflow:visible!important;display:flex!important;flex-direction:column;align-items:center;cursor:pointer}
 #view-dashboard.dk .jj-bin-breathe,
 #view-dashboard.dk .jj-bin-sheen{display:none!important}
-#view-dashboard.dk .jj-bin>img{order:1;margin:0!important;transition:transform .35s cubic-bezier(.2,.8,.2,1);filter:drop-shadow(0 16px 10px rgba(0,0,0,.42)) brightness(1.1)}
-#view-dashboard.dk .jj-bin:hover>img{transform:translateY(-8px) scale(1.04)}
+#view-dashboard.dk .jj-bin>.bin-pic{order:1;max-width:none;margin:6px 0 0;transition:transform .35s cubic-bezier(.2,.8,.2,1);--measure:#bfe9cf;--measure-text:#fff}
+#view-dashboard.dk .bin-pic img{filter:drop-shadow(0 12px 9px rgba(0,0,0,.45)) brightness(.9) saturate(.95)}
+#view-dashboard.dk .jj-bin:hover>.bin-pic{transform:translateY(-8px) scale(1.04)}
 #view-dashboard.dk .jj-bin>div[style*="top:7px"]{position:static!important;order:3;font-size:15px!important;font-weight:600!important;letter-spacing:0!important;color:#cfe8d8!important;margin-top:6px}
 #view-dashboard.dk .jj-bin>div[style*="margin-top:8px"]{order:2;margin-top:10px!important}
 #view-dashboard.dk .jj-bin [data-bincount]{font-size:54px!important;font-weight:650!important;letter-spacing:-.05em;color:#fff!important}
@@ -190,8 +180,6 @@ body:has(#view-dashboard.dk.active)::after{display:none!important}
 #view-dashboard.dk #dash-bookings-title .jj3d,
 #view-dashboard.dk #dash-bookings-title img{display:none}
 body:has(#view-dashboard.dk.active) .msg-fab{background:#101814!important}
-#view-dashboard.dk #dk-hero .near{position:absolute;left:0;right:0;bottom:0;height:66px;pointer-events:none;background:linear-gradient(rgba(6,24,14,0),rgba(6,24,14,.82) 46%)}
-#view-dashboard.dk #dk-hero .near::after{content:"";position:absolute;left:0;right:0;bottom:47px;height:3px;background:repeating-linear-gradient(90deg,#f4c45a 0 22px,transparent 22px 42px)}
 #view-dashboard.dk .djj-seg,
 #view-dashboard.dk .djj-seg.is-active,
 #view-dashboard.dk .djj-seg:hover{background:none!important;box-shadow:none!important;border-radius:0!important;color:#d8efe0!important}
@@ -203,10 +191,6 @@ body:has(#view-dashboard.dk.active) .msg-fab{background:#101814!important}
 #view-dashboard.dk #jb-assign-seg:hover{background:#dc2626!important;border:0!important;border-radius:16px!important;padding:12px 20px 12px 18px!important;margin:-12px 24px -12px -4px;min-width:0;color:#fff!important;font-weight:700!important;box-shadow:0 8px 24px rgba(220,38,38,.5)!important}
 #view-dashboard.dk #jb-assign-seg[style*="none"]{display:none!important}
 #view-dashboard.dk #dk-hero:has(#jb-assign-seg:not([style*="none"])) .town-shade{background:linear-gradient(180deg,rgba(6,24,14,.42) 0,rgba(6,24,14,0) 34%),linear-gradient(98deg,rgba(6,24,14,.82) 0,rgba(6,24,14,.66) 54%,rgba(6,24,14,.5) 64%,rgba(6,24,14,0) 82%)}
-#view-dashboard.dk .dday-track::before,
-#view-dashboard.dk .dday-track::after{display:none!important}
-#view-dashboard.dk .dday-track{border:0!important;box-shadow:none!important}
-#view-dashboard.dk .jj-bin>img{width:112%!important;max-width:none!important;margin:0 -6%!important}
 #view-dashboard.dk .jjl-grid{grid-template-columns:minmax(0,26fr) minmax(0,52fr) minmax(0,24fr)!important}
 #view-dashboard.dk #dash-bin-by-size{gap:14px!important;padding-top:10px}
 #view-dashboard.dk .jj-bin>span[title]{top:auto!important;left:auto!important;right:0!important;bottom:74px!important}
@@ -249,11 +233,6 @@ body:has(#view-dashboard.dk.active) .msg-fab{background:#101814!important}
 /* Worded buttons carry no pictures. */
 #view-dashboard.dk #dash-needs-you button img,#view-dashboard.dk #dash-needs-you button svg,
 #view-dashboard.dk .djj-btn.green img,#view-dashboard.dk #dash-will-call-list .djj-btn img{display:none!important}
-/* The bins at night, for the dark yard. Same pictures and measurements, darker light. */
-#view-dashboard.dk .jj-bin>img[alt="4 yard bin"]{content:url(assets/bin-4yd-night.png?v=820)}
-#view-dashboard.dk .jj-bin>img[alt="7 yard bin"]{content:url(assets/bin-7yd-night.png?v=820)}
-#view-dashboard.dk .jj-bin>img[alt="14 yard bin"]{content:url(assets/bin-14yd-night.png?v=820)}
-#view-dashboard.dk .jj-bin>img[alt="20 yard bin"]{content:url(assets/bin-20yd-night.png?v=820)}
 #view-dashboard.dk #workload-header{text-transform:lowercase!important;display:block!important}
 #view-dashboard.dk #workload-header::first-letter{text-transform:uppercase}
 #view-dashboard.dk #jb-booked-emails::after{content:"\00a0to email"}

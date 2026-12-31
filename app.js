@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '882';
+var APP_VERSION = '883';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -3421,6 +3421,28 @@ function dashSearchHintClose(search){
   if(search) openPalette();
 }
 
+// The four bin pictures with their measurements drawn over them (Jake, 2026-12-31): height,
+// width and length in feet, each on the line x1,y1 to x2,y2 of the 1600x900 picture.
+var BIN_PICS = {
+  '4 yard':  {img:'bin-4',  lines:[['2′',   104,200, 104,476], ['4.5′', 198,628, 606,768], ['12′', 716,752, 1562,492]]},
+  '7 yard':  {img:'bin-7',  lines:[['3.5′', 104,200, 104,476], ['4.5′', 198,628, 606,768], ['12′', 716,752, 1562,492]]},
+  '14 yard': {img:'bin-14', lines:[['4.5′', 214,205, 214,640], ['7′',   296,112, 668,82],  ['12′', 736,900, 1468,612]]},
+  '20 yard': {img:'bin-20', lines:[['6′',   222,195, 222,620], ['8′',   318,104, 682,74],  ['12′', 752,884, 1488,602]]}
+};
+function binPicHTML(size, allOut){
+  function line(x1,y1,x2,y2){ return '<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'"/>'; }
+  // The line stops short of the number on both sides and ends in a small square tick.
+  function measure(m){
+    var text=m[0], x1=m[1], y1=m[2], x2=m[3], y2=m[4], len=Math.hypot(x2-x1,y2-y1), ux=(x2-x1)/len, uy=(y2-y1)/len, mx=(x1+x2)/2, my=(y1+y2)/2, t=24;
+    var gap=Math.min((text.length*24+26)/Math.max(Math.abs(ux),.001), 62/Math.max(Math.abs(uy),.001));
+    return line(x1,y1,mx-ux*gap,my-uy*gap)+line(mx+ux*gap,my+uy*gap,x2,y2)+line(x1-uy*t,y1+ux*t,x1+uy*t,y1-ux*t)+line(x2-uy*t,y2+ux*t,x2+uy*t,y2-ux*t)
+      +'<text x="'+(mx+4)+'" y="'+(my+4)+'">'+text+'</text>';
+  }
+  var p=BIN_PICS[size];
+  return '<div class="bin-pic'+(allOut?' all-out':'')+'"><img src="assets/bins/'+p.img+'.webp" alt="'+size+' bin">'
+    +'<svg viewBox="0 0 1600 900" aria-hidden="true">'+p.lines.map(measure).join('')+'</svg></div>';
+}
+
 // Dashboard bin stats — loads all bin jobs into jobs[] exactly like loadBinJobsThenRender,
 // then counts through checkBinWindow, the same counter the booking form uses.
 async function refreshDashBinStats(){
@@ -3552,7 +3574,6 @@ async function refreshDashBinStats(){
     // Overdue pill moves to the top-LEFT: the size label took the top-right
     // corner when it came out of the card's flow (v481).
     var odPill=od>0?'<span title="'+od+' overdue pickup'+(od===1?'':'s')+'" style="position:absolute;top:8px;left:8px;z-index:1;font-size:9px;font-weight:700;color:var(--bad-ink);background:var(--bad-soft);padding:2px 5px;border-radius:7px;white-space:nowrap">&#9888; '+od+'</span>':'';
-    var imgKey=({'4 yard':'bin-4yd','7 yard':'bin-7yd','14 yard':'bin-14yd','20 yard':'bin-20yd'})[s];
     return '<div class="jj-bin jj-card-lift" style="--binGlow:'+(isFull?'rgba(220,38,38,.10)':(isLow?'rgba(217,119,6,.11)':'rgba(22,163,74,.09)'))+'">'
       +'<div class="jj-bin-breathe"></div>'
       +'<div class="jj-bin-sheen"></div>'
@@ -3560,7 +3581,7 @@ async function refreshDashBinStats(){
       // Size sits in the corner rather than in the column, so the card gets
       // shorter by a whole line without the photo giving up any of its 180px.
       +'<div style="position:absolute;top:7px;right:10px;z-index:1;font-family:\'Bebas Neue\',sans-serif;font-size:21px;letter-spacing:1px;line-height:1;color:var(--text)">'+s.replace(/\s*yard/i,' yd')+'</div>'
-      +'<img src="assets/'+imgKey+'.png?v=608" alt="'+s+' bin" style="position:relative;width:100%;max-width:320px;height:auto;margin-bottom:4px'+(isFull?';opacity:.35;filter:grayscale(.4)':'')+'">'
+      +binPicHTML(s,isFull)
       +'<div style="position:relative;margin-top:8px;line-height:1"><span data-bincount="'+inY+'" data-binsize="'+s+'" style="font-family:\'Bebas Neue\',sans-serif;font-size:40px;color:'+numColor+'">'+(_binCountLast[s]==null?0:_binCountLast[s])+'</span></div>'
       +'<div style="position:relative;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;white-space:nowrap;color:'+(isLow?'var(--warn-ink)':'var(--muted)')+';margin-top:5px">'+(isFull?'all out':(isLow?'of '+tot+' — low':'of '+tot))+'</div>'
       +'<div style="position:relative;width:100%;height:5px;background:var(--surface2);border-radius:99px;overflow:hidden;margin:14px 0 12px"><div data-binbar="'+availPct+'" data-binsize="'+s+'" style="height:100%;width:'+(_binBarLast[s]==null?0:_binBarLast[s])+'%;background:'+barColor+';border-radius:99px;transition:width 1s cubic-bezier(.22,1,.36,1)"></div></div>'
@@ -6450,10 +6471,9 @@ function buildTodayBinLegs(todayJobs, geoNotifs, today){
   return legs;
 }
 
-// The day road on the dashboard (v803): the truck guy drives from the left to "back
-// at the yard" as today's bin stops get done. Bins only: junk and furniture jobs are
-// never ticked off in the app (0 of 59 in the 30 days before 2026-12-10), so they
-// would hold the truck back all day. Shown only when the dashboard is on today.
+// How many of today's bin stops are done, on the dashboard, and today's stops for the town
+// behind it. The count is bins only: junk and furniture jobs are never ticked off in the app
+// (0 of 59 in the 30 days before 2026-12-10). Shown only when the dashboard is on today.
 var _dayRoadTicket=0;
 async function renderDayRoad(dateS){
   var el=document.getElementById('dash-day-road');
@@ -6462,20 +6482,16 @@ async function renderDayRoad(dateS){
   if(dateS!==today){ el.innerHTML=''; return; }
   var legs=buildTodayBinLegs(todayBinJobs(today), await loadTodayGeoNotifs(today), today);
   if(my!==_dayRoadTicket) return;   // a newer render is on its way
-  if(window.JJTown) JJTown.setDay(legs);   // the town in the header plays today's stops
-  if(!legs.length){ el.innerHTML=''; return; }
-  var done=legs.filter(function(l){ return l.status==='complete'; }).length;
-  var total=legs.length, pct=Math.round(done/total*100);
-  var sz=MASCOT_SIZE['truck-r'], h=54, w=Math.round(sz[0]*h/sz[1]);
-  var label = done===total
-    ? '<b>All '+total+' bin stops done!</b>'
+  if(window.JJTown){                       // the town in the header plays today's stops
+    var visits=jobs.filter(function(j){
+      return (j.service==='Junk Removal' || j.service==='Furniture Pickup') && j.status!=='Cancelled' && jobSchedDate(j)===today;
+    }).map(function(j){ return {j:j, leg:j.service==='Junk Removal'?'junk':'furniture'}; });
+    JJTown.setDay(legs, visits);
+  }
+  var done=legs.filter(function(l){ return l.status==='complete'; }).length, total=legs.length;
+  el.innerHTML = !total ? ''
+    : done===total ? '<b>All '+total+' bin stops done!</b>'
     : '<b>'+done+' of '+total+'</b> bin stops done today';
-  el.innerHTML='<div class="dday-road">'
-    +'<div class="dday-top"><span>'+label+'</span><span class="dday-end">back at the yard</span></div>'
-    +'<div class="dday-track" role="progressbar" aria-label="Bin stops done today" aria-valuemin="0" aria-valuemax="'+total+'" aria-valuenow="'+done+'">'
-      +'<div class="dday-fill" style="width:'+pct+'%"></div><span class="dday-yard"></span>'
-      +'<div class="dday-truck" style="left:calc('+pct+'% - '+(w*pct/100)+'px)">'+mascotHTML('truck-r',h)+'</div>'
-    +'</div></div>';
 }
 
 async function renderLiveJobs(){
