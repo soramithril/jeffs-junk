@@ -10,6 +10,7 @@
 //
 //   JJTimeClock.allowed(role)   may this tier see it
 //   JJTimeClock.open(host)      draw it into this element (again: refresh what is there)
+//   JJTimeClock.day(crew, date) one person's clock times for a day, once it is open
 //   JJTimeClock.watch(fn)       fn(count) now and every 10 minutes: things waiting in To do
 //   JJTimeClock.refresh()       draw the current screen again
 //   JJTimeClock.busy()          a form is open, so don't reload the page
@@ -28,6 +29,7 @@ let snowId = null;     // call-out whose snow list is showing
 let snowOpen = {};     // site id -> detail open
 let snowLeft = false;  // "Left to do" filter
 let lastSnow = null;
+let jump = null;       // the card in To approve to open at, from a button on Today
 
 const $ = (id) => document.getElementById('tc-' + id);
 const onScreen = () => !!host && host.isConnected && host.offsetParent !== null && !document.hidden;
@@ -231,6 +233,7 @@ function build() {
     const b = e.target.closest('[data-go]');
     if (!b) return;
     if (b.dataset.go === 'callouts') { snowId = null; lastSnow = null; }
+    jump = b.dataset.item || null;
     toTop();
     show(b.dataset.go);
   });
@@ -293,46 +296,61 @@ async function act(btn, fn, reload, done) {
 }
 
 // ---------- Today ----------
+// Made for one quick look: who is working, what needs an answer, and tomorrow. Plain words, one button each.
+const andList = (l) => l.join(', ').replace(/, ([^,]*)$/, ' and $1');
+// A picture of what they are driving. Nobody in a vehicle gets their initials.
+const RIDES = [[/^office$/i, 'menu-tiles/documents.webp'], [/l7/i, 'trucks/l7.webp', 1], [/hino/i, 'trucks/cabover.webp', 1], [/furniture|\bvan\b/i, 'trucks/van.webp', 1], [/tractor|kubota|loader|skid/i, 'trucks/tractor.svg'], [/./, 'trucks/pickup.svg']];
+function ride(r) {
+  if (!r.truck || /^no (vehicle|truck)$/i.test(r.truck)) return `<span class="tc-ride">${face(r.name, true)}</span>`;
+  const [, src, wide] = RIDES.find(([re]) => re.test(r.truck));
+  return `<span class="tc-ride"><img${wide ? ' class="wide"' : ''} src="assets/${src}" alt=""></span>`;
+}
+const itemKey = (r) => 'r' + (r.punch ? r.punch.id : r.crew_id);
+function needsList(rows) {
+  const { off, review, phones } = inbox, today = todayStr();
+  const dayWord = (iso) => { const d = torontoDate(new Date(iso)), n = daysBetween(d, today); return n === 0 ? 'today' : n === 1 ? 'yesterday' : n < 7 ? dayUTC(d).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long' }) : fmtDay(d); };
+  const short = (d) => dayUTC(d).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' });
+  const why = (r) => { if (r.type === 'open') return 'Forgot to clock out?'; const f = (r.type === 'punch' && r.punch.flags) || r.flags || []; return f.length ? flagWords(f[0]) : 'Clock time to check'; };
+  return [
+    ...rows.filter((r) => r.late).map((r) => [`${r.name} isn’t in yet`, `Due ${fmtClock(r.scheduled.start)}`, 'Look', `data-crew="${esc(r.crew_id)}"`]),
+    ...off.map((t) => [`${t.crew_name} wants time off`, `${t.kind_label || t.kind}, ${t.start === t.end ? fmtDay(t.start) : `${short(t.start)} to ${short(t.end)}`}`, 'Yes or no', `data-go="approve" data-item="o${esc(t.id)}"`]),
+    ...review.map((r) => [`${r.crew_name}, ${dayWord(r.at)}`, why(r), r.type === 'open' ? 'Fix it' : 'Look', `data-go="approve" data-item="${esc(itemKey(r))}"`]),
+    ...phones.map((d) => [d.truck_id ? `New tablet: ${d.crew_name}` : `${d.crew_name} has a new phone`, d.truck_id ? 'Did you just set it up?' : 'Is it really theirs?', 'Look', `data-go="approve" data-item="p${esc(d.id)}"`]),
+  ];
+}
+const NEEDS_MAX = 5;
 async function drawHome() {
-  const [rows, week, tmr] = await Promise.all([rpc('tc_admin_board'), rpc('tc_admin_week', { p_week_start: sundayOf(todayStr()) }), rpc('tc_admin_tomorrow'), loadInbox()]);
+  // From yesterday, so a night shift that is still going counts.
+  const [rows, days, tmr] = await Promise.all([rpc('tc_admin_board'), rpc('tc_admin_week', { p_week_start: addDays(todayStr(), -1) }), rpc('tc_admin_tomorrow'), loadInbox()]);
   return () => {
-    const now = new Date();
-    const people = (list, f) => { const n = [...new Set(list.map(f))]; return n.length > 3 ? `${n.slice(0, 2).join(', ')} and ${n.length - 2} more` : n.join(', ').replace(/, ([^,]*)$/, ' and $1'); };
-    const line = (tone, icon, title, sub, go) => `<button type="button" class="tc-line ${tone}" ${go}><span class="tc-ic">${ICON[icon]}</span><span class="tc-grow"><b>${esc(title)}</b><span class="tc-muted">${esc(sub)}</span></span><span class="tc-chev">${ICON.go}</span></button>`;
-    const todo = 'data-go="approve"', { off, review, phones, open } = inbox;
-    const late = rows.filter((r) => r.late);
-    const needs = [
-      ...late.map((r) => line('bad', 'late', `${r.name} isn’t in yet`, `Due ${fmtClock(r.scheduled.start)}`, `data-crew="${esc(r.crew_id)}"`)),
-      off.length ? line('org', 'sun', off.length === 1 ? '1 person wants time off' : `${off.length} time off requests`, people(off, (t) => t.crew_name), todo) : '',
-      review.length ? line('org', 'look', review.length === 1 ? '1 clock time to check' : `${review.length} clock times to check`, people(review, (r) => r.crew_name), todo) : '',
-      phones.length ? line('org', 'phone', phones.length === 1 ? '1 new phone to approve' : `${phones.length} new phones to approve`, people(phones, (d) => d.crew_name), todo) : '',
-    ].join('');
-
-    const on = rows.filter((r) => r.state !== 'off');
-    const hour = Number(tzParts(now).hour);
-    head(hour >= 4 && hour < 12 ? 'Good morning' : hour >= 12 && hour < 18 ? 'Good afternoon' : 'Good evening', longFmt.format(now), [[on.length, 'working now'], [off.length + review.length + phones.length, 'to approve', 'approve'],
-      [Math.round(week.reduce((n, r) => n + Number(r.total_hours || 0), 0)), 'hours this week', 'week']]);
+    const now = new Date(), hour = Number(tzParts(now).hour);
+    head(hour >= 4 && hour < 12 ? 'Good morning' : hour >= 12 && hour < 18 ? 'Good afternoon' : 'Good evening', longFmt.format(now));
+    const needs = needsList(rows);
+    const on = rows.filter((r) => r.state !== 'off'), out = rows.filter((r) => r.state === 'off');
+    const shift = (r) => { const w = days.find((d) => d.crew_id === r.crew_id); return w && w.days.filter((d) => !d.end).pop(); };
+    const person = (r) => {
+      const sh = shift(r), brk = r.state === 'break';
+      return `<button type="button" class="tc-man" data-crew="${esc(r.crew_id)}">${ride(r)}<span class="tc-grow"><b>${esc(r.name)}</b><span title="${esc(r.truck || '')}">${esc(r.truck || 'No vehicle')}</span></span>
+        <span class="tc-hrs">${sh ? `<b>${esc(fmtHours(sh.hours))}</b>` : ''}<span>${brk ? 'On break,' : 'In at'} ${esc(fmtWhen(brk || !sh ? r.since : sh.start))}</span></span></button>`;
+    };
     const finished = (r) => r.last_punch && r.last_punch.kind === 'clock_out' && torontoDate(new Date(r.last_punch.at)) === todayStr();
-    const out = rows.filter((r) => r.state === 'off');
     const done = out.filter(finished), due = out.filter((r) => !finished(r) && r.scheduled && !r.late), rest = out.filter((r) => !finished(r) && !r.scheduled);
-    const mini = (r, text) => `<button type="button" class="tc-mini" data-crew="${esc(r.crew_id)}">${face(r.name)}<b>${esc(r.name)}</b><span class="tc-muted">${esc(text)}</span></button>`;
+    const line = (t, l, f) => l.length ? `<div class="tc-who"><span>${t}</span>${l.map((r) => `<button type="button" data-crew="${esc(r.crew_id)}"><b>${esc(r.name)}</b>${f ? ` ${esc(f(r))}` : ''}</button>`).join('')}</div>` : '';
 
     $('view').innerHTML = `
       <div class="tc-split"><div class="tc-side">
-      ${needs ? `<section class="tc-card tc-needs"><h2>Needs you</h2><div class="tc-lines">${needs}</div></section>`
+      ${needs.length ? `<section class="tc-card"><h2>${needs.length === 1 ? '1 thing needs you' : `${needs.length} things need you`}</h2><div class="tc-asks">${needs.slice(0, NEEDS_MAX).map(([t, sub, btn, go]) =>
+        `<div class="tc-need"><span class="tc-grow"><b>${esc(t)}</b><span>${esc(sub)}</span></span><button type="button" class="tc-b ans" ${go}>${btn}</button></div>`).join('')}</div>
+        ${needs.length > NEEDS_MAX ? `<button type="button" class="tc-b wide" data-go="approve">See the other ${needs.length - NEEDS_MAX}</button>` : ''}</section>`
         : `<section class="tc-card tc-clear"><span class="tc-ic">${ICON.check}</span><div><b>All caught up</b><span class="tc-muted">Nothing is waiting on you.</span></div></section>`}
-      ${open.map((c) => `<button type="button" class="tc-run" ${c.kind === 'other' ? 'data-go="callouts"' : `data-snow="${esc(c.id)}"`}><span class="tc-ic">${ICON.snow}</span><span class="tc-grow"><b>${esc(CO_KIND[c.kind])} is on</b><span>Started ${esc(fmtWhen(c.starts_at))} · ${esc(c.clocked_in)} clocked in</span></span><span class="tc-chev">${ICON.go}</span></button>`).join('')}
+      ${inbox.open.map((c) => `<button type="button" class="tc-run" ${c.kind === 'other' ? 'data-go="callouts"' : `data-snow="${esc(c.id)}"`}><span class="tc-ic">${ICON.snow}</span><span class="tc-grow"><b>${esc(CO_KIND[c.kind])} is on</b><span>Started ${esc(fmtWhen(c.starts_at))} · ${esc(c.clocked_in)} clocked in</span></span><span class="tc-chev">${ICON.go}</span></button>`).join('')}
       ${tomorrowCard(tmr)}
       </div><div class="tc-main">
-      <section class="tc-card"><h2>Working now ${count(on.length, 'ok')}</h2>
-        ${on.length ? `<div class="tc-people">${on.map((r) => `<button type="button" class="tc-person" data-crew="${esc(r.crew_id)}">${face(r.name, true)}
-          <span class="tc-grow"><b>${esc(r.name)}</b><span>${esc(r.truck || 'No vehicle')}</span><span class="tc-muted">${r.state === 'break' ? 'On break since' : r.last_punch.kind === 'clock_in' ? 'In at' : 'Back from break'} ${esc(fmtWhen(r.since))}</span>
-          ${(r.last_punch.flags || []).map((f) => `<span class="tc-pill org">${esc(flagWords(f))}</span>`).join('')}</span>${r.last_punch.kind === 'clock_in' ? `<span class="tc-long">${esc(fmtHours((Date.now() - Date.parse(r.since)) / 36e5))}</span>` : ''}</button>`).join('')}</div>` : `<p class="tc-none">Nobody is clocked in right now.</p>`}</section>
-      <section class="tc-card tc-rest">
-        ${[['Coming in', due, (r) => `Due ${fmtClock(r.scheduled.start)}`], ['Finished today', done, (r) => `Out ${fmtTime(r.last_punch.at)}`], ['Not on today', rest, () => '']]
-          .filter(([, l]) => l.length).map(([t, l, f]) => `<div><h3>${t}</h3><div class="tc-minis">${l.map((r) => mini(r, f(r))).join('')}</div></div>`).join('') || empty('Everyone is clocked in.')}</section>
+      <section class="tc-card"><h2>${on.length === 1 ? '1 person working' : on.length ? `${on.length} people working` : 'Nobody is working right now'}</h2>
+        ${on.length ? `<div class="tc-crew">${on.map(person).join('')}</div>` : ''}
+        <div class="tc-whos">${line('Coming in:', due, (r) => fmtClock(r.scheduled.start))}${line('Finished today:', done, (r) => `out ${fmtTime(r.last_punch.at)}`)}${line('Not on today:', rest)}</div></section>
       </div></div>
-      <p class="tc-foot">Tap a person to see or fix their times today. This page updates by itself.</p>`;
+      <p class="tc-foot">Click a person to see or fix their times today. This page updates by itself.</p>`;
     $('view').querySelectorAll('[data-crew]').forEach((b) => b.addEventListener('click', () => openDay(b.dataset.crew, todayStr())));
     wireSnow();
     wireTomorrow(tmr);
@@ -341,19 +359,18 @@ async function drawHome() {
 
 // ---------- Tomorrow: start times and notes to the crew ----------
 // The start set here beats the schedule for that person and day. The crew see it on their Clock screen, in a pop-up and as a 6 pm message.
-const names = (l) => l.map((p) => esc(p.name)).join(', ');
+// Said in sentences: "Everyone starts at 7:00 am." or "12 people start at 7:00 am. Drew and Sage start at 8:30 am."
 function tomorrowCard(d) {
-  const crew = d.people.filter((p) => !p.office || p.status === 'work'), by = (s) => crew.filter((p) => p.status === s);
-  const starts = [...new Set(by('work').map((p) => p.start))].sort(), away = [...by('off'), ...by('away')], unset = by('unset');
-  const line = (t, l, cls) => l.length ? `<div class="tc-tl ${cls || ''}"><b>${t}</b><span>${names(l)}</span></div>` : '';
+  const crew = d.people.filter((p) => !p.office || p.status === 'work'), by = (s) => crew.filter((p) => p.status === s), names = (l) => esc(andList(l.map((p) => p.name)));
+  const work = by('work'), away = [...by('off'), ...by('away')], unset = by('unset');
+  const starts = [...new Set(work.map((p) => p.start))].sort().map((t) => [t, work.filter((p) => p.start === t)]);
+  const all = starts.length === 1 && !away.length && !unset.length;
+  const say = ([t, l]) => `<p>${all ? 'Everyone starts' : l.length > 4 ? `${l.length} people start` : `${names(l)} start${l.length === 1 ? 's' : ''}`} at <b>${esc(fmtClock(t))}</b>.</p>`;
   const seen = (n) => n.people.filter((p) => p.seen).length;
-  return `<section class="tc-card tc-tmr"><h2>Tomorrow <span class="tc-muted">${esc(fmtDay(d.date))}</span></h2>
-    ${starts.length ? starts.map((t) => line(fmtClock(t), by('work').filter((p) => p.start === t))).join('') + line('Off', away) + line('No time yet', unset, 'org')
-      : `<p>No start times yet. The crew’s phones say “The office will let you know.”</p>${line('Off', away)}`}
-    <button class="tc-b ${starts.length && !unset.length ? '' : 'go '}wide" type="button" id="tc-setStart">${ICON.late}Set start time</button>
-    <h3>Notes to the crew</h3>
-    ${d.notes.length ? `<div class="tc-lines">${d.notes.map((n) => `<button type="button" class="tc-line" data-note="${esc(n.id)}"><span class="tc-grow"><b>${esc(n.text)}</b><span class="tc-muted">${esc(fmtWhen(n.at))}</span></span><span class="tc-pill ${seen(n) === n.people.length ? 'ok' : 'org'}">Seen by ${seen(n)} of ${n.people.length}</span></button>`).join('')}</div>` : '<p class="tc-muted">Nothing up right now.</p>'}
-    <button class="tc-b wide" type="button" id="tc-newNote">Send a note</button></section>`;
+  return `<section class="tc-card tc-tmr"><h2>Tomorrow, ${esc(dayUTC(d.date).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long' }))}</h2>
+    <div class="tc-says">${starts.length ? starts.map(say).join('') : '<p>No start times yet.</p>'}${away.length ? `<p>Off: ${names(away)}.</p>` : ''}${starts.length && unset.length ? `<p class="org">No start time yet: ${names(unset)}.</p>` : ''}</div>
+    <div class="tc-acts"><button class="tc-b go big" type="button" id="tc-setStart">${starts.length ? 'Change start time' : 'Set start time'}</button><button class="tc-b big" type="button" id="tc-newNote">Send a note</button></div>
+    ${d.notes.length ? `<div class="tc-lines">${d.notes.map((n) => `<button type="button" class="tc-line" data-note="${esc(n.id)}"><span class="tc-grow"><b>${esc(n.text)}</b><span class="tc-muted">${esc(fmtWhen(n.at))}</span></span><span class="tc-pill ${seen(n) === n.people.length ? 'ok' : 'org'}">Seen by ${seen(n)} of ${n.people.length}</span></button>`).join('')}</div>` : ''}</section>`;
 }
 function wireTomorrow(d) {
   $('setStart').addEventListener('click', () => openStart(d));
@@ -538,7 +555,7 @@ async function drawApprove() {
     const answered = timeoff.filter((t) => t.status !== 'pending');
     $('view').innerHTML = `
       ${total ? '' : `<section class="tc-card tc-clear"><span class="tc-ic">${ICON.check}</span><div><b>All caught up</b><span class="tc-muted">New requests show up here by themselves.</span></div></section>`}
-      ${total ? `<div class="tc-deck">${off.map(offCard).join('')}${review.map(reviewCard).join('')}${phones.map((d) => `<article class="tc-item">${kindOf('phone', d.truck_id ? 'New tablet' : 'New phone')}
+      ${total ? `<div class="tc-deck">${off.map(offCard).join('')}${review.map(reviewCard).join('')}${phones.map((d) => `<article class="tc-item" data-key="p${esc(d.id)}">${kindOf('phone', d.truck_id ? 'New tablet' : 'New phone')}
         <div class="tc-ihead">${d.truck_id ? `<span class="tc-face">${ICON.truck}</span>` : face(d.crew_name)}<span class="tc-grow"><b>${esc(d.crew_name)}</b><span class="tc-muted">${esc(d.label || 'Phone')} · asked ${esc(fmtWhen(d.created_at))}</span></span></div>
         <p>${d.truck_id ? 'Only approve it if you just set up a tablet for this vehicle.' : `Only approve it if ${esc(d.crew_name)} just set up this phone.`}</p>
         <div class="tc-acts"><button class="tc-b go" type="button" data-ok="${esc(d.id)}">Approve</button><button class="tc-b no" type="button" data-no="${esc(d.id)}">Not them</button></div></article>`).join('')}</div>` : ''}
@@ -551,6 +568,9 @@ async function drawApprove() {
       act(b, () => rpc('tc_admin_device_set', { p_id: b.dataset.ok, p_status: 'active' }), () => show('approve'), 'Phone approved')));
     $('view').querySelectorAll('[data-no]').forEach((b) => b.addEventListener('click', () =>
       act(b, () => rpc('tc_admin_device_set', { p_id: b.dataset.no, p_status: 'revoked' }), () => show('approve'), 'Phone turned away')));
+    const card = jump && [...$('view').querySelectorAll('[data-key]')].find((c) => c.dataset.key === jump);
+    jump = null;
+    if (card) { card.classList.add('here'); card.scrollIntoView({ block: 'center' }); }
   };
 }
 
@@ -567,7 +587,7 @@ function sentAhead(t) {
 }
 
 const kindOf = (icon, words) => `<p class="tc-kind k-${icon}">${ICON[icon]}${words}</p>`;
-const offCard = (t) => `<article class="tc-item" data-off="${esc(t.id)}">${kindOf('sun', 'Time off')}
+const offCard = (t) => `<article class="tc-item" data-key="o${esc(t.id)}" data-off="${esc(t.id)}">${kindOf('sun', 'Time off')}
   <div class="tc-ihead">${face(t.crew_name)}<span class="tc-grow"><b>${esc(t.crew_name)}</b><span class="tc-muted">${esc(t.kind_label || t.kind)}</span></span></div>
   <p class="big">${esc(fmtRange(t.start, t.end))}</p>
   <p class="tc-sent">${esc(sentOn(t))} ${sentAhead(t)}</p>
@@ -623,7 +643,7 @@ function reviewCard(r, i) {
     : mismatch ? b('truck', `Use the vehicle’s time (${fmtTime(r.truck_back)})`, 'go') + b('keep', `Keep ${fmtTime(p.at)}`)
     : r.type === 'truck' ? b('keep', 'It’s right, keep it', 'go') + b('time', 'Change clock-out')
     : b('ok', 'It’s fine', 'go') + (r.suggested_at ? b('truck', `Use the vehicle’s time (${fmtTime(r.suggested_at)})`) : '') + b('time', 'Change time') + b('reject', 'Don’t count it', 'no');
-  return `<article class="tc-item" data-i="${i}">${kindOf('late', 'Clock time to check')}
+  return `<article class="tc-item" data-key="${esc(itemKey(r))}" data-i="${i}">${kindOf('late', 'Clock time to check')}
     <div class="tc-ihead">${face(r.crew_name)}<span class="tc-grow"><b>${esc(r.crew_name)}</b><span class="tc-muted">${esc(fmtDay(torontoDate(new Date(r.at))))}</span></span></div>
     <p class="big">${esc(what)}</p><div class="tc-pills">${pills}</div><dl>${facts}</dl>
     <div class="tc-acts tc-first">${acts}</div>
@@ -1038,6 +1058,7 @@ setInterval(() => {
 window.JJTimeClock = {
   allowed: (role) => ['owner', 'lead', 'developer', 'office'].includes(role),   // the same list as tc_is_office in the database
   open,
+  day: (crew, date) => openDay(crew, date),
   watch(fn) {
     onCount = fn;
     const look = () => { if (!document.hidden) loadInbox().catch((err) => console.error('time clock count:', err.message)); };

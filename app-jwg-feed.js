@@ -240,6 +240,22 @@
     (dd.shifts||[]).forEach(function(sh){(sh.tasks||(sh.task?[sh.task]:[])).forEach(function(tid){labels.push(tmap[tid]||String(tid).toLowerCase());});});
     return entries.filter(function(en){return !coveredBy(labels,en.taskKey);});
   }
+  // How many of each they have that day, written on the shift that covers them: "Bins" -> "6 bins".
+  var COUNTED=[["bins",/^Bins$/,"bin","bins"],["junk",/^Junk Removal$/,"junk removal","junk removals"],["furniture",/^Furniture/,"furniture job","furniture jobs"]];
+  function writeCounts(cell,entries){
+    var used={};
+    cell.querySelectorAll(".shift-bar:not(.jwg-junk-chip) .shift-label").forEach(function(lbl){
+      if(!lbl.dataset.name)lbl.dataset.name=lbl.textContent;
+      lbl.textContent=lbl.dataset.name.split(" + ").map(function(seg){
+        var k=COUNTED.find(function(c){return !used[c[0]]&&coveredBy([seg.toLowerCase()],c[0]);});
+        if(!k)return seg;
+        var n=entries.reduce(function(t,en){return t+(k[1].test(en.label)?en.count:0);},0);
+        if(!n)return seg;
+        used[k[0]]=true;
+        return n+" "+(n===1?k[2]:k[3]);
+      }).join(" + ");
+    });
+  }
   function mGhostEl(en){
     var s=document.createElement("span");
     s.className="jwg-mghost";
@@ -298,6 +314,7 @@
               // Bins shift hides the Bins ghost but leaves an uncovered Junk Removal ghost showing).
               var realLabels=[].map.call(cell.querySelectorAll(".shift-bar:not(.jwg-junk-chip) .shift-label"),function(n){return (n.textContent||"").toLowerCase();});
               var visible=_showAll?entries.slice():entries.filter(function(en){return !coveredBy(realLabels,en.taskKey);});
+              writeCounts(cell,entries);
               if(visible.length){
                 // Chips join the cell's existing stack so real shifts and junk jobs share
                 // one layout flow (the compact grid needs a single container to count).
