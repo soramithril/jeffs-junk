@@ -286,6 +286,7 @@ async function act(btn, fn, reload, done) {
   btn.disabled = true;
   try {
     await fn();
+    if (window.JWGClock) window.JWGClock.changed();   // the crew Schedule, on the computer only
     await reload();
     if (done) window.toast(done);
     if (tab !== 'today' && tab !== 'approve') await loadInbox();
@@ -562,7 +563,10 @@ async function drawApprove() {
       ${answered.length ? `<details class="tc-card tc-fold"><summary>Time off already answered ${count(answered.length)}</summary><div class="tc-rows">${answered.map((t) => `<div class="tc-row">${face(t.crew_name)}
         <span class="tc-grow"><b>${esc(t.crew_name)}</b><span class="tc-muted">${esc(t.kind_label || t.kind)} · ${esc(fmtRange(t.start, t.end))}${t.decision_note ? ` · “${esc(t.decision_note)}”` : ''}</span><span class="tc-muted">${esc(sentOn(t))}</span></span>
         ${t.status === 'approved' ? '<span class="tc-pill ok">Approved</span>' : '<span class="tc-pill bad">Said no</span>'}</div>`).join('')}</div></details>` : ''}`;
-    $('view').querySelectorAll('[data-off]').forEach((c) => wireOff(c, c.dataset.off));
+    $('view').querySelectorAll('[data-off]').forEach((c) => {
+      wireOff(c, c.dataset.off);
+      offWarning(c.dataset.off, off.find((t) => t.id === c.dataset.off).crew_name).then((h) => { c.querySelector('[data-warn]').innerHTML = h; }).catch((err) => showError(err.message));
+    });
     $('view').querySelectorAll('[data-i]').forEach((c) => wireReview(c, review[+c.dataset.i]));
     $('view').querySelectorAll('[data-ok]').forEach((b) => b.addEventListener('click', () =>
       act(b, () => rpc('tc_admin_device_set', { p_id: b.dataset.ok, p_status: 'active' }), () => show('approve'), 'Phone approved')));
@@ -586,12 +590,27 @@ function sentAhead(t) {
   return n > 0 ? `<span class="tc-pill">${n === 1 ? '1 day' : `${n} days`} before</span>` : `<span class="tc-pill org">${n ? 'Sent after the day off' : 'Sent the same day'}</span>`;
 }
 
+// What saying yes runs into, one line a day. The bookings themselves stay in the person's name.
+async function offWarning(id, name) {
+  const days = await rpc('tc_admin_timeoff_check', { p_id: id });
+  const some = (n, one, many) => n ? `${n} ${n === 1 ? one : many}` : '';
+  const line = (d) => {
+    const booked = [some(d.bins, 'bin', 'bins'), some(d.junk, 'junk removal', 'junk removals'), some(d.furniture, 'furniture job', 'furniture jobs'), some(d.other, 'other job', 'other jobs')].filter(Boolean);
+    const has = booked.length ? `${name} has ${andList(booked)}. ` : d.jobs.length ? `${name} is down for ${andList(d.jobs)}. ` : '';
+    const off = !d.off.length ? '' : d.off.length > 3 ? `${d.off.length} others are already off.` : `${andList(d.off)} ${d.off.length === 1 ? 'is' : 'are'} already off.`;
+    return `<li><b>${esc(fmtDay(d.date))}:</b> ${esc(has + off)}</li>`;
+  };
+  if (!days.length) return '<p class="tc-warn ok">Nothing in the way: no jobs, and nobody else is off.</p>';
+  const booked = days.some((d) => d.bins + d.junk + d.furniture + d.other);
+  return `<div class="tc-warn"><b>Before you say yes</b><ul>${days.slice(0, 5).map(line).join('')}${days.length > 5 ? `<li>And ${days.length - 5} more days.</li>` : ''}</ul>${booked ? `<p>The bookings stay in ${esc(name)}’s name until you give them to someone else.</p>` : ''}</div>`;
+}
 const kindOf = (icon, words) => `<p class="tc-kind k-${icon}">${ICON[icon]}${words}</p>`;
 const offCard = (t) => `<article class="tc-item" data-key="o${esc(t.id)}" data-off="${esc(t.id)}">${kindOf('sun', 'Time off')}
   <div class="tc-ihead">${face(t.crew_name)}<span class="tc-grow"><b>${esc(t.crew_name)}</b><span class="tc-muted">${esc(t.kind_label || t.kind)}</span></span></div>
   <p class="big">${esc(fmtRange(t.start, t.end))}</p>
   <p class="tc-sent">${esc(sentOn(t))} ${sentAhead(t)}</p>
   ${t.note ? `<p class="tc-quote">“${esc(t.note)}”</p>` : ''}
+  <div data-warn></div>
   <div class="tc-acts tc-first"><button class="tc-b go" type="button" data-do="ok">Approve</button><button class="tc-b no" type="button" data-do="no">Say no</button></div>
   <form class="tc-edit" hidden><label><span class="tc-noteLabel"></span><textarea class="tc-note"></textarea></label>
     <p class="tc-muted tc-okText">This puts ${t.start === t.end ? 'the day' : 'the days'} in the schedule as away and tells ${esc(t.crew_name)}.</p>
@@ -1059,6 +1078,7 @@ window.JJTimeClock = {
   allowed: (role) => ['owner', 'lead', 'developer', 'office'].includes(role),   // the same list as tc_is_office in the database
   open,
   day: (crew, date) => openDay(crew, date),
+  offWarning,
   watch(fn) {
     onCount = fn;
     const look = () => { if (!document.hidden) loadInbox().catch((err) => console.error('time clock count:', err.message)); };

@@ -36,21 +36,20 @@
   }
   // The button lives in the scheduler's own control bar but is injected from here, so the
   // generated bundle stays untouched — same rule the chips follow.
-  function ensureToggle(view,count){
-    var bar=view.querySelector(".ctrl-bar .ctrl-actions");
+  function ensureToggle(view){
+    var bar=view.querySelector(".sc-more-menu");
     if(!bar)return;
     var btn=bar.querySelector(".jwg-showjobs");
     if(!btn){
       btn=document.createElement("button");
-      btn.className="ctrl-btn jwg-showjobs";
+      btn.className="jwg-showjobs";
       btn.onclick=toggleShowJobs;
-      bar.appendChild(btn);
+      bar.prepend(btn);
     }
-    btn.className="ctrl-btn jwg-showjobs"+(_showAll?" ctrl-btn-accent":"");
     btn.title=_showAll
       ? "Hide the junk jobs that a shift already covers"
       : "Also show the junk jobs that a shift already covers";
-    btn.textContent=(_showAll?"🚚 Jobs shown":"🚚 Show jobs")+(count?" · "+count:"");
+    btn.textContent=_showAll?"Hide booked jobs that are covered":"Show every booked job";
   }
 
   function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
@@ -214,7 +213,7 @@
     bar.className="shift-bar shift-bar-flow jwg-junk-chip";
     bar.setAttribute("style","background:#dbeafe;color:#1d4ed8;border:1.5px solid #60a5fa66");
     bar.title="From Jeff's Junk — tap to put it on the schedule"+(en.detail?" ("+en.detail+")":"");
-    var lbl="🚚 "+esc(en.label)+(en.count>1?" ×"+en.count:"");
+    var lbl=esc(en.label)+(en.count>1?" ×"+en.count:"");
     bar.innerHTML='<span class="shift-label">'+lbl+"</span>"+(en.time?'<span class="shift-times">'+esc(en.time)+"</span>":"");
     return bar;
   }
@@ -333,7 +332,7 @@
         }
       });
       paintMobile(view,S,occ);
-      ensureToggle(view,grid.querySelectorAll(".jwg-junk-chip").length);
+      ensureToggle(view);
     }catch(err){console.warn("[jwg-feed] paint failed",err);}
     finally{reobserve();}
   }

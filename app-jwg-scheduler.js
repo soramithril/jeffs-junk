@@ -30,6 +30,8 @@ async function loadSettings(){
         localStorage.setItem("ss_crew_groups",JSON.stringify(row.value));
       } else if(row.key==="emp_order"){
         localStorage.setItem("ss_emp_order",JSON.stringify(row.value));
+      } else if(row.key==="holidays_open"){
+        S.holidaysOpen=row.value;
       }
     });
   }catch(e){console.warn("Settings load failed:",e);}
@@ -153,6 +155,17 @@ function isOvernight(s,e){return toHrs(e)<=toHrs(s);}
 // Time away counts no hours, timed or not (Jake: vacation and office closed are not paid).
 function shiftHours(sh){return shiftIsAway(sh)||!sh.start||!sh.end?0:shiftSpan(sh.start,sh.end);}
 function dayHours(day){return(day&&day.shifts||[]).reduce((t,sh)=>t+shiftHours(sh),0);}
+// The plan for one person's day on the week showing. A start set on the Time Clock is part of it, so both pages say the same.
+function planDay(empId,d){
+  const dd=normDay((S.schedule[empId]||{})[d]),t=JWGClock.start(empId,getWS(S.weekOffset),DAYS.indexOf(d));
+  if(t===undefined)return dd;
+  if(t===null)return normDay({...dd,shifts:[{tasks:["off"]}]});
+  const jobs=dd.shifts.filter(sh=>!shiftIsAway(sh)),first=jobs[0]||{tasks:[]},out={...first,start:t};
+  if(first.end&&!isOvernight(first.start,first.end)&&isOvernight(t,first.end))delete out.end;
+  return normDay({...dd,shifts:[out,...jobs.slice(1)]});
+}
+function dateOf(d){const x=new Date(getWS(S.weekOffset));x.setDate(x.getDate()+DAYS.indexOf(d));return localDateStr(x);}
+function noShow(empId,d,dd){return JWGClock.noShow(empId,getWS(S.weekOffset),DAYS.indexOf(d),dd.shifts.filter(sh=>!shiftIsAway(sh)));}
 function countH(s){if(!s)return 0;return Math.round(DAYS.reduce((t,d)=>t+dayHours(s[d]),0)*10)/10;}
 function hShort(k){const[h,m]=k.split(":").map(Number);const hh=h>12?h-12:(h===0?12:h);return m?`${hh}:${String(m).padStart(2,"0")}`:`${hh}`;}
 // "7–4" is enough for a day shift; an overnight one keeps its AM/PM ("10PM–6AM"), or it
@@ -183,7 +196,7 @@ const GLYPH={
   dot:"M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"
 };
 const GLYPH_BY_ID={off:"moon",sick:"thermo",nowork:"pause",bins:"truck",junk:"trash",furniture:"sofa",garbage:"trash",shop:"wrench"};
-const GLYPH_BY_WORD=[["cut","scissors"],["mow","scissors"],["garden","leaf"],["office","monitor"],["admin","monitor"],["closed","lock"],
+const GLYPH_BY_WORD=[["closed","lock"],["cut","scissors"],["mow","scissors"],["garden","leaf"],["office","monitor"],["admin","monitor"],
   ["vacation","sun"],["holiday","sun"],["personal","user"],["out of office","user"],["appoint","clock"],["snow","snow"],["salt","snow"],
   ["quote","clip"],["meeting","people"],["training","people"],["landscap","mountain"],["extra","mountain"],["birthday","gift"],
   ["bin","truck"],["junk","trash"],["garbage","trash"],["furniture","sofa"],["shop","wrench"]];
@@ -198,10 +211,18 @@ function typeTile(t,size){
   const bg=t&&isAwayTask(t.id)?AWAY_GREY:((t&&t.dot)||"#94a3b8");
   return`<span class="ty-tile" style="background:${bg};width:${size}px;height:${size}px"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${glyphOf(t)}"/></svg></span>`;
 }
+// The picture for a job or away type. Types the office made up get theirs by name; one with no picture keeps its plain tile.
+const PIC_BY_WORD=[["snow","menu-tiles/snow.webp"],["salt","menu-tiles/snow.webp"],["office closed",""],["office","menu-tiles/documents.webp"],["cut","menu-tiles/lawn.webp"],["mow","menu-tiles/lawn.webp"],
+  ["landscap","icons-3d/landscaping.png"],["garden","icons-3d/landscaping.png"],["quote","icons-3d/junkQuote.png"],["meeting","icons-3d/clients.png"],["appoint","icons-3d/schedule.png"],["vacation","icons-3d/summerWinter.png"],
+  ["bin","icons-3d/binDrop.png"],["junk","icons-3d/junk.png"],["furniture","icons-3d/furniture.png"],["garbage","icons-3d/garbage.png"],["shop","icons-3d/shop.png"],["day off","icons-3d/off.png"],["sick","icons-3d/sick.png"]];
+function typePic(t,size){
+  const l=String((t&&t.label)||"").toLowerCase(),w=PIC_BY_WORD.find(([k])=>l.includes(k));
+  return w&&w[1]?`<img class="ty-pic" src="assets/${w[1]}" width="${size}" height="${size}" alt="">`:typeTile(t,Math.round(size*.8));
+}
 function typeIcon(t){return`<svg class="ty-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${glyphOf(t)}"/></svg>`;}
 
 // Default working days: Monday–Saturday
-let S={tab:"schedule",weekOffset:0,employees:[],allSchedules:[],schedule:{},activeDays:[...WEEKDAYS,"Saturday"],saving:false,aPeriod:"4w",hFilter:"all",hOpen:{},mView:"week",mDay:null,mPerson:null,sortAlpha:false};
+let S={tab:"schedule",weekOffset:0,employees:[],allSchedules:[],schedule:{},activeDays:[...WEEKDAYS,"Saturday"],saving:false,aPeriod:"4w",hFilter:"all",hOpen:{},mView:"week",mDay:null,mPerson:null,sortAlpha:false,holidaysOpen:[]};
 
 function getWS(off=0){const n=new Date(),d=n.getDay(),r=new Date(n);r.setDate(n.getDate()-d+(d===0?-6:1)+off*7);r.setHours(0,0,0,0);return r;}
 // Use local date (Eastern) not UTC – avoids midnight-UTC rollover mismatching week keys
@@ -693,12 +714,14 @@ function openShiftModal(empId,day){
   if(!S.schedule[empId])S.schedule[empId]=defSched();
   const n=((S.schedule[empId][day]||{}).shifts||[]).length;
   _ed={empId,day,idx:n?n-1:-1,custom:false};
+  if(!n&&edDay().shifts.length)_ed.idx=0;
   paintEditor();
 }
 function closeEditor(){_ed=null;paintEditor();}
-function edDay(){return normDay(S.schedule[_ed.empId][_ed.day]);}
+function edDay(){return planDay(_ed.empId,_ed.day);}
 function edWrite(shifts){
   S.schedule[_ed.empId][_ed.day]=normDay({...edDay(),shifts});
+  JWGClock.edited(_ed.empId,dateOf(_ed.day));
   if(_ed.idx>=shifts.length)_ed.idx=shifts.length-1;
   updBadge(_ed.empId);autoSave(_ed.empId);paintEditor();
 }
@@ -762,7 +785,7 @@ function edAdd(){_ed.idx=-1;_ed.custom=false;paintEditor();}
 function edRemove(i){const shifts=[...edDay().shifts];shifts.splice(i,1);_ed.idx=shifts.length-1;edWrite(shifts);}
 function edClear(){_ed.idx=-1;edWrite([]);}
 function edNote(val){
-  const dd=edDay();
+  const dd=normDay(S.schedule[_ed.empId][_ed.day]);
   S.schedule[_ed.empId][_ed.day]=normDay({...dd,note:val.trim()});
   autoSave(_ed.empId);
 }
@@ -778,7 +801,7 @@ function paintEditor(){
   refreshGrid();
   const phone=isPhone();
   const panel=document.getElementById("day-panel");
-  if(panel)panel.innerHTML=!phone&&_ed?editorHtml():panelIdleHtml();
+  if(panel){panel.innerHTML=!phone&&_ed?editorHtml():"";placePanel(panel);}
   const sheet=document.getElementById("day-sheet");
   if(sheet){
     sheet.classList.toggle("open",phone&&!!_ed);
@@ -787,9 +810,20 @@ function paintEditor(){
   if(_ed)document.dispatchEvent(new CustomEvent("jwg:editor",{detail:{empId:_ed.empId,day:_ed.day}}));
 }
 function sheetHtml(){return`<button class="ds-scrim" onclick="JWG.closeEditor()" aria-label="Close"></button><div class="ds-sheet"><div class="ds-grab"></div>${editorHtml()}</div>`;}
-function panelIdleHtml(){
-  return`<div class="dp-idle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v18H3zM16 2v4M8 2v4M3 10h18"/></svg><b>Click a day</b><span>to set the job, hours or time away</span></div>`;
+// On a computer the editor floats beside the day that was clicked, on whichever side has room.
+function placePanel(panel){
+  const cell=document.querySelector("#gw td.is-sel");
+  panel.classList.toggle("open",!!panel.innerHTML&&!!cell);
+  if(!panel.innerHTML||!cell)return;
+  const r=cell.getBoundingClientRect(),w=panel.offsetWidth,h=panel.offsetHeight,gap=12;
+  const x=r.right+gap+w<=innerWidth-gap?r.right+gap:Math.max(gap,r.left-gap-w);
+  panel.style.left=x+"px";
+  panel.style.top=Math.max(gap,Math.min(r.top-60,innerHeight-h-gap))+"px";
 }
+document.addEventListener("click",e=>{
+  if(_ed&&!isPhone()&&e.target.isConnected&&!e.target.closest("#day-panel,td.day-cell,#moverlay,#jwg-toast"))closeEditor();
+});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&_ed&&!isModalOpen())closeEditor();});
 function editorHtml(){
   const emp=S.employees.find(e=>e.id===_ed.empId)||{name:""};
   const dd=edDay(),shifts=dd.shifts,cur=_ed.idx>=0?shifts[_ed.idx]:null;
@@ -802,9 +836,9 @@ function editorHtml(){
   const entries=shifts.length?shifts.map((sh,i)=>{
     const t=taskOf(getShiftTasks(sh)[0]),away=shiftIsAway(sh);
     const lbl=getShiftTasks(sh).map(taskLabel).join(" + ");
-    const when=sh.start&&sh.end?rangeShort(sh.start,sh.end):(away?"All day":"");
+    const when=whenText(sh)||(away?"All day":"");
     return`<div class="dp-entry${i===_ed.idx?" on":""}${away?" away":""}"${away?"":` style="--tb:${t?t.bg:"#f1f5f9"};--tt:${t?t.text:"#334155"}"`}>
-      <button class="dp-entry-main" onclick="JWG.edSel(${i})">${typeTile(t,30)}<span class="dp-entry-nm">${esc(lbl)}</span><span class="dp-entry-t">${when}</span></button>
+      <button class="dp-entry-main" onclick="JWG.edSel(${i})">${typePic(t,34)}<span class="dp-entry-nm">${esc(lbl||"Working")}</span><span class="dp-entry-t">${when}</span></button>
       <button class="dp-x" onclick="JWG.edRemove(${i})" aria-label="Remove ${esc(lbl)}">${X}</button>
     </div>`;
   }).join(""):`<div class="dp-none">Not working yet</div>`;
@@ -812,7 +846,7 @@ function editorHtml(){
 
   const jobs=jobTypes().map(t=>{
     const on=!curAway&&curIds.includes(t.id);
-    return`<button class="task-opt dp-job${on?" sel":""}" id="topt_${t.id}" onclick="JWG.edJob('${t.id}')"${on?` style="border-color:${t.dot};background:${t.bg}"`:""}>${typeTile(t,28)}<span>${esc(t.label)}</span></button>`;
+    return`<button class="task-opt dp-job${on?" sel":""}" id="topt_${t.id}" onclick="JWG.edJob('${t.id}')"${on?` style="border-color:${t.dot};background:${t.bg}"`:""}>${typePic(t,38)}<span>${esc(t.label).replace("/","/<wbr>")}</span></button>`;
   }).join("");
 
   let hours="";
@@ -820,8 +854,8 @@ function editorHtml(){
     const timed=cur.start&&cur.end;
     if(curAway)hours+=`<button class="dp-hc${timed?"":" on"}" onclick="JWG.edAllDay()">All day</button>`;
     const inPreset=HOUR_PRESETS.some(([s,e])=>s===cur.start&&e===cur.end);
-    HOUR_PRESETS.forEach(([s,e])=>{hours+=`<button class="dp-hc${cur.start===s&&cur.end===e?" on":""}" onclick="JWG.edHrs('${s}','${e}')">${rangeShort(s,e)}</button>`;});
-    if(timed&&!inPreset)hours+=`<button class="dp-hc on" onclick="JWG.edCustom()">${rangeShort(cur.start,cur.end)}</button>`;
+    HOUR_PRESETS.forEach(([s,e])=>{hours+=`<button class="dp-hc${cur.start===s&&cur.end===e?" on":""}" onclick="JWG.edHrs('${s}','${e}')">${JWGClock.plan(s,e)}</button>`;});
+    if(timed&&!inPreset)hours+=`<button class="dp-hc on" onclick="JWG.edCustom()">${JWGClock.plan(cur.start,cur.end)}</button>`;
     hours+=`<button class="dp-hc${_ed.custom?" on":""}" onclick="JWG.edCustom()">Other…</button>`;
     if(_ed.custom){
       const[ds,de]=timed?[cur.start,cur.end]:HOUR_PRESETS[0];
@@ -833,11 +867,12 @@ function editorHtml(){
 
   const aways=awayTypes().map(t=>{
     const on=curAway&&curIds.includes(t.id);
-    return`<button class="dp-ac${on?" on":""}" onclick="JWG.edAway('${t.id}')">${typeIcon(t)}${esc(t.label)}</button>`;
+    return`<button class="dp-ac${on?" on":""}" onclick="JWG.edAway('${t.id}')">${typePic(t,26)}${esc(t.label)}</button>`;
   }).join("");
 
   const clk=JWGClock.day(_ed.empId,getWS(S.weekOffset),DAYS.indexOf(_ed.day));
-  const clkRow=clk&&clk.state!=="plan"?`<div class="dp-clk is-${clk.state}"><div>Time clock<b>${clk.lines.join(", ")}</b>${clk.state==="missing"?"":JWGClock.hm(clk.hours)}</div><button onclick="JWGClock.fix('${_ed.empId}','${clk.date}')">Fix times</button></div>`:"";
+  const clkRow=clk&&clk.state!=="plan"?`<div class="dp-clk is-${clk.state}"><div>Time clock<b>${clk.lines.join(", ")}</b>${clk.state==="missing"?"":JWGClock.hm(clk.hours)}</div><button onclick="JWGClock.fix('${_ed.empId}','${clk.date}')">Fix times</button></div>`
+    :noShow(_ed.empId,_ed.day,dd)?`<div class="dp-clk is-noshow"><div><b>No-show</b>Planned, but never clocked in. When you know why, pick it below.</div><button onclick="JWGClock.fix('${_ed.empId}','${dateOf(_ed.day)}')">They did work</button></div>`:"";
 
   return`<div class="dp-editor">
     <div class="dp-head">
@@ -845,16 +880,17 @@ function editorHtml(){
       <div class="dp-who"><b>${esc(emp.name)}</b><span>${dLbl}</span></div>
       <button class="dp-close" onclick="JWG.closeEditor()" aria-label="Close">${X}</button>
     </div>
+    ${JWGClock.askCard(_ed.empId,dateOf(_ed.day))}
     ${clkRow}
     <div class="dp-q"></div>
     <div class="dp-entries">${entries}
       ${adding?`<div class="dp-adding">Pick a job or time away to add <button onclick="JWG.edSel(${shifts.length-1})">Cancel</button></div>`:(shifts.length?`<button class="dp-add" onclick="JWG.edAdd()">+ Add another</button>`:"")}
     </div>
-    <div class="dp-sec"><div class="dp-lab">Job</div><div class="dp-jobs">${jobs}</div></div>
-    <div class="dp-sec"><div class="dp-lab">${JWGClock.on()?"Planned hours":"Hours"}</div><div class="dp-hours">${hours}</div></div>
-    <div class="dp-sec"><div class="dp-lab">Time away</div><div class="dp-aways">${aways}</div></div>
+    <div class="dp-sec"><div class="dp-lab">What are they doing?</div><div class="dp-jobs">${jobs}</div></div>
+    <div class="dp-sec"><div class="dp-lab">What time?</div><div class="dp-hours">${hours}</div></div>
+    <div class="dp-sec"><div class="dp-lab">Not working?</div><div class="dp-aways">${aways}</div></div>
     <textarea class="dp-note" rows="2" placeholder="Note (optional)" oninput="JWG.edNote(this.value)">${esc(dd.note||"")}</textarea>
-    ${shifts.length?`<div class="dp-foot"><button class="dp-clear" onclick="JWG.edClear()">Clear day</button></div>`:""}
+    ${shifts.length?`<div class="dp-foot"><button class="dp-clear" onclick="JWG.edClear()">Clear this day</button></div>`:""}
   </div>`;
 }
 // Redraw only when the screen crosses between phone and computer layout. A phone keyboard
@@ -1033,7 +1069,8 @@ async function applyMultiAssign(){
   _ma.empIds.forEach(empId=>{
     if(!S.schedule[empId])S.schedule[empId]=defSched();
     _ma.days.forEach(day=>{
-      const dayData=normDay(S.schedule[empId][day]);
+      const dayData=planDay(empId,day);
+      if(awayPick||(dayData.status!=="away"&&!hasOverlap(dayData.shifts,newShift,-1)))JWGClock.edited(empId,dateOf(day));
       if(awayPick){S.schedule[empId][day]=normDay({...dayData,shifts:[{tasks:[...newShift.tasks]}]});return;}
       if(dayData.status==="away"||hasOverlap(dayData.shifts,newShift,-1)){skipped++;return;}
       S.schedule[empId][day]=normDay({...dayData,shifts:[...dayData.shifts,{...newShift,tasks:[...newShift.tasks]}]});
@@ -1175,6 +1212,7 @@ async function applyMultiClear(){
       const dayData=S.schedule[empId][day];
       if(!dayData)return;
       if(_mc.task==="__all__"){
+        JWGClock.edited(empId,dateOf(day));
         // Wipe entire day
         S.schedule[empId][day]={status:"off",shifts:[]};
         cleared++;
@@ -1200,7 +1238,7 @@ function updBadge(empId){
   if(!el)return;
   const wh=weekHrs(empId);
   const pct=wh.n/40;
-  el.textContent=wh.txt;
+  el.textContent=wh.sub;
   el.className="emp-hrs "+(pct>0.6?"hrs-high":pct>0.3?"hrs-mid":"hrs-low");
 }
 function refreshGrid(){
@@ -1259,21 +1297,19 @@ function buildSched(){
       <button class="sc-nav" onclick="JWG.prevW()" aria-label="Last week"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
       <div class="sc-wk"><b>${wlbl(S.weekOffset)}</b><span>${fmtW(ws)}</span></div>
       <button class="sc-nav" onclick="JWG.nextW()" aria-label="Next week"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></button>
-      ${S.weekOffset!==0?`<button class="sc-today" onclick="JWG.goToday()">This week</button>`:""}
+      ${S.weekOffset!==0?`<button class="sc-today" onclick="JWG.goToday()">Back to this week</button>`:""}
     </div>
-    <div class="sc-days" title="Days shown">${dayBtns}</div>
+    <span id="save-status"></span>
     <div class="ctrl-bar"><div class="ctrl-actions">
-      <span id="save-status"></span>
-      <button class="ctrl-btn" onclick="JWG.openUsualWeeks()" title="For anyone who works the same week every week">🔁 Same every week</button>
       <details class="sc-more"><summary class="ctrl-btn">More</summary><div class="sc-more-menu">
-        <button onclick="JWG.openMultiAssign()">➕ Assign shifts to several people</button>
-        <button onclick="JWG.openMultiClear()">🗑 Clear shifts</button>
-        <button onclick="JWG.openTaskMgr()">🏷️ Job types &amp; time away</button>
+        <button onclick="JWG.openMultiClear()">Clear shifts</button>
+        <button onclick="JWG.openTaskMgr()">Job types and time away</button>
+        <div class="sc-days"><span>Days showing</span>${dayBtns}</div>
       </div></details>
+      <button class="ctrl-btn" onclick="JWG.openUsualWeeks()">Usual weeks</button>
+      <button class="ctrl-btn sc-go" onclick="JWG.openMultiAssign()">Put someone on</button>
     </div></div>
-  </div>
-  <div class="sc-legend">${jobTypes().map(t=>`<span class="sc-lg">${typeTile(t,22)}${esc(t.label)}</span>`).join("")}<span class="sc-lg"><span class="sc-hatch"></span>Time away</span></div>
-  ${JWGClock.on()?`<div class="clk-key"><span>${CLK_TICK}Real clock times</span><span><i class="clk-dot"></i>Working now</span><span><i class="k-miss"></i>No clock out</span><span><i class="k-plan"></i>Planned</span></div>`:""}`;
+  </div>${holidayBar()}`;
   if(!S.employees.length){
     h+=`<div class="empty" style="padding:52px 24px;display:flex;flex-direction:column;align-items:center;gap:16px">
       <div style="width:72px;height:72px;border-radius:50%;background:var(--accent-light);display:flex;align-items:center;justify-content:center;font-size:32px;">👥</div>
@@ -1284,7 +1320,7 @@ function buildSched(){
     </div>`;
   } else {
     if(S.employees.every(e=>!empHasWeekData(S.schedule[e.id]))){
-      h+=`<div class="wk-hint">🗓️ <b>${wlbl(S.weekOffset)} is empty.</b>&nbsp;Click any day to fill it in, or use <b>🔁 Same every week</b>.</div>`;
+      h+=`<div class="wk-hint">🗓️ <b>${wlbl(S.weekOffset)} is empty.</b>&nbsp;Click any day to fill it in, or use <b>Usual weeks</b>.</div>`;
     }
     // Anyone on "same every week" whose week is still empty. The bar only shows
     // while there is something to do, and says exactly who and how many days.
@@ -1302,20 +1338,72 @@ function buildSched(){
         <button class="wkf-btn" onclick="JWG.fillWeekFromUsual()">Fill in this week</button>
       </div>`;
     }
-    const phone=isPhone();
-    h+=`<div class="sc-main">
-      <div class="grid-wrap" id="gw">${buildGrid()}</div>
-      <aside class="day-panel" id="day-panel">${_ed&&!phone?editorHtml():panelIdleHtml()}</aside>
-    </div>`;
+    h+=`<div class="sc-main"><div class="grid-wrap" id="gw">${buildGrid()}</div></div>`;
     h+=`<div class="msched" id="msched">${buildMobileSched()}</div>`;
+    h+=`<div class="sc-key">${JWGClock.on()?`<span>${CLK_TICK}Real clock times</span><span><i class="clk-dot"></i>Working now</span><span><i class="k-box k-miss"></i>Forgot to clock out</span><span><i class="k-box k-no"></i>No-show</span><span><i class="k-box k-plan"></i>Only planned</span>`:""}<span><i class="k-box k-book"></i>Booked job, not on the schedule yet</span></div>`;
   }
   // The phone sheet sits OUTSIDE the card: a card lifts on hover with a transform, and a
   // transformed ancestor pins a position:fixed child to itself instead of to the screen.
   const sheet=S.employees.length?`<div id="day-sheet" class="day-sheet${_ed&&isPhone()?" open":""}">${_ed&&isPhone()?sheetHtml():""}</div>`:"";
-  const result=h+`</div>`+sheet;
+  const result=h+`</div>`+sheet+`<aside class="day-panel" id="day-panel">${_ed&&!isPhone()?editorHtml():""}</aside>`;
   // After HTML is set, init grid drag and land the grid on today's column
-  setTimeout(()=>{initGridDrag();scrollGridToToday();if(_ed)document.dispatchEvent(new CustomEvent("jwg:editor",{detail:{empId:_ed.empId,day:_ed.day}}));},0);
+  setTimeout(()=>{const p=document.getElementById("day-panel");if(p)placePanel(p);initGridDrag();scrollGridToToday();if(_ed)document.dispatchEvent(new CustomEvent("jwg:editor",{detail:{empId:_ed.empId,day:_ed.day}}));},0);
   return result;
+}
+
+// ── HOLIDAYS ── Ontario's nine public holidays. The page suggests closing on each one; somebody always says yes or no.
+function holidaysIn(y){
+  const nth=(m,dow,n)=>{const d=new Date(y,m,1);d.setDate(1+(dow-d.getDay()+7)%7+(n-1)*7);return d;};
+  const a=y%19,b=Math.floor(y/100),c=y%100,h=(19*a+b-Math.floor(b/4)-Math.floor((b-Math.floor((b+8)/25)+1)/3)+15)%30;
+  const l=(32+2*(b%4)+2*Math.floor(c/4)-h-c%4)%7,m=Math.floor((a+11*h+22*l)/451),k=h+l-7*m+114;
+  const vic=new Date(y,4,24);vic.setDate(24-(vic.getDay()+6)%7);
+  return[[new Date(y,0,1),"New Year's Day"],[nth(1,1,3),"Family Day"],[new Date(y,Math.floor(k/31)-1,k%31-1),"Good Friday"],[vic,"Victoria Day"],[new Date(y,6,1),"Canada Day"],
+    [nth(8,1,1),"Labour Day"],[nth(9,1,2),"Thanksgiving"],[new Date(y,11,25),"Christmas Day"],[new Date(y,11,26),"Boxing Day"]].map(([d,name])=>({d,date:localDateStr(d),name}));
+}
+function holidayName(date){const h=holidaysIn(+date.slice(0,4)).find(x=>x.date===date);return h?h.name:"";}
+const dayNameOf=d=>DAYS[(d.getDay()+6)%7];
+function weekOf(d){const m=new Date(d);m.setDate(m.getDate()-(m.getDay()+6)%7);m.setHours(0,0,0,0);return m;}
+// Everyone's day on a date, from the week showing or from what is saved.
+function dayOn(empId,d){
+  const w=localDateStr(weekOf(d));
+  if(w===wkey(S.weekOffset))return planDay(empId,dayNameOf(d));
+  const row=S.allSchedules.find(x=>x.employee_id===empId&&x.week_start===w);
+  return normDay(row&&migrateSched(row.schedule_data)[dayNameOf(d)]);
+}
+function closedOn(d){
+  const st=visEmps().map(e=>dayOn(e.id,d).status);
+  return !st.includes("work")&&st.filter(x=>x==="away").length*2>=st.length;
+}
+function holidayBar(){
+  const today=new Date();today.setHours(0,0,0,0);
+  const soon=new Date(today);soon.setDate(soon.getDate()+14);
+  const ws=getWS(S.weekOffset),we=new Date(ws);we.setDate(we.getDate()+6);
+  const h=[today.getFullYear(),today.getFullYear()+1].flatMap(holidaysIn).concat(ws.getFullYear()>today.getFullYear()+1?holidaysIn(ws.getFullYear()):[])
+    .find(x=>x.d>=today&&(x.d<=soon||(x.d>=ws&&x.d<=we))&&S.activeDays.includes(dayNameOf(x.d))&&!S.holidaysOpen.includes(x.date)&&!closedOn(x.d));
+  if(!h||!S.employees.length)return"";
+  return`<div class="sc-hol"><span><b>${h.name} is ${h.d.toLocaleDateString("en-US",{weekday:"long",month:"short",day:"numeric"})}.</b> Are you closed that day?</span>
+    <button class="sc-hol-yes" onclick="JWG.closeDay('${h.date}')">Yes, close it</button><button onclick="JWG.stayOpen('${h.date}')">No, we’re open</button></div>`;
+}
+function stayOpen(date){S.holidaysOpen=[...S.holidaysOpen,date];saveSetting("holidays_open",S.holidaysOpen);render();}
+async function closeDay(date){
+  const d=new Date(date+"T00:00:00"),name=dayNameOf(d),ws=weekOf(d),w=localDateStr(ws);
+  const type=awayTypes().find(t=>/closed/i.test(t.label))||taskOf("nowork");
+  const free=visEmps().filter(e=>dayOn(e.id,d).status!=="away"),on=free.filter(e=>dayOn(e.id,d).status==="work").map(e=>e.name);
+  if(!(await jwgConfirm({title:`Close ${name}`,target:holidayName(date),
+    message:`${free.length} ${free.length===1?"person gets":"people get"} "${type.label}" on ${d.toLocaleDateString("en-US",{month:"long",day:"numeric"})}. Anyone already away stays as they are.${on.length?` This takes off what is planned for ${on.length<=4?on.join(", "):on.slice(0,3).join(", ")+" and "+(on.length-3)+" more"}.`:""}`,
+    confirmLabel:"Close the day"})))return;
+  try{
+    await flushSave();
+    await Promise.all(free.map(async e=>{
+      const row=S.allSchedules.find(x=>x.employee_id===e.id&&x.week_start===w),data=row?migrateSched(JSON.parse(JSON.stringify(row.schedule_data))):defSched();
+      data[name]=normDay({...data[name],shifts:[{tasks:[type.id]}]});
+      await upsertSched(e.id,ws,data);
+      if(row)row.schedule_data=data;else S.allSchedules.push({id:`${e.id}_${w}`,employee_id:e.id,week_start:w,schedule_data:data});
+      JWGClock.edited(e.id,date);
+    }));
+    await JWGClock.saved();
+    loadWeekSched();render();toast(`${holidayName(date)}: closed`);
+  }catch(e){toast("Closing the day failed: "+e.message,"error");}
 }
 
 // ── INSIGHTS (Analytics + History merged into one page) ──
@@ -1352,11 +1440,11 @@ function crewBands(list){
 // One entry inside a grid cell. Jobs are a tinted block with the type's icon and the hours;
 // time away is grey and striped. The job's name stays in the markup (.shift-label) for screen
 // readers and for the Jeff's Junk overlay, which matches bookings to shifts by it.
-function cellEntry(sh,plan){
-  const ids=getShiftTasks(sh),t=taskOf(ids[0]),lbl=ids.map(taskLabel).join(" + ");
-  const when=!sh.start||!sh.end?"":plan?JWGClock.plan(sh.start,sh.end):rangeShort(sh.start,sh.end);
-  if(shiftIsAway(sh))return`<div class="status-label ce-away" title="${esc(lbl)}${when?" "+when:""}">${typeIcon(t)}<span>${esc(lbl)}</span>${when?`<span class="ce-t">${when}</span>`:""}</div>`;
-  return`<div class="shift-bar ce-job${plan?" clk-plan":""}" style="--tb:${t?t.bg:"#f1f5f9"};--tt:${t?t.text:"#334155"}" title="${esc(lbl)}${when?" "+when:""}">${typeTile(t,24)}<span class="shift-txt"><span class="shift-label">${esc(lbl)}</span><span class="shift-times">${when}</span></span></div>`;
+function whenText(sh){return sh.start&&sh.end?JWGClock.plan(sh.start,sh.end):sh.start?JWGClock.from(sh.start):"";}
+function cellEntry(sh,plan,no){
+  const ids=getShiftTasks(sh),t=taskOf(ids[0]),lbl=ids.map(taskLabel).join(" + ")||"Working",when=whenText(sh);
+  if(shiftIsAway(sh))return`<div class="status-label ce-away" title="${esc(lbl)}${when?" "+when:""}">${typePic(t,30)}<span class="shift-txt"><span>${esc(lbl)}</span>${when?`<span class="ce-t">${when}</span>`:""}</span></div>`;
+  return`<div class="shift-bar ce-job${no?" clk-noshow":plan?" clk-plan":""}" style="--tb:${t?t.bg:"#eceff3"};--tt:${t?t.text:"#334155"}" title="${esc(lbl)}${when?" "+when:""}">${typePic(t,34)}<span class="shift-txt"><span class="shift-label">${esc(lbl)}</span><span class="shift-times">${no?"No-show":when}</span></span></div>`;
 }
 // A day somebody clocked (app-clock-schedule.js): one block, what they were on and their real times.
 // Time away planned that day stays above it.
@@ -1365,28 +1453,29 @@ function clockedCell(dd,clk){
   const jobs=dd.shifts.filter(sh=>!shiftIsAway(sh)),ids=[...new Set(jobs.flatMap(getShiftTasks))],t=taskOf(ids[0]);
   const lbl=ids.length?ids.map(taskLabel).join(" + "):clk.state==="now"?"Working":"Worked";
   const mark=clk.state==="done"?CLK_TICK:clk.state==="now"?'<i class="clk-dot"></i>':"";
-  const plan=jobs.filter(sh=>sh.start&&sh.end).map(sh=>rangeShort(sh.start,sh.end)).join(", ");
-  return dd.shifts.filter(shiftIsAway).map(sh=>cellEntry(sh)).join("")+`<div class="shift-bar ce-job clk-${clk.state}" style="--tb:${t?t.bg:"#eceff3"};--tt:${t?t.text:"#334155"}" title="${esc(lbl)} ${clk.lines.join(", ")}${plan?` (planned ${plan})`:""}"><span class="shift-txt"><span class="shift-label">${esc(lbl)}</span>${clk.lines.map((x,i)=>`<span class="shift-times">${i===clk.lines.length-1||clk.state==="done"?mark:CLK_TICK}${x}</span>`).join("")}</span></div>`;
+  const plan=jobs.map(whenText).filter(Boolean).join(", ");
+  return dd.shifts.filter(shiftIsAway).map(sh=>cellEntry(sh)).join("")+`<div class="shift-bar ce-job clk-${clk.state}" style="--tb:${t?t.bg:"#eceff3"};--tt:${t?t.text:"#334155"}" title="${esc(lbl)} ${clk.lines.join(", ")}${plan?` (planned ${plan})`:""}">${t?typePic(t,34):""}<span class="shift-txt"><span class="shift-label">${esc(lbl)}</span>${clk.lines.map((x,i)=>`<span class="shift-times">${i===clk.lines.length-1||clk.state==="done"?mark:CLK_TICK}${x}</span>`).join("")}</span></div>`;
 }
-// Hours for one person's week: the real ones once they have clocked in that week, the plan until then.
+// Hours for one person's week: the real ones once they have clocked in that week, the plan until then. A no-show counts nothing.
 function weekHrs(empId){
-  const real=JWGClock.week(empId,getWS(S.weekOffset)),plan=countH(S.schedule[empId]||{});
-  return real===null?{n:plan,txt:plan+"h",tip:plan>0?`${plan}h scheduled this week`:"No hours this week"}
-    :{n:real,txt:JWGClock.hm(real),short:Math.round(real*10)/10+"h",tip:`${JWGClock.hm(real)} worked so far, ${plan}h planned`};
+  const real=JWGClock.week(empId,getWS(S.weekOffset));
+  const plan=Math.round(DAYS.reduce((n,d)=>{const dd=planDay(empId,d);return n+(noShow(empId,d,dd)?0:dayHours(dd));},0)*10)/10;
+  return real===null?{n:plan,txt:plan+"h",sub:plan?plan+"h planned":"Nothing yet",tip:plan>0?`${plan}h planned this week`:"No hours this week"}
+    :{n:real,txt:JWGClock.hm(real),sub:JWGClock.hm(real),short:Math.round(real*10)/10+"h",tip:`${JWGClock.hm(real)} worked so far, ${plan}h planned`};
 }
 function buildGrid(){
   const ws=getWS(S.weekOffset);
   const todayName=mTodayName();
   const isCurrentWeek=S.weekOffset===0;
 
-  let h=`<table class="sched-grid sc-grid${JWGClock.on()?" clk":""}"><thead><tr><th class="name-col"><div style="display:flex;align-items:center;justify-content:space-between;gap:4px">TEAM<button onclick="event.stopPropagation();JWG.toggleAlphaSort()" title="${S.sortAlpha?"Sorted A–Z (click for crews)":"Sort A–Z"}" class="az-btn${S.sortAlpha?" on":""}">A–Z</button></div></th>`;
+  let h=`<table class="sched-grid sc-grid"><thead><tr><th class="name-col"><div style="display:flex;align-items:center;justify-content:flex-start;gap:4px"><button onclick="event.stopPropagation();JWG.toggleAlphaSort()" title="${S.sortAlpha?"Sorted A–Z (click for crews)":"Sort A–Z"}" class="az-btn${S.sortAlpha?" on":""}">A–Z</button></div></th>`;
   S.activeDays.forEach(d=>{
     const dt=new Date(ws);dt.setDate(dt.getDate()+DAYS.indexOf(d));
     const isToday=isCurrentWeek&&d===todayName;
     h+=`<th class="day-col${isToday?" is-today":""}${WEEKEND.includes(d)?" is-wknd":""}">
       <div class="th-day-wrap${isToday?" is-today":""}">
-        <div class="th-day${isToday?" is-today":""}">${d.slice(0,3).toUpperCase()}</div>
-        <div class="th-date${isToday?" is-today":""}">${dt.toLocaleDateString("en-US",{month:"short",day:"numeric"})}</div>
+        <div class="th-date${isToday?" is-today":""}">${d.slice(0,3)} ${dt.getDate()}${isToday?" · Today":""}</div>
+        ${holidayName(localDateStr(dt))?`<div class="th-hol">${holidayName(localDateStr(dt))}</div>`:""}
       </div>
     </th>`;
   });
@@ -1400,7 +1489,7 @@ function buildGrid(){
   let empIdx=-1;
   bands.forEach(band=>{
     if(band.name){
-      const onNow=band.emps.filter(e=>isCurrentWeek&&normDay((S.schedule[e.id]||{})[todayName]).status==="work").length;
+      const onNow=band.emps.filter(e=>isCurrentWeek&&planDay(e.id,todayName).status==="work").length;
       h+=`<tr class="crew-band"><td colspan="${_nCols}">
         <span class="cb-name">${esc(band.name)}</span>
         <span class="cb-count">${band.emps.length}</span>
@@ -1409,24 +1498,20 @@ function buildGrid(){
     }
     band.emps.forEach(emp=>{
       empIdx++;
-      const sc=S.schedule[emp.id]||defSched();
-      const wh=weekHrs(emp.id),hrs=wh.n;
-      const[abg,afg]=ac(emp.name);
-      const tipText=wh.tip;
+      const wh=weekHrs(emp.id),tipText=wh.tip;
       h+=`<tr class="emp-row" draggable="${S.sortAlpha?"false":"true"}" data-empid="${emp.id}" data-empidx="${empIdx}">
         <td class="name-col">
           <div class="emp-cell-inner">
             ${S.sortAlpha?"":`<span class="drag-handle" data-tip="Drag to reorder" title="Drag to reorder">⠿</span>`}
-            <div class="avatar" data-tip="${tipText}" style="background:${abg};color:${afg};width:34px;height:34px;font-size:12px;flex-shrink:0">${empInitials(emp.name)}</div>
             <div class="emp-who"><div class="emp-name">${esc(emp.name)}${emp.manager?` <span class="emp-mgr" title="Manager of this crew — a label, not a permission">MGR</span>`:""}${emp.hidden?` <span class="emp-removed" title="Removed on the Team page — row stays while this week still has their shifts">REMOVED</span>`:""}</div>
-              <div class="emp-hbar"><i style="width:${Math.min(100,Math.round(hrs/45*100))}%"></i></div></div>
-            <div class="emp-hrs" id="hbadge_${emp.id}" title="${tipText}">${wh.txt}</div>
+              <div class="emp-hrs" id="hbadge_${emp.id}" title="${tipText}">${wh.sub}</div></div>
           </div>
         </td>`;
       S.activeDays.forEach(d=>{
-        const dd=normDay(sc[d]);
+        const dd=planDay(emp.id,d),no=noShow(emp.id,d,dd),ask=JWGClock.asks(emp.id,dateOf(d));
         const clk=JWGClock.day(emp.id,ws,DAYS.indexOf(d)),clocked=clk&&clk.state!=="plan";
-        const content=clocked?`<div class="shift-stack">${clockedCell(dd,clk)}</div>`:dd.shifts.length?`<div class="shift-stack">${dd.shifts.map(sh=>cellEntry(sh,!!clk)).join("")}</div>`:"";
+        const inner=(clocked?clockedCell(dd,clk):dd.shifts.map(sh=>cellEntry(sh,!!clk,no)).join(""))+(ask?`<div class="ce-ask">Wants this day off</div>`:"");
+        const content=inner?`<div class="shift-stack">${inner}</div>`:"";
         const isTodayCell=isCurrentWeek&&d===todayName;
         const sel=_ed&&_ed.empId===emp.id&&_ed.day===d;
         const noteIndicator=dd.note?`<span class="cell-note" title="${esc(dd.note)}" data-tip="${esc(dd.note)}"></span>`:"";
@@ -1438,11 +1523,11 @@ function buildGrid(){
   let footCells="";
   S.activeDays.forEach(d=>{
     let cnt=0,hsum=0;
-    gridEmps.forEach(emp=>{const dd=normDay((S.schedule[emp.id]||{})[d]);const clk=JWGClock.day(emp.id,ws,DAYS.indexOf(d));
+    gridEmps.forEach(emp=>{const dd=planDay(emp.id,d);if(noShow(emp.id,d,dd))return;const clk=JWGClock.day(emp.id,ws,DAYS.indexOf(d));
       if(clk&&clk.state!=="plan"){cnt++;hsum+=clk.hours;}else if(dd.status==="work"){cnt++;hsum+=dayHours(dd);}});
-    footCells+=`<td class="foot-cell"><b>${cnt} on</b> · ${Math.round(hsum*10)/10}h</td>`;
+    footCells+=`<td class="foot-cell"><b>${cnt} ${cnt===1?"person":"people"}</b> ${Math.round(hsum)}h</td>`;
   });
-  h+=`</tbody><tfoot><tr class="sched-foot"><td class="name-col foot-name">On shift</td>${footCells}</tr></tfoot></table>`;
+  h+=`</tbody><tfoot><tr class="sched-foot"><td class="name-col foot-name">Total</td>${footCells}</tr></tfoot></table>`;
   return h;
 }
 
@@ -1457,16 +1542,19 @@ function mDaySquare(emp,d,dd,isToday){
   const cls=`pc-day${isToday?" is-today":""}${sel?" is-sel":""}`;
   const attrs=`data-empid="${emp.id}" data-day="${d}" onclick="JWG.openShiftModal('${emp.id}','${d}')" aria-label="${esc(emp.name)}, ${d}"`;
   const clk=JWGClock.day(emp.id,getWS(S.weekOffset),DAYS.indexOf(d));
+  const ask=JWGClock.asks(emp.id,dateOf(d))?'<i class="pc-ask" title="Wants this day off">?</i>':"";
+  const tint=t=>`style="--tb:${t?t.bg:"#eceff3"}"`;
   if(clk&&clk.state!=="plan"){
     const job=dd.shifts.find(x=>!shiftIsAway(x)),jt=job?taskOf(getShiftTasks(job)[0]):null;
-    return`<button class="${cls} clk-day clk-${clk.state}" title="${clk.lines.join(", ")}" style="background:${jt?jt.dot:"#64748b"}" ${attrs}>${jt?typeIcon(jt):""}${clk.short.map(x=>`<span>${x}</span>`).join("")}</button>`;
+    return`<button class="${cls} clk-${clk.state}" title="${clk.lines.join(", ")}" ${tint(jt)} ${attrs}>${jt?typePic(jt,22):""}${clk.short.map(x=>`<span>${x}</span>`).join("")}${ask}</button>`;
   }
-  if(!dd.shifts.length)return`<button class="${cls} is-empty" ${attrs}>+</button>`;
+  if(!dd.shifts.length)return`<button class="${cls} is-empty" ${attrs}>+${ask}</button>`;
   const sh=dd.shifts[0],t=taskOf(getShiftTasks(sh)[0]),more=dd.shifts.length>1?`<i class="pc-more">+${dd.shifts.length-1}</i>`:"";
-  const when=sh.start&&sh.end?rangeShort(sh.start,sh.end):"";
-  if(shiftIsAway(sh))return`<button class="${cls} is-away" ${attrs}>${typeIcon(t)}<span>${when||esc(taskLabel(t?t.id:""))}</span>${more}</button>`;
-  if(clk)return`<button class="${cls} clk-plan" ${attrs}>${typeIcon(t)}<span>${when}</span>${more}</button>`;
-  return`<button class="${cls}" style="background:${t?t.dot:"#94a3b8"}" ${attrs}>${typeIcon(t)}<span>${when}</span>${more}</button>`;
+  if(noShow(emp.id,d,dd))return`<button class="${cls} clk-noshow" ${attrs}>${typePic(t,22)}<span>No-</span><span>show</span></button>`;
+  const hhmm=x=>(x.split(":")[0]%12||12)+":"+x.split(":")[1];
+  const when=sh.start?`<span>${hhmm(sh.start)}</span>`+(sh.end?`<span>${hhmm(sh.end)}</span>`:""):"";
+  if(shiftIsAway(sh))return`<button class="${cls} is-away" ${attrs}>${typePic(t,22)}${when||`<span class="pc-aw">${esc(taskLabel(t?t.id:""))}</span>`}${more}</button>`;
+  return`<button class="${cls}${clk?" clk-plan":""}" ${tint(t)} ${attrs}>${typePic(t,22)}${when}${more}${ask}</button>`;
 }
 function buildMobileSched(){
   const isCur=S.weekOffset===0,todayName=mTodayName();
@@ -1481,7 +1569,7 @@ function buildMobileSched(){
     if(crew!=="All"&&band.name!==crew)return;
     if(band.name)h+=`<div class="pc-crew">${esc(band.name)}</div>`;
     band.emps.forEach(emp=>{
-      const sc=S.schedule[emp.id]||defSched(),wh=weekHrs(emp.id),hrs=wh.n;
+      const wh=weekHrs(emp.id),hrs=wh.n;
       const[abg,afg]=ac(emp.name);
       const ring=hrs>=40?"#16a34a":hrs>=24?"#ca8a04":"#cbd5e1";
       const dash=(Math.min(1,hrs/45)*circ).toFixed(1)+" "+circ.toFixed(1);
@@ -1493,7 +1581,7 @@ function buildMobileSched(){
         </div>
         <div class="pc-week" style="grid-template-columns:repeat(${S.activeDays.length},minmax(0,1fr))">
           ${S.activeDays.map(d=>`<span class="pc-dl${isCur&&d===todayName?" is-today":""}">${d.slice(0,3)}</span>`).join("")}
-          ${S.activeDays.map(d=>mDaySquare(emp,d,normDay(sc[d]),isCur&&d===todayName)).join("")}
+          ${S.activeDays.map(d=>mDaySquare(emp,d,planDay(emp.id,d),isCur&&d===todayName)).join("")}
         </div>
       </div>`;
     });
@@ -1691,13 +1779,24 @@ function autoSave(empId){
   clearTimeout(_autoSaveTimer);
   _autoSaveTimer=setTimeout(()=>_doAutoSave(),800);
 }
-async function _doAutoSave(){
+// Anything still waiting to be saved goes out now, and any save on its way finishes first.
+let _saving=Promise.resolve();
+async function flushSave(){clearTimeout(_autoSaveTimer);await _doAutoSave();await _saving;}
+// One person's weeks, fresh from the database.
+async function pullPerson(empId){
+  const rows=await sbF("GET",`jwg_schedules?select=*&employee_id=eq.${empId}&week_start=gte.${wkey(-52)}`);
+  S.allSchedules=S.allSchedules.filter(x=>x.employee_id!==empId).concat(rows);
+  loadWeekSched();
+}
+function _doAutoSave(){return _saving=_saveNow();}
+async function _saveNow(){
   if(!_pendingSave)return;
   const{w,ws,snapshot}=_pendingSave;
   _pendingSave=null;
   try{
     await Promise.all(snapshot.map(({emp,data})=>upsertSched(emp.id,ws,data)));
     snapshot.forEach(({emp,data})=>{const i=S.allSchedules.findIndex(s=>s.employee_id===emp.id&&s.week_start===w);const en={id:`${emp.id}_${w}`,employee_id:emp.id,week_start:w,schedule_data:data};if(i>=0)S.allSchedules[i]=en;else S.allSchedules.push(en);});
+    await JWGClock.saved();
     showSaveStatus("saved");
   }catch(e){showSaveStatus("error");toast("Auto-save failed: "+e.message,"error");}
 }
@@ -3560,5 +3659,5 @@ function renderJwgScheduler(){
 window.renderJwgScheduler=renderJwgScheduler;
 // The Team page (app-team.js) calls these when someone is removed there.
 window.JWGRoster={forwardSummary:rosterForwardSummary,clearForward:rosterClearForward};
-window.JWG={refreshGrid:refreshGrid,addSummerServiceType:addSummerServiceType,addWinterServiceType:addWinterServiceType,adjustWinterSalt:adjustWinterSalt,applyMultiAssign:applyMultiAssign,applyMultiClear:applyMultiClear,clDelete:clDelete,clOpenEdit:clOpenEdit,clSaveEdit:clSaveEdit,clOpenPerson:clOpenPerson,clSetTab:clSetTab,clSetSearch:clSetSearch,clToggleFormer:clToggleFormer,clOpenHandout:clOpenHandout,clHoTick:clHoTick,clHoTickGroup:clHoTickGroup,clHoSize:clHoSize,clHoDate:clHoDate,clHoSearch:clHoSearch,clHoSave:clHoSave,clOpenDesign:clOpenDesign,clEdPick:clEdPick,clEdColour:clEdColour,clEdColourNew:clEdColourNew,clEdAddColour:clEdAddColour,clStockStep:clStockStep,clStockSet:clStockSet,clOpenDelivery:clOpenDelivery,clSaveDelivery:clSaveDelivery,clEdPhoto:clEdPhoto,clSaveDesign:clSaveDesign,clDeleteDesign:clDeleteDesign,closeModal:closeModal,deleteSummerLocation:deleteSummerLocation,deleteSummerServiceType:deleteSummerServiceType,deleteWinterLocation:deleteWinterLocation,deleteWinterServiceType:deleteWinterServiceType,dismissToast:dismissToast,editSummerLocation:editSummerLocation,editWinterLocation:editWinterLocation,filterAndSortSummer:filterAndSortSummer,goToday:goToday,maPick:maPick,maToggleAllDays:maToggleAllDays,maToggleDay:maToggleDay,maToggleEmp:maToggleEmp,maToggleEveryone:maToggleEveryone,fillWeekFromUsual:fillWeekFromUsual,setRepeats:setRepeats,mcPickTask:mcPickTask,mcToggleAllDays:mcToggleAllDays,mcToggleDay:mcToggleDay,mcToggleEmp:mcToggleEmp,mcToggleEveryone:mcToggleEveryone,nextW:nextW,openAddSummerLocation:openAddSummerLocation,openAddWinterLocation:openAddWinterLocation,openManageSummerServiceTypes:openManageSummerServiceTypes,openManageWinterServiceTypes:openManageWinterServiceTypes,openMultiAssign:openMultiAssign,openMultiClear:openMultiClear,openShiftModal:openShiftModal,openTaskMgr:openTaskMgr,openUsualWeeks:openUsualWeeks,saveUsualWeek:saveUsualWeek,clearUsualWeek:clearUsualWeek,applyUsualWeek:applyUsualWeek,prevW:prevW,saveSummerLocation:saveSummerLocation,setSummerView:setSummerView,saveWinterLocation:saveWinterLocation,setWinterSalt:setWinterSalt,setWinterContract:setWinterContract,toggleWinterService:toggleWinterService,reloadWinter:reloadWinter,freshWinterSites:freshWinterSites,winterRouteSort:winterRouteSort,winterStopOptions:winterStopOptions,sbF:sbF,toast:toast,openModal:openModal,jwgConfirm:jwgConfirm,switchTab:switchTab,tmAdd:tmAdd,tmCC:tmCC,tmDel:tmDel,tmLC:tmLC,toggleAlphaSort:toggleAlphaSort,toggleDay:toggleDay,toggleHistoryWeek:toggleHistoryWeek,updateSummerLocation:updateSummerLocation,updateWinterLocation:updateWinterLocation,S:S,SUM:SUM,WIN:WIN,CL:CL,render:render,closeEditor:closeEditor,edJob:edJob,edAway:edAway,edHrs:edHrs,edAllDay:edAllDay,edCustom:edCustom,edCustomSet:edCustomSet,edSel:edSel,edAdd:edAdd,edRemove:edRemove,edClear:edClear,edNote:edNote,edApply:edApply,mSetCrew:mSetCrew};
+window.JWG={refreshGrid:refreshGrid,paintEditor:paintEditor,flushSave:flushSave,pullPerson:pullPerson,closeDay:closeDay,stayOpen:stayOpen,addSummerServiceType:addSummerServiceType,addWinterServiceType:addWinterServiceType,adjustWinterSalt:adjustWinterSalt,applyMultiAssign:applyMultiAssign,applyMultiClear:applyMultiClear,clDelete:clDelete,clOpenEdit:clOpenEdit,clSaveEdit:clSaveEdit,clOpenPerson:clOpenPerson,clSetTab:clSetTab,clSetSearch:clSetSearch,clToggleFormer:clToggleFormer,clOpenHandout:clOpenHandout,clHoTick:clHoTick,clHoTickGroup:clHoTickGroup,clHoSize:clHoSize,clHoDate:clHoDate,clHoSearch:clHoSearch,clHoSave:clHoSave,clOpenDesign:clOpenDesign,clEdPick:clEdPick,clEdColour:clEdColour,clEdColourNew:clEdColourNew,clEdAddColour:clEdAddColour,clStockStep:clStockStep,clStockSet:clStockSet,clOpenDelivery:clOpenDelivery,clSaveDelivery:clSaveDelivery,clEdPhoto:clEdPhoto,clSaveDesign:clSaveDesign,clDeleteDesign:clDeleteDesign,closeModal:closeModal,deleteSummerLocation:deleteSummerLocation,deleteSummerServiceType:deleteSummerServiceType,deleteWinterLocation:deleteWinterLocation,deleteWinterServiceType:deleteWinterServiceType,dismissToast:dismissToast,editSummerLocation:editSummerLocation,editWinterLocation:editWinterLocation,filterAndSortSummer:filterAndSortSummer,goToday:goToday,maPick:maPick,maToggleAllDays:maToggleAllDays,maToggleDay:maToggleDay,maToggleEmp:maToggleEmp,maToggleEveryone:maToggleEveryone,fillWeekFromUsual:fillWeekFromUsual,setRepeats:setRepeats,mcPickTask:mcPickTask,mcToggleAllDays:mcToggleAllDays,mcToggleDay:mcToggleDay,mcToggleEmp:mcToggleEmp,mcToggleEveryone:mcToggleEveryone,nextW:nextW,openAddSummerLocation:openAddSummerLocation,openAddWinterLocation:openAddWinterLocation,openManageSummerServiceTypes:openManageSummerServiceTypes,openManageWinterServiceTypes:openManageWinterServiceTypes,openMultiAssign:openMultiAssign,openMultiClear:openMultiClear,openShiftModal:openShiftModal,openTaskMgr:openTaskMgr,openUsualWeeks:openUsualWeeks,saveUsualWeek:saveUsualWeek,clearUsualWeek:clearUsualWeek,applyUsualWeek:applyUsualWeek,prevW:prevW,saveSummerLocation:saveSummerLocation,setSummerView:setSummerView,saveWinterLocation:saveWinterLocation,setWinterSalt:setWinterSalt,setWinterContract:setWinterContract,toggleWinterService:toggleWinterService,reloadWinter:reloadWinter,freshWinterSites:freshWinterSites,winterRouteSort:winterRouteSort,winterStopOptions:winterStopOptions,sbF:sbF,toast:toast,openModal:openModal,jwgConfirm:jwgConfirm,switchTab:switchTab,tmAdd:tmAdd,tmCC:tmCC,tmDel:tmDel,tmLC:tmLC,toggleAlphaSort:toggleAlphaSort,toggleDay:toggleDay,toggleHistoryWeek:toggleHistoryWeek,updateSummerLocation:updateSummerLocation,updateWinterLocation:updateWinterLocation,S:S,SUM:SUM,WIN:WIN,CL:CL,render:render,closeEditor:closeEditor,edJob:edJob,edAway:edAway,edHrs:edHrs,edAllDay:edAllDay,edCustom:edCustom,edCustomSet:edCustomSet,edSel:edSel,edAdd:edAdd,edRemove:edRemove,edClear:edClear,edNote:edNote,edApply:edApply,mSetCrew:mSetCrew};
 })();

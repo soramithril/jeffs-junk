@@ -204,3 +204,9 @@
   .tcl .tc-need{padding:9px 0}.tcl .tc-card>h2+.tc-asks{margin-top:4px}.tcl .tc-tmr{gap:8px}.tcl .tc-card>h2+.tc-says{margin-top:0}.tcl .tc-card>h2+.tc-crew{margin-top:6px}.tcl .tc-whos{margin-top:10px}}
 /* phone: what needs an answer, then who is working, then tomorrow */
 @media (max-width:900px){.tcl .tc-split:has(.tc-tmr) .tc-side{display:contents}.tcl .tc-split:has(.tc-tmr) .tc-main{order:1}.tcl .tc-split .tc-tmr{order:2}}
+/* what a time off request runs into (also in the Schedule's day editor) */
+.tc-warn{margin:10px 0;padding:12px 14px;border-radius:14px;background:#ffe9d0;color:#6b3303;font-size:15.5px;line-height:1.4}
+.tc-warn ul{margin:4px 0 0;padding:0;list-style:none}
+.tc-warn li+li{margin-top:3px}
+.tc-warn p{margin:6px 0 0}
+p.tc-warn.ok{background:#e4f3ea;color:#17462c}
