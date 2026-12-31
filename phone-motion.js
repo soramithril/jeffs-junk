@@ -169,6 +169,59 @@
     play('road', function(){ return $(sel + ' img'); }, [{ transform:'translateX('+(-d)+'px)' }, { transform:'translateX(5px) rotate(2deg)', offset:.87 }, NONE], was === null ? 1300 : 900, { delay:delay||0, ease:'cubic-bezier(.3,.2,.2,1)' });
   }
 
+  // ── 0. the gang ── the first thing on the screen when the app opens fresh (Jake, 2026-12-31).
+  // The little guys hop in one after another, the truck pulls up in front, and the day comes
+  // up behind them. About two seconds, while the day loads; a tap ends it.
+  // name, left %, bottom %, width %: back row first, the truck last and in front.
+  var GANG = [['sticker',5,65,25],['gauge',37,67,26],['computer',68,65,25],['envelope-wave',1,49,32],['toolbox',37,51,27],['junk',69,49,28],['bin',0,35,42],['couch',58,35,40],['truck-r',18,24,64]];
+  var covered = false, FRESH = 3600000;           // an hour away counts as opening it again
+  function stampOpen(){ try { sessionStorage.setItem('jjGang', Date.now()); } catch(e){} }
+  // Not again when the app was only reloaded, or a quote visit handed back to it.
+  function openedLately(){ try { return Date.now() - Number(sessionStorage.getItem('jjGang')) < FRESH; } catch(e){ return false; } }
+  // The promise ends when the app is in view.
+  function gang(){
+    if(off || covered) return Promise.resolve();
+    covered = true;
+    var el = document.createElement('div');
+    el.className = 'pm-gang';
+    el.innerHTML = '<div>' + GANG.map(function(g){ return '<img src="'+mascot(g[0])+'" alt="" style="left:'+g[1]+'%;bottom:'+g[2]+'%;width:'+g[3]+'%">'; }).join('') + '</div><b>Jeff\'s Junk</b>';
+    glass().appendChild(el);
+    var guys = Array.prototype.slice.call(el.querySelectorAll('img')), truck = guys[guys.length-1];
+    return new Promise(function(done){
+      var timer;
+      function end(){
+        if(!covered) return;
+        clearTimeout(timer);
+        covered = false;
+        stampOpen();
+        redraw();
+        el.style.pointerEvents = 'none';
+        el.animate([{ opacity:1, transform:'none' }, { opacity:0, transform:'scale(1.12)' }], { duration:300, easing:'ease-in', fill:'both' });
+        setTimeout(function(){ el.remove(); }, 300);
+        done();
+      }
+      el.addEventListener('click', function(e){ e.stopPropagation(); end(); });
+      // On a weak signal the pictures may not be here: the app doesn't wait for them.
+      timer = setTimeout(end, 1500);
+      Promise.all(guys.map(function(i){ return i.decode(); })).then(function(){
+        if(!covered) return;
+        clearTimeout(timer);
+        guys.forEach(function(i, n){
+          i.style.opacity = 1;
+          if(i === truck){
+            i.animate([{ transform:'translateX(-150%)' }, { transform:'translateX(5%) rotate(2deg)', offset:.75 }, NONE], { duration:620, delay:430, easing:'ease-out', fill:'backwards' });
+          } else {
+            i.animate([{ transform:'translateY(100vh)' }, { transform:'translateY(-24px) scale(.95,1.07)', offset:.6 }, { transform:'translateY(0) scale(1.09,.91)', offset:.8 }, NONE], { duration:560, delay:n*70, easing:'cubic-bezier(.2,.7,.3,1)', fill:'backwards' });
+          }
+          i.animate([NONE, { transform:'rotate('+(n%2 ? 4 : -4)+'deg) translateY(-9px)' }, NONE], { duration:420, delay:1120 + n%3*50 });
+        });
+        timer = setTimeout(end, 1700);
+      }, function(e){ console.error('opening pictures:', e); });
+    });
+  }
+  // Opening the page. Coming back after an hour away is reopen().
+  function opening(){ return openedLately() ? Promise.resolve() : gang(); }
+
   // ── 1. opening the app ──
   var opened = 0, shown = {}, nums = {}, tiles = null;
   function firstTime(key, sel){
@@ -180,6 +233,7 @@
   // Called after every redraw of the home screen. Each part comes up once, when its data
   // is in, so nothing ever waits for the sunrise to finish.
   function home(now){
+    if(covered) return;                            // the sunrise waits for the gang to leave
     if(!opened){
       opened = performance.now();
       play('sun', at('.scene .sun', 0), [{ transform:'translateY(96px)' }, NONE], 1500, { ease:SOFT });
@@ -211,7 +265,7 @@
     if(partyDue && $('.allpriced img')){ partyDue = false; party(); }
   }
   // Back on the phone after a long while away: let the day come up again.
-  function reopen(){ opened = 0; shown = {}; nums = {}; tiles = null; }
+  function reopen(){ opened = 0; shown = {}; nums = {}; tiles = null; return gang(); }
   // A photo request that was not there before drops into the row.
   function toss(ids){
     ids.forEach(function(id, n){
@@ -486,6 +540,8 @@
     '#fx{position:absolute;inset:0;z-index:88;pointer-events:none;overflow:hidden;border-radius:inherit}#fx>*{position:absolute;box-sizing:border-box}'+
     '#pull{display:none;position:absolute;inset:0 0 auto;height:calc(env(safe-area-inset-top,0px) + 142px);background:linear-gradient(#0b2416,#1d6b3e);color:#fff;overflow:hidden}'+
     '#pull img{position:absolute;left:50%;bottom:34px;height:94px;transform-origin:50% 100%;margin-left:-47px}#pull span{position:absolute;left:0;right:0;bottom:9px;text-align:center;font-size:13.5px;font-weight:600}'+
+    '.pm-gang{position:absolute;inset:0;z-index:95;overflow:hidden;background:#16a34a;cursor:pointer}.pm-gang div{position:absolute;left:50%;bottom:0;height:min(100%,760px);width:min(100%,430px);transform:translateX(-50%)}'+
+    '.pm-gang img{position:absolute;opacity:0}.pm-gang b{position:absolute;left:0;right:0;bottom:15%;text-align:center;color:#fff;font-size:34px;font-weight:800;letter-spacing:-.03em}'+
     '.pm-photo{background:#1b1f1c center/cover no-repeat}'+
     '.pm-d{display:inline-block;height:1.1em;overflow:hidden;vertical-align:top}.pm-d i{display:block;font-style:normal;line-height:1.1;transition:transform .28s cubic-bezier(.2,1.2,.4,1)}'+
     '.pm-tag{position:absolute;left:12px;top:70px;background:#30d158;color:#03230e;border-radius:9px;padding:2px 9px;font-size:19px;font-weight:800}'+
@@ -505,7 +561,7 @@
   window.PhoneMotion = {
     onRedraw:function(f){ redraw = f; }, resume:resume, hold:hold, release:release, holding:holding, skip:skip,
     scene:scene, road:road, drive:drive, mascot:mascot,
-    home:home, reopen:reopen, tabs:tabs, slide:slide, photoIn:photoIn, photoOut:photoOut, roll:roll, swell:swell,
+    opening:opening, home:home, reopen:reopen, tabs:tabs, slide:slide, photoIn:photoIn, photoOut:photoOut, roll:roll, swell:swell,
     sending:sending, notSent:notSent, sent:sent, reveal:reveal, allPriced:allPriced,
     sheetIn:sheetIn, sheetOut:sheetOut, stampOff:stampOff, closeUp:closeUp, booked:booked,
     dayOut:dayOut, dayIn:dayIn, truckIn:truckIn, turn:turn, pullToRefresh:pullToRefresh

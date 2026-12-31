@@ -342,6 +342,12 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
 #sheet .jvkinds a:nth-child(6){animation-delay:.25s}#sheet .jvkinds a:nth-child(6) .guy img{animation-delay:2s}
 @media (prefers-reduced-motion: reduce) and (pointer: coarse){#sheet .jvkinds a,#sheet .jvkinds .guy img{animation:none}}
 #sheet .jvnote{text-align:center;font-size:13px;color:#6f7d74;margin:6px 20px 0}
+/* ── The main buttons are thick and sink under the thumb (Jake, 2026-12-31) ── the phone
+   ticks too: see PRESS. --edge is the colour of the button's side. */
+.nx .btns>*,.door .acts>*,#sheet .o:not(.x),.pgo,#sheet .jvacts a,.pqp-send:not(.pm-sending),.pqp-plain{--edge:#cfd9d2;box-shadow:0 4px 0 var(--edge);transition:transform .07s,box-shadow .07s}
+.nx .btns>*{--edge:#06140c}.nx .btns .go,#sheet .o.go,.pqp-send:not(.pm-sending){--edge:#1b9440}
+.door .acts .go,.pgo,#sheet .jvacts a.go{--edge:#0d6a33;background:#1ba851}
+.nx .btns>*:active,.door .acts>*:active,#sheet .o:not(.x):active,.pgo:active,#sheet .jvacts a:active,.pqp-send:not(.pm-sending):active,.pqp-plain:active{transform:translateY(4px);box-shadow:0 0 0 var(--edge);filter:none}
 </style>
 </head>
 <body>
@@ -370,6 +376,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
 <script src="phone-motion.js?v=867"></script>
 <script src="phone-truck3d.js?v=864"></script>
 <script src="phone-sounds.js?v=828"></script>
+<script src="phone-celebrate.js?v=885"></script>
 <!-- The dashboard's own Prospects code: the Prospects tab shows its Today list and logs
      through it, so the phone and the dashboard can never rank or log differently. -->
 <script src="app-permit-leads.js?v=859"></script>
@@ -1499,7 +1506,10 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
                  : await db.from('quote_visit_prices').insert(Object.assign({ job_id:j.job_id }, fields)).select().single();
     if(r.error){ PhoneMotion.notSent(btn); state.tpErr='Not saved: '+r.error.message; renderSheet(); return; }
     JJSound.play('price');
-    await PhoneMotion.sent(btn, money(lo));
+    var gone = PhoneMotion.sent(btn, money(lo));
+    var party = mine ? null : JJCelebrate.quote(gone).catch(function(e){ console.error('quote celebration:', e); });
+    await gone;
+    await party;
     state.tpEdit=false; state.tpErr='';
     if(mine) j.team[j.team.indexOf(mine)] = r.data; else j.team.push(r.data);
     renderSheet();
@@ -1998,6 +2008,8 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
 
   // ---------- wiring ----------
   PhoneMotion.onRedraw(render);
+  // The gang opens the app on a phone, not in a shrunk computer window.
+  var opened = SHRUNK ? Promise.resolve() : PhoneMotion.opening();
   PhoneMotion.pullToRefresh({ scroll:document.getElementById('scroll'), ready:function(){ return state.authed; }, refresh:refreshAll });
   document.querySelector('.glass').addEventListener('click', function(e){
     // A stamp or a booking is playing: the tap finishes it.
@@ -2007,6 +2019,9 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     var fn = ACTS[t.getAttribute('data-act')];
     if(fn) fn(t.getAttribute('data-arg'));
   });
+  // A tick in the hand for every main button, when it is tapped (iPhones only allow it then).
+  var PRESS = '.nx .btns>*,.door .acts>*,#sheet .o:not(.x),.pgo,#sheet .jvacts a,.pqp-send,.pqp-plain';
+  document.querySelector('.glass').addEventListener('click', function(e){ if(e.target.closest(PRESS)) JJCelebrate.buzz(12); }, true);
   PhotoDrag.attach(document.querySelector('.glass'), '[data-act="selPhoto"]', dropPhoto);
   document.getElementById('jeff-photo-input').addEventListener('change', onPhoto);
 
@@ -2033,6 +2048,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     window.currentUser = { displayName:name, email:user.email };
     var c = await db.from('crew_members').select('id').eq('name', name).limit(1);
     if(c.error) console.error('crew lookup:', c.error); else state.crewId = c.data.length ? c.data[0].id : null;
+    JJCelebrate.me(db, user.id, state.crewId);
     loadPros();
     loadQuoteHistory();
     if(name==='Jake'){ isJake=true; try{ localStorage.setItem('jjDashUser','Jake'); }catch(e){} }
@@ -2045,7 +2061,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     state.authed=true; state.authChecked=true;
     render();
     loadMe(session.user);
-    JJNewYear.greet(db).catch(function(e){ console.error('New Year fireworks:', e); });
+    opened.then(function(){ return JJNewYear.greet(db); }).catch(function(e){ console.error('New Year fireworks:', e); });
     PQPhone.init({ db:db, user:session.user, mount:document.querySelector('.glass'), onChange:render });
     loadAll();
     if(!feedTimer) feedTimer = setInterval(loadAll, 1200000); // 20 min — keeps Supabase egress low

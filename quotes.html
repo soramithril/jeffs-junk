@@ -99,6 +99,9 @@ button[disabled]{cursor:not-allowed}
 .btn.back{padding:0 20px;border:2px solid #cfd5db;background:#fff}
 .btn.go{flex:1;background:#16a34a;color:#fff}
 .btn.go[disabled]{background:#cfd5db;color:#5b6472}
+/* Thick, and sinks under the thumb, like the phone app's (Jake, 2026-12-31). */
+.btn:not([disabled]){box-shadow:0 4px 0 #cfd5db;transition:transform .07s,box-shadow .07s}.btn.go:not([disabled]){box-shadow:0 4px 0 #0d6a33}
+.btn:not([disabled]):active{transform:translateY(4px);box-shadow:0 0 0 #0d6a33}
 .empty{font-size:15px;color:#5b6472;line-height:1.5;padding:8px 2px}
 .check{width:64px;height:64px;border-radius:50%;background:#16a34a;color:#fff;display:flex;align-items:center;justify-content:center}
 .day{background:#fff;border:2px solid #cfd5db;border-radius:16px;padding:12px 14px;text-align:left;width:100%}
@@ -114,6 +117,7 @@ button[disabled]{cursor:not-allowed}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0"></script>
 <script src="phone-sounds.js?v=828"></script>
+<script src="phone-celebrate.js?v=885"></script>
 <script src="photo-drag.js?v=870"></script>
 <script src="quote-days.js?v=872"></script>
 </head>
@@ -230,6 +234,7 @@ button[disabled]{cursor:not-allowed}
     var c = await db.from('crew_members').select('id').eq('name', S.me).limit(1);
     if(c.error) throw new Error('Could not load the crew list: ' + c.error.message);
     S.crewId = c.data.length ? c.data[0].id : null;
+    JJCelebrate.me(db, user.id, S.crewId);
   }
   async function loadRows(){
     var from = dayOff(-1), to = dayOff(6);
@@ -425,6 +430,7 @@ button[disabled]{cursor:not-allowed}
     if(!w.data.length){ A.saveErr = 'Not sent: your sign-in is not allowed to change quotes. Ask Jake.'; render(); return; }
     A.sentPrice = price;
     JJSound.play('quote');
+    if(S.q.quote_bins == null) JJCelebrate.quote().catch(function(e){ console.error('quote celebration:', e); });
     S.step = 4; render(); window.scrollTo(0, 0);
     loadRows();
     loadDays();
@@ -745,6 +751,7 @@ button[disabled]{cursor:not-allowed}
     list: function(){ location.href = 'jeff.html#'+(params.get('back') || 'quotes'); }
   };
   $('app').addEventListener('click', function(e){
+    if(e.target.closest('.btn')) JJCelebrate.buzz(12);
     var el = e.target.closest('[data-act]');
     if(!el || el.disabled) return;
     ACTS[el.getAttribute('data-act')](el);

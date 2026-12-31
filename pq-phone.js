@@ -267,8 +267,10 @@
     }
     mine[q.id] = r.data;
     if(first && !waiting().length) PhoneMotion.allPriced();
-    var others = loadOthers(q);
-    if(panel===p) await PhoneMotion.sent(btn, money(lo));
+    var others = loadOthers(q), gone = panel===p ? PhoneMotion.sent(btn, money(lo)) : Promise.resolve();
+    var party = first ? JJCelebrate.quote(gone).catch(function(e){ console.error('quote celebration:', e); }) : null;
+    await gone;
+    await party;
     // Went back while it was sending: the price is in, so leave the screen they are on alone.
     if(panel!==p){ H.onChange(); return; }
     await reveal(q, others);
