@@ -867,21 +867,7 @@ body:has(.modal-overlay.open) #bin-ticker{display:none!important;}
 .modal-danger .modal-title{color:var(--bad-ink);}
 .modal-danger .btn-danger{background:var(--bad);border-color:var(--bad);color:#fff;}
 .modal-danger .btn-danger:hover{background:#b91c1c;border-color:#b91c1c;color:#fff;}
-/* Send Confirmation Email popup. The first two rules are the old inline styles, same values. */
-#email-modal > .modal{width:100%;max-width:760px;margin:0 auto;}
-.email-preset-row{display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap;}
-/* Big screens only (laptops are 1366 and 1536 wide): templates down the left,
-   and the message box fills the screen height so the whole email shows. */
-@media (min-width:1700px){
-  #email-modal > .modal{max-width:1020px;display:flex;flex-direction:column;padding-top:24px;padding-bottom:24px;}
-  .email-cols{flex:1 0 auto;display:grid;grid-template-columns:220px 640px;gap:40px;}
-  .email-preset-row{flex-direction:column;align-items:stretch;}
-  .email-preset-row .btn{justify-content:center;}
-  .email-main{display:flex;flex-direction:column;}
-  .email-msg{flex:1 0 auto;}
-  #email-body{flex:1 0 auto;resize:none;}
-  .email-main .form-actions{margin-top:8px;} /* flex does not merge margins: 16 + 8 = today's 24px gap */
-}
+/* The email window has its own file: app-email.css. */
 /* Link a Bin popup. The first two rules are the old inline styles, same values. */
 #link-bin-from-job-modal > .modal{width:600px;}
 #link-bin-from-job-grid{max-height:60vh;}

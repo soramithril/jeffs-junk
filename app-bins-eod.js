@@ -37,7 +37,8 @@
     return true;
   }
   // Anything else on screen wins: the booking form, the brief, any open pop-up.
-  function busy(){ return !!document.querySelector('.modal-overlay.open'); }
+  // So does Monday's reminder card, which sits in the same corner and counts these bins too.
+  function busy(){ return !!document.querySelector('.modal-overlay.open, #fg-monday'); }
 
   async function load(){
     var today = todayStr();

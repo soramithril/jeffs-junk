@@ -1414,7 +1414,7 @@
         // junk quotes entered this week
         db.from('jobs').select('*',{count:'exact',head:true}).eq('service','Junk Quote').gte('created_at',parseLocal(monday).toISOString()),
         // quotes in the follow-up window, for the "due a call" count
-        db.from('jobs').select('status,date,junk_date,quote_outcome,quote_followed_up_at').eq('service','Junk Quote').or('junk_date.gte.'+qfSince+',date.gte.'+qfSince),
+        db.from('jobs').select('status,date,junk_date,quote_outcome,quote_followed_up_at,follow_up_date').eq('service','Junk Quote').or('junk_date.gte.'+qfSince+',date.gte.'+qfSince),
         // when each zone saw a truck arrive and leave today, and which truck it was
         db.from('geofence_notifications').select('job_id,status,created_at').gte('created_at',dayStartIso),
         db.from('geofence_visits').select('device_id,job_id,entered_at,exited_at,inside').gte('entered_at',dayStartIso),
@@ -1442,6 +1442,7 @@
       var day = q.junk_date || q.date || '';
       if(!day || day < since || day > today) return false;
       if(q.quote_outcome || q.status === 'Cancelled') return false;
+      if(q.follow_up_date && q.follow_up_date > today) return false;
       if(!q.quote_followed_up_at) return true;
       var back = new Date(q.quote_followed_up_at); back.setDate(back.getDate()+3);
       return ymd(back) <= today;

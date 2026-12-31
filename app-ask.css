@@ -1,0 +1,22 @@
+/* One question, big buttons (app-ask.js). */
+#ask-modal{z-index:775}
+#ask-modal .ask-card{position:relative;width:min(94vw,760px);max-width:none;padding:30px 34px;border:0;border-radius:28px}
+#ask-modal .modal-close{position:absolute;top:18px;right:18px}
+.ask-head{display:flex;align-items:center;gap:20px;padding-right:44px}
+.ask-head .jj-mascot{flex:none}
+.ask-head h2{margin:0;font-size:30px;font-weight:800;letter-spacing:-.02em;line-height:1.15;color:var(--text)}
+.ask-body{margin:18px 0 22px;font-size:18px;line-height:1.45;color:var(--text-secondary)}
+.ask-body p{margin:0 0 10px}
+.ask-body ul{margin:0 0 10px;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:4px 18px;font-size:17px}
+.ask-btns{display:flex;flex-wrap:wrap;gap:12px}
+.ask-btns button{flex:1 1 auto;border:2px solid var(--border-strong);border-radius:14px;background:var(--surface);color:var(--text);font:700 18px 'Inter',sans-serif;padding:16px 20px;cursor:pointer}
+.ask-btns .go{background:#15803d;border-color:#15803d;color:#fff}
+.ask-btns .no{background:#fde8e8;border-color:#fde8e8;color:#a11212}
+.ask-btns button:hover{filter:brightness(.95)}
+.ask-btns button:focus-visible{outline:3px solid #34d36b;outline-offset:2px}
+@media(max-width:700px){
+  #ask-modal .ask-card{padding:24px 18px;border-radius:24px}
+  .ask-head h2{font-size:23px}
+  .ask-head .jj-mascot{height:64px;width:auto}
+  .ask-btns{flex-direction:column}
+}

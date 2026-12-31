@@ -6,7 +6,7 @@
      dropScene      bin number on drop day    ~9 a day   -> truck tips the bin off
      pickupScene    bin marked picked up      ~9 a day   -> truck winches it on
      confirmStamp   customer confirmed        ~6 a day   -> CONFIRMED stamp lands
-     letterOnReturn email sent                ~12 a day  -> wax-sealed letter flies off
+     letter         email sent                ~12 a day  -> wax-sealed letter flies off
      convoy         tomorrow fully dispatched once a day -> trucks roll across
    Nothing here blocks a click (every layer is pointer-events:none) and nothing makes
    a sound. Built on the same motion.dev bundle as app-motion.js — one animation
@@ -121,22 +121,6 @@
       opacity: [0, 1, 1, 1, 1, 0]
     }, { duration: 1.5, times: [0, 0.32, 0.42, 0.52, 0.62, 1], ease: 'easeInOut' })
       .then(function () { el.remove(); });
-  };
-  // Send opens the email in the mail program, which jumps in front of the dashboard, so
-  // the letter waits until the person is back. If the mail opened without taking focus,
-  // it plays straight away.
-  F.letterOnReturn = function () {
-    setTimeout(function () {
-      if (!document.hidden && document.hasFocus()) { F.letter(); return; }
-      function back() {
-        if (document.hidden || !document.hasFocus()) return;
-        window.removeEventListener('focus', back);
-        document.removeEventListener('visibilitychange', back);
-        setTimeout(F.letter, 250);
-      }
-      window.addEventListener('focus', back);
-      document.addEventListener('visibilitychange', back);
-    }, 600);
   };
 
   /* ── tomorrow fully dispatched: everyone's trucks roll across once ──────── */

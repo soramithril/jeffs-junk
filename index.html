@@ -33,7 +33,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Jeff's Junk">
 <meta name="theme-color" content="#16a34a">
-<link rel="stylesheet" href="style.css?v=883">
+<link rel="stylesheet" href="style.css?v=887">
 <link rel="stylesheet" href="mobile.css?v=879">
 <link rel="stylesheet" href="login-art.css?v=724">
 <link rel="stylesheet" href="app-jwg-scheduler.css?v=765">
@@ -53,7 +53,9 @@
 <link rel="stylesheet" href="icons.css?v=373">
 <link rel="stylesheet" href="jwg-stamp.css?v=466">
 <link rel="stylesheet" href="app-brief.css?v=833">
-<link rel="stylesheet" href="app-forgotten.css?v=857">
+<link rel="stylesheet" href="app-forgotten.css?v=887">
+<link rel="stylesheet" href="app-ask.css?v=887">
+<link rel="stylesheet" href="app-email.css?v=887">
 <link rel="stylesheet" href="app-messages.css?v=836">
 <link rel="stylesheet" href="app-bins-eod.css?v=833">
 <link rel="stylesheet" href="app-material.css?v=838">
@@ -2714,10 +2716,10 @@
      OPEN, by which point the job count and loose-end count are both in. -->
 <!-- The big reminder (app-forgotten.js) -->
 <div class="modal-overlay" id="forgotten-modal" onclick="if(event.target===this)closeM('forgotten-modal')">
-  <div class="modal">
-    <div class="fg-top"><b>Don't forget these</b><span>They've been sitting for a while.</span></div>
+  <div class="modal" role="dialog" aria-labelledby="fg-title">
+    <div class="fg-top"><img class="jj-mascot" loading="lazy" src="assets/mascots/sticker.webp" width="75" height="84" alt="" draggable="false"><div><h1 id="fg-title"></h1><p>Press a button on each one. It goes away when it is done.</p></div></div>
     <div id="fg-list"></div>
-    <div class="fg-foot"><span>Comes back every morning until it's sorted.</span><button type="button" onclick="closeM('forgotten-modal')">Remind me tomorrow</button></div>
+    <div class="fg-foot"><span>Tuesday to Friday it opens big, once each morning. On Mondays it waits quietly until 2 PM.</span><button type="button" onclick="closeM('forgotten-modal')">I'll finish this later</button></div>
   </div>
 </div>
 <div class="modal-overlay" id="morning-brief-modal" onclick="if(event.target===this)closeBrief()">
@@ -3010,49 +3012,61 @@
 <div class="modal-overlay fullpage" id="email-modal">
   <div class="modal">
     <div class="modal-header">
-      <div class="modal-title guy-ttl"><img class="jj-mascot" loading="lazy" src="assets/mascots/envelope-run.webp" width="69" height="58" alt="" draggable="false">Send Confirmation Email</div>
-      <button class="modal-close" onclick="closeM('email-modal')">&#x2715;</button>
+      <img class="jj-mascot" loading="lazy" src="assets/mascots/envelope-run.webp" width="99" height="84" alt="" draggable="false">
+      <div><div class="modal-title" id="email-ttl">Email</div><div id="email-sub"></div></div>
+      <button class="modal-close" aria-label="Close" onclick="closeM('email-modal')">&#x2715;</button>
     </div>
     <div class="email-cols">
-    <div style="margin-bottom:12px">
-      <div class="email-preset-row">
-        <span style="font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--muted)">Load Preset:</span>
-        <button class="btn btn-ghost btn-sm" onclick="loadEmailPreset('bin_dropoff')">🚛 Bin Drop-off</button>
-        <button class="btn btn-ghost btn-sm" onclick="loadEmailPreset('bin_swapout')">🔄 Bin Swap-out</button>
-        <button class="btn btn-ghost btn-sm" onclick="loadEmailPreset('bin_pickup')">🚚 Bin Pick-up</button>
-        <button class="btn btn-ghost btn-sm" onclick="loadEmailPreset('bin_extension')">🗓️ Bin Extension</button>
-        <button class="btn btn-ghost btn-sm" onclick="loadEmailPreset('junk_removal')">Junk Removal</button>
-        <button class="btn btn-ghost btn-sm" onclick="loadEmailPreset('furniture_bank')">🛋️ Furniture Bank</button>
-        <button class="btn btn-ghost btn-sm" onclick="loadEmailPreset('junk_quote')">📋 Junk Quote</button>
-        <button class="btn btn-ghost btn-sm" onclick="loadEmailPreset('bin_cancelled')" style="color:var(--bad);border-color:rgba(220,38,38,.4)">🚫 Bin Cancelled</button>
-        <button class="btn btn-ghost btn-sm" onclick="loadEmailPreset('review_request')" style="color:var(--warn-ink);border-color:rgba(234,179,8,.5)">⭐ Review Request</button>
+      <div class="em-kinds">
+        <h3 class="em-step"><b>1</b>What kind of email?</h3>
+        <div class="em-lab">Bins</div>
+        <button type="button" class="em-kind" data-tpl="bin_dropoff" onclick="loadEmailPreset('bin_dropoff')"><img class="jj-mascot" loading="lazy" src="assets/mascots/bin.webp" width="60" height="40" alt="" draggable="false">Drop-off</button>
+        <button type="button" class="em-kind" data-tpl="bin_pickup" onclick="loadEmailPreset('bin_pickup')"><img class="jj-mascot" loading="lazy" src="assets/mascots/truck.webp" width="71" height="40" alt="" draggable="false">Pick-up</button>
+        <button type="button" class="em-kind" data-tpl="bin_swapout" onclick="loadEmailPreset('bin_swapout')"><img class="jj-mascot" loading="lazy" src="assets/mascots/truck-r.webp" width="68" height="40" alt="" draggable="false">Swap-out</button>
+        <button type="button" class="em-kind" data-tpl="bin_extension" onclick="loadEmailPreset('bin_extension')"><img class="jj-mascot" loading="lazy" src="assets/mascots/bin.webp" width="60" height="40" alt="" draggable="false">Extension</button>
+        <button type="button" class="em-kind" data-tpl="bin_cancelled" onclick="loadEmailPreset('bin_cancelled')"><img class="jj-mascot" loading="lazy" src="assets/mascots/bin.webp" width="60" height="40" alt="" draggable="false">Cancelled</button>
+        <div class="em-lab">Other jobs</div>
+        <button type="button" class="em-kind" data-tpl="junk_removal" onclick="loadEmailPreset('junk_removal')"><img class="jj-mascot" loading="lazy" src="assets/mascots/junk.webp" width="40" height="40" alt="" draggable="false">Junk removal</button>
+        <button type="button" class="em-kind" data-tpl="furniture_bank" onclick="loadEmailPreset('furniture_bank')"><img class="jj-mascot" loading="lazy" src="assets/mascots/couch.webp" width="48" height="40" alt="" draggable="false">Furniture Bank</button>
+        <button type="button" class="em-kind" data-tpl="junk_quote" onclick="loadEmailPreset('junk_quote')"><img class="jj-mascot" loading="lazy" src="assets/mascots/computer.webp" width="34" height="40" alt="" draggable="false">Junk quote</button>
+        <div class="em-lab">After the job</div>
+        <button type="button" class="em-kind" data-tpl="review_request" onclick="loadEmailPreset('review_request')"><img class="jj-mascot" loading="lazy" src="assets/mascots/sticker.webp" width="36" height="40" alt="" draggable="false">Review request</button>
       </div>
-      <!-- There are no pencil buttons on that row, so this used to send people
-           hunting for a control that doesn't exist. Point at the real one. -->
-      <div style="font-size:12px;color:var(--muted);margin-bottom:4px">Wording not right? Use ⚙️ Edit Templates below.</div>
+      <div class="email-main">
+        <h3 class="em-step"><b>2</b>Check it</h3>
+        <div id="email-no-address-note" style="display:none"></div>
+        <div class="em-two">
+          <div class="form-group">
+            <label for="email-to">To</label>
+            <input id="email-to" type="email" placeholder="customer@example.com" oninput="clearErr('email-to')">
+            <div class="field-error-msg" id="err-email-to">Please enter a valid email address.</div>
+          </div>
+          <div class="form-group">
+            <label for="email-subject">Subject</label>
+            <input id="email-subject" type="text" placeholder="Subject line...">
+          </div>
+        </div>
+        <div class="form-group email-msg">
+          <label for="email-body">Message</label>
+          <textarea id="email-body" rows="10" placeholder="Email message..."></textarea>
+        </div>
+      </div>
+      <div class="em-send">
+        <h3 class="em-step"><b>3</b>Send it</h3>
+        <div id="email-sent-note" style="display:none"></div>
+        <div class="em-card">
+          <b class="em-dc">Double check</b>
+          <div id="email-check"></div>
+          <button type="button" class="em-go" id="email-send-btn" onclick="sendEmail()">Open in Outlook</button>
+          <p>Then press Send in Outlook and come back here.</p>
+        </div>
+        <div class="em-more">
+          <button type="button" id="email-none-btn" onclick="markNoEmail(emailJobId);closeM('email-modal')">Doesn't need one</button>
+          <button type="button" onclick="closeM('email-modal');go('emailtemplates')">Edit templates</button>
+          <button type="button" onclick="closeM('email-modal')">Close</button>
+        </div>
+      </div>
     </div>
-    <div class="email-main">
-    <div id="email-no-address-note" style="display:none;padding:10px 12px;border-radius:8px;background:rgba(217,119,6,.1);border:1px solid rgba(217,119,6,.35);color:#c2410c;font-size:13px;font-weight:600;margin-bottom:12px"></div>
-    <div class="form-group" style="margin-bottom:12px">
-      <label>To (Email)</label>
-      <input id="email-to" type="email" placeholder="customer@example.com" oninput="clearErr('email-to')">
-      <div class="field-error-msg" id="err-email-to">Please enter a valid email address.</div>
-    </div>
-    <div class="form-group" style="margin-bottom:12px">
-      <label>Subject</label>
-      <input id="email-subject" type="text" placeholder="Subject line...">
-    </div>
-    <div class="form-group email-msg" style="margin-bottom:16px">
-      <label>Message</label>
-      <textarea id="email-body" rows="10" placeholder="Email message..."></textarea>
-    </div>
-    <div id="email-sent-note" style="display:none;padding:8px 12px;border-radius:8px;background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.25);color:var(--accent);font-size:13px;margin-bottom:12px">✅ Email previously sent for this job</div>
-    <div class="form-actions">
-      <button class="btn btn-ghost" onclick="closeM('email-modal')">Cancel</button>
-      <button class="btn btn-ghost" onclick="closeM('email-modal');go('emailtemplates')">⚙️ Edit Templates</button>
-      <button class="btn btn-primary" id="email-send-btn" onclick="sendEmail()">📧 Open in Email Client</button>
-    </div>
-    </div></div>
   </div>
 </div>
 
@@ -3308,10 +3322,10 @@
 <script src="app-motion.js?v=866"></script>
 <script src="jwg-icons.js?v=561"></script>
 <script src="jwg-stamp.js?v=466"></script>
-<script src="app-fun.js?v=706"></script>
+<script src="app-fun.js?v=887"></script>
 <script src="app-icons-3d.js?v=788"></script>
 <script src="app-timeclock.js?v=885"></script>
-<script src="app.js?v=886"></script>
+<script src="app.js?v=887"></script>
 <script src="app-maybe.js?v=880"></script>
 <script src="app-job-page.js?v=880"></script>
 <script src="app-closed-days.js?v=817"></script>
@@ -3349,11 +3363,13 @@
 <script src="app-quote-visit.js?v=880"></script>
 <script src="app-fb-estimate.js?v=880"></script>
 <script src="app-crew-sheet.js?v=834"></script>
-<script src="app-quote-followup.js?v=880"></script>
+<script src="app-quote-followup.js?v=887"></script>
 <script src="app-quote-popup.js?v=872"></script>
 <script src="app-brief.js?v=857"></script>
-<script src="app-forgotten.js?v=857"></script>
-<script src="app-bins-eod.js?v=833"></script>
+<script src="app-ask.js?v=887"></script>
+<script src="app-forgotten.js?v=887"></script>
+<script src="app-who-drove.js?v=887"></script>
+<script src="app-bins-eod.js?v=887"></script>
 <script src="app-material.js?v=884"></script>
 <script src="qrcode.js?v=700"></script>
 <script src="app-review-text.js?v=880"></script>

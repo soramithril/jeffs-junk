@@ -1,0 +1,69 @@
+/* The email window (Jake, 2026-12-31): three steps, left to right, the whole screen wide.
+   1 what kind, 2 check it, 3 send it. Sized for the 32 inch screen first. */
+#email-modal>.modal{display:flex;flex-direction:column;padding:0;background:var(--bg)}
+#email-modal .modal-header{flex:none;display:flex;align-items:center;gap:26px;margin:0;padding:20px 40px;border:0;color:#fff;background:linear-gradient(100deg,#0b3d22,#15803d)}
+#email-modal .modal-title{font-family:'Inter',sans-serif;font-size:44px;font-weight:800;letter-spacing:-.02em;line-height:1.1;text-transform:none;color:#fff}
+#email-sub{margin-top:4px;font-size:21px}
+#email-modal .modal-close{margin-left:auto}
+.email-cols{flex:1;min-height:0;display:grid;grid-template-columns:420px minmax(0,1fr) 560px;gap:36px;padding:26px 40px}
+.em-step{display:flex;align-items:center;gap:12px;margin:0 0 16px;font-size:24px;font-weight:800;color:var(--text)}
+.em-step b{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:#15803d;color:#fff;font-size:22px}
+.em-kinds{display:flex;flex-direction:column;gap:9px;overflow-y:auto;padding:0 6px 6px 0}
+.em-lab,#email-modal .form-group label{margin:8px 0 2px;font-size:18px;font-weight:700;letter-spacing:0;text-transform:none;color:var(--text-secondary)}
+.em-step+.em-lab{margin-top:0}
+.em-kind{display:flex;align-items:center;gap:14px;border:2px solid var(--border);border-radius:16px;background:var(--surface);color:var(--text);font:700 21px 'Inter',sans-serif;text-align:left;padding:11px 18px;cursor:pointer}
+.em-kind .jj-mascot{flex:none}
+.em-kind:hover{border-color:#15803d}
+.em-kind.on{border-color:#15803d;background:#e4f5ea;color:#0c3d20}
+.email-main{display:flex;flex-direction:column;min-height:0}
+.em-two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+#email-modal .form-group{margin:0 0 14px}
+#email-modal input,#email-body{width:100%;border:2px solid var(--border-strong);border-radius:14px;background:var(--surface);color:var(--text);font:400 21px/1.42 'Inter',sans-serif;padding:14px 18px}
+.email-msg{flex:1;min-height:0;display:flex;flex-direction:column}
+#email-body{flex:1;min-height:260px;resize:none}
+#email-no-address-note{margin-bottom:14px;padding:12px 16px;border-radius:14px;background:#fff1cc;color:#744a00;font-size:18px;font-weight:600}
+#email-sent-note{margin-bottom:14px;padding:12px 16px;border-radius:14px;background:#e4f5ea;color:#0c5a2c;font-size:18px;font-weight:700}
+#email-sent-note button{margin-left:8px;border:2px solid currentColor;border-radius:10px;background:none;color:inherit;font:700 16px 'Inter',sans-serif;padding:6px 12px;cursor:pointer}
+.em-card{padding:26px;border:2px solid var(--border);border-radius:26px;background:var(--surface);color:var(--text)}
+.em-dc{display:block;margin-bottom:12px;font-size:21px}
+#email-check{font-size:21px;line-height:1.5;color:var(--text-secondary)}
+#email-check b{color:var(--text)}
+#email-check .em-bad{color:#b91c1c}
+.em-go{width:100%;margin:20px 0 14px;border:0;border-radius:16px;background:#15803d;color:#fff;font:800 26px 'Inter',sans-serif;padding:24px;cursor:pointer}
+.em-go:hover{background:#166534}
+.em-go:disabled{opacity:.55;cursor:default}
+.em-card p{margin:0;font-size:19px;color:var(--text-secondary)}
+.em-more{display:flex;flex-wrap:wrap;gap:12px;margin-top:18px}
+.em-more button{flex:1 1 auto;border:2px solid var(--border-strong);border-radius:14px;background:var(--surface);color:var(--text);font:700 18px 'Inter',sans-serif;padding:14px 16px;cursor:pointer}
+.em-more button:hover{background:var(--surface2)}
+.em-kind:focus-visible,.em-go:focus-visible,.em-more button:focus-visible{outline:3px solid #34d36b;outline-offset:2px}
+/* 25 inch and laptops */
+@media(max-width:2200px){
+  #email-modal .modal-header{padding:12px 28px;gap:18px}
+  #email-modal .modal-header>.jj-mascot{height:60px;width:auto}
+  #email-modal .modal-title{font-size:32px}#email-sub{font-size:17px}
+  .email-cols{grid-template-columns:270px minmax(0,1fr) 380px;gap:24px;padding:16px 28px}
+  .em-step{font-size:19px;margin-bottom:10px}.em-step b{width:32px;height:32px;font-size:17px}
+  .em-kinds{gap:6px}
+  .em-kind{font-size:16px;padding:7px 12px;border-radius:13px}.em-kind .jj-mascot{height:30px;width:auto}
+  .em-lab,#email-modal .form-group label{font-size:14px;margin-top:4px}
+  #email-modal input,#email-body{font-size:16px;padding:10px 14px}
+  .em-card{padding:18px;border-radius:20px}.em-dc,#email-check{font-size:16.5px}.em-card p{font-size:15px}
+  .em-go{font-size:20px;padding:17px;margin:14px 0 10px}
+  .em-more{gap:8px}.em-more button{font-size:15px;padding:11px 12px}
+  #email-no-address-note,#email-sent-note{font-size:15px}
+}
+/* Narrow windows and the phone: the three steps stack, kinds in a wrap of small buttons */
+@media(max-width:1250px){
+  .email-cols{flex:none;display:block;padding:14px}
+  .em-kinds{flex-flow:row wrap;overflow:visible;margin-bottom:18px}
+  .em-kinds .em-step{width:100%;margin:0}.em-kinds .em-lab{display:none}
+  .em-kind .jj-mascot{height:24px}
+  .email-main{margin-bottom:18px}
+  #email-body{min-height:340px}
+}
+@media(max-width:700px){.em-two{grid-template-columns:minmax(0,1fr);gap:0}}
+html.jj-phone #email-modal .modal-header{display:block;margin:0 0 14px;padding:calc(env(safe-area-inset-top,0px) + 24px) 64px 20px}
+html.jj-phone #email-modal .modal-header>.jj-mascot{display:none}
+html.jj-phone #email-modal .modal-title{font-size:25px}
+html.jj-phone #email-sub{font-size:15px;margin-top:4px}

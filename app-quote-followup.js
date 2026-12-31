@@ -28,7 +28,7 @@
 var QF_START = '2026-01-01';   // the tally counts this year's quotes
 var QF_FRESH_DAYS = 14;        // how far back the dashboard looks
 var QF_SNOOZE_DAYS = 3;        // "Followed up" brings the quote back after this many days
-var QF_COLS = 'job_id,name,status,date,junk_date,price,address,city,quote_outcome,quote_job_id,quote_note,quote_followed_up_at,quote_bins,quote_bins_max,quote_crew,quote_hours,quote_ask';
+var QF_COLS = 'job_id,name,status,date,junk_date,price,address,city,quote_outcome,quote_job_id,quote_note,quote_followed_up_at,follow_up_date,quote_separate,created_at,client_cid,quote_bins,quote_bins_max,quote_crew,quote_hours,quote_ask';
 var _qfFresh = [];             // the dashboard's quote rows, filled by refreshQuoteNeedsYou
 var _qfTab = 'open';           // Junk Quotes page: which outcome is listed
 
@@ -39,6 +39,7 @@ function _qfOpen(row, today){ return !row.quote_outcome && row.status !== 'Cance
 // Open, and nobody has called in the last QF_SNOOZE_DAYS.
 function _qfDue(row, today){
   if(!_qfOpen(row, today)) return false;
+  if(row.follow_up_date && row.follow_up_date > today) return false;   // "Ask next week" (app-forgotten.js)
   if(!row.quote_followed_up_at) return true;
   var back = new Date(row.quote_followed_up_at); back.setDate(back.getDate() + QF_SNOOZE_DAYS);
   return ymdLocal(back) <= today;
@@ -90,6 +91,75 @@ async function refreshQuoteNeedsYou(){
 }
 function qfFreshQuotes(){ return _qfFresh; }
 
+// ── A quote and a job booked by hand (Jake, 2026-12-31) ──
+// Carolyn's quote turned into a 20 yard bin, booked as a new job, and the quote kept asking
+// to be followed up. So: a job booked after the quote, for the same customer or the same
+// street address, might be that quote. It asks, it never links them by itself.
+var QF_JOB_SERVICES = ['Junk Removal', 'Bin Rental', 'Furniture Pickup'];
+function _qfStreet(a){ return String(a || '').split(',')[0].trim().toLowerCase(); }
+function _qfSame(q, job){
+  return (!!q.client_cid && q.client_cid === job.client_cid) || (!!_qfStreet(q.address) && _qfStreet(q.address) === _qfStreet(job.address));
+}
+// "20 yard bin, Dec 31"
+function qfJobWords(job){
+  var bin = job.service === 'Bin Rental', day = (bin ? job.bin_dropoff : job.junk_date || job.fb_date) || job.date;
+  return (bin ? (job.bin_size ? job.bin_size + ' bin' : 'bin rental') : job.service.toLowerCase()) + (day ? ', ' + _qfShortDate(day) : '');
+}
+// Every open quote due an answer this year. q.match is the job that looks like it.
+async function qfOpenWithMatches(){
+  var today = todayStr(), rows = await _qfQuery(QF_START);
+  var due = rows.filter(function(q){ return _qfDue(q, today); });
+  if(!due.length) return [];
+  var clean = function(s){ return s.replace(/["\\%*]/g, ''); };
+  var or = due.filter(function(q){ return q.client_cid; }).map(function(q){ return 'client_cid.eq."' + clean(q.client_cid) + '"'; })
+    .concat(due.filter(function(q){ return _qfStreet(q.address); }).map(function(q){ return 'address.ilike."' + clean(_qfStreet(q.address)) + '%"'; }));
+  var found = [];
+  if(or.length){
+    var since = due.reduce(function(a, q){ return q.created_at < a ? q.created_at : a; }, due[0].created_at);
+    var r = await db.from('jobs').select('job_id,service,status,created_at,client_cid,address,bin_size,bin_dropoff,junk_date,fb_date,date')
+      .in('service', QF_JOB_SERVICES).gte('created_at', since).or(or.join(',')).order('created_at', {ascending: false});
+    if(r.error) throw new Error('Quote matches failed to load: ' + r.error.message);
+    var taken = rows.map(function(q){ return q.quote_job_id; });
+    found = r.data.filter(function(j){ return j.status !== 'Cancelled' && j.status !== 'Maybe' && taken.indexOf(j.job_id) < 0; });
+  }
+  due.forEach(function(q){
+    q.match = found.find(function(j){ return j.created_at > q.created_at && _qfSame(q, j) && (q.quote_separate || []).indexOf(j.job_id) < 0; });
+  });
+  return due.sort(function(a, b){
+    if(!a.match !== !b.match) return a.match ? -1 : 1;
+    return _qfDay(a) < _qfDay(b) ? 1 : _qfDay(a) > _qfDay(b) ? -1 : 0;
+  });
+}
+// The quote became this job: photos and notes go over, and the quote is closed as booked.
+async function qfLinkJob(id, jobId){
+  var r = await db.from('jobs').select('job_id,service,photos,notes,est_duration_min').eq('job_id', jobId).single();
+  if(r.error) throw new Error('Job lookup failed: ' + r.error.message);
+  var copied = await _qfCarryToJob(id, r.data);
+  await _qfPatch(id, {quote_outcome: 'booked', quote_job_id: jobId});
+  toast('The quote is closed and linked to the job' + (copied ? '. Copied over: ' + copied + '.' : '.'));
+}
+async function qfNotFromQuote(id, jobId){
+  var r = await db.from('jobs').select('quote_separate').eq('job_id', id).single();
+  if(r.error) throw new Error('Could not load quote ' + id + ': ' + r.error.message);
+  await _qfPatch(id, {quote_separate: (r.data.quote_separate || []).concat(jobId)});
+  toast('Okay, that job is separate. The quote stays open.');
+}
+// saveJob, right after a new job was booked by hand.
+async function qfAskNewJob(job){
+  if(QF_JOB_SERVICES.indexOf(job.service) < 0) return;
+  var mine = {client_cid: job.clientId, address: job.address}, today = todayStr();
+  var rows = (await _qfQuery(QF_START)).filter(function(q){ return !q.quote_outcome && q.status !== 'Cancelled' && _qfSame(q, mine); })
+    .sort(function(a, b){ return _qfDay(a) < _qfDay(b) ? 1 : -1; });
+  if(!rows.length) return;
+  var q = rows[0], day = _qfDay(q);
+  var v = await jjAsk({guy: 'computer', title: 'Is this from ' + (q.name || 'the') + (q.name ? '\'s quote?' : ' quote?'),
+    html: '<p>' + escHtml(q.name || 'This customer') + (day <= today ? ' had a quote visit on ' : ' has a quote visit on ') + _qfShortDate(day) + ' and it is still open.</p>'
+      + '<p>You just booked: <b>' + escHtml(qfJobWords({service: job.service, bin_size: job.binSize, bin_dropoff: job.binDropoff, junk_date: job.junkDate, fb_date: job.fbDate, date: job.date})) + '</b></p>',
+    buttons: [{t: 'Yes. Close the quote, copy the photos', v: 'yes', cls: 'go'}, {t: 'No, separate job', v: 'no'}]});
+  if(v === 'yes') await qfLinkJob(q.job_id, job.id);
+  if(v === 'no') await qfNotFromQuote(q.job_id, job.id);
+}
+
 // One Needs you row — the email rows' shape, with the quote's own buttons.
 function qfNeedsYouRowHtml(q){
   return '<div class="ny-row" data-nyk="' + q.job_id + ':quote" style="background:#fffdf5;border:1px solid var(--border);border-left:3px solid #f59e0b;border-radius:12px;padding:13px 16px;margin-bottom:7px">'
@@ -128,11 +198,23 @@ async function renderJunkQuotesPage(){
     lists[k].sort(function(a, b){ return _qfDay(a) < _qfDay(b) ? 1 : _qfDay(a) > _qfDay(b) ? -1 : 0; });
   });
 
+  // What the booked ones turned into, read off the job each one is linked to.
+  var became = {}, ids = lists.booked.map(function(q){ return q.quote_job_id; }).filter(Boolean);
+  if(ids.length){
+    var bj = await db.from('jobs').select('job_id,service').in('job_id', ids);
+    if(bj.error) throw new Error('Booked jobs failed to load: ' + bj.error.message);
+    bj.data.forEach(function(j){ became[j.job_id] = j.service; });
+  }
+  var nBecame = function(svc){ return lists.booked.filter(function(q){ return became[q.quote_job_id] === svc; }).length; };
+  var split = [[nBecame('Junk Removal'), 'junk removal'], [nBecame('Bin Rental'), 'turned into a bin'], [nBecame('Furniture Pickup'), 'furniture pickup']]
+    .filter(function(x){ return x[0]; }).map(function(x){ return x.join(' '); }).join(' · ');
+
   var tile = function(key, label, fg, bg){
     var on = _qfTab === key;
     return '<button onclick="qfTab(\'' + key + '\')" style="flex:1 1 95px;text-align:left;font-family:inherit;cursor:pointer;background:' + bg + ';border:3px solid ' + (on ? fg : 'transparent') + ';border-radius:14px;padding:14px 18px">'
       + '<div style="font-size:34px;font-weight:900;line-height:1;color:' + fg + '">' + lists[key].length + '</div>'
-      + '<div style="font-size:14px;font-weight:800;color:' + fg + ';margin-top:6px">' + label + '</div></button>';
+      + '<div style="font-size:14px;font-weight:800;color:' + fg + ';margin-top:6px">' + label + '</div>'
+      + (key === 'booked' && split ? '<div style="font-size:13px;font-weight:600;color:' + fg + ';margin-top:3px">' + split + '</div>' : '') + '</button>';
   };
   var rowsHtml = lists[_qfTab].map(function(q){
     var right, extra = '';
@@ -141,7 +223,8 @@ async function renderJunkQuotesPage(){
       extra = _qfAsk(q) + _qfChased(q);
     } else if(_qfTab === 'booked'){
       right = q.quote_job_id ? '<button class="djj-btn green" onclick="openDetail(\'' + q.quote_job_id + '\')" style="font-size:14px;padding:10px 18px;border-radius:10px">Open job ' + escHtml(q.quote_job_id) + '</button>' : '';
-      if(q.quote_note) extra = '<div style="font-size:13px;color:var(--muted);margin-top:4px">' + escHtml(q.quote_note) + '</div>';
+      if(became[q.quote_job_id] === 'Bin Rental') extra = '<div style="font-size:14px;font-weight:800;color:#15803d;margin-top:4px">Turned into a bin</div>';
+      if(q.quote_note) extra += '<div style="font-size:13px;color:var(--muted);margin-top:4px">' + escHtml(q.quote_note) + '</div>';
     } else {
       right = q.status === 'Cancelled' ? '<span style="font-size:13px;font-weight:700;color:var(--muted)">Quote cancelled</span>'
         : '<button onclick="qfReopen(\'' + q.job_id + '\')" style="font-family:inherit;font-size:14px;font-weight:800;padding:10px 16px;border-radius:10px;cursor:pointer;background:var(--surface);border:2px solid var(--border-strong);color:var(--muted)">Reopen</button>';
@@ -247,8 +330,9 @@ async function _qfCarryToJob(quoteId, job){
     fields.notes = (job.notes ? job.notes + '\n\n' : '') + tag + '\n' + qNotes;
     said.push('the notes');
   }
-  // The phone quote's hours become the job's estimated time, unless the job has one.
-  if(r.data.quote_hours != null && job.est_duration_min == null){
+  // The phone quote's hours become the job's estimated time, unless the job has one. Not on
+  // a bin rental: those are hours of loading junk, not of dropping a bin.
+  if(job.service !== 'Bin Rental' && r.data.quote_hours != null && job.est_duration_min == null){
     fields.est_duration_min = Math.round(Number(r.data.quote_hours) * 60);
     said.push('the time estimate');
   }

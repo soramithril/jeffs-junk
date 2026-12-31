@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '886';
+var APP_VERSION = '887';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -368,7 +368,7 @@ function emptyStateHTML(icon, title, text){
 // One of Jeff's Junk's little guys (the website mascots, assets/mascots). Good for empty
 // lists, titles and the big buttons (Jake, 2026-12-30). Never on list rows, small tabs or
 // error pop-ups: tiny faces turn to mush, and a smile on bad news looks wrong.
-var MASCOT_SIZE = {junk:[237,240], bin:[520,348], truck:[520,295], 'truck-r':[520,306], couch:[285,240], computer:[438,520], dirt:[234,240], wheel:[456,520], sticker:[466,520], 'envelope-wave':[520,440]};
+var MASCOT_SIZE = {junk:[237,240], bin:[520,348], truck:[520,295], 'truck-r':[520,306], couch:[285,240], computer:[438,520], dirt:[234,240], wheel:[456,520], sticker:[466,520], 'envelope-wave':[520,440], 'envelope-run':[520,440]};
 function mascotHTML(name, height){
   var sz = MASCOT_SIZE[name];
   if(!sz) throw new Error('mascotHTML: no little guy called ' + name);
@@ -3622,7 +3622,7 @@ async function refreshDashBinStats(){
 function markNoEmail(jobId){
   var j = jobs.find(function(x){ return x.id===jobId; });
   if(j){ j.noEmail = true; renderNeedsYou(); }   // local first so the list redraws immediately
-  patchJob(jobId, {noEmail:true}).then(function(r){
+  return patchJob(jobId, {noEmail:true}).then(function(r){
     if(r.error){ if(j){ j.noEmail=false; renderNeedsYou(); } return; }   // patchJob already toasted
     renderTodayBookings();
     toast('Marked — no confirmation email needed'+(j&&j.name?' for '+j.name:''));
@@ -12957,7 +12957,7 @@ async function saveJob(e){
   // editId and the on-screen job list stay untouched until the DB write confirms, so a
   // failed edit retried is still an edit (never a duplicate job) and no success message
   // shows for a save that didn't happen. Change history: log_job_changes trigger, DB-side.
-  var wasEdit = !!editId;
+  var wasEdit = !!editId, fromQuote = _convertFromQuoteId;
   try {
     var dbRow = jobToDb(job);
     console.log('Saving job:', dbRow.job_id, dbRow);
@@ -13049,13 +13049,19 @@ async function saveJob(e){
     _setSaveJobLock(false); return;
   }
   var savedJobId = job.id;
+  // Booked by hand while a quote for them is still open? Ask, before the job opens.
+  var askQuote = !wasEdit && !fromQuote && !isMaybe;
   _setSaveJobLock(false);
   closeM('job-modal');
   loadJobsPage(jobsPage);
   if(typeof renderPossibleJobs==='function') renderPossibleJobs();
   renderMaybeJobs();
   // Always reopen the saved job as detail so user can review/print immediately
-  setTimeout(function(){ openDetail(savedJobId); },400);
+  setTimeout(async function(){
+    try { if(askQuote) await qfAskNewJob(job); }
+    catch(ex){ console.error(ex); toast('⚠ The job is saved, but its quote was not checked: ' + ex.message, 'error'); }
+    openDetail(savedJobId);
+  },400);
 
   } finally { _setSaveJobLock(false); }
 }
@@ -15019,7 +15025,7 @@ function undoJustSentEmail(jobId){
   // emailConfirmed, so clearing one alone leaves the job hidden and undo does nothing.
   patchJob(jobId,{emailSent:false,emailConfirmed:false}).then(function(){
     var note=document.getElementById('email-sent-note');
-    if(note){ note.style.display='none'; note.innerHTML='✅ Email previously sent for this job'; }
+    if(note) note.style.display='none';
     refresh();
     toast('Marked as not sent — back on the list.');
   });
@@ -16180,14 +16186,42 @@ async function openEmailModal(id, presetKey) {
   document.getElementById('email-subject').value = fillEmailTemplate(preset.subject, j);
   document.getElementById('email-body').value = fillEmailTemplate(preset.body, j);
   var sentNote = document.getElementById('email-sent-note');
-  // Reset the wording every time the box opens. sendEmail swaps in "Sent just now ... Undo"
-  // for the job it sent, and that used to stay up for the NEXT job opened, whose Undo then
-  // un-marked the earlier job.
-  sentNote.textContent = '✅ Email previously sent for this job';
+  // Filled in every time the box opens, so its button is always about this job.
+  sentNote.innerHTML = '✅ Already marked as sent. <button type="button" onclick="undoJustSentEmail(\''+id+'\')">It wasn\'t sent</button>';
   /* The review request isn't a confirmation — "previously sent" would be about
      the wrong email entirely, so it only speaks for confirmation templates. */
   sentNote.style.display = (key !== 'review_request' && j.emailSent) ? 'block' : 'none';
+  _emailFacts(j);
+  _emailMarkKind(key);
   setTimeout(function(){document.getElementById('email-modal').classList.add('open');}, 150);
+}
+
+// The top of the window and the "Double check" box: what the booking itself says, so a wrong
+// date is caught before the email goes and not after.
+function _emailFacts(j) {
+  var long = function(d){ return new Date(d+'T12:00:00').toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'}); };
+  var row = function(what, day, time){
+    return '<div>'+what+': '+(day ? '<b>'+long(day)+(time ? ', '+escHtml(ft(time)) : '')+'</b>' : '<b class="em-bad">No date yet</b>')+'</div>';
+  };
+  var bin = j.service==='Bin Rental', furn = j.service==='Furniture Pickup'||j.service==='Furniture Delivery';
+  var day = bin ? (j.binDropoff||j.date) : furn ? (j.fbDate||j.date) : (j.junkDate||j.date);
+  document.getElementById('email-ttl').textContent = 'Email '+(j.name||'');
+  document.getElementById('email-sub').textContent = [j.service,j.city].filter(Boolean).join(', ')+'. '+(day ? (bin?'Drop-off ':'')+long(day) : 'No date yet');
+  document.getElementById('email-check').innerHTML = (bin
+      ? row('Drop-off',day,j.binDropoffTime)
+        + (j.binWillCall ? '<div>Pick-up: <b>They will call</b></div>' : row('Pick-up',j.binPickup,j.binPickupTime))
+        + '<div>Bin: '+(j.binSize ? '<b>'+escHtml(j.binSize)+'</b>' : '<b class="em-bad">No size picked</b>')+'</div>'
+      : row(j.service==='Junk Quote'?'Visit':'Day', day, furn ? j.fbTime : (j.junkTime||j.time)))
+    + '<div>Town: '+(j.city ? '<b>'+escHtml(j.city)+'</b>' : '<b class="em-bad">No town</b>')+'</div>';
+}
+function _emailMarkKind(key) {
+  [].forEach.call(document.querySelectorAll('#email-modal .em-kind'), function(b){
+    var on = b.dataset.tpl===key;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on);
+  });
+  // A review request is extra, so "doesn't need one" would be about the confirmation instead.
+  document.getElementById('email-none-btn').style.display = key==='review_request' ? 'none' : '';
 }
 
 /* Which templates belong to which service. review_request fits any job, and a
@@ -16217,6 +16251,7 @@ function _applyEmailPreset(key) {
   emailPresetKey = key;
   document.getElementById('email-subject').value = j ? fillEmailTemplate(preset.subject, j) : preset.subject;
   document.getElementById('email-body').value = j ? fillEmailTemplate(preset.body, j) : preset.body;
+  _emailMarkKind(key);
 }
 
 var _emailTplWarnKey = '';
@@ -16239,7 +16274,7 @@ function emailTplWarn(j, key) {
     + '<button class="btn btn-sm" style="background:var(--bad);border-color:var(--bad);color:#fff" onclick="emailTplWarnUse()">Use It Anyway</button>'
     + '<button class="btn btn-ghost btn-sm" onclick="_emailTplWarnClear()">Never Mind</button>'
     + '</div>';
-  document.querySelector('#email-modal .modal-header').insertAdjacentElement('afterend', box);
+  document.querySelector('#email-modal .email-main .em-step').insertAdjacentElement('afterend', box);
   if (window.JJMotion) JJMotion.bannerIn(box);
 }
 function emailTplWarnUse() {
@@ -16363,89 +16398,77 @@ function sendEmail() {
     setTimeout(function(){ _sendBtn.disabled = false; }, 4000);
   }
   var mailto = 'mailto:' + encodeURIComponent(to) + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
-  window.open(mailto, '_blank');
-  if (window.JJFun) JJFun.letterOnReturn();   // the wax-sealed letter, once they're back from the mail program
-  var clientIdForRecord = null, serviceForRecord = null;
-  if (emailJobId) {
-    /* Captured now, not read inside the undo closure: the 10-second window
-       outlives this modal, and opening another job's email would otherwise make
-       Undo revert the wrong job. */
-    var sentJobId = emailJobId;
-    var sentName = '';
-    jobs.forEach(function(j){if(j.id===sentJobId){clientIdForRecord=j.clientId||null;serviceForRecord=j.service||null;sentName=j.name||'';}});
-    var who = sentName || sentJobId;
-    /* An address typed into the To box belongs on the booking — saved here, the next
-       email prefills it and nobody retypes it (the note above the box asks staff to do
-       exactly this; now it happens on send). Fill-empty only, and never a borrowed
-       client-record address sent unedited: promoting that to the job unlabeled is the
-       v520 wrong-recipient trap again. Editing the borrow counts as vouching for it. */
-    var sentJob = jobs.find(function(x){return x.id===sentJobId;});
-    if (sentJob && !(sentJob.emails && sentJob.emails[0])
-        && to.toLowerCase() !== (emailBorrowedAddr || '').toLowerCase()) {
-      sentJob.emails = [to];
-      patchJob(sentJobId, {emails: [to]});
-      var addrNoteSent = document.getElementById('email-no-address-note');
-      if (addrNoteSent) addrNoteSent.style.display = 'none';
-      toast('📧 Address saved onto the booking.');
-    }
-    /* A review request is NOT a confirmation. Marking emailSent here would tell
-       the dashboard the confirmation went out when it didn't, so the two
-       receipts stay separate: review_asked_at drops the job off the follow-up
-       list, and nothing else moves. */
-    if (emailPresetKey === 'review_request') {
-      var askedAt = new Date().toISOString();
-      jobs.forEach(function(j){if(j.id===sentJobId)j.reviewAskedAt=askedAt;});
-      // Chained, not fired-and-forgotten: the list re-queries the database, so
-      // repainting before the write lands would just show the row again.
-      patchJob(sentJobId,{reviewAskedAt:askedAt}).then(renderReviewFollowups);
-      undoToast('Review request opened in your mail app for '+who+'.', function(){
-        jobs.forEach(function(j){if(j.id===sentJobId)j.reviewAskedAt='';});
-        patchJob(sentJobId,{reviewAskedAt:null}).then(function(){
-          renderReviewFollowups();
-          var j2 = jobs.find(function(x){return x.id===sentJobId;});
-          if(j2) redrawReviewBtn(j2);
-          toast('Put back on the review follow-up list.');
-        });
-      });
-    } else {
-      jobs.forEach(function(j){if(j.id===sentJobId){j.emailSent=true;j.emailConfirmed=true;}});
-      patchJob(sentJobId,{emailSent:true,emailConfirmed:true});
-      // Sending hands off to Outlook, which takes the whole screen — so the only
-      // Undo was a message back in this tab that expired in ten seconds, long gone
-      // by the time anyone finished writing. Put the receipt (and the undo) in the
-      // box itself, where it waits. "Previously sent" also read oddly for something
-      // sent five seconds ago, so that wording is now only for earlier visits.
-      var _sn = document.getElementById('email-sent-note');
-      if(_sn){
-        _sn.style.display = 'block';
-        _sn.innerHTML = '✅ Sent just now by '+escHtml((currentUser&&currentUser.displayName)||'you')
-          + ' <button class="btn btn-ghost btn-sm" style="margin-left:10px" onclick="undoJustSentEmail(\''+sentJobId+'\')">Undo</button>';
-      }
-      stampEmailBtn(sentJobId);
-      undoToast('Confirmation email opened in your mail app for '+who+'.', function(){
-        jobs.forEach(function(j){if(j.id===sentJobId){j.emailSent=false;j.emailConfirmed=false;}});
-        // Both flags, not just emailSent — every "needs an email" list tests
-        // emailSent OR emailConfirmed, so clearing one alone leaves the job
-        // hidden and the undo does nothing visible.
-        patchJob(sentJobId,{emailSent:false,emailConfirmed:false}).then(function(){
-          var note = document.getElementById('email-sent-note');
-          if(note) note.style.display = 'none';
-          refresh();   // rebuilds Needs You, the jobs list and the bookings widget, stamp and all
-          toast('Marked as not sent — '+who+' is back on the list.');
-        });
-      });
-    }
+  // Captured now: the question comes minutes later, and another job's email could be open by then.
+  var m = {jobId: emailJobId, to: to, subject: subject, body: body, mailto: mailto, review: emailPresetKey === 'review_request'};
+  var job = jobs.find(function(x){return x.id===m.jobId;});
+  m.name = job.name || job.id;
+  m.clientId = job.clientId || null;
+  m.service = job.service || null;
+  /* An address typed into the To box belongs on the booking — saved here, the next
+     email prefills it and nobody retypes it (the note above the box asks staff to do
+     exactly this; now it happens on send). Fill-empty only, and never a borrowed
+     client-record address sent unedited: promoting that to the job unlabeled is the
+     v520 wrong-recipient trap again. Editing the borrow counts as vouching for it. */
+  if (!jobEmail(job) && to.toLowerCase() !== (emailBorrowedAddr || '').toLowerCase()) {
+    job.emails = [to];
+    patchJob(m.jobId, {emails: [to]});
+    document.getElementById('email-no-address-note').style.display = 'none';
+    toast('📧 Address saved onto the booking.');
   }
-  if (clientIdForRecord) {
-    var sentBy = (currentUser && currentUser.displayName) ? currentUser.displayName : (currentUser && currentUser.email ? currentUser.email : 'unknown');
+  _emailHandOff(m);
+}
+
+/* Opening Outlook is not sending. It used to mark the job "sent" the moment Outlook opened, so
+   an email nobody pressed Send on dropped off every list (Jake, 2026-12-31). Now nothing is
+   marked until the person is back and says so. No answer means it stays on the list. */
+function _emailHandOff(m) {
+  window.open(m.mailto, '_blank');
+  jjOnReturn(function(){ _emailAskSent(m); });
+}
+async function _emailAskSent(m) {
+  var buttons = [{t: 'Yes, it\'s sent', v: 'yes', cls: 'go'}, {t: 'Not yet, open it again', v: 'again', cls: 'no'}];
+  if (!m.review) buttons.push({t: 'Doesn\'t need one', v: 'none'});
+  var v = await jjAsk({guy: 'envelope-run', title: 'Did you press Send in Outlook?',
+    html: '<p>Email to <b>' + escHtml(m.name) + '</b>: ' + escHtml(m.subject) + '</p><p>It stays on the list until you say yes.</p>', buttons: buttons});
+  if (v === 'again') { _emailHandOff(m); return; }
+  if (v === 'none') { closeM('email-modal'); markNoEmail(m.jobId); return; }
+  if (v === 'yes') { closeM('email-modal'); _emailSent(m); }
+}
+function _emailSent(m) {
+  var id = m.jobId, j = jobs.find(function(x){return x.id===id;});
+  if (window.JJFun) JJFun.letter();
+  /* A review request is NOT a confirmation. Marking emailSent here would tell
+     the dashboard the confirmation went out when it didn't, so the two
+     receipts stay separate: review_asked_at drops the job off the follow-up
+     list, and nothing else moves. */
+  if (m.review) {
+    if (j) j.reviewAskedAt = new Date().toISOString();
+    // Chained, not fired-and-forgotten: the list re-queries the database, so
+    // repainting before the write lands would just show the row again.
+    patchJob(id, {reviewAskedAt: new Date().toISOString()}).then(renderReviewFollowups);
+    undoToast('Review request sent to ' + m.name + '.', function(){
+      if (j) j.reviewAskedAt = '';
+      patchJob(id, {reviewAskedAt: null}).then(function(){
+        renderReviewFollowups();
+        if (j) redrawReviewBtn(j);
+        toast('Put back on the review follow-up list.');
+      });
+    });
+  } else {
+    if (j) j.emailSent = j.emailConfirmed = true;   // the job list can have been reloaded meanwhile
+    stampEmailBtn(id);
+    patchJob(id, {emailSent: true, emailConfirmed: true}).then(renderNeedsYou);
+    undoToast('Email sent to ' + m.name + '.', function(){ undoJustSentEmail(id); });
+  }
+  if (m.clientId) {
     db.from('quote_correspondence').insert({
-      client_id: clientIdForRecord,
-      job_id: emailJobId || null,
-      to_email: to,
-      subject: subject,
-      body: body,
-      service: serviceForRecord,
-      sent_by: sentBy
+      client_id: m.clientId,
+      job_id: id,
+      to_email: m.to,
+      subject: m.subject,
+      body: m.body,
+      service: m.service,
+      sent_by: currentUser.displayName || currentUser.email
     }).select().then(function(r){
       if(r.error){ console.warn('Quote correspondence save failed:', r.error.message); return; }
       if(r.data && r.data.length) quoteCorrespondence.unshift(r.data[0]);
