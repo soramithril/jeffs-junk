@@ -378,6 +378,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
 <script src="photo-drag.js?v=870"></script>
 <!-- The dashboard's own Time Clock page, as a tab here. -->
 <script src="app-timeclock.js?v=878"></script>
+<script src="app-newyear.js?v=881"></script>
 <script>
 (function(){
   "use strict";
@@ -2044,6 +2045,7 @@ a:active,button:active,.acts>*:active,.btns>*:active,.stopx a:active,.side:activ
     state.authed=true; state.authChecked=true;
     render();
     loadMe(session.user);
+    JJNewYear.greet(db).catch(function(e){ console.error('New Year fireworks:', e); });
     PQPhone.init({ db:db, user:session.user, mount:document.querySelector('.glass'), onChange:render });
     loadAll();
     if(!feedTimer) feedTimer = setInterval(loadAll, 1200000); // 20 min — keeps Supabase egress low

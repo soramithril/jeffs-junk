@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '879';
+var APP_VERSION = '881';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -371,16 +371,19 @@ function emptyStateHTML(icon, title, text){
     +'</div>';
 }
 
-// One of Jeff's Junk's little guys (the website mascots, assets/mascots). Only for
-// good-news moments — an empty list, a finished day — never as a row or button icon:
-// below ~80px their faces turn to mush, and on every row they'd be noise (v800).
-var MASCOT_SIZE = {junk:[237,240], bin:[520,348], truck:[520,295], 'truck-r':[520,306], couch:[285,240], computer:[438,520], dirt:[234,240], wheel:[456,520], sticker:[466,520]};
+// One of Jeff's Junk's little guys (the website mascots, assets/mascots). Good for empty
+// lists, titles and the big buttons (Jake, 2026-12-30). Never on list rows, small tabs or
+// error pop-ups: tiny faces turn to mush, and a smile on bad news looks wrong.
+var MASCOT_SIZE = {junk:[237,240], bin:[520,348], truck:[520,295], 'truck-r':[520,306], couch:[285,240], computer:[438,520], dirt:[234,240], wheel:[456,520], sticker:[466,520], 'envelope-wave':[520,440]};
 function mascotHTML(name, height){
   var sz = MASCOT_SIZE[name];
   if(!sz) throw new Error('mascotHTML: no little guy called ' + name);
   return '<img class="jj-mascot" src="assets/mascots/'+name+'.webp" alt="" draggable="false"'
     +' width="'+Math.round(sz[0]*height/sz[1])+'" height="'+height+'">';
 }
+// Which little guy goes with each kind of job: the new job picker and the job page's header.
+var SVC_GUY = {'Bin Rental':'bin', 'Junk Removal':'junk', 'Junk Quote':'computer', 'Furniture Pickup':'couch',
+  'Furniture Delivery':'couch', 'Extra Jobs':'dirt', 'Material Delivery':'truck-r'};
 // The little guy on each Today's jobs group heading (v803): bin on drop-offs and pickups,
 // junk box, computer on quotes, couch on furniture, dirt pile on extra jobs. The two bin
 // groups share one guy, so each gets a small arrow (v807): down = set down, up = lifted away.
@@ -1841,6 +1844,7 @@ async function loadAllFromSupabase() {
     JJStartup.home = Math.round(performance.now() - t0);
     console.log('[startup] dashboard drawn ' + JJStartup.home + ' ms after sign-in');
     toast('✓ Dashboard ready');
+    if(window.JJNewYear) JJNewYear.greet(db).catch(function(e){ console.error('New Year fireworks:', e); });
   } catch(e) {
     document.body.classList.remove('dash-booting');
     console.error('Load error:', e);
@@ -3756,23 +3760,12 @@ var REVIEW_DELAY_DAYS = 2;
    already asked. One function so the detail render and the in-place swap below
    can never drift apart. Extra Jobs are internal work — nobody to ask. */
 function reviewBtnHtml(j){
-  if(j.service==='Extra Jobs') return '';
-  var open = '<button id="review-btn-'+j.id+'" class="btn btn-ghost" ';
-  if(j.reviewAskedAt) return open
-    +'title="Review request already sent — click to send it again" '
-    +'onclick="openEmailModal(\''+j.id+'\',\'review_request\')" '
-    +'style="justify-content:center;border-color:rgba(34,197,94,.5);color:var(--accent);background:rgba(34,197,94,.08);font-weight:700">'
-    +'⭐ Review Asked '+fd(String(j.reviewAskedAt).slice(0,10))+'</button>';
-  if(j.reviewAsk) return open
-    +'title="Flagged as a likely good review — click to unflag" '
-    +'onclick="toggleReviewAsk(\''+j.id+'\')" '
-    +'style="justify-content:center;border-color:rgba(234,179,8,.55);color:var(--warn-ink);background:rgba(234,179,8,.1);font-weight:700">'
-    +'⭐ Will Ask For Review</button>';
-  return open
-    +'title="Happy customer? Flag them and the dashboard will remind you to ask '+REVIEW_DELAY_DAYS+' days after the job" '
-    +'onclick="toggleReviewAsk(\''+j.id+'\')" '
-    +'style="justify-content:center;border-color:rgba(234,179,8,.4);color:var(--warn-ink)">'
-    +'☆ Ask For A Review</button>';
+  var b = {id:'review-btn-'+j.id, i:'⭐', t:'Ask for a review'};
+  if(j.service==='Extra Jobs' || j.status==='Maybe') b.tip = j.status==='Maybe' ? 'Not booked yet' : 'Extra jobs have no customer to ask';
+  else if(j.reviewAskedAt){ b.t = 'Review asked '+_maybeDay(String(j.reviewAskedAt).slice(0,10)); b.cls = 'done'; b.on = _jbCall('openEmailModal', j.id, ',\'review_request\''); b.tip = 'Review request already sent. Click to send it again'; }
+  else if(j.reviewAsk){ b.t = 'Will ask for review'; b.cls = 'todo'; b.on = _jbCall('toggleReviewAsk', j.id); b.tip = 'Flagged as a likely good review. Click to unflag'; }
+  else { b.on = _jbCall('toggleReviewAsk', j.id); b.tip = 'Happy customer? Flag them and the dashboard will remind you to ask '+REVIEW_DELAY_DAYS+' days after the job'; }
+  return _jbBtn(b);
 }
 
 /* Swaps just the button, not the whole work order — re-rendering the detail
@@ -6058,7 +6051,7 @@ function makeJobRowWithSvc(j){
     +(isCancelled?'<span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;color:var(--bad);padding:8px 4px">'+iconTile('cancelled',{size:13})+'Cancelled</span>':'<button class="btn btn-ghost btn-sm" data-action="cancel" data-jid="'+j.id+'" style="font-size:11px;padding:6px 10px;color:var(--bad);border-color:rgba(220,38,38,.3)" title="Cancel job">🚫</button>')
     +'<button class="btn btn-ghost btn-sm" data-action="edit" data-jid="'+j.id+'" style="font-size:14px;padding:8px 13px">'+lineIcon('edit',15)+'</button><button class="btn btn-danger btn-sm" data-action="del" data-jid="'+j.id+'" style="font-size:14px;padding:8px 13px">'+lineIcon('del',15)+'</button></div></td></tr>';
 }
-function emptyJobRow(cols){return '<tr><td colspan="'+cols+'"><div class="empty-state" style="padding:24px"><div class="ei" style="font-size:28px">📋</div><h3>No jobs</h3></div></td></tr>';}
+function emptyJobRow(cols){return '<tr><td colspan="'+cols+'"><div class="empty-state" style="padding:24px"><div class="empty-state-icon">'+mascotHTML('junk',96)+'</div><h3>No jobs</h3></div></td></tr>';}
 function makeCancelledRow(j){
   if(isMobileView()) return makeJobCard(j);
   return '<tr data-jid="'+j.id+'" class="job-row" style="opacity:.65">'
@@ -11200,7 +11193,7 @@ function _renderJobPhotosDetail(j){
   // Landscaping detail can carry lots of photos — render them smaller so the info isn't pushed off-screen.
   var gridCls = (j.service==='Extra Jobs') ? 'photo-thumb-grid photo-thumb-grid-sm' : 'photo-thumb-grid';
   return '<div class="detail-section det-photo-sec" id="detail-photos-'+j.id+'">'
-    + '<div class="detail-section-title" style="display:flex;align-items:center">📷 Photos ('+photos.length+')'+printBtn+'</div>'
+    + '<div class="detail-section-title" style="display:flex;align-items:center">'+(j.service==='Junk Quote' ? mascotHTML('junk',56)+'Photos' : '📷 Photos ('+photos.length+')')+printBtn+'</div>'
     + addBtn
     + (sorted ? qvPhotoGroups(j, thumbs) : '')
     + '<div class="'+gridCls+'" id="detail-photos-grid-'+j.id+'">'+(sorted ? qvUnsortedThumbs(j, thumbs) : thumbs.join(''))+'</div>'
@@ -13292,6 +13285,7 @@ async function openDetail(id, returnCid){
   if(_ji>=0) jobs[_ji]=j; else jobs.push(j);
   // Customer leads, job number supports — it was the other way round.
   document.getElementById('det-ttl').textContent = j.name || ('Job '+j.id);
+  document.getElementById('det-guy').innerHTML = SVC_GUY[j.service] ? mascotHTML(SVC_GUY[j.service], 66) : '';
   // When opened from a client's job list, show a clickable "Back to <client>" crumb
   // so you can return and pick another job. Otherwise show the normal breadcrumb.
   // 43 places open a job and only ONE ever passed the client through, so this link almost
@@ -13375,11 +13369,13 @@ async function openDetail(id, returnCid){
   var detAddrCell=detAddr
     ? escHtml(detAddr)+' <a href="'+escHtml(mapsDirUrl(detAddr))+'" target="_blank" rel="noopener" style="color:var(--accent);font-size:12px;white-space:nowrap;margin-left:6px">'+lineIcon('directions',14)+' Directions</a>'
     : '—';
-  // A quote has its own layout (Jake, 2026-12-30): the visit across the top, big photos on
-  // the left, everything else on the right (#det-body.det-q in style.css).
+  // A quote has its own layout (Jake, 2026-12-30): the visit across the top, Furniture Bank
+  // and the photos under it, then the details (#det-body.det-q in app-job-page.css).
   var isQuote=j.service==='Junk Quote', detBody=document.getElementById('det-body');
   detBody.classList.toggle('det-q',isQuote);
-  detBody.innerHTML=(isQuote?'<div id="det-quote-top"></div><div class="det-photos">'+_renderJobPhotosDetail(j)+'</div>':'')+'<div class="det-main">'+
+  detBody.classList.remove('has-fbe');
+  document.getElementById('det-chips').innerHTML=isQuote?jobChipsHtml(j,r.data):'';
+  detBody.innerHTML=(isQuote?'<div id="det-quote-top"></div><div class="det-left"><div id="det-fb-est"></div><div class="det-photos">'+_renderJobPhotosDetail(j)+'</div></div>':'')+'<div class="det-main">'+
     (j.service==='Junk Quote'?'<div id="det-quote-box" data-qid="'+j.id+'"></div>':'<div id="det-fromquote-box" data-jid="'+j.id+'"></div>')   // filled by app-quote-followup.js
     +(j.service==='Extra Jobs'&&(j.jobName||j.crewSize||j.tasks||j.poNumber)?'<div class="detail-section" style="border-bottom:none;padding-bottom:0;margin-bottom:6px">'
       +(j.jobName?'<div style="font-family:Bebas Neue,sans-serif;font-size:28px;letter-spacing:1px;color:#65a30d;line-height:1.1">🌿 '+escHtml(j.jobName)+'</div>':'')
@@ -13418,95 +13414,7 @@ async function openDetail(id, returnCid){
     +'📜 Edit History <span id="history-toggle-'+j.id+'" style="font-size:11px;color:var(--muted);margin-left:6px">▶ Show</span></div>'
     +'<div id="job-history-'+j.id+'" style="display:none;max-height:300px;overflow-y:auto"></div></div>'
 
-    +'</div><div class="det-actions">'
-
-    // A maybe gets its yes/no bar in place of the booking actions: nothing to email,
-    // confirm, drop or pick up until the customer says yes (app-maybe.js).
-    +(j.status==='Maybe' ? maybeDetailActions(j) : (''
-
-    // ── Pickup date bar (bins) ── It was one small button among fifteen and hard to
-    // find (Jake, 2026-12-10), so the date sits at the top with its own Change button.
-    +(j.service==='Bin Rental'?(function(){
-      var val=j.binPickup?fd(j.binPickup)+(j.binPickupTime?' · '+ft(j.binPickupTime):''):(j.binWillCall?'Not set · waiting on call':'Not set');
-      return '<button type="button" onclick="openBinPickup(\''+j.id+'\')" style="display:flex;align-items:center;gap:12px;width:100%;margin-bottom:14px;padding:12px 14px;border-radius:12px;border:1.5px solid rgba(8,145,178,.55);background:rgba(8,145,178,.08);cursor:pointer;font-family:inherit;text-align:left">'
-        +'<span style="color:#0891b2;flex:none">'+lineIcon('calendar',24,'#0891b2')+'</span>'
-        +'<span style="flex:1;min-width:0"><span style="display:block;font-size:12px;color:#0e7490">Pickup date'+(j.binDuration?' · '+_esc(j.binDuration):'')+'</span>'
-        +'<span style="display:block;font-size:18px;font-weight:800;color:var(--text)">'+_esc(val)+'</span></span>'
-        +'<span style="flex:none;background:#0891b2;color:#fff;border-radius:9px;padding:9px 16px;font-size:14px;font-weight:700">Change</span>'
-      +'</button>';
-    }()):'')
-
-    // ── Group 1: Actions ──
-    +'<div class="det-action-group"><div class="det-group-label">Actions</div><div class="det-btn-grid">'
-    +'<button class="btn btn-primary det-full" onclick="openEdit(\''+j.id+'\')" style="padding:14px 20px;font-size:15px;justify-content:center">'+lineIcon('edit',14)+' Edit Job</button>'
-    +(j.service==='Extra Jobs' ? '' : ((j.emailSent||j.emailConfirmed)
-      ?'<button class="btn btn-ghost" onclick="openEmailModal(\''+j.id+'\')" style="justify-content:center;border-color:rgba(34,197,94,.5);color:var(--accent);background:rgba(34,197,94,.08);font-weight:700">✅ Email Sent · Resend</button>'
-      :'<button class="btn btn-blue-solid" onclick="openEmailModal(\''+j.id+'\')" style="justify-content:center;font-weight:700">'+lineIcon('email',14)+' Email Not Sent — Send Now</button>'))
-    +reviewBtnHtml(j)
-    +(window.reviewTextBtnHtml?reviewTextBtnHtml(j):'')
-    +(j.service==='Bin Rental'?'<button class="btn btn-ghost" onclick="printBinRental(\''+j.id+'\')" style="justify-content:center;border-color:var(--border-strong);color:var(--text-secondary)">'+lineIcon('print',14)+' Print Form</button>':'')
-    +(j.service==='Junk Removal'?'<button class="btn btn-ghost" onclick="printJunkRemoval(\''+j.id+'\')" style="justify-content:center;border-color:var(--border-strong);color:var(--text-secondary)">'+lineIcon('print',14)+' Print Form</button>':'')
-    +(j.service==='Junk Quote'?'<button class="btn btn-ghost" onclick="printJunkQuote(\''+j.id+'\')" style="justify-content:center;border-color:var(--border-strong);color:var(--text-secondary)">'+lineIcon('print',14)+' Print Form</button>':'')
-    +(j.service==='Junk Quote'?'<button class="btn btn-ghost" onclick="openQuoteInvite(\''+j.id+'\')" style="justify-content:center;border-color:rgba(13,110,253,.4);color:#0d6efd">📅 Calendar Invite</button>':'')
-    +(j.service==='Extra Jobs'?'<button class="btn btn-ghost" onclick="printLandscaping(\''+j.id+'\')" style="justify-content:center;border-color:var(--border-strong);color:var(--text-secondary)">'+lineIcon('print',14)+' Print Form</button>':'')
-    +(j.service==='Material Delivery'?'<button class="btn btn-ghost" onclick="printMaterialDelivery(\''+j.id+'\')" style="justify-content:center;border-color:var(--border-strong);color:var(--text-secondary)">'+lineIcon('print',14)+' Print Form</button>':'')
-    +(j.service==='Extra Jobs'&&!j.completed?'<button class="btn btn-ghost" onclick="printCrewSheet(\''+j.id+'\')" style="justify-content:center;border-color:var(--border-strong);color:var(--text-secondary)">'+lineIcon('print',14)+' Crew Sheet</button>':'')
-    +(j.service==='Extra Jobs'?(j.completed
-        ?'<button class="btn btn-ghost" onclick="reopenLandscapeJob(\''+j.id+'\')" style="justify-content:center;border-color:rgba(34,197,94,.5);color:#16a34a;background:rgba(34,197,94,.08);font-weight:700">✅ Completed'+(j.completedAt?' '+fd(String(j.completedAt).slice(0,10)):'')+' · Reopen</button>'
-        :'<button class="btn btn-ghost" onclick="completeLandscapeJob(\''+j.id+'\')" style="justify-content:center;border-color:rgba(34,197,94,.4);color:#16a34a">✅ Mark Completed</button>'):'')
-    +(j.service==='Furniture Pickup'?'<button class="btn btn-ghost" onclick="printFbPickup(\''+j.id+'\')" style="justify-content:center;border-color:var(--border-strong);color:var(--text-secondary)">'+lineIcon('print',14)+' Print Form</button>':'')
-    +'<button class="btn btn-ghost" onclick="changeJobType(\''+j.id+'\')" style="justify-content:center;border-color:rgba(168,85,247,.4);color:#a855f7">🔄 Change Job</button>'
-    +(j.status==='Postponed'
-      ?'<button class="btn btn-ghost" onclick="reopenPostponedJob(\''+j.id+'\')" style="justify-content:center;border-color:rgba(34,197,94,.5);color:#16a34a;background:rgba(34,197,94,.08);font-weight:700">▶ Postponed · Reopen</button>'
-      :(j.status!=='Cancelled'?'<button class="btn btn-ghost" onclick="postponeJob(\''+j.id+'\')" style="justify-content:center;border-color:rgba(100,116,139,.4);color:#64748b">⏸ Postpone</button>':''))
-    +'<button class="btn btn-ghost" onclick="openDamageReport(\''+j.id+'\')" style="justify-content:center;border-color:rgba(220,38,38,.4);color:var(--bad)">⚠️ Report Damage</button>'
-    +'</div></div>'
-
-    // ── Group 2: Confirmation ──
-    +(function(){
-      var cbtns=[];
-      if((j.service==='Bin Rental'||j.service==='Furniture Pickup'||j.service==='Furniture Delivery')&&!j.confirmed){
-        var confirmLabel=j.service==='Furniture Delivery'?'Confirm Drop-Off':'Confirm Pickup';
-        cbtns.push('<button class="btn btn-ghost" onclick="markConfirmed(\''+j.id+'\')" style="justify-content:center;border-color:rgba(34,197,94,.3);color:var(--accent)">📞 '+confirmLabel+'</button>');
-      }
-      return cbtns.length ? '<div class="det-action-group"><div class="det-group-label">Confirmation</div><div class="det-btn-grid">'+cbtns.join('')+'</div></div>' : '';
-    }())
-
-    // ── Group 3: Bin / Job Actions ──
-    +(function(){
-      var btns=[];
-      if(j.service==='Bin Rental') btns.push('<button class="btn btn-ghost" onclick="swapOutBin(\''+j.id+'\')" style="justify-content:center;border-color:rgba(168,85,247,.4);color:#9b59b6">🔄 Swap Out</button>');
-      if(j.service==='Bin Rental') btns.push('<button class="btn btn-ghost" onclick="openExtendPopup(\''+j.id+'\',event)" style="justify-content:center;border-color:rgba(217,119,6,.4);color:var(--warn);position:relative">📅 Extend Pickup</button>');
-      if(j.service==='Bin Rental') btns.push('<button class="btn btn-ghost" onclick="openRelocate(\''+j.id+'\')" style="justify-content:center;border-color:rgba(13,110,253,.4);color:#0d6efd">🚚 Relocate</button>');
-      if(j.service==='Bin Rental'&&j.status!=='Cancelled'&&j.binInstatus!=='dropped'&&j.binInstatus!=='pickedup') btns.push('<button class="btn btn-ghost" onclick="markDropped(\''+j.id+'\')" style="justify-content:center;border-color:rgba(34,197,94,.3);color:var(--accent)">🚛 Mark Dropped</button>');
-      if(j.service==='Bin Rental'&&j.binInstatus==='dropped') btns.push('<button class="btn btn-ghost" onclick="markNotDropped(\''+j.id+'\')" style="justify-content:center;border-color:rgba(217,119,6,.4);color:var(--warn)">↩ Not Dropped Yet</button>');
-      if(j.service==='Bin Rental'&&j.binInstatus==='dropped') btns.push('<button class="btn btn-ghost" onclick="markBinPickedUp2(\''+j.id+'\')" style="justify-content:center;border-color:rgba(34,197,94,.3);color:var(--accent)">🚚 Mark Picked Up</button>');
-      if(j.service==='Bin Rental'&&j.status!=='Cancelled'&&j.binInstatus==='pickedup') btns.push('<button class="btn btn-ghost" onclick="revertPickedUp(\''+j.id+'\')" style="justify-content:center;border-color:rgba(217,119,6,.4);color:var(--warn)">↩ Revert Pickup</button>');
-      if(j.service==='Bin Rental'&&j.binBid&&j.binInstatus!=='pickedup'&&j.status!=='Cancelled') btns.push('<button class="btn btn-ghost" onclick="unassignBin(\''+j.id+'\')" style="justify-content:center;border-color:rgba(217,119,6,.4);color:var(--warn)">✖ Unassign Bin</button>');
-      if(j.service==='Bin Rental'&&!j.binBid) btns.push('<button class="btn btn-ghost" onclick="openLinkBinFromJob(\''+j.id+'\')" style="justify-content:center;border-color:rgba(13,110,253,.4);color:#0d6efd">🔗 Link a Bin</button>');
-      if(j.service==='Bin Rental'){
-        var wcIcon='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px;vertical-align:-2px"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>';
-        if(j.binWillCall){
-          btns.push('<button class="btn btn-ghost" onclick="toggleWillCall(\''+j.id+'\',event)" style="justify-content:center;border-color:rgba(217,119,6,.5);color:var(--warn);background:rgba(217,119,6,.08);font-weight:700">'+wcIcon+'Waiting on Call · Clear</button>');
-          btns.push('<button class="btn btn-primary det-full" onclick="openBinPickup(\''+j.id+'\')" style="justify-content:center;font-weight:700">'+lineIcon('calendar',14)+' Customer called · Schedule pickup</button>');
-        }
-        else            btns.push('<button class="btn btn-ghost" onclick="toggleWillCall(\''+j.id+'\',event)" style="justify-content:center;border-color:rgba(217,119,6,.4);color:var(--warn)">'+wcIcon+'Mark Waiting on Call</button>');
-      }
-      if(j.recurring && j.service==='Junk Removal'){
-        btns.push('<button class="btn btn-ghost" onclick="scheduleNextRecurringJob(\''+j.id+'\')" style="justify-content:center;border-color:rgba(13,110,253,.4);color:#0d6efd">♻️ Next Visit</button>');
-      }
-      var sectionLabel=j.service==='Bin Rental'?'Bin Actions':'Job Actions';
-      return btns.length ? '<div class="det-action-group"><div class="det-group-label">'+sectionLabel+'</div><div class="det-btn-grid">'+btns.join('')+'</div></div>' : '';
-    }())
-    ))
-
-    // ── Group 4: Danger Zone ──
-    +'<div class="det-danger-box"><div class="det-action-group" style="gap:10px"><div class="det-group-label">Danger Zone</div><div class="det-btn-grid">'
-    +(j.status!=='Cancelled'?'<button class="btn btn-ghost" onclick="cancelJob(\''+j.id+'\')" style="justify-content:center;border-color:rgba(220,38,38,.3);color:var(--bad)">🚫 Cancel Job</button>':'')
-    +'<button class="btn btn-danger" onclick="delJob(\''+j.id+'\')" style="justify-content:center">'+lineIcon('del',14)+' Delete</button>'
-    +'</div></div></div>'
-
-    +'</div>';
+    +'</div>'+jobButtonsHtml(j,r.data);   // app-job-page.js
   document.getElementById('detail-modal').classList.add('open');
   stampBookedIfJustSaved(j);
   stampBinDroppedIfJustAssigned(j);
@@ -14196,6 +14104,7 @@ function markConfirmed(id){
   var b=document.activeElement;
   if(window.JJFun && b && b.tagName==='BUTTON') JJFun.confirmStamp(b.getBoundingClientRect());
   jobs.forEach(function(j){if(j.id===id)j.confirmed=true;});patchJob(id,{confirmed:true});toast('Customer marked as confirmed!');refresh();
+  jobButtonsRefresh(jobs.find(function(j){return j.id===id;}));
 }
 
 function openExtendPopup(jobId, e){
@@ -14430,7 +14339,7 @@ function newJobForClient(cid){
   },50);
 }
 
-function convertQuoteToJob(quoteId){
+function convertQuoteToJob(quoteId, svc){   // svc: 'Junk Removal' or 'Bin Rental'
   if(!_afterStartup(convertQuoteToJob, arguments)) return;   // reads clients / price lists (v772)
   var q=null;jobs.forEach(function(j){if(j.id===quoteId)q=j;});
   if(!q)return;
@@ -14442,7 +14351,7 @@ function convertQuoteToJob(quoteId){
   _convertFromQuoteId=quoteId;
   document.getElementById('modal-ttl').textContent='Convert Quote → New Job';
   document.getElementById('save-btn').textContent='Create Job';
-  setFormSvc('Junk Removal');
+  setFormSvc(svc);
   var convNames=q.names&&q.names.length?q.names:(q.name?[q.name]:[]);
   document.getElementById('f-names-wrap').innerHTML=convNames.length?convNames.map(function(n){return _jobNameRow(n);}).join(''):_jobNameRow('');
   var convPhones=q.phones&&q.phones.length?q.phones:(q.phone?[{num:q.phone,ext:'',type:'cell'}]:[]);
@@ -14453,13 +14362,15 @@ function convertQuoteToJob(quoteId){
   document.getElementById('f-addr').value=addrParts[0]||'';
   document.getElementById('f-city').value=q.city||(addrParts[1]||'');
   document.getElementById('f-business-name').value=q.businessName||'';
-  document.getElementById('f-price').value=q.price||'';
+  // The quote's price is for us loading it, so it fills Quoted and Actual on a junk removal
+  // and is left off a bin rental.
+  var convPrice=svc==='Junk Removal'?(q.price||''):'';
+  document.getElementById('f-price').value=convPrice;
   document.getElementById('f-paid').value=q.paid||'Unpaid';
   document.getElementById('f-paymethod').value=q.payMethod||'';
   document.getElementById('f-referral').value=q.referral||'';
-  // Carry quote amount → both Quoted and Actual fields on the new Junk Removal
-  var fjqConv=document.getElementById('f-junk-quoted');if(fjqConv)fjqConv.value=q.price||'';
-  var fjaConv=document.getElementById('f-junk-actual');if(fjaConv)fjaConv.value=q.price||'';
+  document.getElementById('f-junk-quoted').value=convPrice;
+  document.getElementById('f-junk-actual').value=convPrice;
   document.getElementById('f-notes').value=(q.notes?'Converted from quote '+quoteId+'.\n'+q.notes:'Converted from quote '+quoteId+'.');
   document.getElementById('f-internal-notes').value=q.internalNotes||'';
   var convItems=_notesToItems(q.items||'');
@@ -14776,6 +14687,7 @@ function toggleWillCall(id,e){
   patchJob(id,patch);
   toast(next?'Marked waiting on customer call — pickup is tentative':'Waiting on customer call cleared');
   refresh();
+  jobButtonsRefresh(j);
 }
 // ── Service-type segmented picker ───────────────────────────────────
 // Renders 5 color-coded buttons. The selected one fills with its brand color
@@ -14822,17 +14734,13 @@ function setFormSvc(value){
   });
   toggleBin();
 }
-// Paint emboss tiles into the static new-job service picker (tile on top, label
-// below). Runs once on load; pickSvc/_setSvcBtnState only toggle styling, so the
-// painted content persists. The button label already equals its data-svc value.
+// Paint a little guy into each button of the static new-job service picker (guy on
+// top, label below). Runs once on load; pickSvc/_setSvcBtnState only toggle styling, so
+// the painted content persists. The button label already equals its data-svc value.
 function paintSvcPickerIcons(){
-  if(!window.JWGIcons) return;
   document.querySelectorAll('#f-svc-picker .svc-pick-btn[data-svc]').forEach(function(b){
-    if(b.querySelector('.jwg-emboss')) return;               // already painted
-    var svc=b.getAttribute('data-svc'), tile=svcTile(svc,22);
-    if(!tile) return;
-    b.innerHTML=tile+'<span>'+svc+'</span>';
-    b.style.flexDirection='column'; b.style.gap='5px'; b.style.alignItems='center';
+    var svc=b.getAttribute('data-svc');
+    b.innerHTML=mascotHTML(SVC_GUY[svc],60)+'<span>'+svc+'</span>';
   });
 }
 // Jobs page service filter tabs. Small tile + label; the "All Services" tab has

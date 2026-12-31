@@ -100,7 +100,7 @@ function qfNeedsYouRowHtml(q){
         + '<div style="font-size:13px;color:var(--muted)">' + _qfMeta(q, todayStr()) + '</div>'
         + _qfAsk(q) + _qfChased(q)
       + '</div>'
-      + '<div style="display:flex;flex-wrap:wrap;gap:8px">' + _qfButtons(q.job_id, 'card', true) + '</div>'
+      + '<div style="display:flex;flex-wrap:wrap;gap:8px">' + _qfButtons(q.job_id, 'card') + '</div>'
     + '</div>'
     + '<div id="qf-card-' + q.job_id + '"></div>'
   + '</div>';
@@ -137,7 +137,7 @@ async function renderJunkQuotesPage(){
   var rowsHtml = lists[_qfTab].map(function(q){
     var right, extra = '';
     if(_qfTab === 'open'){
-      right = _qfButtons(q.job_id, 'page', true);
+      right = _qfButtons(q.job_id, 'page');
       extra = _qfAsk(q) + _qfChased(q);
     } else if(_qfTab === 'booked'){
       right = q.quote_job_id ? '<button class="djj-btn green" onclick="openDetail(\'' + q.quote_job_id + '\')" style="font-size:14px;padding:10px 18px;border-radius:10px">Open job ' + escHtml(q.quote_job_id) + '</button>' : '';
@@ -163,10 +163,10 @@ async function renderJunkQuotesPage(){
   }).join('');
   var empty = {open:'Every quote has been followed up. 👍', booked:'No booked quotes yet this year.', lost:'Nothing here.'}[_qfTab];
 
-  root.innerHTML = '<div class="page-header"><div>'
-      + '<div class="page-title page-title-sm">📞 Junk Quotes</div>'
+  root.innerHTML = '<div class="page-header"><div class="guy-hd">' + mascotHTML('computer', 66) + '<div>'
+      + '<div class="page-title page-title-sm">Junk Quotes</div>'
       + '<div class="page-sub">This year\'s quote visits — which ones turned into jobs, and the ones still waiting on a call.</div>'
-    + '</div></div>'
+    + '</div></div></div>'
     + '<div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px">'
       + tile('open', '📞 Need a follow-up', '#b45309', '#fef3c7')
       + tile('booked', '✅ Booked', '#15803d', '#dcfce7')
@@ -175,11 +175,11 @@ async function renderJunkQuotesPage(){
     + (rowsHtml || '<div style="font-size:15px;font-weight:700;color:var(--muted);padding:12px 4px">' + empty + '</div>');
 }
 
-// The buttons, shared by the dashboard row, the page and the quote's own box (which
-// draws its own, bigger Convert above them).
-function _qfButtons(id, where, withConvert){
+// The buttons on the dashboard row and the Junk Quotes page. The quote's own page has its
+// own (_jbOwnQuote, app-job-page.js).
+function _qfButtons(id, where){
   var ghost = 'font-family:inherit;font-size:14px;font-weight:800;padding:11px 16px;border-radius:10px;cursor:pointer;background:var(--surface);';
-  return (withConvert ? '<button class="djj-btn green" onclick="event.stopPropagation();qfConvert(\'' + id + '\')" style="font-size:15px;padding:12px 20px;border-radius:10px">⚡ Convert to job</button>' : '')
+  return '<button class="djj-btn green" onclick="event.stopPropagation();qfConvert(\'' + id + '\',\'Junk Removal\')" style="font-size:15px;padding:12px 20px;border-radius:10px">⚡ Convert to job</button>'
     + '<button onclick="event.stopPropagation();qfAsk(\'' + id + '\',\'' + where + '\',\'booked\')" style="' + ghost + 'border:2px solid #16a34a;color:#15803d">✓ Already booked</button>'
     + '<button onclick="event.stopPropagation();qfAsk(\'' + id + '\',\'' + where + '\',\'note\')" style="' + ghost + 'border:2px solid #2563eb;color:#1d4ed8">📞 Followed up</button>'
     + '<button onclick="event.stopPropagation();qfLost(\'' + id + '\')" style="' + ghost + 'border:2px solid var(--border-strong);color:var(--muted)">✕ Not going ahead</button>';
@@ -294,7 +294,8 @@ async function _qfPatch(id, fields){
 
 // convertQuoteToJob reads the quote out of the in-memory `jobs` array, which only
 // holds this week — a quote from last month has to be fetched in first.
-async function qfConvert(id){
+// svc is what they booked: 'Junk Removal' or 'Bin Rental'.
+async function qfConvert(id, svc){
   // Wait here, not only inside convertQuoteToJob: that one returns at once while clients
   // load and opens the form later, after the box and hours below had already been filled
   // and then cleared by newJob().
@@ -304,20 +305,23 @@ async function qfConvert(id){
     if(r.error) throw new Error('Could not load quote ' + id + ': ' + r.error.message);
     jobs.push(dbToJob(r.data));
   }
-  convertQuoteToJob(id);
+  convertQuoteToJob(id, svc);
   qvFormBox(id);
   // The phone quote's hours fill the new job's estimated time (the form keeps minutes
   // for Junk Removal). Crew, bins and the harder ticks stay on the quote and show on
   // the job through renderFromQuoteBox and the printed sheet.
   var v = await db.from('jobs').select('quote_hours,quote_ask').eq('job_id', id).single();
   if(v.error) throw new Error('Could not load quote ' + id + ' hours: ' + v.error.message);
-  if(v.data.quote_hours != null) setEstDuration(Math.round(Number(v.data.quote_hours) * 60));
+  var bin = svc === 'Bin Rental';
+  if(!bin && v.data.quote_hours != null) setEstDuration(Math.round(Number(v.data.quote_hours) * 60));
   // The day they asked for fills in too, unless it has gone by. The office can change it.
+  // On a bin rental it is the drop-off day.
   var ask = v.data.quote_ask;
   if(ask && ask.date && ask.date >= todayStr()){
-    document.getElementById('f-junk-date').value = ask.date;
-    _fillTimeField('f-junk-time', ask.time || '');
-    document.getElementById('f-junk-date').dispatchEvent(new Event('change', {bubbles: true}));
+    var day = document.getElementById(bin ? 'f-bdrop' : 'f-junk-date');
+    day.value = ask.date;
+    if(bin) document.getElementById('f-bdrop-time').value = ask.time || ''; else _fillTimeField('f-junk-time', ask.time || '');
+    day.dispatchEvent(new Event('change', {bubbles: true}));
   }
 }
 
@@ -348,37 +352,10 @@ async function renderQuoteDetailBox(id){
   var x = qvHas(q) ? await qvExtras(id) : null;
   if(document.getElementById('det-quote-box') !== el || el.dataset.qid !== id) return;   // another job opened meanwhile
   var top = document.getElementById('det-quote-top');
-  if(q.status === 'Cancelled'){ el.innerHTML = ''; top.innerHTML = ''; return; }
-  top.innerHTML = qvHas(q) ? qvTopHtml(q, x) : (q.quote_outcome ? '' : qvEmptyHtml());
-  // The rest of the phone answers sit under whichever box it is (open, booked, not going ahead).
-  var found = qvHas(q) ? qvFoundHtml(q, x) : '';
-  var note = q.quote_note
-    ? '<div style="font-size:14px;margin-top:8px;color:var(--text-secondary)">' + (q.quote_followed_up_at ? '📞 ' + _qfShortDate(q.quote_followed_up_at.slice(0, 10)) + ': ' : '') + escHtml(q.quote_note) + '</div>'
-    : '';
-  var reopen = '<button onclick="qfReopen(\'' + id + '\')" style="margin-top:10px;background:none;border:none;padding:0;font-family:inherit;font-size:13px;font-weight:700;color:var(--muted);text-decoration:underline;cursor:pointer">Not right? Reopen this quote</button>';
-  if(q.quote_outcome === 'booked'){
-    el.innerHTML = '<div style="background:#dcfce7;border:2px solid #16a34a;border-radius:14px;padding:16px 18px;margin-bottom:14px">'
-      + '<div style="font-size:22px;font-weight:900;color:#15803d">✅ BOOKED</div>'
-      + '<div style="font-size:15px;font-weight:700;margin-top:4px">This quote became job ' + escHtml(q.quote_job_id || '') + '.</div>'
-      + (q.quote_job_id ? '<button class="djj-btn green" onclick="openDetail(\'' + q.quote_job_id + '\')" style="margin-top:10px;font-size:14px;padding:10px 18px;border-radius:10px">Open job ' + escHtml(q.quote_job_id) + '</button>' : '')
-      + note + '<div>' + reopen + '</div></div>' + found;
-    return;
-  }
-  if(q.quote_outcome === 'lost'){
-    el.innerHTML = '<div style="background:#f1f5f9;border:2px solid #94a3b8;border-radius:14px;padding:16px 18px;margin-bottom:14px">'
-      + '<div style="font-size:22px;font-weight:900;color:#475569">✕ NOT GOING AHEAD</div>'
-      + note + '<div>' + reopen + '</div></div>' + found;
-    return;
-  }
-  el.innerHTML = '<div style="background:#fffbeb;border:2px solid #f59e0b;border-radius:14px;padding:16px 18px;margin-bottom:14px">'
-    + '<div style="font-size:15px;font-weight:900;color:#b45309;text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px">Did this quote turn into a job?</div>'
-    + (q.quote_ask && q.quote_ask.date ? '<div style="font-size:18px;font-weight:800;margin-bottom:10px">📅 They asked for ' + qvAskText(q.quote_ask) + '<div style="font-size:14px;font-weight:600;color:var(--text-secondary)">Not booked yet. Call to confirm, then convert it. The date fills in for you.</div></div>' : '')
-    + '<button class="djj-btn green" onclick="qfConvert(\'' + id + '\')" style="width:100%;justify-content:center;font-size:19px;padding:16px 20px;border-radius:12px">⚡ Convert quote to job</button>'
-    + '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">'
-      + _qfButtons(id, 'det', false)
-    + '</div>'
-    + '<div id="qf-det-' + id + '"></div>'
-    + note
-  + '</div><div id="det-fb-est"></div>' + found;
-  fbeOpen(q);
+  jobButtonsQuote(jobs.find(function(j){ return j.id === id; }), q);   // the green box follows what the quote has become (app-job-page.js)
+  var open = q.status !== 'Cancelled' && !q.quote_outcome;
+  top.innerHTML = q.status === 'Cancelled' ? '' : qvHas(q) ? qvTopHtml(q, x) : open ? qvEmptyHtml() : '';
+  el.innerHTML = (q.quote_note ? '<div class="detail-section"><div class="detail-section-title">📞 Last follow-up</div><p style="margin:0;font-size:15px">' + (q.quote_followed_up_at ? '<b>' + _qfShortDate(q.quote_followed_up_at.slice(0, 10)) + ':</b> ' : '') + escHtml(q.quote_note) + '</p></div>' : '')
+    + (!open && qvHas(q) ? qvFoundHtml(q) : '');   // an open quote lists them beside their photos instead
+  if(open) fbeOpen(q); else fbeClose();
 }
