@@ -344,11 +344,10 @@ function wire(){
 }
 
 function mount(el, win){
-  if(!window.L) throw new Error('Snow Times needs Leaflet — check the script tag in index.html');
   unmount();
   W = win; root = el;
   root.innerHTML = '<div class="snt"><div class="snt-empty">Loading snow times…</div></div>';
-  return loadEvents().then(function(){
+  return Promise.all([loadEvents(), needTool('maps')]).then(function(){
     // Open on this winter; before its first snowfall, on the last winter that had one.
     var now = new Date(), thisWinter = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
     var has = function(y){ return EVENTS.some(function(e){ return seasonOf(e.event_date) === y; }); };

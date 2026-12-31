@@ -1786,6 +1786,7 @@ function dispatchMapsRouteUrl(orderedJobs){
 async function renderDispatch(){
   var host = document.getElementById('view-dispatch');
   if(!host) return;
+  await needTool('dispatch');
   if(!Object.keys(_dispatchCityTimes).length) await dispatchLoadCityTimes();
   if(!_dispatchDate) _dispatchDate = todayStr();
   var workingIds = dispatchGetWorkingIds();

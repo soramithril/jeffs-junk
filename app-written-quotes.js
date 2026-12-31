@@ -2,7 +2,7 @@
 // Barb's quotes for clients: typed up here, saved, and downloaded as a PDF to attach to
 // an email. Replaces typing over last customer's Word file.
 // Standalone module. Depends on app.js globals: db, toast, currentUser, canDelete,
-// todayStr, _wrapForWidth, and PDFLib (index.html loads pdf-lib). PDF.js is loaded on
+// todayStr, _wrapForWidth, and PDFLib (needTool loads pdf-lib). PDF.js is loaded on
 // demand the first time the editor opens, for the preview only.
 // Called by render('writtenquotes'). A bug here only affects this page.
 //
@@ -524,6 +524,7 @@ function _wqAssertPrintable(q, font){
 function _wqClean(s){ return String(s == null ? '' : s).replace(/\r/g, '').replace(/\t/g, '    '); }
 
 async function buildWrittenQuotePdf(q, assets){
+  await needTool('pdf');
   var P = PDFLib;
   var W = 612, H = 792, M = 54, CW = W - 2 * M, BOTTOM = H - 80;
   function rgb(hex){ return P.rgb(parseInt(hex.slice(0,2),16)/255, parseInt(hex.slice(2,4),16)/255, parseInt(hex.slice(4,6),16)/255); }
