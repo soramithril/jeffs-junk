@@ -226,9 +226,8 @@ function wire(root){
 }
 
 function mount(root){
-  if(!window.L)throw new Error("Cut Times needs Leaflet — check the script tag in index.html");
   root.innerHTML='<div class="ctm-loading">Loading cut times…</div>';
-  return loadData().then(function(){
+  return Promise.all([loadData(),needTool("maps")]).then(function(){
     root.innerHTML=shell();
     renderTiles();
     buildMap();

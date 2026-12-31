@@ -866,6 +866,10 @@ function onClick(e){
   birds.forEach(function(b){ var dx = b.x - x, dy = b.y - y, d = Math.hypot(dx, dy) + 1; if(d < 320){ b.vx = dx / d * 190; b.vy = dy / d * 190; b.fright = 1.4; } });
 }
 
+// app.js calls this once the dashboard's numbers are drawn. The pictures wait for it, so they
+// never slow the jobs down.
+var begun = false;
+function start(){ begun = true; if(hero) loadArt(); }
 function open(el){
   hero = el;
   hero.insertAdjacentHTML('afterbegin', '<canvas class="town" aria-hidden="true"></canvas><div class="town-shade"></div>');
@@ -876,7 +880,8 @@ function open(el){
   var ro = new ResizeObserver(size); ro.observe(hero);
   var io = new IntersectionObserver(function(es){ seen = es[es.length - 1].isIntersecting; run(); }); io.observe(hero);
   watchers = [ro, io];
-  loadArt(); weather();
+  if(begun) loadArt();
+  weather();
   weatherTimer = setInterval(function(){ if(!document.hidden) weather(); }, 30 * 60000);
 }
 // The header itself is thrown away by app-desk-look.js, and its listeners with it.
@@ -885,7 +890,7 @@ function close(){
   hero = null; seen = false; onLeave(); run();
 }
 
-return {open:open, close:close, setDay:setDay,
+return {start:start, open:open, close:close, setDay:setDay,
   // To check a look by hand: JJTown.look({hour:21, ground:1, falling:true, share:.5}), then JJTown.look(null).
   // JJTown.goTo(1) shows another stretch of the street, 0 to 3.
   look:function(o){ look = o; }, goTo:goTo};

@@ -410,6 +410,10 @@ async function renderLeaderboardPage(){
     var vidSet={};vehicles.forEach(function(v){vidSet[v.vid]=true;});
     rows=rows.filter(function(r){return vidSet[r.vid];});
   }
+  await needTool('charts');
+  // Rounded bars on every chart (Dribbble v18)
+  Chart.defaults.elements.bar.borderRadius=6;
+  Chart.defaults.elements.bar.borderSkipped=false;
 
   renderLbWinnerBanner(rows,range,isCrewMode);
   renderLbStatCards(rows,range,isCrewMode);

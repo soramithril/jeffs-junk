@@ -98,7 +98,7 @@ function materialProblems(date){
 // ── The printed sheet ──────────────────────────────────────────────────────
 // Same family as the bin rental and junk removal forms: a real PDF, letter size,
 // black and white, Office copy then Driver copy in one file. Drawn with pdf-lib
-// (already on the page for those forms). No prices, no job number.
+// (loaded by needTool, as for those forms). No prices, no job number.
 async function printMaterialDelivery(jobId){
   var w = window.open('', '_blank');
   if(!w){ toast('⚠ Popup blocked — allow popups to print', 'error'); return; }
@@ -107,6 +107,7 @@ async function printMaterialDelivery(jobId){
   var j = dbToJob(r.data);
   if(j.service !== 'Material Delivery') throw new Error('printMaterialDelivery: not a Material Delivery job');
   try {
+    await needTool('pdf');
     var pdf = await PDFLib.PDFDocument.create();
     var font = await pdf.embedFont(PDFLib.StandardFonts.Helvetica);
     var bold = await pdf.embedFont(PDFLib.StandardFonts.HelveticaBold);
