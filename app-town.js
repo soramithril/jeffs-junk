@@ -9,14 +9,19 @@
        real ones do, and houses past the last real stop have no label.
      - the light: sunrise and sunset for the yard, worked out from the date.
      - the snow: Open-Meteo, the feed the office TV reads. White when snow is on the ground
-       at the yard, flakes when it is falling.
+       at the yard and all through December to March (Jake, 2026-12-30: a thaw must not
+       bring summer back), flakes when it is falling.
 
    app-desk-look.js calls open(hero) and close(). Nothing is drawn while the header is
    scrolled away, on another page or in a hidden tab. */
 window.JJTown = (function(){
 "use strict";
 
-var V = 1254, VH = 706, TOP = 119;           // the picture's units, and where the header's cut starts
+var V = 1254, VH = 706, TOP = 119;           // the picture's units, and the highest the header's cut starts
+// The street is longer than the picture: it carries on to the left as mirrored copies, whose
+// edges always meet. The real picture is the one on the right, clear of the greeting.
+var TILES = 4, LEFT = -(TILES - 1) * V;
+var SHOW = 673;                              // how much of the picture's height the header shows: more = smaller town
 var LAT = 44.404, LON = -79.691;             // the yard
 var ROAD = [[0,371.6],[30,379.6],[60,391.1],[90,397.6],[120,399.3],[150,399.8],[180,401],[210,399.5],[240,400.5],[270,403.1],[300,406],[330,405.2],[360,397.2],[390,386.9],[420,377.9],[450,376.6],[480,367.2],[510,362.6],[540,360],[570,366.9],[600,362],[630,357.2],[660,352.5],[690,355.3],[720,357.3],[750,356.1],[780,351.8],[810,348],[840,349.9],[870,355.3],[1050,358.6],[1080,359.3],[1110,356.6],[1140,358.9],[1200,357.6],[1230,359.5]];
 var LAMPS = [[90,340],[350,350],[467,320],[745,303],[945,322],[1175,312],[233,442],[633,397],[662,495],[1024,405]];
@@ -31,9 +36,13 @@ var W = 0, H = 0, S = 1, DPR = 1, last = 0;
 var art = null, ready = false;
 var mouse = {x:-999, y:-999, inside:false}, pan = 0, panX = 0, hot = null, tipFor = '';
 var legs = [], turn = 0;
-var ground = 0, falling = false, snowLevel = 0, weatherIn = false, look = null;
+function winter(){ var m = new Date().getMonth(); return m === 11 || m < 3; }   // December to March
+var ground = winter() ? 1 : 0, falling = false, snowLevel = ground, weatherIn = false, look = null;
 
+// Where a spot on the long street is in the picture itself.
+function fold(x){ x = Math.abs(x) % (2 * V); return x > V ? 2 * V - x : x; }
 function roadY(x){
+  x = fold(x);
   if(x <= ROAD[0][0]) return ROAD[0][1];
   for(var i = 0; i < ROAD.length - 1; i++) if(x <= ROAD[i+1][0]){ var a = ROAD[i], b = ROAD[i+1]; return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]); }
   return ROAD[ROAD.length - 1][1];
@@ -43,8 +52,8 @@ function ease(t){ return t * t * (3 - 2 * t); }
 
 // ── the driveways, easiest to see first ──  side -1 = house above the road, 1 = below it
 // state: want (waiting for a bin) · loading (people filling it) · full (waiting for a truck) · none
-var SPOTS = [[829,-1],[611,-1],[412,-1],[185,-1],[315,1],[190,1]].map(function(d, i){
-  var ry = roadY(d[0]), s = {dx:d[0], side:d[1], by:ry + d[1] * 52, parkY:ry + d[1] * 40, gy:ry + d[1] * 118, glow:0, idle:0, leg:null, state:'loading', fill:i * .15, busy:false, lifting:false};
+var SPOTS = [[829,-1],[611,-1],[412,-1],[185,-1],[315,1],[190,1],[-190,1],[-185,-1],[-315,1],[-412,-1],[-611,-1],[-829,-1]].map(function(d, i){
+  var ry = roadY(d[0]), s = {dx:d[0], side:d[1], by:ry + d[1] * 52, parkY:ry + d[1] * 40, gy:ry + d[1] * 118, glow:0, idle:0, leg:null, state:'loading', fill:i * .15 % .9, busy:false, lifting:false};
   s.people = [0, 1].map(function(n){ return {p:n * .5, out:true, shirt:SHIRTS[(i * 2 + n) % SHIRTS.length], x:s.dx, y:s.gy, a:0, show:0}; });
   return s;
 });
@@ -91,19 +100,22 @@ async function weather(){
     if(!r.ok) throw new Error('HTTP ' + r.status);
     var c = (await r.json()).current;
     falling = [71, 73, 75, 77, 85, 86].indexOf(c.weather_code) >= 0;
-    ground = c.snow_depth >= .01 ? 1 : falling ? .5 : 0;      // metres: a centimetre makes it white
+    ground = winter() || c.snow_depth >= .01 ? 1 : falling ? .5 : 0;   // metres: a centimetre makes it white
     if(!weatherIn){ weatherIn = true; snowLevel = ground; }   // no slow snowfall on opening the page
   } catch(e){ console.warn('town weather:', e); }             // stays as it was, asked again later
 }
 
 // ── snow lying on the road, at half size; trucks cut tracks through it ──
 var cover = document.createElement('canvas'), mask = document.createElement('canvas'), cx2 = cover.getContext('2d'), coverAt = 0;
-cover.width = mask.width = V / 2; cover.height = mask.height = VH / 2;
+cover.width = mask.width = TILES * V / 2; cover.height = mask.height = VH / 2;
 (function(){
-  var m = mask.getContext('2d'); m.scale(.5, .5); m.strokeStyle = '#fff'; m.lineCap = m.lineJoin = 'round';
+  var m = mask.getContext('2d'); m.strokeStyle = '#fff'; m.lineCap = m.lineJoin = 'round';
+  for(var n = 0; n < TILES; n++){            // one picture at a time, every other one mirrored
+  m.setTransform(n % 2 ? -.5 : .5, 0, 0, .5, (-LEFT - (n % 2 ? n - 1 : n) * V) / 2, 0);
   m.lineWidth = 50; m.beginPath(); m.moveTo(-40, ROAD[0][1]); ROAD.forEach(function(p){ m.lineTo(p[0], p[1]); }); m.lineTo(V + 40, ROAD[ROAD.length - 1][1]); m.stroke();
   m.lineWidth = 34; m.beginPath(); m.moveTo(512, 345); m.lineTo(512, 100); m.stroke();
   m.beginPath(); m.moveTo(966, 380); m.lineTo(966, 720); m.stroke();
+  }
 })();
 // Once a second: a thinner layer every drawing would round away to nothing.
 function roadSnow(t, snowing){
@@ -115,9 +127,9 @@ function roadSnow(t, snowing){
 }
 
 var flies = [], flakes = [], clouds = [], i;
-for(i = 0; i < 24; i++) flies.push({x:Math.random() * V, y:120 + Math.random() * 360, vx:0, vy:0, ph:Math.random() * 6});
+for(i = 0; i < 96; i++) flies.push({x:LEFT + Math.random() * TILES * V, y:120 + Math.random() * 360, vx:0, vy:0, ph:Math.random() * 6});
 for(i = 0; i < 150; i++) flakes.push({x:Math.random(), y:Math.random(), r:Math.random() * 1.9 + .8, s:Math.random() * .5 + .5, ph:Math.random() * 6});
-for(i = 0; i < 4; i++) clouds.push({x:Math.random() * V, y:120 + Math.random() * 360, r:90 + Math.random() * 70, v:8 + Math.random() * 6});
+for(i = 0; i < 16; i++) clouds.push({x:LEFT + Math.random() * TILES * V, y:120 + Math.random() * 360, r:90 + Math.random() * 70, v:8 + Math.random() * 6});
 
 // ── the trucks ──
 // A delivery comes from the yard end (right) with an empty bin; a pickup comes in from the
@@ -125,14 +137,14 @@ for(i = 0; i < 4; i++) clouds.push({x:Math.random() * V, y:120 + Math.random() *
 function send(s){
   var deliver = s.state === 'want', dir = deliver ? -1 : 1;
   s.busy = true;
-  trucks.push({s:s, deliver:deliver, dir:dir, lane:dir * 13, ex:dir * 36, x:deliver ? V + 80 : -80, y:0, h:0, phase:'in', t:0, speed:0, cargo:deliver ? 0 : -1});
+  trucks.push({s:s, deliver:deliver, dir:dir, lane:dir * 13, ex:dir * 36, x:deliver ? V + 80 : V - W / S - 120, y:0, h:0, phase:'in', t:0, speed:0, cargo:deliver ? 0 : -1});
 }
 function schedule(dt){
   SPOTS.forEach(function(s){ if(s.state === 'none' && !s.busy){ s.idle -= dt; if(s.idle <= 0) start(s, nextLeg()); } });
-  nextJob -= dt; if(nextJob > 0 || trucks.length >= 2) return;
+  nextJob -= dt; if(nextJob > 0 || trucks.length >= 5) return;
   var todo = SPOTS.filter(function(s){ return (s.state === 'want' || s.state === 'full') && !s.busy; });
   if(todo.length) send(todo[Math.floor(Math.random() * todo.length)]);
-  nextJob = 3 + Math.random() * 3;
+  nextJob = 1.5 + Math.random() * 2;
 }
 function along(k){ k.y = roadY(k.x) + k.lane; k.h = Math.atan2((roadY(k.x + 12) - roadY(k.x - 12)) * k.dir, 24 * k.dir); }
 // Moves one truck on; false once it has driven off the picture.
@@ -160,7 +172,7 @@ function drive(k, dt){
     }
   } else {
     k.speed += (165 - k.speed) * Math.min(1, dt * 1.5); k.x += k.dir * k.speed * dt; along(k);
-    if(k.x < -110 || k.x > V + 110){ s.busy = false; return false; }
+    if(k.x < V - W / S - 150 || k.x > V + 110){ s.busy = false; return false; }
   }
   return true;
 }
@@ -172,26 +184,37 @@ function draw(now){
   var day = daylight(), night = 1 - day;
   var snowing = look ? look.falling : falling, white = look ? look.ground : ground;
   snowLevel += Math.max(-dt / 10, Math.min(dt / 14, white - snowLevel));
-  pan += ((mouse.inside ? (mouse.y / H - .5) * 26 : 0) - pan) * Math.min(1, dt * 2.5);
+  pan += ((mouse.inside ? (mouse.y / H - .5) * 24 : 0) - pan) * Math.min(1, dt * 2.5);
   panX += ((mouse.inside ? mouse.x / W - .5 : 0) - panX) * Math.min(1, dt * 2.5);
-  var oy = TOP + pan, ox = (V - W / S) * (.5 + panX);
+  var oy = Math.min(TOP, VH - H / S - 13) + pan, ox = V - W / S - 40 * (.5 - panX);
   function sx(x){ return (x - ox) * S; }
   function sy(y){ return (y - oy) * S; }
-  function whole(im){ ctx.drawImage(im, -ox * S, -oy * S, V * S, VH * S); }
+  function whole(im){
+    for(var n = 0; n < TILES; n++){
+      var x = sx(-n * V); if(x + V * S < 0) break;
+      if(n % 2){ ctx.save(); ctx.translate(x + V * S, 0); ctx.scale(-1, 1); ctx.drawImage(im, -1, -oy * S, V * S + 2, VH * S); ctx.restore(); }   // a hair wider, so no seam shows
+      else ctx.drawImage(im, x, -oy * S, V * S, VH * S);
+    }
+  }
+  function each(list, fn){                    // a light in the picture, once for every copy of it on screen
+    for(var n = 0; n < TILES; n++) list.forEach(function(l, i){
+      var x = sx(n % 2 ? -(n - 1) * V - l[0] : -n * V + l[0]); if(x > -90 && x < W + 90) fn(x, sy(l[1]), i);
+    });
+  }
   function glow(x, y, r, a, col){ var g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(' + col + ',' + a + ')'); g.addColorStop(1, 'rgba(' + col + ',0)'); ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2); }
 
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   if(snowLevel < 1) whole(art.summer);
   if(snowLevel > 0){ ctx.globalAlpha = ease(snowLevel); whole(art.winter); ctx.globalAlpha = 1; }
   roadSnow(t, snowing);
-  ctx.globalAlpha = .75; whole(cover); ctx.globalAlpha = 1;
+  ctx.globalAlpha = .75; ctx.drawImage(cover, sx(LEFT), sy(0), TILES * V * S, VH * S); ctx.globalAlpha = 1;
   if(snowLevel < .5) clouds.forEach(function(c){
-    c.x += c.v * dt; if(c.x - c.r > V) c.x = -c.r;
+    c.x += c.v * dt; if(c.x - c.r > V) c.x = LEFT - c.r;
     glow(sx(c.x), sy(c.y), c.r * S, .2 * day, '8,24,20');
   });
 
   hot = null;
-  if(mouse.inside) SPOTS.forEach(function(s){ if(s.leg && Math.abs(mouse.x - sx(s.dx)) < 30 * S && Math.abs(mouse.y - sy((s.by + s.gy) / 2)) < 52 * S) hot = s; });
+  if(mouse.inside) SPOTS.forEach(function(s){ if(s.leg && Math.abs(mouse.x - sx(s.dx)) < Math.max(20, 30 * S) && Math.abs(mouse.y - sy((s.by + s.gy) / 2)) < 52 * S) hot = s; });
   hero.style.cursor = hot ? 'pointer' : '';
 
   function person(p){
@@ -254,7 +277,7 @@ function draw(now){
   var TL = 76 * S, TW = TL * art.truck.naturalHeight / art.truck.naturalWidth;
   cx2.globalCompositeOperation = 'destination-out'; cx2.fillStyle = 'rgba(0,0,0,.5)';
   trucks.forEach(function(k){
-    [-7, 7].forEach(function(o){ cx2.beginPath(); cx2.arc((k.x - Math.sin(k.h) * o) / 2, (k.y + Math.cos(k.h) * o) / 2, 2.4, 0, 7); cx2.fill(); });   // tyre tracks
+    [-7, 7].forEach(function(o){ cx2.beginPath(); cx2.arc((k.x - LEFT - Math.sin(k.h) * o) / 2, (k.y + Math.cos(k.h) * o) / 2, 2.4, 0, 7); cx2.fill(); });   // tyre tracks
     ctx.save(); ctx.translate(sx(k.x), sy(k.y)); ctx.rotate(k.h);
     ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(-TL / 2 + 3 * S, -TW / 2 + 4 * S, TL, TW);
     ctx.drawImage(art.truck, -TL / 2, -TW / 2, TL, TW);
@@ -269,8 +292,8 @@ function draw(now){
   if(night > .02){
     ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = 'rgba(52,66,128,' + (.8 * night) + ')'; ctx.fillRect(0, 0, W, H);
     ctx.globalCompositeOperation = 'screen';
-    LAMPS.forEach(function(l, i){ glow(sx(l[0]), sy(l[1] + 8), 62 * S, (.62 + .05 * Math.sin(t * 2 + i)) * night, '255,196,110'); });
-    WINDOWS.forEach(function(l){ glow(sx(l[0]), sy(l[1]), 40 * S, .5 * night, '255,176,90'); });
+    each(LAMPS, function(x, y, i){ glow(x, y + 8 * S, 62 * S, (.62 + .05 * Math.sin(t * 2 + i)) * night, '255,196,110'); });
+    each(WINDOWS, function(x, y){ glow(x, y, 40 * S, .5 * night, '255,176,90'); });
     SPOTS.forEach(function(s){ if(s.glow > .05) glow(sx(s.dx), sy(s.gy), 46 * S, .55 * night * s.glow, '255,214,150'); });
     trucks.forEach(function(k){
       ctx.save(); ctx.translate(sx(k.x), sy(k.y)); ctx.rotate(k.h);
@@ -322,7 +345,7 @@ function run(){
 function size(){
   W = hero.clientWidth; H = hero.clientHeight; if(!W) return;      // hidden: sized when it shows
   DPR = Math.min(devicePixelRatio || 1, 2);
-  S = Math.max(W / V, H / (VH - TOP - 30));                        // always fills the header
+  S = Math.max(H / SHOW, (W + 40) / (TILES * V));                  // always fills the header
   cv.width = W * DPR; cv.height = H * DPR; last = 0;
   run();
 }
