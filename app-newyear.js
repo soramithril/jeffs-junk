@@ -1,5 +1,6 @@
 /* New Year fireworks (Jake, 2026-12-30). The little truck drives in, fires them off the
    back, and one big shell bursts into the year. About ten seconds; a click or any key ends it.
+   app.js and jeff.html call greet() once their home screen is up. To see it any time:
    JJNewYear.play({year:2027, words:'Happy New Year!'}) */
 window.JJNewYear = (function(){
 "use strict";
@@ -107,5 +108,18 @@ function play(o){
   box.addEventListener('click', stop); addEventListener('keydown', stop);
   raf = requestAnimationFrame(draw);
 }
-return {play:play};
+// Once per person per year, the first time they open the app in January. The year is kept on
+// their login, so a second computer or the phone doesn't play it again. It is written down
+// first: if that fails nothing plays, rather than playing on every visit.
+async function greet(db){
+  var now = new Date(), year = now.getFullYear();
+  if(now.getMonth() !== 0) return;
+  var me = await db.auth.getUser();              // asked fresh: the saved session can be weeks old
+  if(me.error) throw me.error;
+  if(me.data.user.user_metadata.fireworks_year === year) return;
+  var saved = await db.auth.updateUser({data:{fireworks_year:year}});
+  if(saved.error) throw saved.error;
+  play({year:year, words:'Happy New Year!'});
+}
+return {play:play, greet:greet};
 })();

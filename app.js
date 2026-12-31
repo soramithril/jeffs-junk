@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '880';
+var APP_VERSION = '881';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -1844,6 +1844,7 @@ async function loadAllFromSupabase() {
     JJStartup.home = Math.round(performance.now() - t0);
     console.log('[startup] dashboard drawn ' + JJStartup.home + ' ms after sign-in');
     toast('✓ Dashboard ready');
+    if(window.JJNewYear) JJNewYear.greet(db).catch(function(e){ console.error('New Year fireworks:', e); });
   } catch(e) {
     document.body.classList.remove('dash-booting');
     console.error('Load error:', e);
