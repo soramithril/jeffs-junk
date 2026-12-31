@@ -210,3 +210,10 @@
 .tc-warn li+li{margin-top:3px}
 .tc-warn p{margin:6px 0 0}
 p.tc-warn.ok{background:#e4f3ea;color:#17462c}
+
+/* the look over the week before payroll */
+:is(.tcl,.tc-dlg) .tc-wk{white-space:nowrap;padding-left:8px}
+.tcl .tc-good{background:#dff3e8;color:#17462c}
+.tcl .tc-good svg{width:16px;height:16px;vertical-align:-3px}
+.tcl .tc-wkAll{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.tcl .tc-wkAll .tc-muted{display:block}

@@ -158,11 +158,12 @@ function fmtHours(h) {
 
 const KIND = { clock_in: 'Clock in', clock_out: 'Clock out', break_start: 'Break start', break_end: 'Break end', truck: 'Switched vehicle' };
 const FLAG = {
-  outside_shop: 'Not at the shop', low_accuracy: 'Weak GPS', unscheduled: 'Not on the schedule',
+  outside_shop: 'Not at the shop', low_accuracy: 'Weak GPS', unscheduled: 'Not on the schedule', early: 'Came in early',
   truck_mismatch: 'Doesn’t match the vehicle', open_shift: 'Forgot to clock out?',
   open_long: 'Clocked in over 16 hours', long_shift: 'Shift over 16 hours', break_open: 'Break never ended',
 };
 const TRUCK_NOTE = 'Matched to truck back in yard';
+const NOTES = ['unscheduled', 'early'];   // worth seeing in the week, nothing to decide
 function flagWords(f) { return FLAG[f] || f.replace(/_/g, ' '); }
 
 function fmtDistance(m) {
@@ -382,13 +383,14 @@ function wireTomorrow(d) {
 const whoField = (people, all, legend) => `<fieldset><legend>${legend}</legend><div class="tc-seg"><label><input type="radio" name="who" value="all" checked><span>${all}</span></label><label><input type="radio" name="who" value="pick"><span>Pick names</span></label></div>
   <div class="tc-names" hidden>${people.map((p) => `<label><input type="checkbox" name="crew" value="${esc(p.id)}"><span>${esc(p.name)}</span></label>`).join('')}</div></fieldset>`;
 const picked = (f) => f.elements.who.value === 'pick' ? [...f.querySelectorAll('[name=crew]:checked')].map((x) => x.value) : null;
-function wireSend(el, go, done) {
+function wireSend(el, go, done, sure) {
   const f = el.querySelector('form'), box = el.querySelector('.tc-names');
   f.addEventListener('change', () => { box.hidden = f.elements.who.value !== 'pick'; });
-  f.addEventListener('submit', (e) => {
+  f.addEventListener('submit', async (e) => {
     e.preventDefault(); clearError();
     const ids = picked(f);
     if (ids && !ids.length) { showError('Pick at least one name, or choose everyone.'); return; }
+    if (sure && !await ask(...sure(f, ids))) return;
     act(f.querySelector('[type=submit]'), () => go(f, ids), async () => { closeSheet(); await show('today'); }, done(f));
   });
   return f;
@@ -403,7 +405,12 @@ function openStart(d) {
     ${whoField(d.people, 'Whole crew', 'Who is it for?')}
     <p class="tc-muted">Whole crew leaves out anyone who already has that day off and anyone who’s always in the office. Their phones show it right away, with a message at 6 pm the night before, or within minutes if you change it after that.</p>
     <div class="tc-acts"><button class="tc-b go big" type="submit">Save</button></div></form>`),
-  (g, ids) => rpc('tc_admin_start_set', { p_day: g.elements.day.value, p_what: g.elements.what.value, p_start: g.elements.what.value === 'start' ? g.elements.at.value : null, p_crew: ids }), () => 'Saved');
+  (g, ids) => rpc('tc_admin_start_set', { p_day: g.elements.day.value, p_what: g.elements.what.value, p_start: g.elements.what.value === 'start' ? g.elements.at.value : null, p_crew: ids }), () => 'Saved',
+  (g, ids) => {
+    const what = g.elements.what.value, who = ids ? andList(ids.map((i) => d.people.find((p) => p.id === i).name)) : 'The whole crew', day = fmtDay(g.elements.day.value);
+    return what === 'start' ? ['Change the start time?', `${who}: ${fmtClock(g.elements.at.value)} on ${day}. Their phones show it right away.`, 'Yes, change it']
+      : what === 'off' ? ['Give the day off?', `${who}: off on ${day}. Their phones show it right away.`, 'Yes, day off'] : ['Clear it?', `${who}: back to the regular schedule on ${day}.`, 'Yes, clear it'];
+  });
   f.addEventListener('change', () => { const w = f.elements.what.value; $('startAt').hidden = w !== 'start'; f.elements.at.disabled = w !== 'start'; $('undoSay').hidden = w !== 'clear'; });
 }
 function openNote(d) {
@@ -732,7 +739,13 @@ async function drawWeek() {
     const dates = [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(ws, i)), isThis = ws === sundayOf(todayStr()), today = todayStr();
     head('Hours', 'Everyone’s week. Tap a day to see the times or fix one.', [[Math.round(rows.reduce((s, x) => s + Number(x.total_hours || 0), 0)), 'hours'], [rows.filter((x) => (x.days || []).length).length, 'people worked'], [inbox.review.length, 'to check', 'approve']]);
     const shiftsOn = (r, date) => (r.days || []).filter((d) => d.date === date);
-    const cell = (l) => l.map((s) => `<b>${esc(fmtHours(s.hours))}</b><span><span>${esc(fmtTime(s.start))} –</span> <span>${s.end ? esc(fmtTime(s.end)) : 'now'}</span></span>${s.flags && s.flags.length ? `<span class="tc-pill org" title="${esc(s.flags.map(flagWords).join(', '))}">Check</span>` : ''}`).join('');
+    const cell = (l, done) => l.map((s) => `<b>${esc(fmtHours(s.hours))}</b><span><span>${esc(fmtTime(s.start))} –</span> <span>${s.end ? esc(fmtTime(s.end)) : 'now'}</span></span>${done ? '' : flagPill(s.flags || [])}`).join('');
+    const flagPill = (f) => { const hard = f.filter((x) => !NOTES.includes(x)); return hard.length ? `<span class="tc-pill org" title="${esc(hard.map(flagWords).join(', '))}">Check</span>` : f.length ? `<span class="tc-pill">${f.includes('early') ? 'Early' : 'Not planned'}</span>` : ''; };
+    const good = (r) => !!r.ok && Number(r.ok.hours) === Number(r.total_hours);
+    const stuck = (r) => (r.days || []).some((d) => !d.end) || inbox.review.some((x) => x.crew_id === r.crew_id && torontoDate(new Date(x.at)) >= ws && torontoDate(new Date(x.at)) <= addDays(ws, 7));
+    const worked = rows.filter((r) => (r.days || []).length), left = worked.filter((r) => !good(r)), ready = left.filter((r) => !stuck(r));
+    const okBtn = (r) => !(r.days || []).length ? '' : good(r) ? `<button class="tc-b sm tc-good" type="button" data-wk="${esc(r.crew_id)}" data-on="1" title="Click to undo">${ICON.check} Checked</button>`
+      : inbox.review.some((x) => x.crew_id === r.crew_id) && stuck(r) ? '<span class="tc-pill org">Fix first</span>' : stuck(r) ? '<span class="tc-muted">On the clock</span>' : `<button class="tc-b sm" type="button" data-wk="${esc(r.crew_id)}">Looks good</button>`;
     const attrs = (r, date) => `type="button" data-crew="${esc(r.crew_id)}" data-date="${date}" aria-label="${esc(r.name)}, ${esc(fmtDay(date))}"`;
     const n = inbox.review.length;
 
@@ -741,11 +754,12 @@ async function drawWeek() {
         ${isThis ? '<span class="tc-pill ok">This week</span>' : '<button class="tc-b" type="button" id="tc-wkThis">Go to this week</button>'}<span class="tc-sp"></span>
         <button class="tc-b" type="button" id="tc-wkCsv"${rows.length ? '' : ' disabled'}>Spreadsheet</button><button class="tc-b go" type="button" id="tc-wkIif"${rows.length ? '' : ' disabled'}>QuickBooks file</button></div>
       ${n ? `<section class="tc-card slim"><div class="tc-lines"><button type="button" class="tc-line org" data-go="approve"><span class="tc-ic">${ICON.look}</span><span class="tc-grow"><b>${n === 1 ? '1 clock time' : `${n} clock times`} to check first</b><span class="tc-muted">Do ${n === 1 ? 'it' : 'them'} before you send hours to QuickBooks</span></span><span class="tc-chev">${ICON.go}</span></button></div></section>` : ''}
+      ${worked.length ? `<section class="tc-card slim tc-wkAll"><span class="tc-grow"><b>${left.length ? `${worked.length - left.length} of ${worked.length} people checked` : 'Everyone is checked. Ready for payroll.'}</b><span class="tc-muted">${left.length ? 'Look each week over before payroll. If hours change later, it asks again.' : 'If hours change now, it asks again.'}</span></span>${ready.length > 1 ? `<button class="tc-b go" type="button" id="tc-wkAll">All ${ready.length} look good</button>` : ''}</section>` : ''}
       ${!rows.length ? `<section class="tc-card">${empty('No hours this week.')}</section>` : `
-      <section class="tc-card tc-table"><table><thead><tr><th>Name</th>${dates.map((d) => `<th class="${d === today ? 'now' : ''}"><span>${esc(fmtDay(d).slice(0, 3))}</span>${+d.slice(8)}</th>`).join('')}<th>Total</th></tr></thead>
-        <tbody>${rows.map((r) => `<tr><th>${face(r.name)}<b>${esc(r.name)}</b></th>${dates.map((d) => { const l = shiftsOn(r, d); return `<td><button class="tc-cell${l.length ? '' : ' none'}" ${attrs(r, d)}>${l.length ? cell(l) : '+'}</button></td>`; }).join('')}<td class="tc-tot">${esc(fmtHours(r.total_hours))}</td></tr>`).join('')}</tbody></table></section>
+      <section class="tc-card tc-table"><table><thead><tr><th>Name</th>${dates.map((d) => `<th class="${d === today ? 'now' : ''}"><span>${esc(fmtDay(d).slice(0, 3))}</span>${+d.slice(8)}</th>`).join('')}<th>Total</th><th>Checked</th></tr></thead>
+        <tbody>${rows.map((r) => `<tr><th>${face(r.name)}<b>${esc(r.name)}</b></th>${dates.map((d) => { const l = shiftsOn(r, d); return `<td><button class="tc-cell${l.length ? '' : ' none'}" ${attrs(r, d)}>${l.length ? cell(l, good(r)) : '+'}</button></td>`; }).join('')}<td class="tc-tot">${esc(fmtHours(r.total_hours))}</td><td class="tc-wk">${okBtn(r)}</td></tr>`).join('')}</tbody></table></section>
       <div class="tc-folds">${rows.map((r) => `<details class="tc-card tc-fold"><summary>${face(r.name)}<b class="tc-grow">${esc(r.name)}</b><b>${esc(fmtHours(r.total_hours))}</b></summary>
-        ${dates.map((d) => { const l = shiftsOn(r, d); return `<button class="tc-dline${l.length ? '' : ' none'}" ${attrs(r, d)}><span>${esc(fmtDay(d))}</span><span>${l.length ? cell(l) : d > today ? '' : 'Off'}</span></button>`; }).join('')}</details>`).join('')}</div>`}
+        ${dates.map((d) => { const l = shiftsOn(r, d); return `<button class="tc-dline${l.length ? '' : ' none'}" ${attrs(r, d)}><span>${esc(fmtDay(d))}</span><span>${l.length ? cell(l, good(r)) : d > today ? '' : 'Off'}</span></button>`; }).join('')}<div class="tc-acts">${okBtn(r)}</div></details>`).join('')}</div>`}
       <details class="tc-help"><summary>How hours are counted</summary><p>Weeks run Sunday to Saturday. Hours are clock-in to clock-out, less any unpaid break. A night shift counts on the day it started. A shift that’s still open is left out of both files until it has a clock-out.</p>
         <p>QuickBooks: names must match QuickBooks exactly. Import it with File, Utilities, Import, IIF Files.</p></details>`;
 
@@ -754,6 +768,12 @@ async function drawWeek() {
     $('wkNext').addEventListener('click', () => go(addDays(ws, 7)));
     if (!isThis) $('wkThis').addEventListener('click', () => go(sundayOf(todayStr())));
     $('view').querySelectorAll('[data-crew]').forEach((c) => c.addEventListener('click', () => openDay(c.dataset.crew, c.dataset.date)));
+    const tick = (b, ids, ok, said) => act(b, () => rpc('tc_admin_week_ok', { p_week_start: ws, p_crew: ids, p_ok: ok }), () => show('week'), said);
+    $('view').querySelectorAll('[data-wk]').forEach((b) => b.addEventListener('click', () => tick(b, [b.dataset.wk], !b.dataset.on, b.dataset.on ? 'Not checked anymore' : 'Checked')));
+    if ($('wkAll')) $('wkAll').addEventListener('click', async (e) => {
+      const b = e.currentTarget;
+      if (await ask(`All ${ready.length} look good?`, `${andList(ready.map((r) => `${r.name} ${fmtHours(r.total_hours)}`))}.`, 'Yes, all good')) tick(b, ready.map((r) => r.crew_id), true, 'Checked');
+    });
     $('wkCsv').addEventListener('click', downloadCsv);
     $('wkIif').addEventListener('click', (e) => downloadIif(e.currentTarget));
   };
@@ -810,11 +830,19 @@ async function openDay(crew, date) {
   $('dfKind').addEventListener('change', showTruck);
   $('dfCancel').addEventListener('click', () => { form.hidden = true; });
   $('dfNote').addEventListener('input', () => $('dfNote').setCustomValidity(''));
-  form.addEventListener('submit', (e) => {
+  form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const text = $('dfNote').value.trim();
     $('dfNote').setCustomValidity(text ? '' : 'Write a short note first.');
     if (!form.reportValidity()) return;
+    const was = d.punches.find((p) => p.id === id), at = $('dfAt').value && fmtWhen(fromLocalInput($('dfAt').value));
+    const sure = {
+      add: ['Add this time?', `${d.name}: ${KIND[$('dfKind').value].toLowerCase()}, ${at}.`, 'Yes, add it'],
+      change: ['Change this time?', was && `${d.name}, ${KIND[was.kind].toLowerCase()}: ${fmtWhen(was.at)} becomes ${at}.`, 'Yes, change it'],
+      remove: ['Remove this time?', was && `${d.name}, ${KIND[was.kind].toLowerCase()} ${fmtWhen(was.at)} won’t count.`, 'Yes, remove it', true],
+      back: ['Put this time back?', was && `${d.name}, ${KIND[was.kind].toLowerCase()} ${fmtWhen(was.at)} counts again.`, 'Yes, put it back'],
+    }[mode];
+    if (!await ask(...sure)) return;
     const call = mode === 'add'
       ? () => rpc('tc_admin_punch_add', { p_crew: crew, p_kind: $('dfKind').value, p_at: fromLocalInput($('dfAt').value),
           p_truck: $('dfKind').value === 'clock_in' ? ($('dfTruck').value || null) : null, p_note: text })
@@ -889,6 +917,8 @@ async function downloadIif(btn) {
 
   const warn = [];
   if (undecided.length) warn.push(`Still waiting in To approve:\n${undecided.join('\n')}`);
+  const unseen = weekRows.filter((r) => (r.days || []).length && !(r.ok && Number(r.ok.hours) === Number(r.total_hours))).map((r) => r.name);
+  if (unseen.length) warn.push(`Not checked yet: ${andList(unseen)}.`);
   if (open.length) warn.push(`Still clocked in, so left out of the file:\n${open.join('\n')}`);
   if (warn.length && !await ask('Download anyway?', warn.join('\n\n'), 'Download')) return;
 

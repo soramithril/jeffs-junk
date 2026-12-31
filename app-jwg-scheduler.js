@@ -165,7 +165,14 @@ function planDay(empId,d){
   return normDay({...dd,shifts:[out,...jobs.slice(1)]});
 }
 function dateOf(d){const x=new Date(getWS(S.weekOffset));x.setDate(x.getDate()+DAYS.indexOf(d));return localDateStr(x);}
-function noShow(empId,d,dd){return JWGClock.noShow(empId,getWS(S.weekOffset),DAYS.indexOf(d),dd.shifts.filter(sh=>!shiftIsAway(sh)));}
+// Planned, over, and never clocked in: "No-show". Snow and salt are only when called, so those say "Not called in",
+// unless a start was set for them on the Time Clock.
+const isCallIn=sh=>getShiftTasks(sh).every(id=>/snow|salt/i.test(taskLabel(id)));
+function noShow(empId,d,dd){
+  const ws=getWS(S.weekOffset),i=DAYS.indexOf(d),jobs=dd.shifts.filter(sh=>!shiftIsAway(sh));
+  if(!JWGClock.noShow(empId,ws,i,jobs))return"";
+  return jobs.every(isCallIn)&&!JWGClock.start(empId,ws,i)?"Not called in":"No-show";
+}
 function countH(s){if(!s)return 0;return Math.round(DAYS.reduce((t,d)=>t+dayHours(s[d]),0)*10)/10;}
 function hShort(k){const[h,m]=k.split(":").map(Number);const hh=h>12?h-12:(h===0?12:h);return m?`${hh}:${String(m).padStart(2,"0")}`:`${hh}`;}
 // "7–4" is enough for a day shift; an overnight one keeps its AM/PM ("10PM–6AM"), or it
@@ -457,7 +464,7 @@ function jwgConfirm(opts){
       +(target?`<div style="font-size:15px;font-weight:600;color:var(--fg);background:var(--bg-deep);border-radius:8px;padding:9px 12px;margin-bottom:10px">${esc(target)}</div>`:"")
       +(message?`<div style="font-size:13px;color:var(--fg-muted);margin-bottom:8px">${esc(message)}</div>`:"")
       +(consequence?`<div style="font-size:13px;color:#c2410c;font-weight:600;margin-bottom:6px">${esc(consequence)}</div>`:"")
-      +`<div style="display:flex;justify-content:flex-end;gap:10px;margin-top:18px"><button class="modal-cancel" id="jc-cancel">Cancel</button><button class="modal-done" id="jc-ok" style="background:#dc2626">${esc(confirmLabel)}</button></div>`;
+      +`<div style="display:flex;justify-content:flex-end;gap:10px;margin-top:18px"><button class="modal-cancel" id="jc-cancel">Cancel</button><button class="modal-done" id="jc-ok" style="background:${opts.good?"#1b6440":"#dc2626"}">${esc(confirmLabel)}</button></div>`;
     ov.appendChild(m);(document.getElementById("view-jwgscheduler")||document.body).appendChild(ov);
     function done(val){document.removeEventListener("keydown",onKey,true);ov.remove();resolve(val);}
     function onKey(e){if(e.key==="Escape"){e.stopImmediatePropagation();done(false);}}
@@ -719,8 +726,8 @@ function openShiftModal(empId,day){
 }
 function closeEditor(){_ed=null;paintEditor();}
 function edDay(){return planDay(_ed.empId,_ed.day);}
-function edWrite(shifts){
-  S.schedule[_ed.empId][_ed.day]=normDay({...edDay(),shifts});
+function edWrite(shifts,more){
+  S.schedule[_ed.empId][_ed.day]=normDay({...edDay(),shifts,...more});
   JWGClock.edited(_ed.empId,dateOf(_ed.day));
   if(_ed.idx>=shifts.length)_ed.idx=shifts.length-1;
   updBadge(_ed.empId);autoSave(_ed.empId);paintEditor();
@@ -751,24 +758,34 @@ function edJob(id){
   else if(_ed.idx===-1&&shifts.length){
     const[s,e]=nextHours(shifts),entry={tasks:[id],start:s,end:e};
     if(hasOverlap(shifts,entry,-1)){toast("That overlaps another entry — set its hours after adding","error");return;}
-    shifts.push(entry);_ed.idx=shifts.length-1;
+    shifts.push(entry);_ed.idx=_ed.fresh=shifts.length-1;
   }
   else if(cur&&shifts.length>1){const[s,e]=lastHoursFor(_ed.empId,id);shifts[_ed.idx]={tasks:[id],start:cur.start||s,end:cur.end||e};}
-  else{const[s,e]=lastHoursFor(_ed.empId,id);shifts.splice(0,shifts.length,{tasks:[id],start:s,end:e});_ed.idx=0;}
-  edWrite(shifts);
+  else{const[s,e]=lastHoursFor(_ed.empId,id);shifts.splice(0,shifts.length,{tasks:[id],start:s,end:e});_ed.idx=_ed.fresh=0;}
+  edWrite(shifts,{noshow:undefined});
 }
-function edAway(id){
-  const shifts=[...edDay().shifts],cur=_ed.idx>=0?shifts[_ed.idx]:null;
+// Changing or taking off something already planned asks first. A job added a moment ago doesn't: its hours are still being picked.
+const edWho=()=>`${S.employees.find(e=>e.id===_ed.empId).name}, ${_ed.day}`;
+const shiftText=sh=>`${getShiftTasks(sh).map(taskLabel).join(" + ")||"Working"}${whenText(sh)?" "+whenText(sh):""}`;
+async function edAway(id){
+  const dd=edDay(),missed=noShow(_ed.empId,_ed.day,dd)==="No-show"||!!dd.noshow;
+  const shifts=[...dd.shifts],cur=_ed.idx>=0?shifts[_ed.idx]:null,jobs=shifts.filter(sh=>!shiftIsAway(sh));
   if(cur&&shiftIsAway(cur)){shifts[_ed.idx]={...cur,tasks:[id]};}
   else if(_ed.idx===-1&&shifts.length){shifts.push({tasks:[id]});_ed.idx=shifts.length-1;}
-  else{shifts.splice(0,shifts.length,{tasks:[id]});_ed.idx=0;}
-  edWrite(shifts);
+  else{
+    if(jobs.length&&!missed&&_ed.fresh===undefined&&!(await jwgConfirm({title:`Change this to ${taskLabel(id)}?`,target:edWho(),message:`This takes off ${jobs.map(shiftText).join(" and ")}.`,confirmLabel:"Yes, change it",good:true})))return;
+    shifts.splice(0,shifts.length,{tasks:[id]});_ed.idx=0;
+  }
+  edWrite(shifts,{noshow:missed||undefined});
 }
-function edHrs(s,e){
+function edNotNoShow(){edWrite(edDay().shifts,{noshow:undefined});}
+async function edHrs(s,e){
   const shifts=[...edDay().shifts],cur=_ed.idx>=0?shifts[_ed.idx]:null;
   if(!cur){toast("Pick a job first, then its hours","error");return;}
   const next={...cur,start:s,end:e};
   if(hasOverlap(shifts,next,_ed.idx)){toast("Those hours overlap another entry on this day","error");return;}
+  if(cur.start===s&&cur.end===e)return;
+  if(_ed.fresh!==_ed.idx&&!(await jwgConfirm({title:"Change this time?",target:edWho(),message:`${whenText(cur)||"All day"} becomes ${JWGClock.plan(s,e)}.`,confirmLabel:"Yes, change it",good:true})))return;
   shifts[_ed.idx]=next;_ed.custom=false;
   edWrite(shifts);
 }
@@ -782,8 +799,15 @@ function edCustom(){_ed.custom=!_ed.custom;paintEditor();}
 function edCustomSet(){edHrs(document.getElementById("dp_s").value,document.getElementById("dp_e").value);}
 function edSel(i){_ed.idx=i;_ed.custom=false;paintEditor();}
 function edAdd(){_ed.idx=-1;_ed.custom=false;paintEditor();}
-function edRemove(i){const shifts=[...edDay().shifts];shifts.splice(i,1);_ed.idx=shifts.length-1;edWrite(shifts);}
-function edClear(){_ed.idx=-1;edWrite([]);}
+async function edRemove(i){
+  const shifts=[...edDay().shifts];
+  if(_ed.fresh!==i&&!(await jwgConfirm({title:"Take this off?",target:edWho(),message:shiftText(shifts[i]),confirmLabel:"Take it off"})))return;
+  shifts.splice(i,1);_ed.fresh=undefined;_ed.idx=shifts.length-1;edWrite(shifts);
+}
+async function edClear(){
+  if(!(await jwgConfirm({title:"Clear this day?",target:edWho(),message:edDay().shifts.map(shiftText).join(", "),confirmLabel:"Clear it"})))return;
+  _ed.idx=-1;_ed.fresh=undefined;edWrite([],{noshow:undefined});
+}
 function edNote(val){
   const dd=normDay(S.schedule[_ed.empId][_ed.day]);
   S.schedule[_ed.empId][_ed.day]=normDay({...dd,note:val.trim()});
@@ -821,7 +845,7 @@ function placePanel(panel){
   panel.style.top=Math.max(gap,Math.min(r.top-60,innerHeight-h-gap))+"px";
 }
 document.addEventListener("click",e=>{
-  if(_ed&&!isPhone()&&e.target.isConnected&&!e.target.closest("#day-panel,td.day-cell,#moverlay,#jwg-toast"))closeEditor();
+  if(_ed&&!isPhone()&&e.target.isConnected&&!e.target.closest("#day-panel,td.day-cell,.moverlay,#jwg-toast"))closeEditor();
 });
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&_ed&&!isModalOpen())closeEditor();});
 function editorHtml(){
@@ -871,8 +895,11 @@ function editorHtml(){
   }).join("");
 
   const clk=JWGClock.day(_ed.empId,getWS(S.weekOffset),DAYS.indexOf(_ed.day));
+  const miss=noShow(_ed.empId,_ed.day,dd);
   const clkRow=clk&&clk.state!=="plan"?`<div class="dp-clk is-${clk.state}"><div>Time clock<b>${clk.lines.join(", ")}</b>${clk.state==="missing"?"":JWGClock.hm(clk.hours)}</div><button onclick="JWGClock.fix('${_ed.empId}','${clk.date}')">Fix times</button></div>`
-    :noShow(_ed.empId,_ed.day,dd)?`<div class="dp-clk is-noshow"><div><b>No-show</b>Planned, but never clocked in. When you know why, pick it below.</div><button onclick="JWGClock.fix('${_ed.empId}','${dateOf(_ed.day)}')">They did work</button></div>`:"";
+    :miss==="No-show"?`<div class="dp-clk is-noshow"><div><b>No-show</b>Planned, but never clocked in. When you know why, pick it below. It still says they were a no-show.</div><button onclick="JWGClock.fix('${_ed.empId}','${dateOf(_ed.day)}')">They did work</button></div>`
+    :miss?`<div class="dp-clk is-quiet"><div><b>Not called in</b>Snow was planned, and they never clocked in.</div><button onclick="JWGClock.fix('${_ed.empId}','${dateOf(_ed.day)}')">They did work</button></div>`
+    :dd.noshow&&dd.status==="away"?`<div class="dp-clk is-noshow"><div><b>Was a no-show</b>The reason was added after.</div><button onclick="JWG.edNotNoShow()">Not a no-show</button></div>`:"";
 
   return`<div class="dp-editor">
     <div class="dp-head">
@@ -1087,6 +1114,57 @@ async function applyMultiAssign(){
   toast(`✓ "${tLabel}" assigned to ${_ma.empIds.length} employee${_ma.empIds.length!==1?"s":""} across ${_ma.days.length} day${_ma.days.length!==1?"s":""}${skipNote}`);
   _ma={tasks:[],days:[],empIds:[]};
 }
+// ── CHANGE TIMES ── new hours for several people at once. What they are doing stays the same.
+let _ct={days:[],empIds:[],start:"",end:""};
+function openTimes(){
+  const next=DAYS[new Date().getDay()];   // tomorrow, when it is in the week showing
+  _ct={days:S.weekOffset===0&&next!=="Monday"&&S.activeDays.includes(next)?[next]:[],empIds:[],start:"",end:""};
+  renderTimes();
+}
+const ctShift=(empId,d)=>{const jobs=planDay(empId,d).shifts.filter(sh=>!shiftIsAway(sh));return jobs.length===1?jobs[0]:null;};
+const ctNext=sh=>({...sh,start:_ct.start||sh.start,end:_ct.end||sh.end});
+function renderTimes(){
+  const opts=sel=>`<option value="">Keep as it is</option>${buildTimeOpts(sel)}`;
+  const can=e=>_ct.days.some(d=>ctShift(e.id,d)),emps=visEmps().filter(can);
+  _ct.empIds=_ct.empIds.filter(id=>emps.some(e=>e.id===id));
+  const allOn=emps.length>0&&_ct.empIds.length===emps.length,n=_ct.empIds.length,ready=n&&(_ct.start||_ct.end);
+  updateModal(`<div class="modal-title">Change times</div>
+  <div class="modal-sub">For several people at once. What they are doing stays the same.</div>
+  <div class="sect-label"><span class="step-n">1</span> Which days?</div>
+  <div class="ma-day-list">${S.activeDays.map(d=>`<button class="ma-day-btn${_ct.days.includes(d)?" on":""}" onclick="JWG.ctDay('${d}')">${d.slice(0,3)}</button>`).join("")}</div>
+  <div class="modal-divider"></div>
+  <div class="sect-label"><span class="step-n">2</span> New times</div>
+  <div class="shift-form"><div><div class="sf-label">Start</div><select class="sf-select" onchange="JWG.ctTime('start',this.value)">${opts(_ct.start)}</select></div>
+    <div><div class="sf-label">End</div><select class="sf-select" onchange="JWG.ctTime('end',this.value)">${opts(_ct.end)}</select></div></div>
+  <div class="modal-divider"></div>
+  <div class="sect-label"><span class="step-n">3</span> Who?</div>
+  ${!_ct.days.length?'<div class="modal-sub">Pick a day first.</div>':!emps.length?'<div class="modal-sub">Nobody has a job on that day yet.</div>':`<button class="ma-everyone-btn${allOn?" all-on":""}" onclick="JWG.ctAll()">${allOn?"Everyone is picked":"Pick everyone"}</button>
+  <div class="ma-emp-list">${emps.map(e=>{const on=_ct.empIds.includes(e.id),sh=_ct.days.length===1?ctShift(e.id,_ct.days[0]):null;
+    return`<button type="button" class="ma-emp-row ct-row${on?" checked":""}" aria-pressed="${on}" onclick="JWG.ctEmp('${e.id}')"><span class="ct-box">${on?'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>':""}</span><span class="ma-emp-name">${esc(e.name)}</span>${sh?`<span class="ct-now">${whenText(sh)||"No time"}</span>`:""}</button>`;}).join("")}</div>`}
+  <div class="ma-actions"><button class="modal-cancel" onclick="JWG.closeModal()">Cancel</button>
+    <button class="modal-done" onclick="JWG.applyTimes()" ${ready?"":'disabled style="opacity:.45;cursor:not-allowed"'}>${n?`Change ${n} ${n===1?"person":"people"}`:"Change times"}</button></div>`,null,true);
+}
+function ctDay(d){_ct.days=_ct.days.includes(d)?_ct.days.filter(x=>x!==d):[..._ct.days,d];renderTimes();}
+function ctEmp(id){_ct.empIds=_ct.empIds.includes(id)?_ct.empIds.filter(x=>x!==id):[..._ct.empIds,id];renderTimes();}
+function ctAll(){const all=visEmps().filter(e=>_ct.days.some(d=>ctShift(e.id,d))).map(e=>e.id);_ct.empIds=_ct.empIds.length===all.length?[]:all;renderTimes();}
+function ctTime(k,v){_ct[k]=v;renderTimes();}
+const ctSay=k=>{const[h,m]=k.split(":").map(Number);return`${h%12||12}:${String(m).padStart(2,"0")} ${h<12?"am":"pm"}`;};
+async function applyTimes(){
+  const days=DAYS.filter(d=>_ct.days.includes(d)),names=_ct.empIds.map(id=>S.employees.find(e=>e.id===id).name);
+  const todo=_ct.empIds.flatMap(id=>days.filter(d=>ctShift(id,d)).map(d=>({id,d,sh:ctNext(ctShift(id,d))})));
+  const half=todo.find(x=>!x.sh.start||!x.sh.end||x.sh.start===x.sh.end);
+  if(half){toast(`${S.employees.find(e=>e.id===half.id).name} needs a start and an end on ${half.d}. Pick both.`,"error");return;}
+  if(!(await jwgConfirm({title:"Change these times?",target:names.length<=4?names.join(", "):`${names.slice(0,3).join(", ")} and ${names.length-3} more`,
+    message:`${days.join(", ")}: ${[_ct.start&&`start ${ctSay(_ct.start)}`,_ct.end&&`end ${ctSay(_ct.end)}`].filter(Boolean).join(", ")}. This is the plan only. Real clock times don’t change.`,confirmLabel:"Yes, change them",good:true})))return;
+  todo.forEach(({id,d,sh})=>{
+    const dd=planDay(id,d);
+    S.schedule[id][d]=normDay({...dd,shifts:dd.shifts.map(x=>shiftIsAway(x)?x:sh)});
+    JWGClock.edited(id,dateOf(d));updBadge(id);
+  });
+  autoSave(null);closeModal();refreshGrid();
+  toast(`Times changed for ${names.length} ${names.length===1?"person":"people"}`);
+}
+
 // ── MULTI-CLEAR ──
 let _mc={task:"__all__",days:[],empIds:[]};
 
@@ -1306,7 +1384,8 @@ function buildSched(){
         <button onclick="JWG.openTaskMgr()">Job types and time away</button>
         <div class="sc-days"><span>Days showing</span>${dayBtns}</div>
       </div></details>
-      <button class="ctrl-btn" onclick="JWG.openUsualWeeks()">Usual weeks</button>
+      <button class="ctrl-btn sc-uw" onclick="JWG.openUsualWeeks()">Usual weeks</button>
+      <button class="ctrl-btn" onclick="JWG.openTimes()">Change times</button>
       <button class="ctrl-btn sc-go" onclick="JWG.openMultiAssign()">Put someone on</button>
     </div></div>
   </div>${holidayBar()}`;
@@ -1391,7 +1470,7 @@ async function closeDay(date){
   const free=visEmps().filter(e=>dayOn(e.id,d).status!=="away"),on=free.filter(e=>dayOn(e.id,d).status==="work").map(e=>e.name);
   if(!(await jwgConfirm({title:`Close ${name}`,target:holidayName(date),
     message:`${free.length} ${free.length===1?"person gets":"people get"} "${type.label}" on ${d.toLocaleDateString("en-US",{month:"long",day:"numeric"})}. Anyone already away stays as they are.${on.length?` This takes off what is planned for ${on.length<=4?on.join(", "):on.slice(0,3).join(", ")+" and "+(on.length-3)+" more"}.`:""}`,
-    confirmLabel:"Close the day"})))return;
+    confirmLabel:"Close the day",good:true})))return;
   try{
     await flushSave();
     await Promise.all(free.map(async e=>{
@@ -1443,8 +1522,8 @@ function crewBands(list){
 function whenText(sh){return sh.start&&sh.end?JWGClock.plan(sh.start,sh.end):sh.start?JWGClock.from(sh.start):"";}
 function cellEntry(sh,plan,no){
   const ids=getShiftTasks(sh),t=taskOf(ids[0]),lbl=ids.map(taskLabel).join(" + ")||"Working",when=whenText(sh);
-  if(shiftIsAway(sh))return`<div class="status-label ce-away" title="${esc(lbl)}${when?" "+when:""}">${typePic(t,30)}<span class="shift-txt"><span>${esc(lbl)}</span>${when?`<span class="ce-t">${when}</span>`:""}</span></div>`;
-  return`<div class="shift-bar ce-job${no?" clk-noshow":plan?" clk-plan":""}" style="--tb:${t?t.bg:"#eceff3"};--tt:${t?t.text:"#334155"}" title="${esc(lbl)}${when?" "+when:""}">${typePic(t,34)}<span class="shift-txt"><span class="shift-label">${esc(lbl)}</span><span class="shift-times">${no?"No-show":when}</span></span></div>`;
+  if(shiftIsAway(sh))return`<div class="status-label ce-away${no?" was-noshow":""}" title="${esc(lbl)}${when?" "+when:""}">${typePic(t,30)}<span class="shift-txt"><span>${esc(lbl)}</span>${no?`<span class="ce-t">${no}</span>`:when?`<span class="ce-t">${when}</span>`:""}</span></div>`;
+  return`<div class="shift-bar ce-job${no==="No-show"?" clk-noshow":plan||no?" clk-plan":""}" style="--tb:${t?t.bg:"#eceff3"};--tt:${t?t.text:"#334155"}" title="${esc(lbl)}${when?" "+when:""}">${typePic(t,34)}<span class="shift-txt"><span class="shift-label">${esc(lbl)}</span><span class="shift-times">${no||when}</span></span></div>`;
 }
 // A day somebody clocked (app-clock-schedule.js): one block, what they were on and their real times.
 // Time away planned that day stays above it.
@@ -1508,7 +1587,7 @@ function buildGrid(){
           </div>
         </td>`;
       S.activeDays.forEach(d=>{
-        const dd=planDay(emp.id,d),no=noShow(emp.id,d,dd),ask=JWGClock.asks(emp.id,dateOf(d));
+        const dd=planDay(emp.id,d),no=noShow(emp.id,d,dd)||(dd.noshow&&dd.status==="away"?"Was a no-show":""),ask=JWGClock.asks(emp.id,dateOf(d));
         const clk=JWGClock.day(emp.id,ws,DAYS.indexOf(d)),clocked=clk&&clk.state!=="plan";
         const inner=(clocked?clockedCell(dd,clk):dd.shifts.map(sh=>cellEntry(sh,!!clk,no)).join(""))+(ask?`<div class="ce-ask">Wants this day off</div>`:"");
         const content=inner?`<div class="shift-stack">${inner}</div>`:"";
@@ -1550,10 +1629,11 @@ function mDaySquare(emp,d,dd,isToday){
   }
   if(!dd.shifts.length)return`<button class="${cls} is-empty" ${attrs}>+${ask}</button>`;
   const sh=dd.shifts[0],t=taskOf(getShiftTasks(sh)[0]),more=dd.shifts.length>1?`<i class="pc-more">+${dd.shifts.length-1}</i>`:"";
-  if(noShow(emp.id,d,dd))return`<button class="${cls} clk-noshow" ${attrs}>${typePic(t,22)}<span>No-</span><span>show</span></button>`;
+  const no=noShow(emp.id,d,dd);
+  if(no)return`<button class="${cls} ${no==="No-show"?"clk-noshow":"clk-plan"}" ${attrs}>${typePic(t,22)}${no==="No-show"?"<span>No-</span><span>show</span>":'<span class="pc-aw">Not called in</span>'}</button>`;
   const hhmm=x=>(x.split(":")[0]%12||12)+":"+x.split(":")[1];
   const when=sh.start?`<span>${hhmm(sh.start)}</span>`+(sh.end?`<span>${hhmm(sh.end)}</span>`:""):"";
-  if(shiftIsAway(sh))return`<button class="${cls} is-away" ${attrs}>${typePic(t,22)}${when||`<span class="pc-aw">${esc(taskLabel(t?t.id:""))}</span>`}${more}</button>`;
+  if(shiftIsAway(sh))return`<button class="${cls} is-away${dd.noshow?" was-noshow":""}" ${attrs}>${typePic(t,22)}${when||`<span class="pc-aw">${esc(taskLabel(t?t.id:""))}</span>`}${more}</button>`;
   return`<button class="${cls}${clk?" clk-plan":""}" ${tint(t)} ${attrs}>${typePic(t,22)}${when}${more}${ask}</button>`;
 }
 function buildMobileSched(){
@@ -3659,5 +3739,5 @@ function renderJwgScheduler(){
 window.renderJwgScheduler=renderJwgScheduler;
 // The Team page (app-team.js) calls these when someone is removed there.
 window.JWGRoster={forwardSummary:rosterForwardSummary,clearForward:rosterClearForward};
-window.JWG={refreshGrid:refreshGrid,paintEditor:paintEditor,flushSave:flushSave,pullPerson:pullPerson,closeDay:closeDay,stayOpen:stayOpen,addSummerServiceType:addSummerServiceType,addWinterServiceType:addWinterServiceType,adjustWinterSalt:adjustWinterSalt,applyMultiAssign:applyMultiAssign,applyMultiClear:applyMultiClear,clDelete:clDelete,clOpenEdit:clOpenEdit,clSaveEdit:clSaveEdit,clOpenPerson:clOpenPerson,clSetTab:clSetTab,clSetSearch:clSetSearch,clToggleFormer:clToggleFormer,clOpenHandout:clOpenHandout,clHoTick:clHoTick,clHoTickGroup:clHoTickGroup,clHoSize:clHoSize,clHoDate:clHoDate,clHoSearch:clHoSearch,clHoSave:clHoSave,clOpenDesign:clOpenDesign,clEdPick:clEdPick,clEdColour:clEdColour,clEdColourNew:clEdColourNew,clEdAddColour:clEdAddColour,clStockStep:clStockStep,clStockSet:clStockSet,clOpenDelivery:clOpenDelivery,clSaveDelivery:clSaveDelivery,clEdPhoto:clEdPhoto,clSaveDesign:clSaveDesign,clDeleteDesign:clDeleteDesign,closeModal:closeModal,deleteSummerLocation:deleteSummerLocation,deleteSummerServiceType:deleteSummerServiceType,deleteWinterLocation:deleteWinterLocation,deleteWinterServiceType:deleteWinterServiceType,dismissToast:dismissToast,editSummerLocation:editSummerLocation,editWinterLocation:editWinterLocation,filterAndSortSummer:filterAndSortSummer,goToday:goToday,maPick:maPick,maToggleAllDays:maToggleAllDays,maToggleDay:maToggleDay,maToggleEmp:maToggleEmp,maToggleEveryone:maToggleEveryone,fillWeekFromUsual:fillWeekFromUsual,setRepeats:setRepeats,mcPickTask:mcPickTask,mcToggleAllDays:mcToggleAllDays,mcToggleDay:mcToggleDay,mcToggleEmp:mcToggleEmp,mcToggleEveryone:mcToggleEveryone,nextW:nextW,openAddSummerLocation:openAddSummerLocation,openAddWinterLocation:openAddWinterLocation,openManageSummerServiceTypes:openManageSummerServiceTypes,openManageWinterServiceTypes:openManageWinterServiceTypes,openMultiAssign:openMultiAssign,openMultiClear:openMultiClear,openShiftModal:openShiftModal,openTaskMgr:openTaskMgr,openUsualWeeks:openUsualWeeks,saveUsualWeek:saveUsualWeek,clearUsualWeek:clearUsualWeek,applyUsualWeek:applyUsualWeek,prevW:prevW,saveSummerLocation:saveSummerLocation,setSummerView:setSummerView,saveWinterLocation:saveWinterLocation,setWinterSalt:setWinterSalt,setWinterContract:setWinterContract,toggleWinterService:toggleWinterService,reloadWinter:reloadWinter,freshWinterSites:freshWinterSites,winterRouteSort:winterRouteSort,winterStopOptions:winterStopOptions,sbF:sbF,toast:toast,openModal:openModal,jwgConfirm:jwgConfirm,switchTab:switchTab,tmAdd:tmAdd,tmCC:tmCC,tmDel:tmDel,tmLC:tmLC,toggleAlphaSort:toggleAlphaSort,toggleDay:toggleDay,toggleHistoryWeek:toggleHistoryWeek,updateSummerLocation:updateSummerLocation,updateWinterLocation:updateWinterLocation,S:S,SUM:SUM,WIN:WIN,CL:CL,render:render,closeEditor:closeEditor,edJob:edJob,edAway:edAway,edHrs:edHrs,edAllDay:edAllDay,edCustom:edCustom,edCustomSet:edCustomSet,edSel:edSel,edAdd:edAdd,edRemove:edRemove,edClear:edClear,edNote:edNote,edApply:edApply,mSetCrew:mSetCrew};
+window.JWG={refreshGrid:refreshGrid,edNotNoShow:edNotNoShow,openTimes:openTimes,ctDay:ctDay,ctEmp:ctEmp,ctAll:ctAll,ctTime:ctTime,applyTimes:applyTimes,paintEditor:paintEditor,flushSave:flushSave,pullPerson:pullPerson,closeDay:closeDay,stayOpen:stayOpen,addSummerServiceType:addSummerServiceType,addWinterServiceType:addWinterServiceType,adjustWinterSalt:adjustWinterSalt,applyMultiAssign:applyMultiAssign,applyMultiClear:applyMultiClear,clDelete:clDelete,clOpenEdit:clOpenEdit,clSaveEdit:clSaveEdit,clOpenPerson:clOpenPerson,clSetTab:clSetTab,clSetSearch:clSetSearch,clToggleFormer:clToggleFormer,clOpenHandout:clOpenHandout,clHoTick:clHoTick,clHoTickGroup:clHoTickGroup,clHoSize:clHoSize,clHoDate:clHoDate,clHoSearch:clHoSearch,clHoSave:clHoSave,clOpenDesign:clOpenDesign,clEdPick:clEdPick,clEdColour:clEdColour,clEdColourNew:clEdColourNew,clEdAddColour:clEdAddColour,clStockStep:clStockStep,clStockSet:clStockSet,clOpenDelivery:clOpenDelivery,clSaveDelivery:clSaveDelivery,clEdPhoto:clEdPhoto,clSaveDesign:clSaveDesign,clDeleteDesign:clDeleteDesign,closeModal:closeModal,deleteSummerLocation:deleteSummerLocation,deleteSummerServiceType:deleteSummerServiceType,deleteWinterLocation:deleteWinterLocation,deleteWinterServiceType:deleteWinterServiceType,dismissToast:dismissToast,editSummerLocation:editSummerLocation,editWinterLocation:editWinterLocation,filterAndSortSummer:filterAndSortSummer,goToday:goToday,maPick:maPick,maToggleAllDays:maToggleAllDays,maToggleDay:maToggleDay,maToggleEmp:maToggleEmp,maToggleEveryone:maToggleEveryone,fillWeekFromUsual:fillWeekFromUsual,setRepeats:setRepeats,mcPickTask:mcPickTask,mcToggleAllDays:mcToggleAllDays,mcToggleDay:mcToggleDay,mcToggleEmp:mcToggleEmp,mcToggleEveryone:mcToggleEveryone,nextW:nextW,openAddSummerLocation:openAddSummerLocation,openAddWinterLocation:openAddWinterLocation,openManageSummerServiceTypes:openManageSummerServiceTypes,openManageWinterServiceTypes:openManageWinterServiceTypes,openMultiAssign:openMultiAssign,openMultiClear:openMultiClear,openShiftModal:openShiftModal,openTaskMgr:openTaskMgr,openUsualWeeks:openUsualWeeks,saveUsualWeek:saveUsualWeek,clearUsualWeek:clearUsualWeek,applyUsualWeek:applyUsualWeek,prevW:prevW,saveSummerLocation:saveSummerLocation,setSummerView:setSummerView,saveWinterLocation:saveWinterLocation,setWinterSalt:setWinterSalt,setWinterContract:setWinterContract,toggleWinterService:toggleWinterService,reloadWinter:reloadWinter,freshWinterSites:freshWinterSites,winterRouteSort:winterRouteSort,winterStopOptions:winterStopOptions,sbF:sbF,toast:toast,openModal:openModal,jwgConfirm:jwgConfirm,switchTab:switchTab,tmAdd:tmAdd,tmCC:tmCC,tmDel:tmDel,tmLC:tmLC,toggleAlphaSort:toggleAlphaSort,toggleDay:toggleDay,toggleHistoryWeek:toggleHistoryWeek,updateSummerLocation:updateSummerLocation,updateWinterLocation:updateWinterLocation,S:S,SUM:SUM,WIN:WIN,CL:CL,render:render,closeEditor:closeEditor,edJob:edJob,edAway:edAway,edHrs:edHrs,edAllDay:edAllDay,edCustom:edCustom,edCustomSet:edCustomSet,edSel:edSel,edAdd:edAdd,edRemove:edRemove,edClear:edClear,edNote:edNote,edApply:edApply,mSetCrew:mSetCrew};
 })();
