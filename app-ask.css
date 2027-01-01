@@ -14,7 +14,54 @@
 .ask-btns .no{background:#fde8e8;border-color:#fde8e8;color:#a11212}
 .ask-btns button:hover{filter:brightness(.95)}
 .ask-btns button:focus-visible{outline:3px solid #34d36b;outline-offset:2px}
+#ask-modal .ask-card.wide{width:min(94vw,1120px)}
+.ask-btns button{display:flex;align-items:center;justify-content:center;gap:12px}
+.ask-btns small{display:block;margin-top:3px;font-size:15px;font-weight:500;opacity:.9}
+
+/* Is this booking from the quote: both sides, line by line (app-quote-followup.js). */
+.qm-verdict{padding:14px 18px;border-radius:14px;background:#dcfce7;color:#14532d;font-size:20px;font-weight:800}
+.qm-verdict.warn,.qm-verdict.none{background:#fef3c7;color:#7c2d12}
+.qm-verdict + .qm-verdict{margin-top:8px;font-size:17px;padding:10px 18px}
+#ask-modal .qm{width:100%;margin-top:16px;border-collapse:separate;border-spacing:0 5px;table-layout:fixed;font-size:18px;color:var(--text)}
+#ask-modal .qm thead td:first-child{width:96px}
+#ask-modal .qm thead td:last-child{width:128px}
+#ask-modal .qm th{text-align:left;font-weight:600;color:var(--text-secondary);font-size:16px;padding:10px 14px}
+#ask-modal .qm thead th,#ask-modal .qm thead td{background:none;border:0}
+#ask-modal .qm thead th{text-transform:none;letter-spacing:0;font-size:18px;font-weight:800;color:var(--text);padding:4px 14px}
+#ask-modal .qm tbody td{border:0;font-size:18px;color:var(--text);padding:10px 14px;background:var(--bg);font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+#ask-modal .qm tbody td:nth-child(3){border-left:4px solid var(--surface)}
+#ask-modal .qm tbody th + td{border-radius:10px 0 0 10px}
+#ask-modal .qm tbody td:last-child{border-radius:0 10px 10px 0}
+#ask-modal .qm .same td{background:#effaf2}
+#ask-modal .qm .diff td{background:#fff8e6}
+#ask-modal .qm i{font-style:normal;font-weight:500;color:var(--text-secondary)}
+.qm-mark{text-align:right}
+.qm-mark b{display:inline-block;padding:4px 10px;border-radius:99px;font-size:15px;white-space:nowrap;background:#15803d;color:#fff}
+#ask-modal .qm .diff .qm-mark b{background:#fde68a;color:#7c2d12}
+.qm-photos{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:12px;font-size:16px;color:var(--text)}
+.qm-photos b{margin-right:6px}
+.qm-photos img{width:92px;height:70px;object-fit:cover;border-radius:10px}
+
+/* Who drove: what the jobs say against what the truck did (app-who-drove.js). */
+.wd-two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.wd-two section{padding:16px 18px;border-radius:16px;background:#fde8e8;color:#7f1d1d}
+.wd-two section + section{background:#dcfce7;color:#14532d}
+.wd-two h3{margin:0 0 10px;font-size:16px;font-weight:700}
+.wd-who{display:flex;align-items:center;gap:12px;margin-top:8px;font-size:20px;font-weight:800}
+.wd-who span:last-child{margin-left:auto;font-size:17px;font-weight:600}
+.ask-body p.wd-why{margin:16px 0 12px;font-size:19px;font-weight:700;color:var(--text)}
+.ask-body ul.wd-stops{grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:6px 10px;margin:0}
+.wd-stops li{display:flex;gap:10px;padding:8px 12px;border-radius:10px;background:var(--bg);color:var(--text)}
+.wd-stops b{min-width:82px;font-variant-numeric:tabular-nums}
+.wd-do{margin-top:20px;font-size:21px;font-weight:800;color:var(--text)}
+.wd-do small{display:block;margin-top:2px;font-size:17px;font-weight:500;color:var(--text-secondary)}
 @media(max-width:700px){
+  .wd-two{grid-template-columns:1fr}
+  #ask-modal .qm thead td:first-child{width:72px}
+  #ask-modal .qm thead td:last-child{width:0}
+  .qm-mark b{display:none}
+  #ask-modal .qm{font-size:15px}
+  #ask-modal .qm th,#ask-modal .qm tbody td,#ask-modal .qm thead th{padding:8px;font-size:14px}
   #ask-modal .ask-card{padding:24px 18px;border-radius:24px}
   .ask-head h2{font-size:23px}
   .ask-head .jj-mascot{height:64px;width:auto}

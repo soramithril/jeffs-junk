@@ -2,7 +2,8 @@
 // The small pop-up behind "Did you press Send?", "Is this from the quote?" and "Who drove
 // the Hino 2016?". A little guy, one question, and buttons that say what they do.
 //   var v = await jjAsk({guy:'bin', title:'...', html:'...', buttons:[{t:'Yes', v:'yes', cls:'go'}]});
-// Resolves to the button's v, or null when it was closed without an answer. html is trusted
+// A button can carry html (a face) before its words and a sub line under them; wide:true makes
+// room for a comparison. Resolves to the button's v, or null when it was closed without an answer. html is trusted
 // markup: escape anything that came from a person before passing it in.
 var _askDone = null;
 
@@ -28,7 +29,7 @@ function jjAsk(o){
     new MutationObserver(function(){ if(!m.classList.contains('open')) _askSettle(null); })
       .observe(m, {attributes:true, attributeFilter:['class']});
   }
-  m.innerHTML = '<div class="modal ask-card" role="dialog" aria-labelledby="ask-title">'
+  m.innerHTML = '<div class="modal ask-card' + (o.wide ? ' wide' : '') + '" role="dialog" aria-labelledby="ask-title">'
     + '<button type="button" class="modal-close" aria-label="Close" onclick="closeM(\'ask-modal\')">&#x2715;</button>'
     + '<div class="ask-head">' + mascotHTML(o.guy, 92) + '<h2 id="ask-title">' + escHtml(o.title) + '</h2></div>'
     + '<div class="ask-body">' + (o.html || '') + '</div><div class="ask-btns"></div></div>';
@@ -37,7 +38,7 @@ function jjAsk(o){
     var el = document.createElement('button');
     el.type = 'button';
     el.className = b.cls || '';
-    el.textContent = b.t;
+    el.innerHTML = (b.html || '') + '<span>' + escHtml(b.t) + (b.sub ? '<small>' + escHtml(b.sub) + '</small>' : '') + '</span>';
     el.onclick = function(){ askPick(b.v); };
     row.appendChild(el);
   });

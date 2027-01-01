@@ -120,7 +120,7 @@ function _fgPlace(what, city){ return [what, city].filter(Boolean).join(', '); }
 function _fgQuoteCard(q){
   var id = q.job_id, c = function(fn, more){ return fn + '(\'' + id + '\'' + (more || '') + ')'; };
   if(q.match) return _fgCard(id, q.name, 'Looks booked: ' + qfJobWords(q.match),
-    _fgBtn('go', 'Yes, that\'s it', c('fgLink', ',\'' + q.match.job_id + '\'')) + _fgBtn('', 'No, separate', c('fgSeparate', ',\'' + q.match.job_id + '\'')), true);
+    _fgBtn('go', 'Check if it\'s the same job', c('fgMatch', ',\'' + q.match.job_id + '\'')), true);
   var said = q.quote_note && q.quote_followed_up_at ? _qfShortDate(ymdLocal(new Date(q.quote_followed_up_at))) + ': ' + q.quote_note : '';
   var line = [q.city, 'Visited ' + _qfShortDate(_qfDay(q)), q.price ? 'Quoted $' + Number(q.price).toLocaleString('en-US') : '', said].filter(Boolean).join('. ');
   return _fgCard(id, q.name, line, _fgBtn('go', 'They said yes', c('fgYes')) + _fgBtn('no', 'They said no', c('fgNo')) + _fgBtn('wait', 'Ask next week', c('fgLater', ',7')));
@@ -197,8 +197,10 @@ async function _fgHave(id){
 function fgOpen(id){ openJobFromList(id, 'forgotten-modal', openForgotten, 'Things that need an answer'); }
 function fgAssign(id){ assignBinFromList(id, 'forgotten-modal', openForgotten, 'Things that need an answer'); }
 
-function fgLink(id, jobId){ return _fgDo(id, function(){ return qfLinkJob(id, jobId); }); }
-function fgSeparate(id, jobId){ return _fgDo(id, function(){ return qfNotFromQuote(id, jobId); }); }
+async function fgMatch(id, jobId){
+  var v = await qfAskMatch(id, jobId);
+  if(v) await _fgDo(id, function(){ return v === 'yes' ? qfLinkJob(id, jobId) : qfNotFromQuote(id, jobId); });
+}
 function fgNo(id){ return _fgDo(id, function(){ return qfLost(id); }); }
 async function fgYes(id){
   var q = _fg.quotes.find(function(x){ return x.job_id === id; });

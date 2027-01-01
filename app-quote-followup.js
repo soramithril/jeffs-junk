@@ -144,20 +144,69 @@ async function qfNotFromQuote(id, jobId){
   await _qfPatch(id, {quote_separate: (r.data.quote_separate || []).concat(jobId)});
   toast('Okay, that job is separate. The quote stays open.');
 }
+// The quote and the booking next to each other, line by line, and what is the same on both
+// (Jake, 2026-12-31). Answers 'yes', 'no' or null.
+function _qfPhones(j){ return (j.phones || []).map(function(p){ return p && p.num; }).concat(j.phone).filter(Boolean); }
+function _qfEmails(j){ return (j.emails || []).filter(Boolean); }
+function _qfNames(j){ return [j.name].concat(j.names || []).filter(Boolean); }
+function _qfWhere(j){ return !j.address ? j.city || '' : !j.city || j.address.toLowerCase().indexOf(j.city.toLowerCase()) >= 0 ? j.address : j.address + ', ' + j.city; }
+function _qfLines(q, job){
+  var last10 = function(s){ return s.replace(/\D/g, '').slice(-10); }, low = function(s){ return s.trim().toLowerCase(); };
+  // What both sides share goes first, so the two columns show the same number when there is one.
+  var line = function(label, said, a, b, key){
+    var keysB = b.map(key), keysA = a.map(key), both = a.filter(function(x){ return keysB.indexOf(key(x)) >= 0; })[0];
+    var first = function(all, other){ return all.find(function(x){ return other.indexOf(key(x)) >= 0; }) || all[0] || ''; };
+    return {label: label, said: said, q: first(a, keysB), j: first(b, keysA), same: a.length && b.length ? !!both : null};
+  };
+  var town = low(q.city || ''), town2 = low(job.city || '');
+  return [
+    line('Name', 'name', _qfNames(q), _qfNames(job), low),
+    line('Phone', 'phone number', _qfPhones(q), _qfPhones(job), last10),
+    line('Email', 'email', _qfEmails(q), _qfEmails(job), low),
+    {label: 'Address', said: 'address', q: _qfWhere(q), j: _qfWhere(job),
+     same: q.address && job.address ? _qfStreet(q.address) === _qfStreet(job.address) && (!town || !town2 || town === town2) : null}
+  ];
+}
+function _qfAnd(a){ return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; }
+async function qfAskMatch(id, jobId){
+  var r = await db.from('jobs').select('*').in('job_id', [id, jobId]);
+  if(r.error) throw new Error('Quote match failed to load: ' + r.error.message);
+  var q = r.data.find(function(x){ return x.job_id === id; }), job = r.data.find(function(x){ return x.job_id === jobId; });
+  if(!q || !job) throw new Error('Quote match: quote ' + id + ' or job ' + jobId + ' is missing');
+  var lines = _qfLines(q, job), day = _qfDay(q), photos = q.photos || [];
+  var same = lines.filter(function(l){ return l.same; }).map(function(l){ return l.said; });
+  var other = lines.filter(function(l){ return l.same === false; }).map(function(l){ return l.said; });
+  var cell = function(v){ return v ? escHtml(v) : '<i>None on file</i>'; };
+  var row = function(l){
+    return '<tr class="' + (l.same ? 'same' : l.same === false ? 'diff' : '') + '"><th>' + l.label + '</th><td>' + cell(l.q) + '</td><td>' + cell(l.j) + '</td>'
+      + '<td class="qm-mark">' + (l.same ? '<b>✓ Same</b>' : l.same === false ? '<b>Different</b>' : '') + '</td></tr>';
+  };
+  var what = ['Junk quote, ' + (day <= todayStr() ? 'visited ' : 'visit on ') + _qfShortDate(day), q.price ? 'quoted $' + Number(q.price).toLocaleString('en-US') : ''].filter(Boolean).join(', ');
+  var words = qfJobWords(job);
+  var html = '<div class="qm-verdict' + (same.length ? '' : ' none') + '">' + (same.length ? '✓ Same ' + _qfAnd(same) : 'Same customer file, but the details are different') + '</div>'
+    + (other.length ? '<div class="qm-verdict warn">Different ' + _qfAnd(other) + '</div>' : '')
+    + '<table class="qm"><thead><tr><td></td><th>The quote</th><th>The booking</th><td></td></tr></thead><tbody>'
+    + lines.map(row).join('')
+    + row({label: 'What', q: what, j: words.charAt(0).toUpperCase() + words.slice(1), same: null})
+    + row({label: 'Notes', q: q.notes, j: job.notes, same: null})
+    + '</tbody></table>'
+    + (photos.length ? '<div class="qm-photos"><b>' + (photos.length === 1 ? '1 photo' : photos.length + ' photos') + ' on the quote</b>'
+      + photos.slice(0, 6).map(function(u){ return '<img src="' + escHtml(_cloudinaryDeliveryUrl(u, {width: 200})) + '" alt="">'; }).join('') + '</div>' : '');
+  var bring = [photos.length ? 'photos' : '', q.notes ? 'notes' : ''].filter(Boolean);
+  return jjAsk({guy: 'computer', wide: true, title: 'Is this booking from ' + (q.name ? q.name + '\'s quote?' : 'this quote?'), html: html,
+    buttons: [{t: 'Yes, same job', sub: 'Closes the quote' + (bring.length ? ' and copies its ' + _qfAnd(bring) + ' over' : ''), v: 'yes', cls: 'go'},
+              {t: 'No, separate job', sub: 'The quote stays open', v: 'no'}]});
+}
 // saveJob, right after a new job was booked by hand.
 async function qfAskNewJob(job){
   if(QF_JOB_SERVICES.indexOf(job.service) < 0) return;
-  var mine = {client_cid: job.clientId, address: job.address}, today = todayStr();
+  var mine = {client_cid: job.clientId, address: job.address};
   var rows = (await _qfQuery(QF_START)).filter(function(q){ return !q.quote_outcome && q.status !== 'Cancelled' && _qfSame(q, mine); })
     .sort(function(a, b){ return _qfDay(a) < _qfDay(b) ? 1 : -1; });
   if(!rows.length) return;
-  var q = rows[0], day = _qfDay(q);
-  var v = await jjAsk({guy: 'computer', title: 'Is this from ' + (q.name || 'the') + (q.name ? '\'s quote?' : ' quote?'),
-    html: '<p>' + escHtml(q.name || 'This customer') + (day <= today ? ' had a quote visit on ' : ' has a quote visit on ') + _qfShortDate(day) + ' and it is still open.</p>'
-      + '<p>You just booked: <b>' + escHtml(qfJobWords({service: job.service, bin_size: job.binSize, bin_dropoff: job.binDropoff, junk_date: job.junkDate, fb_date: job.fbDate, date: job.date})) + '</b></p>',
-    buttons: [{t: 'Yes. Close the quote, copy the photos', v: 'yes', cls: 'go'}, {t: 'No, separate job', v: 'no'}]});
-  if(v === 'yes') await qfLinkJob(q.job_id, job.id);
-  if(v === 'no') await qfNotFromQuote(q.job_id, job.id);
+  var id = rows[0].job_id, v = await qfAskMatch(id, job.id);
+  if(v === 'yes') await qfLinkJob(id, job.id);
+  if(v === 'no') await qfNotFromQuote(id, job.id);
 }
 
 // One Needs you row — the email rows' shape, with the quote's own buttons.

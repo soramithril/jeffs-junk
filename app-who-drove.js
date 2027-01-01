@@ -98,7 +98,7 @@
         // The driver's own truck was there that day too: that was them, the other only passed by.
         return !stops.some(function(x){ return x.id === s.id && x.day === day && x.dev === u.truck[s.who]; });
       });
-      if(odd.length) return {day: day, truck: truck, stops: g, odd: odd, all: stops, usual: u};
+      if(odd.length) return {day: day, truck: truck, stops: g, odd: odd, all: stops, usual: u, truckOf: truckOf};
     }
     return null;
   }
@@ -109,19 +109,34 @@
   async function ask(q){
     var today = todayStr(), u = q.usual;
     var when = q.day === today ? 'today' : 'on ' + new Date(q.day + 'T12:00:00').toLocaleDateString('en-US', {weekday:'long', month:'short', day:'numeric'});
-    var on = q.odd.map(function(s){ return s.who; }).filter(function(id, i, all){ return id && all.indexOf(id) === i; });
-    var idle = on.filter(function(id){ return u.truck[id] && !q.all.some(function(s){ return s.day === q.day && s.dev === u.truck[id]; }); });
-    var html = '<p>' + (on.length ? 'These jobs say ' + escHtml(on.map(nameOf).join(' and ')) + ' did them' : 'These jobs have no driver')
-      + (idle.length ? ', but ' + (idle.length > 1 ? 'their own trucks' : 'their own truck') + ' did no bin stops ' + when : '') + '.</p>'
-      + '<p>The <b>' + escHtml(q.truck.name) + '</b> did ' + (q.stops.length === 1 ? 'this stop' : 'all ' + q.stops.length + ' of these stops') + ':</p>'
-      + '<ul>' + q.stops.map(function(s){ return '<li><b>' + clock(s.at) + '</b> ' + escHtml(s.name || '') + '</li>'; }).join('') + '</ul>'
-      + '<p><b>One press puts that driver on ' + (q.stops.length === 1 ? 'the job' : 'all ' + q.stops.length + ' jobs') + '.</b></p>';
+    var n = q.stops.length, mine = {};
+    q.stops.forEach(function(s){ mine[s.who] = (mine[s.who] || 0) + 1; });
+    var on = Object.keys(mine).filter(Boolean);
+    var face = function(id, size){ return teamAvatar(nameOf(id), crewAvatarColor(id), size); };
+    var count = function(x){ return x + (x === 1 ? ' stop' : ' stops'); };
+    var odd = q.odd.map(function(s){ return s.who; }).filter(Boolean)[0], own = odd && u.truck[odd];
+    // One line on why it asks.
+    var why = !on.length ? 'Nobody is down as the driver yet.'
+      : !odd ? 'Some of these jobs have no driver yet.'
+      : on.length > 1 ? 'One truck did every stop, so it was probably one driver.'
+      : own && own !== q.truck.geotab_device_id && !q.all.some(function(s){ return s.day === q.day && s.dev === own; })
+        ? nameOf(odd) + ' usually drives the ' + q.truckOf[own].name + ', and it made no bin stops ' + when + '.'
+      : own && own !== q.truck.geotab_device_id ? nameOf(odd) + ' usually drives the ' + q.truckOf[own].name + '.'
+      : 'The ' + q.truck.name + ' is usually ' + nameOf(u.driver[q.truck.geotab_device_id]) + '\'s truck.';
+    var html = '<div class="wd-two"><section><h3>The jobs say</h3>'
+      + (on.map(function(id){ return '<div class="wd-who">' + face(id, 40) + '<span>' + escHtml(nameOf(id)) + '</span><span>' + count(mine[id]) + '</span></div>'; }).join('')
+        || '<div class="wd-who">No driver</div>')
+      + '</section><section><h3>The truck\'s GPS says</h3><div class="wd-who">' + mascotHTML('truck-r', 46) + '<span>' + escHtml(q.truck.name) + '</span><span>'
+      + (n > 1 ? 'all ' : '') + count(n) + '</span></div></section></div>'
+      + '<p class="wd-why">' + escHtml(why) + '</p>'
+      + '<ul class="wd-stops">' + q.stops.map(function(s){ return '<li><b>' + clock(s.at) + '</b>' + escHtml(s.name || '') + '</li>'; }).join('') + '</ul>'
+      + '<div class="wd-do">Press the person who was driving<small>Their name goes on ' + (n === 1 ? 'this job' : n === 2 ? 'both jobs' : 'all ' + n + ' jobs') + '.</small></div>';
     var first = u.driver[q.truck.geotab_device_id];
     var people = [first].concat(u.people, on).filter(function(id, i, all){ return id && nameOf(id) && all.indexOf(id) === i; });
     var who = await jjAsk({guy: 'truck-r', title: 'Who drove the ' + q.truck.name + ' ' + when + '?', html: html,
-      buttons: people.map(function(id){ return {t: nameOf(id), v: id, cls: 'go'}; }).concat([{t: 'Someone else', v: 'other'}])});
+      buttons: people.map(function(id){ return {html: face(id, 38), t: nameOf(id), v: id, cls: 'go'}; }).concat([{t: 'Someone else', v: 'other'}])});
     if(who === 'other') who = await jjAsk({guy: 'truck-r', title: 'Who drove the ' + q.truck.name + ' ' + when + '?',
-      buttons: crewMembers.filter(function(c){ return c.active !== false && people.indexOf(c.id) < 0; }).map(function(c){ return {t: c.name, v: c.id}; })});
+      buttons: crewMembers.filter(function(c){ return c.active !== false && people.indexOf(c.id) < 0; }).map(function(c){ return {html: face(c.id, 34), t: c.name, v: c.id}; })});
     if(!who){ localStorage.setItem(snoozeKey(), String(Date.now() + SNOOZE_MS)); return; }
     await save(q, who);
   }
