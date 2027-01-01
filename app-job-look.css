@@ -1,0 +1,195 @@
+/* The booking form in the Dashboard's look (Jake, mockup 1 "Same as home" approved 2026-12-31).
+   app-job-look.js adds .jl to #job-modal and moves a few pieces; phone mode never gets either.
+   Many !importants: the form's own pieces carry inline styles and app.js writes more as you
+   pick things. The column layouts stay in style.css (#job-modal .jf-cols). */
+#job-modal.jl{--ink:#101814;--sub:#5f6c64;--line:#e2e8e4;--go:#16833f;--lit:#30d158;--fill:#f3f6f4;--f:Geist,Inter,system-ui,sans-serif;color:var(--ink);background:#f2f4f2}
+#job-modal.jl *{font-family:var(--f)!important}
+#job-modal.jl>.modal{padding:0!important;display:block}
+#job-modal.jl form{padding:0 40px}
+#job-modal.jl .job-form-divider{display:none}
+#job-modal.jl .hero{position:relative;padding:34px 40px 0}
+#job-modal.jl .modal-header{position:relative;z-index:3;border:0;padding:0;margin:0 0 24px;align-items:flex-start;background:none}
+#job-modal.jl .modal-title{font-size:50px;line-height:1;font-weight:700;letter-spacing:-.04em;text-transform:none}
+#job-modal.jl .hero-date{font-size:14px;font-weight:600;margin-bottom:9px}
+#job-modal.jl .modal-close{width:46px;height:46px;border-radius:50%;border:0;font-size:16px}
+#job-modal.jl .svcs{position:relative;z-index:3;margin:0!important}
+#job-modal.jl .svcs>label{display:none}
+#job-modal.jl #f-svc-picker{gap:12px!important}
+#job-modal.jl .svc-pick-btn{font-size:16px!important;font-weight:650!important;letter-spacing:-.01em;box-shadow:none!important;transform:none!important;transition:background .15s,transform .12s!important;text-transform:none}
+#job-modal.jl .svc-pick-active .jj-mascot{background:none;padding:0}
+#job-modal.jl label,#job-modal.jl .form-group>label{font-size:14px!important;font-weight:600!important;letter-spacing:-.005em!important;text-transform:none!important;color:var(--ink)!important}
+#job-modal.jl label span:not(.req-mark){font-size:13px!important;font-weight:450!important;color:var(--sub)!important;letter-spacing:0!important}
+#job-modal.jl .req-mark{all:unset;font-size:12.5px!important;font-weight:550!important;color:#b45309!important;margin-left:5px}
+#job-modal.jl .ask{font-style:normal!important;font-size:13px!important;color:var(--sub)!important;margin:0}
+#job-modal.jl .job-form-section-label{font-size:22px!important;font-weight:700!important;letter-spacing:-.025em!important;text-transform:none!important;color:var(--ink)!important;margin:0 0 18px!important;border:0;padding:0;gap:11px}
+#job-modal.jl .job-form-section-num{width:28px;height:28px;border-radius:50%;background:#e3f3e8!important;color:var(--go)!important;font-size:14px;font-weight:700;box-shadow:none}
+#job-modal.jl .job-form-subsection-label{font-size:17px!important;font-weight:700!important;letter-spacing:-.02em!important;text-transform:none!important;color:var(--ink)!important;border:0!important;padding:0!important;margin-bottom:12px!important}
+#job-modal.jl input:not([type=checkbox]):not([type=hidden]),#job-modal.jl select,#job-modal.jl textarea{background-color:var(--fill)!important;border:1px solid var(--line)!important;border-radius:14px!important;min-height:48px;padding:11px 15px!important;font-size:16px!important;color:var(--ink)!important;box-shadow:none}
+#job-modal.jl input:focus,#job-modal.jl select:focus,#job-modal.jl textarea:focus{border-color:var(--go)!important;background-color:#fff!important;box-shadow:0 0 0 4px rgba(22,131,63,.16)!important;outline:0}
+#job-modal.jl ::placeholder{color:#7d8981}
+#job-modal.jl input[type=checkbox]{accent-color:var(--go)!important;width:19px!important;height:19px!important}
+#job-modal.jl .jf-sec button:not(.ej-who-btn):not(.mat-pick *):not(.stage *),#job-modal.jl #drd-inline-wrap button{border:0!important;border-radius:99px!important;background:#e9eeea!important;color:var(--ink)!important;box-shadow:none!important;font-weight:600!important;min-height:38px;transition:transform .12s,background .15s!important}
+#job-modal.jl .jf-sec button:hover{background:#dfe7e1!important}
+#job-modal.jl button:active{transform:scale(.96)!important}
+#job-modal.jl button:focus-visible{outline:3px solid var(--lit)!important;outline-offset:2px}
+#job-modal.jl .jf-sec .time-chip{min-height:32px!important;font-size:12.5px!important;padding:0!important}
+#job-modal.jl .jf-sec .time-chip.on,#job-modal.jl .jf-sec .bin-quick-dur.active,#job-modal.jl .jf-sec .btn.picked{background:var(--go)!important;color:#fff!important}
+#job-modal.jl .jf-add{padding:0 15px;font-size:13px}
+#job-modal.jl .bin-quick-dur{min-height:48px!important;padding:0 8px;transform:none}
+#job-modal.jl #f-bwillcall-btn{width:100%;min-height:48px;justify-content:center;font-size:15px}
+#job-modal.jl #bin-extra>label:has(#f-liveload){border:1px solid var(--line)!important;background:var(--fill)!important;border-radius:16px!important;padding:14px 16px!important}
+#job-modal.jl #bin-extra>label:has(#f-liveload)>span{font-size:15px!important;font-weight:600!important;color:var(--ink)!important}
+#job-modal.jl .jf-search-first{background:#eaf6ee!important;border:0!important;border-radius:18px!important;padding:16px!important}
+#job-modal.jl .jf-search-first input{background-color:#fff!important}
+#job-modal.jl .photo-section{background:var(--fill)!important;border:1.5px dashed #c5d0c8!important;border-radius:16px!important;padding:18px!important;text-align:center}
+#job-modal.jl #internal-notes-group{background:#fff7e3!important;border:0!important;border-radius:18px!important;padding:14px 16px 16px!important;margin-top:12px!important}
+#job-modal.jl #internal-notes-group textarea{background-color:#fff!important;border-color:#f0e0b4!important}
+#job-modal.jl .bps{background:#eaf6ee;border:0;border-radius:18px;padding:18px;margin-top:0}
+#job-modal.jl .bps-h,#job-modal.jl .bps-over-h,#job-modal.jl .bps-no-h{font-size:16px!important;font-weight:700!important;letter-spacing:-.02em!important;text-transform:none!important}
+#job-modal.jl .bps-sub,#job-modal.jl .bps-note{font-size:13px}
+#job-modal.jl .bps-row{font-size:14.5px;padding:5px 0}
+#job-modal.jl .bps-total{font-size:22px!important;letter-spacing:-.03em;color:var(--go);border-color:#bfe0ca;padding-top:10px;margin-top:8px}
+#job-modal.jl .bps-over{background:#fff7e3;border:0;border-radius:18px;padding:16px;margin-top:12px}
+#job-modal.jl .bps-over-b{font-size:14px}
+#job-modal.jl .bps-no{border:0;border-radius:18px;padding:16px;margin-top:12px;background:#fdeeed}
+#job-modal.jl .ej-who-btn{border-radius:18px!important;border:1.5px solid var(--line)!important;background:var(--fill)!important;box-shadow:none!important}
+#job-modal.jl .ej-who-btn.active{border-color:var(--go)!important;background:#eaf6ee!important}
+#job-modal.jl .ej-who-t{font-size:16px;font-weight:700;letter-spacing:-.01em;text-transform:none}
+#job-modal.jl .mat-grp{font-size:13.5px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--sub);margin:16px 0 8px}
+#job-modal.jl .mat-pick .btn{border:1px solid var(--line)!important;border-radius:16px!important;background:#fff!important;color:var(--ink)!important;min-height:58px;font-size:14px!important;font-weight:600!important;box-shadow:0 1px 2px rgba(16,24,20,.05)!important}
+#job-modal.jl .mat-pick .btn.on{background:var(--go)!important;color:#fff!important;border-color:var(--go)!important}
+#job-modal.jl .mat-seg{border:0;border-radius:99px;background:#e9eeea;padding:4px}
+#job-modal.jl .mat-seg button{background:none!important}
+#job-modal.jl .mat-seg button.on{background:#fff!important;box-shadow:0 1px 4px rgba(16,24,20,.16)!important}
+#job-modal.jl #drd-inline-wrap{border:0!important;background:#fff!important;border-radius:24px!important;padding:26px!important;margin:0!important}
+#job-modal.jl #drd-inline-wrap .job-form-subsection-label{font-size:22px!important}
+#job-modal.jl #drd-inline-wrap div[style*="uppercase"],#job-modal.jl #drd-inline-wrap span[style*="uppercase"]{font-size:14px!important;text-transform:none!important;letter-spacing:0!important;color:var(--ink)!important;font-weight:600!important}
+#job-modal.jl #drd-m-items-toggle{min-height:60px!important;padding:0 22px!important}
+#job-modal.jl .job-form-actions-sticky{margin:24px -40px 0;padding:16px 40px;background:#fff!important;border:0;box-shadow:0 -1px 0 var(--line),0 -16px 34px rgba(16,24,20,.06)}
+#job-modal.jl .mbf-seg{border-radius:99px;background:#e9eeea;padding:5px}
+#job-modal.jl .mbf-seg button{border-radius:99px;padding:8px 26px}
+#job-modal.jl .job-form-actions-sticky>.btn{border-radius:99px!important;min-height:54px;padding:0 30px;font-size:16px;font-weight:650;border:0;background:#e9eeea;color:var(--ink);box-shadow:none}
+#job-modal.jl #save-btn{background:var(--go)!important;color:#fff!important;padding:0 44px}
+#job-modal.jl .stage{column-span:all;position:relative;overflow:hidden;border-radius:24px;padding:22px 26px;margin:6px 0 22px;color:#fff;background:radial-gradient(110% 120% at 50% 46%,#1c6a3e 0%,#103f25 52%,#0a2717 100%);box-shadow:0 18px 44px rgba(8,36,20,.24)}
+#job-modal.jl .stage .st-h{display:flex;align-items:baseline;justify-content:space-between;gap:20px;flex-wrap:wrap;font-size:20px;font-weight:700;letter-spacing:-.025em}
+#job-modal.jl .stage .st-h span{font-size:15px;font-weight:500;letter-spacing:-.005em;color:#c9ecd6}
+#job-modal.jl .stage label{color:#c9ecd6!important}
+#job-modal.jl .stage .sizes{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px!important;margin:10px 0 12px!important}
+#job-modal.jl .stage .sizes>div{position:relative;cursor:pointer;border-radius:20px;padding:8px 8px 12px;text-align:center;transition:background .18s}
+#job-modal.jl .stage .sizes>div:hover{background:rgba(255,255,255,.06)}
+#job-modal.jl .stage .sizes>div.sel{background:rgba(255,255,255,.13);box-shadow:inset 0 0 0 2px var(--lit)}
+#job-modal.jl .stage .sizes img{width:100%;height:118px;object-fit:contain;object-position:50% 100%;filter:drop-shadow(0 12px 9px rgba(0,0,0,.45));transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+#job-modal.jl .stage .sizes>div:hover img,#job-modal.jl .stage .sizes>div.sel img{transform:translateY(-5px)}
+#job-modal.jl .stage .bsz-btn{all:unset;cursor:pointer;font-size:19px!important;font-weight:700!important;letter-spacing:-.02em;color:#fff!important;text-align:center;margin-top:8px}
+#job-modal.jl .stage .bsz-btn:focus-visible{outline:3px solid var(--lit)!important;border-radius:8px}
+#job-modal.jl .stage .bsz-avail-badge{font-size:13px!important;font-weight:500!important;color:#a9dcbc!important;margin-top:5px!important}
+#job-modal.jl .stage .bsz-avail-badge.low{color:#ffc061!important}
+#job-modal.jl .stage #bin-picker-arrow,#job-modal.jl .stage .as{color:#fff!important}
+#job-modal.jl .stage .as{display:inline-flex!important;align-items:center;min-height:38px;padding:0 18px;border-radius:99px;background:rgba(255,255,255,.14);margin:0!important}
+#job-modal.jl .stage.say{min-height:168px;display:flex;flex-direction:column;justify-content:center;padding-right:44%}
+#job-modal.jl .stage.say b{font-size:30px;line-height:1.1;letter-spacing:-.035em;font-weight:700}
+#job-modal.jl .stage.say span{margin-top:9px;font-size:16px;color:#c9ecd6}
+#job-modal.jl .stage.say img{position:absolute;right:28px;bottom:14px;width:38%;height:138px;object-fit:contain;object-position:100% 100%;filter:drop-shadow(0 14px 10px rgba(0,0,0,.45))}
+#job-modal.jl .town{display:none}
+#job-modal.jl .jf-cols{gap:22px}
+#job-modal.jl .jf-sec{border:0;border-radius:24px;padding:26px}
+#job-modal.jl .hero{background:#0d2a1e;color:#fff;padding-bottom:56px;overflow:hidden}
+#job-modal.jl .town{display:flex;position:absolute;left:0;top:-118px;height:560px}
+#job-modal.jl .town img{height:100%;width:auto;margin-right:-1px;max-width:none}
+#job-modal.jl .town img.m{transform:scaleX(-1)}
+#job-modal.jl .hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(6,24,14,.35),rgba(6,24,14,.12) 45%,rgba(6,24,14,.6)),linear-gradient(98deg,rgba(6,24,14,.84) 0,rgba(6,24,14,.55) 34%,rgba(6,24,14,0) 66%)}
+#job-modal.jl .modal-title{color:#fff;text-shadow:0 1px 10px rgba(0,0,0,.6)}
+#job-modal.jl .hero-date{color:#b9f3cd;text-shadow:0 1px 10px rgba(0,0,0,.65)}
+#job-modal.jl .modal-close{background:rgba(255,255,255,.95);color:var(--ink)}
+#job-modal.jl .svc-pick-btn{background:rgba(9,38,23,.84)!important;color:#fff!important;border:1px solid rgba(255,255,255,.14)!important;border-radius:20px!important;min-height:112px}
+#job-modal.jl .svc-pick-btn:hover{background:rgba(18,62,38,.94)!important}
+#job-modal.jl .svc-pick-active{background:#fff!important;color:var(--go)!important;box-shadow:0 14px 30px rgba(4,20,11,.4)!important}
+#job-modal.jl form{position:relative;z-index:4;margin-top:-28px;background:#f2f4f2;border-radius:30px 30px 0 0;padding-top:30px}
+#job-modal.jl .jf-sec,#job-modal.jl #drd-inline-wrap{background:#fff;box-shadow:0 1px 2px rgba(16,24,20,.05),0 14px 34px rgba(16,24,20,.075)!important}
+#job-modal.jl .stage .bsz-btn.active{background:none!important;box-shadow:none!important;transform:none!important}
+#job-modal.jl.jl.jl.jl.jl.jl .time-chip.on,#job-modal.jl.jl.jl.jl.jl.jl .bin-quick-dur.active{background:var(--go)!important;color:#fff!important}
+#job-modal.jl.jl.jl .jf-search-first input#f-client-search{background-color:#fff!important}
+#job-modal.jl .stage{padding:18px 24px 16px;margin-bottom:16px}
+#job-modal.jl .stage .sizes{margin:4px 0 8px!important}
+#job-modal.jl .stage .sizes img{height:96px}
+#job-modal.jl .stage .as{min-height:34px}
+#job-modal.jl .form-grid{gap:12px!important;margin-bottom:10px!important}
+#job-modal.jl .form-group{margin-bottom:10px!important}
+#job-modal.jl .form-grid .form-group{margin-bottom:0!important}
+#job-modal.jl .jf-add{margin-top:0}
+#job-modal.jl .jf-wrap-fields{display:flex;flex-direction:column;gap:6px}
+@media(min-width:2400px){
+ #job-modal.jl:has(.svc-pick-active[data-svc="Bin Rental"]) .jf-cols{grid-template-columns:minmax(0,1fr) 1172px minmax(0,1.3fr)}
+ #job-modal.jl .jf-sec{padding:22px 24px}
+ #job-modal.jl .job-form-section-label{margin-bottom:12px!important}
+ #job-modal.jl #bin-extra .ask{display:inline}
+}
+#job-modal.jl .hero{padding-top:26px;padding-bottom:50px}
+#job-modal.jl .modal-header{margin-bottom:16px}
+#job-modal.jl .svc-pick-btn{min-height:104px}
+#job-modal.jl form{padding-top:24px}
+#job-modal.jl .job-form-actions-sticky{margin-top:18px;padding:12px 40px}
+#job-modal.jl #junk-time-label{font-size:14px!important;font-weight:600!important;color:var(--ink)!important}
+#job-modal.jl .job-form-subsection-label{gap:0!important}
+#job-modal.jl .job-form-subsection-label span:empty{display:none}
+#job-modal.jl label,#job-modal.jl div{text-transform:none!important}
+@media(min-width:2400px){
+ #job-modal.jl .stage .sizes img{height:80px}
+ #job-modal.jl:has(.svc-pick-active[data-svc="Bin Rental"]) .jf-sec{padding-top:18px;padding-bottom:16px}
+ #job-modal.jl .hero{padding-top:20px;padding-bottom:44px}
+ #job-modal.jl .modal-title{font-size:46px}
+ #job-modal.jl .hero-date{margin-bottom:5px}
+ #job-modal.jl .modal-header{margin-bottom:12px}
+ #job-modal.jl form{padding-top:20px}
+ #job-modal.jl #bin-extra input:not([type=checkbox]),#job-modal.jl #bin-extra select{min-height:44px;padding-top:8px!important;padding-bottom:8px!important}
+ #job-modal.jl #bin-extra .job-form-subsection-label{margin:4px 0 6px!important}
+ #job-modal.jl #f-bwillcall-btn{min-height:44px;margin-top:2px}
+ #job-modal.jl .jf-sec #bin-extra .time-chip{min-height:30px!important}
+}
+@media(max-width:1700px){
+ #job-modal.jl .hero{padding-top:20px}
+ #job-modal.jl .modal-title{font-size:36px}
+ #job-modal.jl .hero-date{margin-bottom:4px}
+ #job-modal.jl .modal-header{margin-bottom:12px}
+ #job-modal.jl .svc-pick-btn{min-height:88px;padding:7px 6px!important}
+ #job-modal.jl #f-svc-picker .jj-mascot{height:48px}
+ #job-modal.jl .stage .sizes img{height:74px}
+ #job-modal.jl .stage.say{min-height:124px}
+ #job-modal.jl .stage.say img{height:104px}
+ #job-modal.jl .stage.say b{font-size:25px}
+}
+#job-modal.jl #drd-m-other-rows input:not(:first-child){padding:8px 6px!important;min-width:86px}
+#job-modal.jl .stage.say img[src*=mascots]{height:132px;bottom:18px}
+@media(max-width:1700px){
+ #job-modal.jl .stage.say img[src*=mascots]{height:100px;bottom:12px}
+}
+#job-modal.jl .mine{position:relative;display:flex;align-items:center;gap:14px;border-radius:20px;background:rgba(0,0,0,.2);padding:10px 20px 10px 8px;min-width:0}
+#job-modal.jl .mine .bigbin{--s:.27;flex:none}
+#job-modal.jl .mine b{display:block;font-size:25px;font-weight:700;letter-spacing:-.04em;line-height:1.05;white-space:nowrap}
+#job-modal.jl .mine .yd-now{margin:0}
+#job-modal.jl .mine .yd-now span{font-size:13.5px;line-height:1.3;margin-top:6px}
+#job-modal.jl.jl.jl.jl.jl.jl .mine button{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;margin-top:12px;min-height:40px;padding:0 18px;border-radius:99px!important;background:#fff!important;color:#12692f!important;font-size:14.5px;font-weight:650;white-space:nowrap}
+#job-modal.jl.jl.jl.jl.jl.jl .mine button:hover{background:#dff3e5!important}
+#job-modal.jl.jl.jl.jl.jl.jl .mine button:focus-visible{outline:3px solid #30d158!important;outline-offset:2px}
+@media(min-width:2400px){
+ #job-modal.jl .stage.one{display:grid;grid-template-columns:minmax(0,1fr) 500px;column-gap:22px;align-items:center}
+ #job-modal.jl .stage.one .st-h{grid-column:1/-1}
+ #job-modal.jl .stage.one .sizes{gap:6px!important}
+}
+@media(max-width:1700px){
+ #job-modal.jl .mine{margin-top:4px}
+ #job-modal.jl .mine .bigbin{--s:.2}
+ #job-modal.jl .mine .yd-now{flex:1}
+ #job-modal.jl.jl.jl.jl.jl.jl .mine button{margin:0}
+ #job-modal.jl .mine>div:last-child{display:flex;align-items:center;gap:14px;flex:1}
+ #job-modal.jl .mine b{font-size:21px}
+}
+/* what the new pieces replace: still there and still filled, app.js reads them */
+#job-modal.jl #modal-ttl,#job-modal.jl #bin-picker-selected,#job-modal.jl #bin-picker-collapse,#job-modal.jl #bin-picker-strip,#job-modal.jl .jl-gone{display:none!important}
+#job-modal.jl .stage.say[hidden]{display:none}
+#job-modal.jl .jl-ttl{font-size:50px;line-height:1;font-weight:700;letter-spacing:-.04em;color:#fff;text-shadow:0 1px 10px rgba(0,0,0,.6)}
+#job-modal.jl .jf-sec .mat-btn.active{background:var(--go)!important;color:#fff!important}
+#job-modal.jl .jf-sec .anytime-btn.active{background:var(--go)!important;color:#fff!important}
+#job-modal.jl .err-svc .field-error-msg,#job-modal.jl .svcs .field-error-msg.show{margin-top:10px;color:#ffc9c4;font-size:15px;font-weight:600}
+@media(min-width:2400px){#job-modal.jl .jl-ttl{font-size:46px}}
+@media(max-width:1700px){#job-modal.jl .jl-ttl{font-size:36px}}

@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '887';
+var APP_VERSION = '888';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -2369,18 +2369,23 @@ async function loadBinJobsThenRender() {
       if(idx >= 0) jobs[idx] = j; // update with fresh data
       else jobs.push(j);
     });
-    // Idle-days source: most recent PAST pickup (yard return) per bin. Ordered desc,
-    // first-seen per bin = the latest return. Used by binIdleDays() for in-yard bins.
-    var rRet = await db.from('jobs').select('bin_bid,bin_pickup')
-      .eq('service','Bin Rental').eq('bin_instatus','pickedup')
-      .not('bin_bid','is',null).not('bin_pickup','is',null)
-      .lte('bin_pickup', today).order('bin_pickup',{ascending:false});
-    binLastReturn = {};
-    (rRet.data||[]).forEach(function(r){ if(r.bin_bid && !binLastReturn[r.bin_bid]) binLastReturn[r.bin_bid]=r.bin_pickup; });
+    await loadBinReturns();
   } catch(e) {
     console.error('Error loading bin jobs:', e);
   }
   switchBinTab(_binTab||'fleet');
+}
+// Idle-days source: most recent PAST pickup (yard return) per bin. Ordered desc,
+// first-seen per bin = the latest return. Used by binIdleDays() for in-yard bins, on the
+// Bin Fleet page and on the bin board (app-bin-board.js).
+async function loadBinReturns(){
+  var rRet = await db.from('jobs').select('bin_bid,bin_pickup')
+    .eq('service','Bin Rental').eq('bin_instatus','pickedup')
+    .not('bin_bid','is',null).not('bin_pickup','is',null)
+    .lte('bin_pickup', todayStr()).order('bin_pickup',{ascending:false});
+  if(rRet.error) throw new Error('loadBinReturns: ' + rRet.error.message);
+  binLastReturn = {};
+  rRet.data.forEach(function(r){ if(!binLastReturn[r.bin_bid]) binLastReturn[r.bin_bid]=r.bin_pickup; });
 }
 // Days a bin has sat idle in the yard (since its last return, or creation if never out).
 // Returns 0 for bins that are out on a job.
@@ -4447,7 +4452,7 @@ async function refreshDashJobs(){
         }
         var btns='';
         // Nothing to assign on a live load — the bin stays on the truck.
-        if(isBin && !isPickup && !j.binBid && !j.binLiveLoad) btns+='<button class="djj-btn assign" onclick="openAssignBinPicker(\''+j.id+'\');event.stopPropagation()">Assign</button>';
+        if(isBin && !isPickup && !j.binBid && !j.binLiveLoad) btns+='<button class="djj-btn assign" onclick="JJBinBoard.home(\''+j.id+'\');event.stopPropagation()">Assign</button>';
         if(isBin && isPickLeg){ btns+=(j.binInstatus==='pickedup')
           ? '<button class="djj-btn done" title="Click to undo" onclick="markDropped(\''+j.id+'\');event.stopPropagation()">✓ Picked up</button>'
           : '<button class="djj-btn pickup" onclick="markPickedUp(\''+j.id+'\',event);event.stopPropagation()">→ Pick up</button>'; }
@@ -5148,7 +5153,7 @@ async function renderDash(bg){
         }
         var btns='';
         // Nothing to assign on a live load — the bin stays on the truck.
-        if(isBin && !isPickup && !j.binBid && !j.binLiveLoad) btns+='<button class="djj-btn assign" onclick="openAssignBinPicker(\''+j.id+'\');event.stopPropagation()">Assign</button>';
+        if(isBin && !isPickup && !j.binBid && !j.binLiveLoad) btns+='<button class="djj-btn assign" onclick="JJBinBoard.home(\''+j.id+'\');event.stopPropagation()">Assign</button>';
         if(isBin && isPickLeg){ btns+=(j.binInstatus==='pickedup')
           ? '<button class="djj-btn done" title="Click to undo" onclick="markDropped(\''+j.id+'\');event.stopPropagation()">✓ Picked up</button>'
           : '<button class="djj-btn pickup" onclick="markPickedUp(\''+j.id+'\',event);event.stopPropagation()">→ Pick up</button>'; }
@@ -9733,7 +9738,8 @@ function _confirmReassignBinFromJob(bid, toJobId){
 async function _doReassignBin(bid, fromJobId, toJobId){
   closeM('reassign-bin-modal');
   closeM('link-bin-from-job-modal');
-  closeM('assign-bin-modal');
+  var inRow = JJBinBoard.running(toJobId);   // the Dashboard's bins one after the other: the board stays up
+  if(!inRow) closeM('assign-bin-modal');
   var bin = binItems.find(function(b){ return b.bid === bid; });
   var oldJob = jobs.find(function(j){ return j.id === fromJobId; });
   var newJob = jobs.find(function(j){ return j.id === toJobId; });
@@ -9768,6 +9774,7 @@ async function _doReassignBin(bid, fromJobId, toJobId){
   if(r[1].error){ toast('Error updating '+toJobId+': '+r[1].error.message,'error'); return; }
 
   toast('Bin #'+bin.num+' transferred: '+fromJobId+' → '+toJobId);
+  if(inRow){ JJBinBoard.done(toJobId, bid); return; }
   openDetail(toJobId);
   refresh();
 }
@@ -9893,6 +9900,7 @@ async function renderBinHistoryInto(bid, bodyEl, closeModalId){
 async function openAssignBinPicker(jobId){
   var j=jobs.find(function(jj){return jj.id===jobId;});if(!j)return;
   closeM('detail-modal');
+  if(!window.JJPhoneMode){ JJBinBoard.assign(j); return; }   // the big board (app-bin-board.js); the rest is the phone's list
   var size=j.binSize;
   var matchSize=function(b){ return !size || b.size===size; };
   var sortByNum=function(a,b){return (a.num||'').localeCompare(b.num||'',undefined,{numeric:true,sensitivity:'base'});};
@@ -9948,10 +9956,12 @@ async function openAssignBinPicker(jobId){
   window._assignBinJobId=jobId;
 }
 
-async function doAssignBin(jobId,bid){
+// inRow: one of the Dashboard's bins picked one after the other (JJBinBoard.home). The board
+// stays up for the next customer, and gets the save's answer back.
+async function doAssignBin(jobId,bid,inRow){
   var b=binItems.find(function(bi){return bi.bid===bid;});
   var j=jobs.find(function(jj){return jj.id===jobId;});
-  if(!j||!b)return;
+  if(!j||!b)throw new Error('doAssignBin: bin or job not found');
   // Release previous bin if job already had one
   if(j.binBid && j.binBid!==bid){
     binItems.forEach(function(bb){if(bb.bid===j.binBid)bb.status='in';});
@@ -9966,7 +9976,8 @@ async function doAssignBin(jobId,bid){
   if(dropped){ j.binInstatus='dropped'; fields.binInstatus='dropped'; }
   // Only flip new bin to 'out' when the job is actually dropped
   if(j.binInstatus==='dropped')patchBin(b.bid,{status:'out'});
-  patchJob(j.id,fields);
+  var saving=patchJob(j.id,fields);
+  if(inRow) return saving;
   closeM('assign-bin-modal');
   // The stamp is the receipt for a drop; an assignment for a future date still toasts.
   if(dropped) _stampBinOnDetail={id:jobId,num:b.num,size:b.size};

@@ -1,0 +1,104 @@
+/* The bin board (app-bin-board.js): pick a bin by its number. The bin on the left wears the
+   number you point at; the numbers are on the right. Lives in #assign-bin-modal, class .bb.
+   Blank bins are photos, assets/bins/blank-*.webp; the matrix3d puts the number on their side. */
+
+/* the bin with its number painted on: also used small, in the booking form's green card */
+.bigbin{position:relative;width:calc(1000px*var(--s));height:calc(566px*var(--s))}
+.bigbin>div{position:absolute;left:0;top:0;width:1000px;height:566px;transform:scale(var(--s));transform-origin:0 0}
+.bigbin::before{content:"";position:absolute;left:14%;right:3%;bottom:3%;height:22%;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.6),rgba(0,0,0,0));transform:rotate(-7deg)}
+.bigbin img{position:absolute;left:0;top:0;width:1000px;height:auto;max-width:none}
+.bigbin .num{position:absolute;left:0;top:0;width:480px;height:200px;transform-origin:0 0;display:flex;align-items:center;justify-content:center;color:#f6faf5;white-space:nowrap}
+.bigbin .num,.bigbin .num *,#job-modal.jl.jl.jl .bigbin .num *{font-family:"Bebas Neue",Impact,sans-serif!important;font-weight:400;line-height:200px;letter-spacing:.02em}
+.bigbin .num span{font-size:196px}
+.bigbin.y4 .num,.bigbin.y7 .num{width:700px;transform:matrix3d(1.846667,0.1798639,0,0.001258503,0,0.79,0,0,0,0,1,0,498,160,0,1)}
+.bigbin.y14 .num{transform:matrix3d(2.361936,0.2583435,0,0.001640417,0.05259361,1.525567,0,8.710625e-05,0,0,1,0,445.9459,151.3514,0,1)}
+.bigbin.y20 .num{transform:matrix3d(2.388567,0.2587652,0,0.001664126,0,1.475,0,0,0,0,1,0,458,160,0,1)}
+.bigbin .num.hit{animation:bbPaint .2s ease-out}
+@keyframes bbPaint{from{opacity:0}}
+.yd-now b{display:block;font-size:30px;font-weight:700;letter-spacing:-.04em;line-height:1}
+.yd-now span{display:block;margin-top:8px;font-size:16px;line-height:1.35;color:#c9ecd6}
+.yd-now span.w{color:#ffd58a;font-weight:600}
+.yd-now span.r{color:#ffb9b1;font-weight:600}
+
+/* the pop-up */
+#assign-bin-modal.bb{background:rgba(6,24,14,.62)}
+#assign-bin-modal.bb *{font-family:Geist,Inter,system-ui,sans-serif}
+#assign-bin-modal.bb>.modal{position:relative;box-sizing:border-box;width:min(94vw,1640px)!important;max-width:none;max-height:94vh;padding:0;border:0;border-radius:30px;overflow:hidden;display:flex;flex-direction:column;background:#f2f4f2;color:#101814;box-shadow:0 40px 90px rgba(3,18,10,.5)}
+#assign-bin-modal.bb>.modal>.modal-header{display:none}
+#assign-bin-modal.bb #assign-bin-body{flex:1 1 auto;min-height:0;max-height:none!important;padding:0!important;overflow:hidden!important;display:flex}
+.bb .yd{display:flex;width:100%;min-height:0}
+.bb .yd-l{--s:.5;position:relative;flex:none;box-sizing:border-box;width:500px;padding:34px 34px 32px;display:flex;flex-direction:column;overflow:hidden;color:#fff;background:radial-gradient(75% 46% at 52% 56%,#2a8f57 0%,#14502f 52%,#0a2717 100%)}
+.bb .yd-l h2{margin:0;font-size:40px;line-height:1.02;font-weight:700;letter-spacing:-.045em;color:#fff}
+.bb .yd-l p{margin:12px 0 0;font-size:16px;line-height:1.45;color:#c9ecd6}
+.bb .yd-l p b{color:#fff;font-weight:650}
+.bb .bigbin{margin:70px 0 30px -42px}
+.bb .yd-now{margin-top:auto;min-height:82px}
+.bb .yd-r{flex:1;min-width:0;padding:28px 32px 32px;overflow-y:auto}
+.bb .bb-x{all:unset;box-sizing:border-box;cursor:pointer;position:absolute;z-index:3;right:22px;top:22px;width:44px;height:44px;border-radius:50%;background:#e2e8e4;color:#101814;text-align:center;line-height:44px;font-size:16px}
+.bb .bb-x:hover{background:#d5ded8}
+
+/* today's bins still to do, across the top (only from the home page) */
+.bb .que{margin:-4px 60px 18px 0}
+.bb .que>span{display:block;font-size:20px;font-weight:700;letter-spacing:-.025em;margin-bottom:10px}
+.bb .que>div{display:flex;flex-wrap:wrap;gap:8px}
+.bb .que button{all:unset;box-sizing:border-box;cursor:pointer;min-height:42px;display:inline-flex;align-items:center;gap:7px;padding:0 17px;border-radius:99px;background:#fff;color:#101814;font-size:15px;font-weight:600;box-shadow:inset 0 0 0 1px #d3dbd6}
+.bb .que button.cur{background:#101814;color:#fff;box-shadow:none}
+.bb .que button.ok{background:none;box-shadow:none;color:#12692f;cursor:default;padding:0 8px 0 2px}
+.bb .que button.ok b{font-weight:750}
+
+/* All / Free / Held ... and the search */
+.bb .bf{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 6px;padding-right:60px}
+.bb .que+.bf{padding-right:0}
+.bb .bf button{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;gap:7px;min-height:38px;padding:0 15px;border-radius:99px;background:#e1e8e3;color:#101814;font-size:14px;font-weight:600}
+.bb .bf button.on{background:#16833f;color:#fff}
+.bb .bf button em{font-style:normal;font-weight:500;opacity:.75}
+.bb .bf button u{width:9px;height:9px;border-radius:50%;flex:none}
+.bb .bf input{width:190px;min-height:38px;border-radius:99px;border:1px solid #c8d2cb;background:#fff;color:#101814;padding:0 16px;font-size:14px}
+.bb .bf .lg{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:#5f6c64;margin-left:6px}
+.bb .bf .lg::before{content:"";width:8px;height:8px;border-radius:50%;background:#e08a00}
+.bb .bf-g{display:flex;align-items:baseline;gap:10px;margin:20px 0 10px;font-size:18px;font-weight:700;letter-spacing:-.015em}
+.bb .bf-g span{font-size:13.5px;font-weight:500;letter-spacing:0;color:#5f6c64}
+.bb .bf-none{padding:26px 0;color:#5f6c64;font-size:15px}
+
+/* the numbers */
+.bb .key{display:grid;gap:9px;grid-template-columns:repeat(auto-fill,minmax(98px,1fr))}
+.bb .kk{all:unset;--c:#1fa04e;position:relative;box-sizing:border-box;cursor:pointer;user-select:none;height:76px;border-radius:16px;background:#fff;color:#101814;text-align:center;padding-top:12px;box-shadow:inset 0 -6px 0 var(--c),0 1px 2px rgba(16,24,20,.1),0 6px 14px rgba(16,24,20,.07);transition:transform .12s,box-shadow .15s,background .15s}
+.bb .kk.blk{--c:#1b1f1d}
+.bb .kk b{display:block;font-size:31px;line-height:.95;font-weight:750;letter-spacing:-.05em;font-variant-numeric:tabular-nums}
+.bb .kk b small{font-size:14px;font-weight:650;letter-spacing:-.02em;color:#5f6c64;margin-right:1px;vertical-align:2px}
+.bb .kk i{display:block;margin-top:5px;font-style:normal;font-size:12px;font-weight:500;color:#5f6c64;white-space:nowrap}
+.bb .kk.then i{color:#8a4b00;font-weight:700}
+.bb .kk.note::after{content:"";position:absolute;right:5px;top:5px;width:7px;height:7px;border-radius:50%;background:#e08a00}
+.bb .kk.held{background:none;box-shadow:inset 0 0 0 1.5px #c6d1c9}
+.bb .kk.held b,.bb .kk.held b small{color:#66736b;font-weight:600}
+.bb .kk.held i{color:#a8231b;font-weight:650}
+.bb .kk:hover,.bb .kk:focus-visible{transform:translateY(-3px);outline:0;box-shadow:inset 0 -6px 0 var(--c),0 0 0 3px #101814,0 12px 22px rgba(16,24,20,.18)}
+.bb .kk.held:hover,.bb .kk.held:focus-visible{box-shadow:0 0 0 3px #a8231b}
+.bb .kk:active{transform:scale(.95)}
+.bb .kk.on{background:#16833f;color:#fff;transform:scale(1.1);z-index:2;box-shadow:0 0 0 4px #fff,0 0 0 8px #30d158,0 16px 28px rgba(8,36,20,.35)}
+.bb .kk.on i{color:#fff;font-weight:600}
+.bb .kk.on b small{color:#d9f5e2}
+.bb button:not(.kk):focus-visible{outline:3px solid #30d158;outline-offset:2px}
+
+/* laptops */
+@media(max-width:1700px){
+ #assign-bin-modal.bb>.modal{width:95vw!important;max-height:95vh}
+ .bb .yd-l{--s:.385;width:370px;padding:26px 24px}
+ .bb .yd-l h2{font-size:32px}.bb .yd-l p{font-size:14.5px}
+ .bb .bigbin{margin:44px 0 20px -32px}
+ .bb .yd-r{padding:20px 24px 22px}
+ .bb .bb-x{width:38px;height:38px;line-height:38px;right:14px;top:16px}
+ .bb .que{margin:-2px 40px 12px 0}.bb .que>span{font-size:16px;margin-bottom:7px}
+ .bb .que button{min-height:36px;font-size:13.5px;padding:0 13px}
+ .bb .bf{gap:6px;padding-right:44px}
+ .bb .bf button{min-height:34px;font-size:13px;padding:0 11px}
+ .bb .bf input{width:126px;min-height:34px;font-size:13px}
+ .bb .bf .lg{font-size:12px;margin-left:2px}
+ .bb .bf-g{margin:13px 0 8px;font-size:16px}
+ .bb .key{gap:7px;grid-template-columns:repeat(auto-fill,minmax(82px,1fr))}
+ .bb .kk{height:64px;padding-top:9px;border-radius:14px}
+ .bb .kk b{font-size:25px}.bb .kk b small{font-size:12px}
+ .bb .kk i{font-size:11.5px;margin-top:3px}.bb .kk.then i{font-size:11px;letter-spacing:-.02em}
+}
+@media(max-width:900px){.bb .yd-l{display:none}}
+@media(prefers-reduced-motion:reduce) and (pointer:coarse){.bb .kk{transition:none}.bigbin .num.hit{animation:none}}
