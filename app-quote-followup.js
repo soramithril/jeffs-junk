@@ -181,20 +181,27 @@ async function qfAskMatch(id, jobId){
     return '<tr class="' + (l.same ? 'same' : l.same === false ? 'diff' : '') + '"><th>' + l.label + '</th><td>' + cell(l.q) + '</td><td>' + cell(l.j) + '</td>'
       + '<td class="qm-mark">' + (l.same ? '<b>✓ Same</b>' : l.same === false ? '<b>Different</b>' : '') + '</td></tr>';
   };
-  var what = ['Junk quote, ' + (day <= todayStr() ? 'visited ' : 'visit on ') + _qfShortDate(day), q.price ? 'quoted $' + Number(q.price).toLocaleString('en-US') : ''].filter(Boolean).join(', ');
-  var words = qfJobWords(job);
-  var html = '<div class="qm-verdict' + (same.length ? '' : ' none') + '">' + (same.length ? '✓ Same ' + _qfAnd(same) : 'Same customer file, but the details are different') + '</div>'
+  var visit = [(day <= todayStr() ? 'Visited ' : 'Visit on ') + _qfShortDate(day), q.price ? 'quoted $' + Number(q.price).toLocaleString('en-US') : ''].filter(Boolean).join(', ');
+  // A quote visit is always for junk removal. Booking something else is why it never got converted.
+  var bin = job.service === 'Bin Rental', changed = job.service !== 'Junk Removal';
+  var got = bin ? (job.bin_size ? job.bin_size + ' bin' : 'bin rental') : job.service.toLowerCase();
+  var jobDay = (bin ? job.bin_dropoff : job.junk_date || job.fb_date) || job.date;
+  var step = function(guy, small, big, sub){ return '<div>' + mascotHTML(guy, 64) + '<p><small>' + small + '</small><b>' + escHtml(big) + '</b><small>' + escHtml(sub) + '</small></p></div>'; };
+  var html = '<div class="qm-story' + (changed ? ' changed' : '') + '">'
+    + step('junk', 'The quote was for', 'Junk removal', visit)
+    + '<span class="qm-then">' + (changed ? 'changed to' : 'then booked') + '</span>'
+    + step(SVC_GUY[job.service], changed ? 'They booked this instead' : 'They booked', got.charAt(0).toUpperCase() + got.slice(1), jobDay ? (bin ? 'Drop-off ' : '') + _qfShortDate(jobDay) : 'No date yet') + '</div>'
+    + '<div class="qm-verdict' + (same.length ? '' : ' none') + '">' + (same.length ? '✓ Same ' + _qfAnd(same) : 'Same customer file, but the details are different') + '</div>'
     + (other.length ? '<div class="qm-verdict warn">Different ' + _qfAnd(other) + '</div>' : '')
     + '<table class="qm"><thead><tr><td></td><th>The quote</th><th>The booking</th><td></td></tr></thead><tbody>'
     + lines.map(row).join('')
-    + row({label: 'What', q: what, j: words.charAt(0).toUpperCase() + words.slice(1), same: null})
     + row({label: 'Notes', q: q.notes, j: job.notes, same: null})
     + '</tbody></table>'
     + (photos.length ? '<div class="qm-photos"><b>' + (photos.length === 1 ? '1 photo' : photos.length + ' photos') + ' on the quote</b>'
       + photos.slice(0, 6).map(function(u){ return '<img src="' + escHtml(_cloudinaryDeliveryUrl(u, {width: 200})) + '" alt="">'; }).join('') + '</div>' : '');
   var bring = [photos.length ? 'photos' : '', q.notes ? 'notes' : ''].filter(Boolean);
   return jjAsk({guy: 'computer', wide: true, title: 'Is this booking from ' + (q.name ? q.name + '\'s quote?' : 'this quote?'), html: html,
-    buttons: [{t: 'Yes, same job', sub: 'Closes the quote' + (bring.length ? ' and copies its ' + _qfAnd(bring) + ' over' : ''), v: 'yes', cls: 'go'},
+    buttons: [{t: bin ? 'Yes, they went with a bin' : 'Yes, same job', sub: 'Closes the quote' + (bring.length ? ' and copies its ' + _qfAnd(bring) + ' over' : ''), v: 'yes', cls: 'go'},
               {t: 'No, separate job', sub: 'The quote stays open', v: 'no'}]});
 }
 // saveJob, right after a new job was booked by hand.

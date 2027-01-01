@@ -19,6 +19,14 @@
 .ask-btns small{display:block;margin-top:3px;font-size:15px;font-weight:500;opacity:.9}
 
 /* Is this booking from the quote: both sides, line by line (app-quote-followup.js). */
+.qm-story{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:16px;margin-bottom:10px;padding:14px 20px;border-radius:16px;background:var(--bg);color:var(--text)}
+.qm-story.changed{background:#e6effd;color:#173a75}
+.qm-story div{display:flex;align-items:center;gap:16px}
+#ask-modal .qm-story p{margin:0}
+.qm-story b{display:block;font-size:24px;font-weight:800;line-height:1.2}
+.qm-story small{display:block;font-size:16px;font-weight:500}
+.qm-then{padding:8px 16px;border-radius:99px;background:#15803d;color:#fff;font-size:17px;font-weight:700;white-space:nowrap}
+.qm-story.changed .qm-then{background:#1d4ed8}
 .qm-verdict{padding:14px 18px;border-radius:14px;background:#dcfce7;color:#14532d;font-size:20px;font-weight:800}
 .qm-verdict.warn,.qm-verdict.none{background:#fef3c7;color:#7c2d12}
 .qm-verdict + .qm-verdict{margin-top:8px;font-size:17px;padding:10px 18px}
@@ -56,6 +64,8 @@
 .wd-do{margin-top:20px;font-size:21px;font-weight:800;color:var(--text)}
 .wd-do small{display:block;margin-top:2px;font-size:17px;font-weight:500;color:var(--text-secondary)}
 @media(max-width:700px){
+  .qm-story{grid-template-columns:1fr;gap:8px}
+  .qm-then{justify-self:start}
   .wd-two{grid-template-columns:1fr}
   #ask-modal .qm thead td:first-child{width:72px}
   #ask-modal .qm thead td:last-child{width:0}
