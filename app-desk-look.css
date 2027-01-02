@@ -249,7 +249,7 @@ body:has(#view-dashboard.dk.active) .msg-fab{background:#101814!important}
 #view-dashboard.dk [style*="font-size:18px"]{font-size:20px!important}
 /* The main button, beside the search. */
 #dash-new-job{display:none}
-#view-dashboard.dk #dash-new-job{all:unset;box-sizing:border-box;cursor:pointer;flex:none;height:52px;display:flex;align-items:center;padding:0 28px;border-radius:99px;background:var(--lit);color:#06210f;font-size:16px;font-weight:700;white-space:nowrap;box-shadow:0 12px 30px rgba(4,20,11,.28);transition:background .15s,transform .12s}
+#view-dashboard.dk #dash-new-job{all:unset;margin-left:auto;box-sizing:border-box;cursor:pointer;flex:none;height:52px;display:flex;align-items:center;padding:0 28px;border-radius:99px;background:var(--lit);color:#06210f;font-size:16px;font-weight:700;white-space:nowrap;box-shadow:0 12px 30px rgba(4,20,11,.28);transition:background .15s,transform .12s}
 #view-dashboard.dk #dash-new-job:hover{background:#4be075}
 #view-dashboard.dk #dash-new-job:active{transform:scale(.96)}
 #view-dashboard.dk #dash-new-job:focus-visible{outline:3px solid #fff;outline-offset:3px}
