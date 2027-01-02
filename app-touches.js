@@ -1,4 +1,5 @@
-/* Small touches on the office screens (Jake, mockups approved 2027-01-01). Each one shows
+/* Small touches on the office screens and the quote visit form (quotes.html) (Jake, mockups
+   approved 2027-01-01). Each one shows
    where something went or what just happened:
      words(btn, text)        a button's words change: letters both words share slide over,
                              the rest fade. Save Job, Saving, Saved (_setSaveJobLock)
@@ -6,6 +7,10 @@
                              its customer (app-bin-board.js). Resolves when it lands
      stretch(seg, from, to)  the coloured part of a two-way switch stretches as it slides
                              (app-maybe.js)
+     glow(host, on)          green light round the edges of host while it waits; the whole
+                             screen when host is the body (quotes.html)
+     regroup(list)           photos that changed piles fly there, the rest slide over
+                             (quotes.html)
    As on the Dashboard, Reduce Motion is obeyed on touch screens only, so a PC with Windows
    animations off (Jake's) still sees them. */
 window.JJTouches = (function(){
@@ -94,5 +99,36 @@ window.JJTouches = (function(){
     after(520).then(function(){ if(!th.isConnected) return; th.remove(); seg.classList.remove('tch-sliding'); });
   }
 
-  return {words:words, fly:fly, stretch:stretch};
+  function glow(host, on){
+    var g = host.querySelector(':scope > .tch-glow');
+    if(!g){
+      if(!on || STILL) return;
+      g = document.createElement('div');
+      g.className = 'tch-glow';
+      g.setAttribute('aria-hidden', 'true');
+      g.innerHTML = '<i></i>';
+      host.appendChild(g);
+      void g.offsetWidth;            // drawn dark first, so it fades in
+    }
+    g.classList.toggle('on', on);
+  }
+
+  // After a redraw. list: {el, was: the box it came from, moved: it went to another pile}
+  function regroup(list){
+    if(STILL) return;
+    var n = 0, gap = Math.min(80, 400 / list.filter(function(p){ return p.moved; }).length);
+    list.forEach(function(p){
+      var r = p.el.getBoundingClientRect(), f = [];
+      var dx = p.was.left + p.was.width / 2 - r.left - r.width / 2, dy = p.was.top + p.was.height / 2 - r.top - r.height / 2;
+      if(!dx && !dy) return;
+      if(!p.moved){ p.el.animate([{transform:'translate(' + dx + 'px,' + dy + 'px)'}, {transform:'none'}], {duration:420, easing:EASE}); return; }
+      for(var i = 0; i <= 20; i++){
+        var t = i / 20, up = Math.sin(Math.PI * t);
+        f.push({zIndex:5, transform:'translate(' + (dx * (1 - t) + 50 * up) + 'px,' + (dy * (1 - t) - 46 * up) + 'px) rotate(' + 6 * up + 'deg) scale(' + (1 + .16 * up) + ')'});
+      }
+      p.el.animate(f, {duration:620, delay:n++ * gap, easing:'cubic-bezier(.45,.05,.4,1)', fill:'backwards'});
+    });
+  }
+
+  return {words:words, fly:fly, stretch:stretch, glow:glow, regroup:regroup};
 })();

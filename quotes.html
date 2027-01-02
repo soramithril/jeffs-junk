@@ -98,7 +98,7 @@ button[disabled]{cursor:not-allowed}
 .btn{min-height:56px;border-radius:14px;font-size:17px;font-weight:800;border:none}
 .btn.back{padding:0 20px;border:2px solid #cfd5db;background:#fff}
 .btn.go{flex:1;background:#16a34a;color:#fff}
-.btn.go[disabled]{background:#cfd5db;color:#5b6472}
+.btn.go[disabled]{background:#cfd5db;color:#5b6472}.btn.go.sent[disabled]{background:#16a34a;color:#fff}
 /* Thick, and sinks under the thumb, like the phone app's (Jake, 2026-12-31). */
 .btn:not([disabled]){box-shadow:0 4px 0 #cfd5db;transition:transform .07s,box-shadow .07s}.btn.go:not([disabled]){box-shadow:0 4px 0 #0d6a33}
 .btn:not([disabled]):active{transform:translateY(4px);box-shadow:0 0 0 #0d6a33}
@@ -116,9 +116,11 @@ button[disabled]{cursor:not-allowed}
 .nodate{min-height:56px;border:2px solid #17223a;border-radius:14px;background:#fff;font-size:17px;font-weight:800;width:100%}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0"></script>
+<link rel="stylesheet" href="app-touches.css?v=891">
+<script src="app-touches.js?v=891"></script>
 <script src="phone-sounds.js?v=828"></script>
 <script src="phone-celebrate.js?v=886"></script>
-<script src="photo-drag.js?v=870"></script>
+<script src="photo-drag.js?v=891"></script>
 <script src="quote-days.js?v=872"></script>
 </head>
 <body>
@@ -400,6 +402,7 @@ button[disabled]{cursor:not-allowed}
     var bad = unprintable(A.note);
     if(bad){ A.saveErr = 'Take the ' + bad + ' out of the notes. The printed job sheet can\'t show it.'; render(); return; }
     A.saving = true; A.saveErr = ''; render();
+    goWords('Send to office', 'Sending…');
     var id = S.q.job_id;
     // Read the photos fresh: the office may have added some since the list loaded.
     var cur = await db.from('jobs').select('photos,photo_kinds,quote_fb_items,assigned_crew_ids').eq('job_id', id).single();
@@ -425,9 +428,10 @@ button[disabled]{cursor:not-allowed}
     // An unassigned quote becomes the sender's, so "Quoted By" has a name.
     if(!(cur.data.assigned_crew_ids || []).length && S.crewId) fields.assigned_crew_ids = [S.crewId];
     var w = await db.from('jobs').update(fields).eq('job_id', id).select('job_id');
+    if(w.error){ A.saving = false; A.saveErr = 'Not sent: ' + w.error.message + '. Try again.'; render(); return; }
+    if(!w.data.length){ A.saving = false; A.saveErr = 'Not sent: your sign-in is not allowed to change quotes. Ask Jake.'; render(); return; }
+    await goDone('Sent ✓');
     A.saving = false;
-    if(w.error){ A.saveErr = 'Not sent: ' + w.error.message + '. Try again.'; render(); return; }
-    if(!w.data.length){ A.saveErr = 'Not sent: your sign-in is not allowed to change quotes. Ask Jake.'; render(); return; }
     A.sentPrice = price;
     JJSound.play('quote');
     if(S.q.quote_bins == null) JJCelebrate.quote().catch(function(e){ console.error('quote celebration:', e); });
@@ -527,11 +531,14 @@ button[disabled]{cursor:not-allowed}
       + (A.saveErr ? '<div class="note err">' + esc(A.saveErr) + '</div>' : '');
   }
   async function saveAsk(on, at){
+    var held = S.step === 5;       // the day screen has the button; "no date yet" has none
     A.saving = true; A.saveErr = ''; render();
+    if(held) goWords('Ask office to hold it', 'Sending…');
     var ask = { date: on, time: at, by: S.me, at: new Date().toISOString() };
     var w = await db.from('jobs').update({ quote_ask: ask, edited_by: S.me }).eq('job_id', S.q.job_id).select('job_id');
+    if(w.error || !w.data.length){ A.saving = false; A.saveErr = 'Not saved: ' + (w.error ? w.error.message : 'your sign-in is not allowed to change quotes') + '. The quote itself was sent.'; render(); return; }
+    if(held) await goDone('Asked ✓');
     A.saving = false;
-    if(w.error || !w.data.length){ A.saveErr = 'Not saved: ' + (w.error ? w.error.message : 'your sign-in is not allowed to change quotes') + '. The quote itself was sent.'; render(); return; }
     A.ask = ask; S.step = 6; render(); window.scrollTo(0, 0);
   }
 
@@ -540,9 +547,30 @@ button[disabled]{cursor:not-allowed}
     var app = $('app');
     if(!S.me){ app.innerHTML = '<div class="body"><div class="empty">' + (S.loadErr ? esc(S.loadErr) : 'Loading…') + '</div></div>'; return; }
     app.innerHTML = S.q ? visitHtml() : listHtml();
+    // The edges glow while photos upload and while they are being looked at (Jake, 2027-01-01).
+    JJTouches.glow(document.body, !!S.q && (A.uploading > 0 || (S.step === 2 && !!A.guess && A.guess.state === 'busy')));
     var pr = $('price'); if(pr) pr.addEventListener('input', function(){ A.price = pr.value; });
     var ga = $('g-add'); if(ga) ga.addEventListener('change', function(){ if(!ga.value) return; var had = A.guess.items.find(function(x){ return x.name === ga.value; }); if(had) had.qty++; else A.guess.items.push({ name: ga.value, qty: 1 }); render(); });
     var nt = $('note'); if(nt) nt.addEventListener('input', function(){ A.note = nt.value; });
+  }
+
+  // The green button's words change to what is happening, and say so when it is done.
+  function goWords(from, to){ var b = document.querySelector('.foot .btn.go'); b.textContent = from; JJTouches.words(b, to); }
+  async function goDone(word){
+    var b = document.querySelector('.foot .btn.go');
+    b.classList.add('sent');
+    JJTouches.words(b, word);
+    await new Promise(function(r){ setTimeout(r, 700); });
+  }
+  // Photos into a pile: they fly there, so you see where each one went. `drop` is where a
+  // dragged photo was let go.
+  function sortInto(us, kind, drop){
+    var at = {}, all = function(){ return [].slice.call(document.querySelectorAll('[data-act="pick"]')); };
+    all().forEach(function(el){ at[el.getAttribute('data-u')] = el.getBoundingClientRect(); });
+    if(drop) at[drop.u] = drop.box;
+    us.forEach(function(u){ A.kinds[u] = kind; });
+    A.sel = []; render();
+    JJTouches.regroup(all().map(function(el){ var u = el.getAttribute('data-u'); return { el: el, was: at[u], moved: us.indexOf(u) >= 0 }; }));
   }
 
   function visitCard(q){
@@ -709,7 +737,7 @@ button[disabled]{cursor:not-allowed}
     // marked along with the others by mistake (Jake, 2026-12-30). Dragging it still moves it.
     pick: function(el){ var u = el.getAttribute('data-u'); if(kindOf(u) && allPhotos().some(function(x){ return !kindOf(x); })) return; var i = A.sel.indexOf(u); if(i >= 0) A.sel.splice(i, 1); else A.sel.push(u); render(); },
     unpick: function(){ A.sel = []; render(); },
-    mark: function(el){ (A.sel.length ? A.sel : allPhotos().filter(function(u){ return !kindOf(u); })).forEach(function(u){ A.kinds[u] = el.getAttribute('data-k'); }); A.sel = []; render(); },
+    mark: function(el){ sortInto(A.sel.length ? A.sel : allPhotos().filter(function(u){ return !kindOf(u); }), el.getAttribute('data-k')); },
     bins: function(el){
       var o = BINS[Number(el.getAttribute('data-i'))];
       A.bins = o[0]; A.binsMax = o.length > 1 ? o[1] : null; A.crew = null; A.hours = null; render();
@@ -757,10 +785,9 @@ button[disabled]{cursor:not-allowed}
     ACTS[el.getAttribute('data-act')](el);
   });
   // Dragging one of the picked photos takes all the picked ones with it.
-  PhotoDrag.attach($('app'), '[data-act="pick"]', function(el, kind){
+  PhotoDrag.attach($('app'), '[data-act="pick"]', function(el, kind, box){
     var u = el.getAttribute('data-u');
-    (A.sel.indexOf(u) >= 0 ? A.sel : [u]).forEach(function(x){ A.kinds[x] = kind; });
-    A.sel = []; render();
+    sortInto(A.sel.indexOf(u) >= 0 ? A.sel : [u], kind, { u: u, box: box });
   });
   $('photo-in').addEventListener('change', onPhotos);
   document.addEventListener('visibilitychange', function(){ if(!document.hidden && S.me && !S.q) loadRows(); });

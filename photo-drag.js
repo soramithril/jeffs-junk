@@ -1,6 +1,7 @@
 /* Dragging a quote photo into its pile on the phone (Jake, 2026-12-30). Used by quotes.html
    (the visit) and jeff.html (Photos tab). Hold a photo for a moment and it lifts; three big
-   boxes come up at the bottom, and letting go over one calls onDrop(photo element, kind).
+   boxes come up at the bottom, and letting go over one calls onDrop(photo element, kind,
+   the box on the screen where it was let go).
    A quick swipe still scrolls the page and a quick tap still picks the photo. */
 (function(){
   'use strict';
@@ -55,11 +56,11 @@
       if(Math.abs(t.clientX - start.clientX) > SLOP || Math.abs(t.clientY - start.clientY) > SLOP) stop();   // scrolling
     }
     function end(e){
-      var lifted = !!ghost, kind = over;
+      var lifted = !!ghost, kind = over, at = lifted && ghost.getBoundingClientRect();
       stop();
       if(!lifted) return;
       e.preventDefault();   // no tap after a drag
-      if(kind) onDrop(el, kind);
+      if(kind) onDrop(el, kind, at);
     }
     function stop(){
       clearTimeout(timer);

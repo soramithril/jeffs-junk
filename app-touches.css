@@ -1,4 +1,4 @@
-/* Small touches on the office screens (app-touches.js). */
+/* Small touches on the office screens and the quote visit form (app-touches.js). */
 .tch-thumb{position:absolute;z-index:0;pointer-events:none}
 .tch-sliding{position:relative}
 .tch-sliding>button{position:relative;z-index:1}
@@ -7,3 +7,17 @@
 .tch-words span{display:inline-block;white-space:pre}
 .tch-words .gone{position:absolute}
 .tch-fly{position:fixed;left:0;top:0;z-index:100000;display:grid;place-items:center;border-radius:12px;background:#16833f;color:#fff;font:750 20px Geist,Inter,system-ui,sans-serif;box-shadow:0 14px 30px rgba(0,0,0,.35);pointer-events:none}
+
+/* The glow: green light round the edges while something is being waited for. A wheel of greens
+   turns behind a mask that only lets the edges through. It comes on a moment late, so a wait
+   too short to notice never flashes. The phone app has the same one (phone-motion.js). */
+.tch-glow{position:absolute;inset:0;z-index:90;overflow:hidden;border-radius:inherit;pointer-events:none;visibility:hidden;opacity:0;transition:opacity .7s,visibility 0s .7s}
+body>.tch-glow{position:fixed}
+.tch-glow.on{visibility:visible;opacity:1;transition:opacity .35s .25s}
+.tch-glow i{position:absolute;inset:0;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,#000 2px,rgba(0,0,0,.35) 12px,transparent 30px,transparent calc(100% - 30px),rgba(0,0,0,.35) calc(100% - 12px),#000 calc(100% - 2px)),linear-gradient(#000 2px,rgba(0,0,0,.35) 12px,transparent 30px,transparent calc(100% - 30px),rgba(0,0,0,.35) calc(100% - 12px),#000 calc(100% - 2px));mask-image:linear-gradient(90deg,#000 2px,rgba(0,0,0,.35) 12px,transparent 30px,transparent calc(100% - 30px),rgba(0,0,0,.35) calc(100% - 12px),#000 calc(100% - 2px)),linear-gradient(#000 2px,rgba(0,0,0,.35) 12px,transparent 30px,transparent calc(100% - 30px),rgba(0,0,0,.35) calc(100% - 12px),#000 calc(100% - 2px))}
+.tch-glow i::before{content:"";position:absolute;left:50%;top:50%;width:150vmax;height:150vmax;margin:-75vmax;background:conic-gradient(#30d158,#12a04c 12%,#d5ffb0 24%,#30d158 36%,#12a04c 55%,#ffe08a 68%,#30d158 80%,#12a04c 92%,#30d158)}
+.tch-glow::after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 52px 2px rgba(48,209,88,.75)}
+.tch-glow.on i::before{animation:tchTurn 3.2s linear infinite}
+.tch-glow.on::after{animation:tchBreathe 1.5s ease-in-out infinite alternate}
+@keyframes tchTurn{to{transform:rotate(360deg)}}
+@keyframes tchBreathe{from{opacity:.4}to{opacity:1}}
