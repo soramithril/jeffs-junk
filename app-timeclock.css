@@ -247,3 +247,9 @@ p.tc-warn.ok{background:#e4f3ea;color:#17462c}
   #tc-print .tc-card{border:0;box-shadow:none;padding:0;margin:0 0 14pt;border-radius:0;background:none}#tc-print .tc-tg header{margin-bottom:2pt;break-after:avoid}#tc-print .tc-tg h2{font-size:13pt}#tc-print .tc-pill{background:none;padding:0}
   #tc-print .tc-tt th{font-size:9pt;border-bottom:1pt solid #000;padding:3pt 6pt 3pt 0}#tc-print .tc-tt td{padding:4pt 6pt 4pt 0;border-top:.5pt solid #bbb}#tc-print .tc-tt tr{break-inside:avoid}#tc-print .tc-sec{display:inline;font-size:inherit}#tc-print .tc-muted{font-size:inherit}
 }
+
+/* what each site gets: three big yes/no buttons per site */
+.tc-dlg .tc-jobh{margin:22px 0 4px;font-size:18px}
+.tc-dlg .tc-jobrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 0;border-top:1px solid #eceeed}.tc-dlg .tc-jobrow>b{flex:1 1 170px;font-size:17px}.tc-dlg .tc-jobrow>span{display:flex;gap:8px}
+.tc-dlg .tc-job{min-width:78px;min-height:54px;padding:6px 10px;border-radius:14px;border:1.5px solid #c9cfcc;background:#f1f3f2;color:#4b5651;font:inherit;font-size:16px;font-weight:700;cursor:pointer}.tc-dlg .tc-job small{display:block;font-size:14px;font-weight:600}
+.tc-dlg .tc-job.on{background:#15803d;border-color:#15803d;color:#fff}.tc-dlg .tc-job:disabled{opacity:.6}.tc-dlg .tc-job:focus-visible{outline:3px solid #14532d;outline-offset:2px}

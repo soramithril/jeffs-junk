@@ -954,7 +954,8 @@ async function drawCallouts() {
     const was = `<section class="tc-card"><h2>Last two weeks</h2>${past.length ? `<div class="tc-rows">${past.map((c) => `<div class="tc-row"><span class="tc-face">${ICON[c.kind === 'other' ? 'late' : 'snow']}</span><span class="tc-grow"><b>${esc(CO_KIND[c.kind])}</b>
         <span class="tc-muted">${esc(fmtWhen(c.starts_at))} to ${esc(fmtWhen(c.closed_at))} · ${esc(c.clocked_in)} clocked in</span></span>${c.kind !== 'other' ? `<button class="tc-b" type="button" data-snow="${esc(c.id)}">Sites</button>` : ''}</div>`).join('')}</div>` : empty('No runs in the last two weeks.')}</section>`;
     const rep = `<button class="tc-run tc-report" type="button" data-times=""><span class="tc-ic">${ICON.late}</span><span class="tc-grow"><b>Site times</b><span>When each vehicle got to a site and left. Print it or save it.</span></span>${ICON.go}</button>`;
-    $('view').innerHTML = `${rep}<div class="tc-split even"><div class="tc-main">${open.length ? now + was : how}</div><div class="tc-side">${open.length ? how : was}</div></div>`;
+    const jobs = `<button class="tc-run tc-report" type="button" id="tc-jobs"><span class="tc-ic">${ICON.snow}</span><span class="tc-grow"><b>What each site gets</b><span>Turn plowing, walks or salt off at a site that doesn’t get it.</span></span>${ICON.go}</button>`;
+    $('view').innerHTML = `${rep}${jobs}<div class="tc-split even"><div class="tc-main">${open.length ? now + was : how}</div><div class="tc-side">${open.length ? how : was}</div></div>`;
     wireSnow();
     wireTimes();
     $('view').querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', async () => {
@@ -962,8 +963,32 @@ async function drawCallouts() {
       act(b, () => rpc('tc_admin_callout_close', { p_id: b.dataset.close }), () => show('callouts'), 'Run ended');
     }));
     $('coNew').addEventListener('click', () => openCallout(board));
+    $('jobs').addEventListener('click', openSiteJobs);
   };
 }
+// Which jobs each site gets (024). One tap turns a job off or on, and it stays that way every run.
+async function openSiteJobs() {
+  clearError();
+  let sites;
+  try { sites = await rpc('tc_admin_site_jobs'); } catch (err) { showError(err.message); return; }
+  const btn = (s, k, w) => `<button class="tc-job${s[k] ? ' on' : ''}" type="button" role="switch" aria-checked="${s[k]}" aria-label="${w} at ${esc(s.name)}" data-job="${k}" data-at="${esc(s.id)}">${w}<small>${s[k] ? 'Yes' : 'No'}</small></button>`;
+  const el = openSheet('What each site gets', `<p class="tc-muted">Green means the site gets it. Tap to turn it off or on. It saves right away and stays that way.</p>
+    <p class="tc-muted">For one night only, leave it on. The salt driver can press “Doesn’t need salt” at the site.</p>
+    ${SNOW_GROUPS.map(([g, name]) => { const l = sites.filter((s) => s.group === g); return l.length ? `<h3 class="tc-jobh">${esc(name)}</h3>${l.map((s) => `<div class="tc-jobrow"><b>${esc(s.name)}</b><span>${STEP.map(([k, w]) => btn(s, k, w)).join('')}</span></div>`).join('')}` : ''; }).join('')}`);
+  el.querySelectorAll('[data-job]').forEach((b) => b.addEventListener('click', async () => {
+    const on = !b.classList.contains('on');
+    clearError();
+    b.disabled = true;
+    try {
+      await rpc('tc_admin_site_job_set', { p_location_id: b.dataset.at, p_step: b.dataset.job, p_on: on });
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', on);
+      b.querySelector('small').textContent = on ? 'Yes' : 'No';
+    } catch (err) { showError(err.message); }
+    b.disabled = false;
+  }));
+}
+
 function openCallout(board) {
   const seg = (name, l) => `<div class="tc-seg">${l.map(([v, t], i) => `<label><input type="radio" name="${name}" value="${v}"${i ? '' : ' checked'}><span>${t}</span></label>`).join('')}</div>`;
   const el = openSheet('Call the crew in', `<form class="tc-form">
@@ -1005,11 +1030,13 @@ async function loadSnow() {
 
 // What GPS saw is never a tick: nobody pressed anything. It always looks different (dashed) and says GPS.
 const STEP = [['plow', 'Plow', 'Plowed'], ['walk', 'Walks', 'Walks done'], ['salt', 'Salt', 'Salted']];
+const NO_SALT = "Doesn't need salt"; // the salt driver's call at the site, for that run
 const byGps = (t) => !t.at && !t.skip && !!t.gps && !t.gps.open;
 const needs = (s) => STEP.map(([k]) => s.steps[k]).filter((t) => t.need);
 const gpsDone = (s) => !s.done_at && needs(s).length > 0 && needs(s).every((t) => t.at || byGps(t));
 const stepPills = (s) => STEP.filter(([k]) => s.steps[k].need).map(([k, w, done]) => {
   const t = s.steps[k];
+  if (t.skip && t.skip.reason === NO_SALT) return '<i class="tc-st">No salt needed</i>';
   if (t.skip) return `<i class="tc-st skip">${w}: can’t</i>`;
   if (t.at) return `<i class="tc-st yes">✓ ${done} ${esc(fmtTime(t.at))}</i>`;
   if (byGps(t)) return `<i class="tc-st gps">GPS: ${done.toLowerCase()} ${esc(fmtTime(t.gps.depart))}</i>`;
@@ -1020,7 +1047,7 @@ const stepPills = (s) => STEP.filter(([k]) => s.steps[k].need).map(([k, w, done]
 // Who ticked each step this site needs, or why it was skipped.
 const stepLines = (s) => [['plow', 'Plow'], ['walk', 'Walks'], ['salt', 'Salt']].filter(([k]) => s.steps[k].need).map(([k, w]) => {
   const t = s.steps[k];
-  return `<div><b>${w}</b> · ${t.skip ? `can’t do it: ${esc(t.skip.reason)} (${esc(t.skip.by)})` : t.at ? `${esc(fmtTime(t.at))}${t.mark ? ` by ${esc(t.mark.by)}` : ''}${t.again ? `, again at ${esc(fmtTime(t.again.at))}` : ''}` : byGps(t) ? `seen by GPS, not ticked: ${esc(t.gps.truck)}, ${esc(fmtTime(t.gps.at))} to ${esc(fmtTime(t.gps.depart))}` : '<span class="tc-muted">not yet</span>'}</div>`;
+  return `<div><b>${w}</b> · ${t.skip && t.skip.reason === NO_SALT ? `not needed, said ${esc(t.skip.by)} at ${esc(fmtTime(t.skip.at))}` : t.skip ? `can’t do it: ${esc(t.skip.reason)} (${esc(t.skip.by)})` : t.at ? `${esc(fmtTime(t.at))}${t.mark ? ` by ${esc(t.mark.by)}` : ''}${t.again ? `, again at ${esc(fmtTime(t.again.at))}` : ''}` : byGps(t) ? `seen by GPS, not ticked: ${esc(t.gps.truck)}, ${esc(fmtTime(t.gps.at))} to ${esc(fmtTime(t.gps.depart))}` : '<span class="tc-muted">not yet</span>'}</div>`;
 }).join('');
 
 function snowMin(m) { return m < 1 ? `${Math.round(m * 60)} sec` : `${Math.round(m)} min`; }
