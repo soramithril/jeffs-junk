@@ -172,6 +172,9 @@ window.JJBinBoard = (function(){
   function done(id, bid){
     if(!run){ refresh(); return; }         // closed while it was saving
     if(!bid){ run.busy = false; step(); return; }
+    // From its own button, or from the big bin when a search has hidden that button since.
+    var from = body.querySelector('.kk[data-bid="' + CSS.escape(bid) + '"]') || body.querySelector('.bigbin .num');
+    var flown = JJTouches.fly(from, body.querySelector('.que .cur'), bin(bid).num);
     run.list[run.i].num = bin(bid).num;
     run.saved = run.busy = true;
     cur.on = bid;
@@ -179,13 +182,19 @@ window.JJBinBoard = (function(){
     look(bid);
     body.querySelector('.yd-now span').textContent = 'Assigned to ' + job(id).name + '.';
     var mine = run;
+    // The number lands on the customer, who gets the tick there and then.
+    flown.then(function(){
+      if(run !== mine) return;
+      body.querySelector('.que').outerHTML = queueHtml();
+      body.querySelectorAll('.que button')[run.i].classList.add('got');
+    });
     setTimeout(function(){
       if(run !== mine) return;
       run.busy = false;
       if(run.list.every(function(x){ return x.num; })){ closeM('assign-bin-modal'); return; }
       do { run.i = (run.i + 1) % run.list.length; } while(run.list[run.i].num);
       step();
-    }, 900);
+    }, 1150);
   }
   function running(id){ return !!run && modal.classList.contains('open') && run.list[run.i].id === id; }
 

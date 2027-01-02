@@ -46,6 +46,10 @@
 .bb .que button.ok{background:none;box-shadow:none;color:#12692f;cursor:default;padding:0 8px 0 2px}
 .bb .que button.ok b{font-weight:750}
 
+/* The flying number has landed on this customer */
+.bb .que button.got{border-radius:99px;animation:bbGot .5s ease-out}
+@keyframes bbGot{from{box-shadow:0 0 0 2px #30d158;transform:scale(1.14)}to{box-shadow:0 0 0 16px rgba(48,209,88,0);transform:none}}
+
 /* All / Free / Held ... and the search */
 .bb .bf{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 6px;padding-right:60px}
 .bb .que+.bf{padding-right:0}

@@ -1,0 +1,98 @@
+/* Small touches on the office screens (Jake, mockups approved 2027-01-01). Each one shows
+   where something went or what just happened:
+     words(btn, text)        a button's words change: letters both words share slide over,
+                             the rest fade. Save Job, Saving, Saved (_setSaveJobLock)
+     fly(from, to, text)     a label curves from one thing to another: the bin number to
+                             its customer (app-bin-board.js). Resolves when it lands
+     stretch(seg, from, to)  the coloured part of a two-way switch stretches as it slides
+                             (app-maybe.js)
+   As on the Dashboard, Reduce Motion is obeyed on touch screens only, so a PC with Windows
+   animations off (Jake's) still sees them. */
+window.JJTouches = (function(){
+  var STILL = matchMedia('(prefers-reduced-motion: reduce) and (pointer: coarse)').matches;
+  var EASE = 'cubic-bezier(.2,.8,.2,1)';
+
+  // By the clock, not the animation's own end, which a tab in the background never reaches.
+  function after(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+
+  // Where each letter stands, from the middle of the button: the words are centred, so that
+  // holds while the button changes width.
+  function letters(btn){
+    var mid = btn.getBoundingClientRect(), list = [], w = document.createTreeWalker(btn, NodeFilter.SHOW_TEXT), t, r = document.createRange();
+    mid = mid.left + mid.width / 2;
+    while((t = w.nextNode())){
+      if(t.parentNode.className === 'gone') continue;
+      for(var i = 0; i < t.length; i++){ r.setStart(t, i); r.setEnd(t, i + 1); var b = r.getBoundingClientRect(); list.push({c:t.data[i], x:b.left - mid, top:b.top}); }
+    }
+    return list;
+  }
+  function words(btn, text){
+    if(btn.textContent === text) return;
+    var wide = btn.offsetWidth;
+    if(STILL || !wide){ btn.textContent = text; return; }
+    var old = letters(btn), from = 0, run = btn._words = {};
+    btn.classList.add('tch-words');
+    btn.setAttribute('aria-label', text);
+    btn.textContent = '';
+    Array.from(text).forEach(function(c){ var s = document.createElement('span'); s.textContent = c; btn.appendChild(s); });
+    var box = btn.getBoundingClientRect(), now = letters(btn), spans = [].slice.call(btn.children), o = {duration:380, easing:EASE, fill:'backwards'};
+    now.forEach(function(n, i){
+      var k = -1;
+      for(var j = from; j < Math.min(old.length, from + 3); j++) if(old[j].c === n.c){ k = j; break; }
+      if(k < 0){ spans[i].animate([{opacity:0, transform:'translateY(12px)'}, {opacity:1, transform:'none'}], Object.assign({delay:60}, o)); return; }
+      old[k].kept = true; from = k + 1;
+      spans[i].animate([{transform:'translateX(' + (old[k].x - n.x) + 'px)'}, {transform:'none'}], o);
+    });
+    old.forEach(function(l){
+      if(l.kept || l.c === ' ') return;
+      var g = document.createElement('span');
+      g.className = 'gone'; g.textContent = l.c; g.setAttribute('aria-hidden', 'true');
+      g.style.left = 'calc(50% + ' + l.x + 'px)'; g.style.top = (l.top - box.top - btn.clientTop) + 'px';
+      btn.appendChild(g);
+      g.animate([{opacity:1, transform:'none'}, {opacity:0, transform:'translateY(-12px)'}], {duration:200, easing:EASE, fill:'both'});
+    });
+    btn.animate([{width:wide + 'px'}, {width:box.width + 'px'}], {duration:380, easing:EASE});
+    // Plain words again once it has settled, unless they have changed since.
+    setTimeout(function(){
+      if(btn._words !== run) return;
+      btn.classList.remove('tch-words');
+      btn.removeAttribute('aria-label');
+      if(btn.children.length) btn.textContent = text;
+    }, 480);
+  }
+
+  function fly(from, to, text){
+    if(STILL) return Promise.resolve();
+    var a = from.getBoundingClientRect(), b = to.getBoundingClientRect(), el = document.createElement('div'), f = [];
+    el.className = 'tch-fly';
+    el.textContent = text;
+    el.style.width = a.width + 'px'; el.style.height = a.height + 'px';
+    document.body.appendChild(el);
+    var x1 = a.left, y1 = a.top, x2 = b.left + b.width / 2 - a.width / 2, y2 = b.top + b.height / 2 - a.height / 2;
+    var cx = (x1 + x2) / 2, cy = Math.min(y1, y2) - 120 - Math.abs(x2 - x1) * .12;
+    for(var i = 0; i <= 24; i++){
+      var t = i / 24, u = 1 - t, up = Math.sin(Math.PI * t);
+      f.push({transform:'translate(' + (u*u*x1 + 2*u*t*cx + t*t*x2) + 'px,' + (u*u*y1 + 2*u*t*cy + t*t*y2) + 'px) rotate(' + (-9 * up) + 'deg) scale(' + (1 + .3 * up - .3 * t) + ')'});
+    }
+    el.animate(f, {duration:620, easing:'cubic-bezier(.45,.05,.4,1)', fill:'both'});
+    return after(620).then(function(){ el.remove(); });
+  }
+
+  function stretch(seg, from, to){
+    if(STILL || from === to || !to.offsetWidth) return;
+    var old = seg.querySelector('.tch-thumb');
+    if(old){ old.remove(); seg.classList.remove('tch-sliding'); }
+    var look = getComputedStyle(to), th = document.createElement('i');
+    th.className = 'tch-thumb';
+    ['backgroundColor', 'boxShadow', 'borderRadius'].forEach(function(k){ th.style[k] = look[k]; });
+    seg.classList.add('tch-sliding');
+    th.style.left = to.offsetLeft + 'px'; th.style.top = to.offsetTop + 'px';
+    th.style.width = to.offsetWidth + 'px'; th.style.height = to.offsetHeight + 'px';
+    var d = from.offsetLeft - to.offsetLeft;
+    seg.appendChild(th);
+    th.animate([{transform:'translateX(' + d + 'px)'}, {transform:'translateX(' + d / 2 + 'px) scale(1.3,.8)', offset:.35}, {transform:'scale(.95,1.06)', offset:.68}, {transform:'scale(1.02,.98)', offset:.85}, {transform:'none'}], {duration:520, easing:'ease-out'});
+    after(520).then(function(){ if(!th.isConnected) return; th.remove(); seg.classList.remove('tch-sliding'); });
+  }
+
+  return {words:words, fly:fly, stretch:stretch};
+})();

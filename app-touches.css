@@ -1,0 +1,9 @@
+/* Small touches on the office screens (app-touches.js). */
+.tch-thumb{position:absolute;z-index:0;pointer-events:none}
+.tch-sliding{position:relative}
+.tch-sliding>button{position:relative;z-index:1}
+.tch-sliding>button.on{background:none!important;box-shadow:none!important}
+.tch-words{position:relative;overflow:hidden;white-space:nowrap}
+.tch-words span{display:inline-block;white-space:pre}
+.tch-words .gone{position:absolute}
+.tch-fly{position:fixed;left:0;top:0;z-index:100000;display:grid;place-items:center;border-radius:12px;background:#16833f;color:#fff;font:750 20px Geist,Inter,system-ui,sans-serif;box-shadow:0 14px 30px rgba(0,0,0,.35);pointer-events:none}

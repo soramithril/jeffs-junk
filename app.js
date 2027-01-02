@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '889';
+var APP_VERSION = '890';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -2407,7 +2407,7 @@ function _setSaveJobLock(on){
   if(!b) return;
   if(on){
     if(!b.dataset.lbl) b.dataset.lbl = b.textContent;
-    b.textContent = 'Saving…';
+    JJTouches.words(b, 'Saving…');
     b.disabled = true;
     b.style.opacity = '.65';
   } else {
@@ -2415,6 +2415,13 @@ function _setSaveJobLock(on){
     b.disabled = false;
     b.style.opacity = '';
   }
+}
+// It is in the database: the button says so for a moment before the form closes.
+async function _sayJobSaved(){
+  var b = document.getElementById('save-btn');
+  b.style.opacity = '';
+  JJTouches.words(b, 'Saved ✓');
+  await new Promise(function(r){ setTimeout(r, 600); });
 }
 async function nextIdFromDb(svc) {
   // One shared database counter for every service; Extra Jobs has its own, carrying a
@@ -13062,6 +13069,7 @@ async function saveJob(e){
   var savedJobId = job.id;
   // Booked by hand while a quote for them is still open? Ask, before the job opens.
   var askQuote = !wasEdit && !fromQuote && !isMaybe;
+  await _sayJobSaved();
   _setSaveJobLock(false);
   closeM('job-modal');
   loadJobsPage(jobsPage);
@@ -13072,7 +13080,7 @@ async function saveJob(e){
     try { if(askQuote) await qfAskNewJob(job); }
     catch(ex){ console.error(ex); toast('⚠ The job is saved, but its quote was not checked: ' + ex.message, 'error'); }
     openDetail(savedJobId);
-  },400);
+  },150);
 
   } finally { _setSaveJobLock(false); }
 }

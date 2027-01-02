@@ -481,6 +481,33 @@
     play('truck', at('.bay > :last-child', 0), [{ transform:'scaleX(.12) translateY(-5px)' }, NONE], 480, { ease:POP });
   }
 
+  // ── 10b. the glow ──
+  // Green light round the edges of the screen while the app waits for something (Jake,
+  // 2027-01-01). glowWhile(promise) lights it until the promise ends, glow(true/false)
+  // switches it. It never holds anything up and never takes a tap. Only transforms and
+  // opacity move, which a phone can do without working for it.
+  var glowing = 0, held = false, lit = 0, unlit = 0;
+  function paintGlow(){
+    if(off) return;
+    var el = $('#glow');
+    clearTimeout(unlit);
+    if(held || glowing > 0){
+      if(!el.classList.contains('on')) lit = performance.now();
+      el.classList.add('on');
+      return;
+    }
+    // Long enough to be seen, and never gone before the opening has left.
+    unlit = setTimeout(function(){ if(covered) paintGlow(); else el.classList.remove('on'); }, Math.max(covered ? 300 : 0, 900 - (performance.now() - lit)));
+  }
+  function glow(on){ if(held === on) return; held = on; paintGlow(); }
+  function glowWhile(p){
+    function end(){ glowing--; paintGlow(); }
+    glowing++;
+    paintGlow();
+    p.then(end, end);
+    return p;
+  }
+
   // ── 11. pull to refresh ──
   // o: scroll (the scroller), ready() - may it start now, refresh() - a promise for the
   // words to show. The app stays usable the whole time: on a weak signal "Checking" can
@@ -535,9 +562,18 @@
     o.scroll.addEventListener('touchcancel', end);
   }
 
+  var EDGE = '#000 2px,rgba(0,0,0,.35) 12px,transparent 30px,transparent calc(100% - 30px),rgba(0,0,0,.35) calc(100% - 12px),#000 calc(100% - 2px))';
+  var GLOWMASK = 'linear-gradient(90deg,'+EDGE+',linear-gradient('+EDGE;
   var css = document.createElement('style');
   css.textContent =
     '#fx{position:absolute;inset:0;z-index:88;pointer-events:none;overflow:hidden;border-radius:inherit}#fx>*{position:absolute;box-sizing:border-box}'+
+    // The light fades in from every edge (two masks added together); a wheel of greens turns behind it.
+    '#glow{position:absolute;inset:0;z-index:96;pointer-events:none;overflow:hidden;border-radius:inherit;visibility:hidden;opacity:0;transition:opacity .7s,visibility 0s .7s}'+
+    '#glow.on{visibility:visible;opacity:1;transition:opacity .35s}'+
+    '#glow i{position:absolute;inset:0;overflow:hidden;-webkit-mask-image:'+GLOWMASK+';mask-image:'+GLOWMASK+'}'+
+    '#glow i::before{content:"";position:absolute;left:50%;top:50%;width:130vmax;height:130vmax;margin:-65vmax;background:conic-gradient(#30d158,#12a04c 12%,#d5ffb0 24%,#30d158 36%,#12a04c 55%,#ffe08a 68%,#30d158 80%,#12a04c 92%,#30d158)}'+
+    '#glow::after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 52px 2px rgba(48,209,88,.75)}'+
+    '#glow.on i::before{animation:jspin 3.2s linear infinite}#glow.on::after{animation:pmBreathe 1.5s ease-in-out infinite alternate}@keyframes pmBreathe{from{opacity:.4}to{opacity:1}}'+
     '#pull{display:none;position:absolute;inset:0 0 auto;height:calc(env(safe-area-inset-top,0px) + 142px);background:linear-gradient(#0b2416,#1d6b3e);color:#fff;overflow:hidden}'+
     '#pull img{position:absolute;left:50%;bottom:34px;height:94px;transform-origin:50% 100%;margin-left:-47px}#pull span{position:absolute;left:0;right:0;bottom:9px;text-align:center;font-size:13.5px;font-weight:600}'+
     '.pm-gang{position:absolute;inset:0;z-index:95;overflow:hidden;background:#16a34a;cursor:pointer}.pm-gang div{position:absolute;left:50%;bottom:0;height:min(100%,760px);width:min(100%,430px);transform:translateX(-50%)}'+
@@ -564,6 +600,7 @@
     opening:opening, home:home, reopen:reopen, tabs:tabs, slide:slide, photoIn:photoIn, photoOut:photoOut, roll:roll, swell:swell,
     sending:sending, notSent:notSent, sent:sent, reveal:reveal, allPriced:allPriced,
     sheetIn:sheetIn, sheetOut:sheetOut, stampOff:stampOff, closeUp:closeUp, booked:booked,
-    dayOut:dayOut, dayIn:dayIn, truckIn:truckIn, turn:turn, pullToRefresh:pullToRefresh
+    dayOut:dayOut, dayIn:dayIn, truckIn:truckIn, turn:turn, pullToRefresh:pullToRefresh,
+    glow:glow, glowWhile:glowWhile
   };
 })();

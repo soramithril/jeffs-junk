@@ -59,8 +59,10 @@ function syncMaybeForm(){
 }
 // The switch's two buttons.
 function pickMaybeForm(on){
+  var was=document.querySelector('#f-maybe-no.on, #f-maybe-yes.on');
   document.getElementById('f-maybe').checked=on;
   syncMaybeForm();
+  JJTouches.stretch(was.parentNode, was, document.getElementById(on?'f-maybe-yes':'f-maybe-no'));
 }
 // Called by newJob / openEdit right after they set the button's own words.
 function setMaybeForm(on){
