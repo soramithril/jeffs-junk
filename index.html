@@ -42,7 +42,7 @@
 <link rel="stylesheet" href="app-winter-routes.css?v=847">
 <link rel="stylesheet" href="app-snow.css?v=829">
 <link rel="stylesheet" href="app-layout.css?v=883">
-<link rel="stylesheet" href="app-desk-look.css?v=883">
+<link rel="stylesheet" href="app-desk-look.css?v=889">
 <link rel="stylesheet" href="app-maybe.css?v=880">
 <link rel="stylesheet" href="app-job-page.css?v=880">
 <link rel="stylesheet" href="app-closed-days.css?v=817">
@@ -312,6 +312,7 @@
       <span class="gs-hint" aria-hidden="true">Find their booking</span>
       
     </div>
+    <button type="button" id="dash-new-job" onclick="newJob()" title="Create a new job (N)">New job</button>
   </section>
 
   <!-- BINS AVAILABLE NOW (full-width, top priority) -->
@@ -369,6 +370,11 @@
     <!-- Bins dropped off with no bin number: opens the list. Hidden while there are none (_renderAssignBox in app.js). -->
     <button type="button" class="djj-seg" id="jb-assign-seg" style="display:none" title="Dropped off, no bin number yet. Click to see them." onclick="_openUnassignedBinList()">
       Bins to assign <span class="djj-seg-badge" id="jb-assign">0</span>
+    </button>
+    <!-- Drop-offs on the day shown that have no bin number yet (app-desk-look.js). Computer look
+         only; the day's job count is already on the Today's Jobs card. -->
+    <button type="button" class="djj-seg" id="jb-need-seg" onclick="DeskLook.assignFirst()">
+      <span id="jb-need-word">Need a bin today</span> <span class="djj-seg-badge" id="jb-need">0</span>
     </button>
     <button type="button" class="djj-seg is-active" data-target="card-today-jobs" onclick="jumpTo('card-today-jobs',this)">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
@@ -3327,7 +3333,7 @@
 <script src="app-fun.js?v=887"></script>
 <script src="app-icons-3d.js?v=788"></script>
 <script src="app-timeclock.js?v=885"></script>
-<script src="app.js?v=888"></script>
+<script src="app.js?v=889"></script>
 <script src="app-bin-board.js?v=888"></script>
 <script src="app-maybe.js?v=880"></script>
 <script src="app-job-page.js?v=880"></script>
@@ -3342,7 +3348,7 @@
 <script src="app-mobile.js?v=629"></script>
 <script src="app-newyear.js?v=881"></script>
 <script src="app-town.js?v=884"></script>
-<script src="app-desk-look.js?v=883"></script>
+<script src="app-desk-look.js?v=889"></script>
 <script src="app-layout.js?v=855"></script>
 <script src="app-narrow.js?v=855"></script>
 <script src="app-jwg-inventory.js?v=852"></script>

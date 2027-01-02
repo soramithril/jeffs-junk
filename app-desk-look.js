@@ -17,7 +17,7 @@
   var STILL = matchMedia('(prefers-reduced-motion: reduce) and (pointer: coarse)').matches;
   var SOFT = 'cubic-bezier(.2,.85,.25,1)';
   var HELLO = { '':'Morning', noon:'Afternoon', eve:'Evening' };
-  var hero = null, sheet = null, moved = [], watchers = [], timer = 0, opened = false;
+  var hero = null, sheet = null, moved = [], watchers = [], timer = 0, opened = false, tip = null;
 
   function need(sel){
     var el = view.querySelector(sel);
@@ -48,6 +48,7 @@
 
   function onScroll(){
     if (!hero || !view.classList.contains('active')) return;
+    hideNames();
     // The side columns stay in view while the long jobs list scrolls by.
     view.querySelectorAll('.jjl-left,.jjl-right').forEach(function(c){ c.style.top = Math.min(84, innerHeight - c.offsetHeight - 24) + 'px'; });
   }
@@ -86,6 +87,48 @@
   }
   function watch(node, opts, fn){ var o = new MutationObserver(fn); o.observe(node, opts); watchers.push(o); }
 
+  // ── "Need a bin", the first number: the rows on the day's card that have an Assign button ──
+  function needRows(){
+    return [].slice.call(view.querySelectorAll('#dash-today-jobs .tjr2')).filter(function(r){ return r.querySelector('.djj-btn.assign'); });
+  }
+  function countNeed(){
+    var n = String(needRows().length), word = dashSelectedDate() === todayStr() ? 'Need a bin today' : 'Need a bin that day';
+    var num = need('#jb-need'), w = need('#jb-need-word');
+    if (num.textContent !== n) num.textContent = n;
+    if (w.textContent !== word) w.textContent = word;
+    if (tip) hideNames();
+  }
+  // Pointing at it lists who; a click goes straight to the first one's bin board.
+  function showNames(){
+    var rows = needRows();
+    if (!rows.length || tip) return;
+    tip = el('<div id="dk-need-tip" role="tooltip"></div>');
+    rows.slice(0, 8).forEach(function(r){
+      var d = document.createElement('div'), b = document.createElement('b'), t = r.querySelector('.tjr2-time');
+      b.textContent = r.querySelector('.djj-name').textContent;
+      d.appendChild(b);
+      if (t && t.textContent.trim()) d.appendChild(document.createTextNode(' ' + t.textContent.trim()));
+      tip.appendChild(d);
+    });
+    if (rows.length > 8) tip.appendChild(el('<div>and ' + (rows.length - 8) + ' more</div>'));
+    view.appendChild(tip);
+    var at = need('#jb-need-seg').getBoundingClientRect();
+    tip.style.left = at.left + 'px';
+    tip.style.top = (at.bottom + 10) + 'px';
+  }
+  function hideNames(){ if (tip){ tip.remove(); tip = null; } }
+  function assignFirst(){
+    hideNames();
+    var rows = needRows();
+    if (rows.length) rows[0].querySelector('.djj-btn.assign').click();
+    else need('#card-today-jobs').scrollIntoView({ behavior:'smooth', block:'start' });
+  }
+  var needSeg = need('#jb-need-seg');
+  needSeg.addEventListener('mouseenter', showNames);
+  needSeg.addEventListener('focus', showNames);
+  needSeg.addEventListener('mouseleave', hideNames);
+  needSeg.addEventListener('blur', hideNames);
+
   function on(){
     if (hero) return;
     hero = el('<header id="dk-hero"><div class="dk-top"><div class="dk-hi"></div></div></header>');
@@ -107,6 +150,8 @@
       if (!opened && document.body.classList.contains('signed-in')) requestAnimationFrame(opening);
     });
     watch(view, { childList:true, characterData:true, subtree:true }, plain);
+    watch(need('#dash-today-jobs'), { childList:true, subtree:true }, countNeed);
+    countNeed();
     paint();
     plain();
     timer = setInterval(paint, 60000);
@@ -116,6 +161,7 @@
     if (!hero) return;
     watchers.forEach(function(o){ o.disconnect(); }); watchers = [];
     clearInterval(timer);
+    hideNames();
     if (window.JJTown) JJTown.close();
     moved.reverse().forEach(function(m){ m[1].parentNode.replaceChild(m[0], m[1]); }); moved = [];
     hero.remove(); sheet.remove();
@@ -125,5 +171,5 @@
   }
 
   document.addEventListener('scroll', onScroll, { capture:true, passive:true });
-  window.DeskLook = { on:on, off:off };
+  window.DeskLook = { on:on, off:off, assignFirst:assignFirst };
 })();
