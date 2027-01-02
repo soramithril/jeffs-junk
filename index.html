@@ -60,10 +60,10 @@
 <link rel="stylesheet" href="app-bins-eod.css?v=833">
 <link rel="stylesheet" href="app-job-look.css?v=888">
 <link rel="stylesheet" href="app-bin-board.css?v=890">
-<link rel="stylesheet" href="app-touches.css?v=891">
+<link rel="stylesheet" href="app-touches.css?v=892">
 <link rel="stylesheet" href="app-material.css?v=838">
 <link rel="stylesheet" href="app-photo-quotes.css?v=775">
-<link rel="stylesheet" href="app-timeclock.css?v=885">
+<link rel="stylesheet" href="app-timeclock.css?v=892">
 <link rel="stylesheet" href="app-fun.css?v=706">
 <script>
   /* Seasonal touches are only fetched in season (v793): Halloween in October, Christmas
@@ -955,7 +955,7 @@
       <span class="ana-report-lbl">📄 Monthly report</span>
       <input type="month" id="report-month" class="bin-date-picker" style="width:150px">
       <button class="btn btn-primary btn-sm" onclick="openMonthlyReport()">Generate</button>
-      <button class="btn btn-ghost btn-sm" onclick="emailMonthlyReport()">📧 Email</button>
+      <button class="btn btn-ghost btn-sm" id="report-email-btn" onclick="emailMonthlyReport()">📧 Email</button>
     </div>
   </div>
 
@@ -3311,7 +3311,7 @@
 <script src="app-analytics.js?v=813"></script>
 <!-- AI job search results -->
 <div id="ai-search-modal" class="modal-overlay">
-  <div class="modal" style="max-width:760px;width:94vw;max-height:82vh;display:flex;flex-direction:column">
+  <div class="modal" style="max-width:760px;width:94vw;position:relative;max-height:82vh;display:flex;flex-direction:column">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
       <h3 style="margin:0;font-family:'Bebas Neue',sans-serif;letter-spacing:2px">AI JOB SEARCH</h3>
       <button class="btn btn-ghost btn-sm" onclick="closeM('ai-search-modal')">Close</button>
@@ -3333,9 +3333,9 @@
 <script src="jwg-stamp.js?v=466"></script>
 <script src="app-fun.js?v=887"></script>
 <script src="app-icons-3d.js?v=788"></script>
-<script src="app-timeclock.js?v=885"></script>
-<script src="app-touches.js?v=891"></script>
-<script src="app.js?v=891"></script>
+<script src="app-timeclock.js?v=892"></script>
+<script src="app-touches.js?v=892"></script>
+<script src="app.js?v=892"></script>
 <script src="app-bin-board.js?v=890"></script>
 <script src="app-maybe.js?v=890"></script>
 <script src="app-job-page.js?v=880"></script>
@@ -3368,13 +3368,13 @@
 <script src="app-team.js?v=852"></script>
 <script src="app-suggestions.js?v=770"></script>
 <script src="app-messages.js?v=836"></script>
-<script src="app-photo-quotes.js?v=775"></script>
+<script src="app-photo-quotes.js?v=892"></script>
 <script src="app-fbcollect.js?v=792"></script>
 <script src="app-fbdoor.js?v=698"></script>
 <script src="app-quote-visit.js?v=880"></script>
 <script src="app-fb-estimate.js?v=880"></script>
 <script src="app-crew-sheet.js?v=834"></script>
-<script src="app-quote-followup.js?v=887"></script>
+<script src="app-quote-followup.js?v=892"></script>
 <script src="app-quote-popup.js?v=872"></script>
 <script src="app-brief.js?v=857"></script>
 <script src="app-ask.js?v=887"></script>

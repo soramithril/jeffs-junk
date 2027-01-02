@@ -172,6 +172,12 @@
   }
   function removePhoto(i){ _photos.splice(i,1); paintFormThumbs(); }
 
+  // The button says it went through, long enough to be read, before the box it is in goes.
+  function saidDone(btn, text){
+    JJTouches.words(btn, text);
+    return new Promise(function(r){ setTimeout(r, 900); });
+  }
+
   async function post(){
     var v = function(id){ return document.getElementById(id).value.trim(); };
     var name = v('pq-name');
@@ -180,6 +186,7 @@
     if(_photos.length > 20){ toast('20 photos at most — remove a few.', 'warn'); return; }
     var btn = document.getElementById('pq-post-btn');
     btn.disabled = true;
+    JJTouches.words(btn, 'Sending…');
     try {
       var r = await db.from('photo_quotes').insert({
         customer_name: name, phone: v('pq-phone') || null, address: v('pq-addr') || null,
@@ -187,11 +194,13 @@
         photos: _photos.slice()
       }).select().single();
       if(r.error) throw r.error;
+      await saidDone(btn, 'Sent ✓');
       document.getElementById('pq-form-host').innerHTML = ''; _photos = [];
       toast('📸 Sent to the quoting team.');
       await reloadQuietly();
     } catch(e){
       toast('⚠ Not posted: '+e.message, 'error');
+      JJTouches.words(btn, 'Needs quoting →');
       btn.disabled = false;
     }
   }
@@ -307,17 +316,20 @@
     var btn = document.getElementById('pq-send-'+id);
     btn.disabled = true;
     var mine = myPrice(q);
+    JJTouches.words(btn, mine ? 'Saving…' : 'Sending…');
     var fields = { price: lo, price_high: hi, note: note };
     try {
       var r = mine
         ? await db.from('photo_quote_prices').update(fields).eq('id', mine.id).select().single()
         : await db.from('photo_quote_prices').insert(Object.assign({ request_id: id }, fields)).select().single();
       if(r.error) throw r.error;
+      await saidDone(btn, mine ? 'Saved ✓' : 'Sent ✓');
       delete _editing[id];
       toast(mine ? '💲 Price changed.' : '💲 Price sent to '+q.created_by_name+'.');
       await reloadQuietly();   // the others' prices and the AI read are visible now
     } catch(e){
       toast('⚠ '+e.message, 'error');
+      JJTouches.words(btn, mine ? 'Save my price' : 'Send price');
       btn.disabled = false;
     }
   }

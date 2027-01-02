@@ -244,11 +244,13 @@ function build() {
 async function show(name) {
   const mine = ++drawn, s = SCREENS[name], moved = tab !== name || !$('view').innerHTML;
   tab = name;
+  const was = $('nav').querySelector('.on');
   $('nav').querySelectorAll('[data-go]').forEach((b) => {
     const on = b.dataset.go === name || (b.dataset.go === 'setup' && !!s.setup);
     b.classList.toggle('on', on);
     if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
+  if (was) JJTouches.stretch($('nav'), was, $('nav').querySelector('.on'));
   $('back').hidden = !s.setup;
   if (moved) { clearError(); head(s.label); $('view').innerHTML = '<div class="tc-load"><i></i><i></i><i></i></div>'; }
   try {

@@ -2,7 +2,7 @@
 //  APP VERSION + AUTO-UPDATE NOTIFIER
 // ═══════════════════════════════════════
 // Bump APP_VERSION, version.txt, and the cache buster in index.html together on every deploy.
-var APP_VERSION = '891';
+var APP_VERSION = '892';
 
 // ── Emboss icon tiles (JWGIcons, loaded in index.html before app.js) ──
 // One helper for every service/status emboss tile on a white surface, so sizing
@@ -2262,12 +2262,15 @@ async function aiJobSearch(){
   if(!q){ toast('Type a question first — e.g. "bin rentals in Innisfil last month"'); return; }
   var body = document.getElementById('ai-search-body');
   openM('ai-search-modal');
+  var box = document.querySelector('#ai-search-modal .modal');
+  JJTouches.glow(box, true);
   body.innerHTML = '<div class="ai-wait">Working out what to search…</div>';
   var plan;
   try {
     var resp = await _aiCall('search', {question: q});
     plan = resp.result || {};
   } catch(e){
+    JJTouches.glow(box, false);
     body.innerHTML = e.notConfigured ? _aiSetupHtml() : '<div class="ai-err">' + escHtml(e.message) + '</div>';
     return;
   }
@@ -2290,6 +2293,7 @@ async function aiJobSearch(){
   }
   body.innerHTML = '<div class="ai-wait">Searching…</div>';
   var res = await query;
+  JJTouches.glow(box, false);
   if(res.error){ body.innerHTML = '<div class="ai-err">Search failed: ' + escHtml(res.error.message) + '</div>'; return; }
   var rows = (res.data || []).map(dbToJob);
   var chips = '<div style="margin-bottom:14px"><span class="ai-chip">' + escHtml(plan.summary || q) + '</span></div>';
@@ -10265,7 +10269,7 @@ function _assignAlsoHTML(j, leg){
     return '<div class="ac-group-hd">'+heading+' <b>'+mine.length+'</b></div><div class="ac-group">'+mine.map(function(l){
       var k = l.j.id+':'+l.leg;
       var where = [l.j.binSize, l.j.city].filter(Boolean).join(' · ');
-      return '<label class="ac-stop" title="'+escHtml((l.j.name||l.j.id)+' · '+where)+'">'
+      return '<label class="ac-stop" data-stop="'+k+'" title="'+escHtml((l.j.name||l.j.id)+' · '+where)+'">'
         +'<input type="checkbox" '+(_assignAlso[k]?'checked ':'')+'onchange="_assignAlsoTick(\''+k+'\',this.checked)">'
         +'<span class="ac-stop-txt"><b>'+escHtml(l.j.name||l.j.id)+'</b><span class="ac-stop-where"><small>'+escHtml(where)+'</small>'
         +(_assignKevinOnly(l)?'<span class="ac-kevin">Kevin only</span>':'')
@@ -10297,8 +10301,14 @@ function _assignAlsoAll(jobId, leg, on){
   openAssignCrewPicker(jobId, leg);
 }
 
+function _assignTile(crewId){
+  return [].find.call(document.querySelectorAll('#assign-crew-body [onclick^="toggleAssignCrew"]'), function(t){
+    return t.getAttribute('onclick').indexOf("'"+crewId+"'")>=0;
+  });
+}
 async function toggleAssignCrew(jobId,crewId,leg){
   var j=jobs.find(function(jj){return jj.id===jobId;});if(!j)return;
+  var landed = null;
   if(j.service==='Bin Rental' && (leg==='dropoff' || leg==='pickup')){
     var ticked = _assignAlsoLegs(j, leg).filter(function(l){ return _assignAlso[l.j.id+':'+l.leg]; });
     // Per-leg single-driver assignment. Tapping the currently-assigned driver clears it,
@@ -10318,6 +10328,14 @@ async function toggleAssignCrew(jobId,crewId,leg){
       toast(who.name+' got '+given+(given===1?' stop':' stops')+' on '+_assignDay(legDay)
         +(left ? '. '+left+(left===1?' pickup is':' pickups are')+' still waiting for Kevin.' : ''));
       _assignAlso = {};
+      // The driver's initials land on each stop they just got, before those leave the list.
+      if(also.length){
+        var main = document.querySelector('#assign-crew-body .ac-main');
+        main.inert = true;
+        landed = JJTouches.land(_assignTile(crewId).firstElementChild, also.map(function(l){
+          return main.querySelector('[data-stop="'+l.j.id+':'+l.leg+'"]');
+        }));
+      }
     }
   } else {
     // Non-Bin-Rental (or no leg specified): legacy union behavior.
@@ -10329,13 +10347,13 @@ async function toggleAssignCrew(jobId,crewId,leg){
     var added = idx<0;
     var legDay = jobSchedDate(j);
   }
-  // Refresh modal in place (preserving leg)
-  openAssignCrewPicker(jobId, leg);
+  if(landed) await landed;
+  // Refresh modal in place (preserving leg), unless Done was pressed while the initials flew.
+  var still = !landed || document.getElementById('assign-crew-modal').classList.contains('open');
+  if(still) openAssignCrewPicker(jobId, leg);
   if(added){
     // The person just picked hops and their tick pops (the picker stays open).
-    var tile = [].find.call(document.querySelectorAll('#assign-crew-body [onclick^="toggleAssignCrew"]'), function(t){
-      return t.getAttribute('onclick').indexOf("'"+crewId+"'")>=0;
-    });
+    var tile = still && _assignTile(crewId);
     if(tile && window.JJFun) JJFun.pickHop(tile);
     // Giving tomorrow's last stop its driver rolls the convoy (checked once the save lands).
     var tmr=new Date(); tmr.setDate(tmr.getDate()+1);
@@ -19269,13 +19287,30 @@ async function openMonthlyReport() {
   if (blob) window.open(URL.createObjectURL(blob), '_blank');
 }
 
+// The button says what is happening, and can't be pressed again while the report is on its
+// way: two presses used to send it twice.
 async function emailMonthlyReport() {
   var picker = document.getElementById('report-month');
   if (!picker || !picker.value) { toast('Please select a month'); return; }
+  var btn = document.getElementById('report-email-btn');
+  if (btn.disabled) return;
+  btn.disabled = true;
+  JJTouches.words(btn, 'Sending…');
+  var sent = false;
+  try { sent = await _sendMonthlyReport(picker); }
+  finally {
+    if (sent) { JJTouches.words(btn, 'Sent ✓'); await new Promise(function(r){ setTimeout(r, 1800); }); }
+    JJTouches.words(btn, '📧 Email');
+    btn.disabled = false;
+  }
+}
+
+// True once the email has gone out.
+async function _sendMonthlyReport(picker) {
   var parts = picker.value.split('-');
   var year = parseInt(parts[0]), month = parseInt(parts[1]);
   var blob = await generateMonthlyReport(year, month);
-  if (!blob) return;
+  if (!blob) return false;
   // Download PDF
   var url = URL.createObjectURL(blob);
   var a = document.createElement('a');
@@ -19290,7 +19325,7 @@ async function emailMonthlyReport() {
       body: JSON.stringify({year: year, month: month})
     });
     var result = await r.json();
-    if (r.ok && !result.error) { toast('Report emailed to ' + result.recipients.join(', ')); }
+    if (r.ok && !result.error) { toast('Report emailed to ' + result.recipients.join(', ')); return true; }
     else { throw new Error(result.error || 'Edge function failed'); }
   } catch (e) {
     console.warn('Email send error:', e);
@@ -19298,6 +19333,7 @@ async function emailMonthlyReport() {
     var body = encodeURIComponent('Hi,\n\nPlease find the ' + _rptMonthName(month) + ' ' + year + ' monthly business report attached.\n\nBest,\nJeff\'s Junk Dashboard');
     window.open('mailto:' + REPORT_EMAILS.join(',') + '?subject=' + subject + '&body=' + body);
     toast('Report downloaded \u2014 attach it to the email that just opened.');
+    return false;
   }
 }
 

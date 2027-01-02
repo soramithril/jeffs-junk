@@ -267,7 +267,7 @@ async function renderJunkQuotesPage(){
 
   var tile = function(key, label, fg, bg){
     var on = _qfTab === key;
-    return '<button onclick="qfTab(\'' + key + '\')" style="flex:1 1 95px;text-align:left;font-family:inherit;cursor:pointer;background:' + bg + ';border:3px solid ' + (on ? fg : 'transparent') + ';border-radius:14px;padding:14px 18px">'
+    return '<button data-tile="' + key + '" onclick="qfTab(\'' + key + '\')" style="flex:1 1 95px;text-align:left;font-family:inherit;cursor:pointer;background:' + bg + ';border:3px solid ' + (on ? fg : 'transparent') + ';border-radius:14px;padding:14px 18px">'
       + '<div style="font-size:34px;font-weight:900;line-height:1;color:' + fg + '">' + lists[key].length + '</div>'
       + '<div style="font-size:14px;font-weight:800;color:' + fg + ';margin-top:6px">' + label + '</div>'
       + (key === 'booked' && split ? '<div style="font-size:13px;font-weight:600;color:' + fg + ';margin-top:3px">' + split + '</div>' : '') + '</button>';
@@ -287,10 +287,10 @@ async function renderJunkQuotesPage(){
       if(q.quote_note) extra = '<div style="font-size:13px;color:var(--muted);margin-top:4px">' + escHtml(q.quote_note) + '</div>';
     }
     var edge = {open:'#f59e0b', booked:'#16a34a', lost:'#94a3b8'}[_qfTab];
-    return '<div style="background:var(--surface);border:1px solid var(--border);border-left:5px solid ' + edge + ';border-radius:12px;padding:14px 16px;margin-bottom:8px">'
+    return '<div data-quote="' + q.job_id + '" style="background:var(--surface);border:1px solid var(--border);border-left:5px solid ' + edge + ';border-radius:12px;padding:14px 16px;margin-bottom:8px">'
       + '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px">'
         + '<div style="flex:1 1 260px;min-width:0;cursor:pointer" onclick="openDetail(\'' + q.job_id + '\')">'
-          + '<div style="font-size:17px;font-weight:800">' + escHtml(q.name || ('Quote ' + q.job_id)) + '</div>'
+          + '<div style="font-size:17px;font-weight:800"><span class="jq-name">' + escHtml(q.name || ('Quote ' + q.job_id)) + '</span></div>'
           + '<div style="font-size:13px;color:var(--muted);margin-top:2px">' + _qfMeta(q, today) + '</div>'
           + (qvHas(q) ? '<div style="font-size:14px;font-weight:800;color:#15803d;margin-top:4px">' + escHtml(qvShortLine(q)) + '</div>' : '')
           + extra
@@ -421,13 +421,31 @@ async function _qfCopyPhotoKinds(quoteId, jobId){
   if(!w.error && local) local.photoKinds = r.data.photo_kinds;
 }
 
+// A quote that was just booked or lost leaves the list on the Junk Quotes page: its name
+// flies to the box it now counts in, then the rows below close the gap.
+async function _qfMoveOut(id, outcome){
+  var root = document.getElementById('jq-root'), row = root.querySelector('[data-quote="' + id + '"]');
+  if(!row) return renderJunkQuotesPage();
+  var name = row.querySelector('.jq-name');
+  var flown = JJTouches.fly(name, root.querySelector('[data-tile="' + outcome + '"]'), name.textContent);
+  row.style.visibility = 'hidden';
+  await flown;
+  var was = {};
+  root.querySelectorAll('[data-quote]').forEach(function(r){ was[r.dataset.quote] = r.getBoundingClientRect(); });
+  await renderJunkQuotesPage();
+  JJTouches.regroup([].filter.call(root.querySelectorAll('[data-quote]'), function(r){ return was[r.dataset.quote]; })
+    .map(function(r){ return {el: r, was: was[r.dataset.quote]}; }));
+}
+
 // Every change redraws every place that shows quotes, wherever it was made.
 async function _qfPatch(id, fields){
   var r = await patchJob(id, fields);
   if(r.error) return;            // patchJob already said so and put the screen back
   refreshQuoteNeedsYou();
   var page = document.getElementById('view-junkquotes');
-  if(page && page.classList.contains('active')) renderJunkQuotesPage();
+  if(page && page.classList.contains('active')){
+    if(fields.quote_outcome) _qfMoveOut(id, fields.quote_outcome); else renderJunkQuotesPage();
+  }
   var box = document.getElementById('det-quote-box');
   if(box && box.dataset.qid === id) renderQuoteDetailBox(id);
 }

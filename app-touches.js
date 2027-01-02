@@ -5,12 +5,14 @@
                              the rest fade. Save Job, Saving, Saved (_setSaveJobLock)
      fly(from, to, text)     a label curves from one thing to another: the bin number to
                              its customer (app-bin-board.js). Resolves when it lands
-     stretch(seg, from, to)  the coloured part of a two-way switch stretches as it slides
-                             (app-maybe.js)
+     land(face, spots)       a driver's initials land on each stop they were just given
+                             (toggleAssignCrew)
+     stretch(seg, from, to)  the coloured part of a switch stretches as it slides
+                             (app-maybe.js, app-timeclock.js)
      glow(host, on)          green light round the edges of host while it waits; the whole
-                             screen when host is the body (quotes.html)
-     regroup(list)           photos that changed piles fly there, the rest slide over
-                             (quotes.html)
+                             screen when host is the body (quotes.html, aiJobSearch)
+     regroup(list)           things that changed piles fly there, the rest slide over
+                             (quotes.html, app-quote-followup.js)
    As on the Dashboard, Reduce Motion is obeyed on touch screens only, so a PC with Windows
    animations off (Jake's) still sees them. */
 window.JJTouches = (function(){
@@ -27,7 +29,8 @@ window.JJTouches = (function(){
     mid = mid.left + mid.width / 2;
     while((t = w.nextNode())){
       if(t.parentNode.className === 'gone') continue;
-      for(var i = 0; i < t.length; i++){ r.setStart(t, i); r.setEnd(t, i + 1); var b = r.getBoundingClientRect(); list.push({c:t.data[i], x:b.left - mid, top:b.top}); }
+      var at = 0;
+      Array.from(t.data).forEach(function(c){ r.setStart(t, at); r.setEnd(t, at += c.length); var b = r.getBoundingClientRect(); list.push({c:c, x:b.left - mid, top:b.top}); });
     }
     return list;
   }
@@ -71,9 +74,9 @@ window.JJTouches = (function(){
     var a = from.getBoundingClientRect(), b = to.getBoundingClientRect(), el = document.createElement('div'), f = [];
     el.className = 'tch-fly';
     el.textContent = text;
-    el.style.width = a.width + 'px'; el.style.height = a.height + 'px';
+    el.style.minWidth = a.width + 'px'; el.style.minHeight = a.height + 'px';
     document.body.appendChild(el);
-    var x1 = a.left, y1 = a.top, x2 = b.left + b.width / 2 - a.width / 2, y2 = b.top + b.height / 2 - a.height / 2;
+    var x1 = a.left, y1 = a.top, x2 = b.left + b.width / 2 - el.offsetWidth / 2, y2 = b.top + b.height / 2 - el.offsetHeight / 2;
     var cx = (x1 + x2) / 2, cy = Math.min(y1, y2) - 120 - Math.abs(x2 - x1) * .12;
     for(var i = 0; i <= 24; i++){
       var t = i / 24, u = 1 - t, up = Math.sin(Math.PI * t);
@@ -81,6 +84,27 @@ window.JJTouches = (function(){
     }
     el.animate(f, {duration:620, easing:'cubic-bezier(.45,.05,.4,1)', fill:'both'});
     return after(620).then(function(){ el.remove(); });
+  }
+
+  // A driver's initials (face) curve onto the right end of each spot, one after the other, and
+  // stay a moment. Resolves when they can go.
+  function land(face, spots){
+    if(STILL) return Promise.resolve();
+    var a = face.getBoundingClientRect(), gap = Math.min(90, 450 / spots.length);
+    var faces = spots.map(function(s, n){
+      var b = s.getBoundingClientRect(), el = face.cloneNode(true), f = [];
+      el.classList.add('tch-land');
+      el.style.width = a.width + 'px'; el.style.height = a.height + 'px';
+      document.body.appendChild(el);
+      var x1 = a.left, y1 = a.top, x2 = b.right - a.width - 8, y2 = b.top + b.height / 2 - a.height / 2, cx = (x1 + x2) / 2, cy = Math.min(y1, y2) - 70;
+      for(var i = 0; i <= 24; i++){
+        var t = i / 24, u = 1 - t;
+        f.push({transform:'translate(' + (u*u*x1 + 2*u*t*cx + t*t*x2) + 'px,' + (u*u*y1 + 2*u*t*cy + t*t*y2) + 'px) scale(' + (1 + .3 * Math.sin(Math.PI * t)) + ')'});
+      }
+      el.animate(f, {duration:520, delay:n * gap, easing:'cubic-bezier(.45,.05,.4,1)', fill:'both'});
+      return el;
+    });
+    return after(520 + gap * (spots.length - 1) + 350).then(function(){ faces.forEach(function(el){ el.remove(); }); });
   }
 
   function stretch(seg, from, to){
@@ -130,5 +154,5 @@ window.JJTouches = (function(){
     });
   }
 
-  return {words:words, fly:fly, stretch:stretch, glow:glow, regroup:regroup};
+  return {words:words, fly:fly, land:land, stretch:stretch, glow:glow, regroup:regroup};
 })();

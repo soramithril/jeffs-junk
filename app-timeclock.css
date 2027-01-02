@@ -14,7 +14,7 @@
 :is(.tcl,.tc-dlg) .tc-top{margin-bottom:16px}:is(.tcl,.tc-dlg) .tc-top h1{font-family:'Bebas Neue',sans-serif;font-weight:400;font-size:38px;letter-spacing:1.5px;line-height:1}:is(.tcl,.tc-dlg) .tc-top p{color:var(--mu);margin-top:5px}
 :is(.tcl,.tc-dlg) .tc-back{color:var(--go);font-weight:700;min-height:44px;padding:0}
 :is(.tcl,.tc-dlg) .tc-tabs{display:inline-flex;gap:4px;padding:4px;border-radius:14px;background:#e6e9e8;margin-bottom:20px;max-width:100%}
-:is(.tcl,.tc-dlg) .tc-tabs button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:0 18px;border-radius:11px;font-weight:600;color:#454b46;white-space:nowrap;transition:background .15s}
+:is(.tcl,.tc-dlg) .tc-tabs button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:0 18px;border-radius:11px;font-weight:600;color:#454b46;white-space:nowrap}
 :is(.tcl,.tc-dlg) .tc-tabs button:hover{background:rgba(255,255,255,.55)}:is(.tcl,.tc-dlg) .tc-tabs button.on{background:#fff;color:var(--go);font-weight:700;box-shadow:0 1px 3px rgba(26,33,30,.16)}
 :is(.tcl,.tc-dlg) .tc-n{font-style:normal;font-size:13px;font-weight:700;min-width:23px;height:23px;padding:0 7px;border-radius:12px;display:inline-grid;place-items:center;background:var(--soft);color:var(--mu);letter-spacing:0}
 :is(.tcl,.tc-dlg) .tc-n.ok{background:#dcfce7;color:#14532d}:is(.tcl,.tc-dlg) .tc-tabs .tc-n{background:#ffd9b0;color:#6b2c00}
