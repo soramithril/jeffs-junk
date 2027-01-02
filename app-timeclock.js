@@ -29,6 +29,7 @@ let snowId = null;     // call-out whose snow list is showing
 let snowOpen = {};     // site id -> detail open
 let snowLeft = false;  // "Left to do" filter
 let lastSnow = null;
+let times = { when: '', by: 'site', only: '', from: '', to: '' };   // what the Site times report is showing
 let jump = null;       // the card in To approve to open at, from a button on Today
 
 const $ = (id) => document.getElementById('tc-' + id);
@@ -200,6 +201,7 @@ const SCREENS = {
   week: { label: 'Hours', draw: drawWeek },
   approve: { label: 'To approve', draw: drawApprove },
   callouts: { label: 'Snow runs', draw: drawCallouts },
+  sites: { label: 'Site times', draw: drawSites, under: 'callouts' },
   setup: { label: 'Setup', draw: drawSetup },
   vehicles: { label: 'Who drives what', icon: 'wheel', draw: drawVehicles, setup: 'Who is in the office, who has a set vehicle, and who picks their own.' },
   phones: { label: 'Phones', icon: 'phone', draw: drawPhones, setup: 'The shop code, and every phone and tablet in use.' },
@@ -226,7 +228,7 @@ function build() {
   host.innerHTML = `<div class="tcl">
     <div class="tc-hero"><header class="tc-top"><button class="tc-back" id="tc-back" type="button" hidden>‹ Setup</button><h1 id="tc-title"></h1><p id="tc-sub"></p></header>
     <div class="tc-stats" id="tc-stats"></div>
-    <nav class="tc-tabs" id="tc-nav" aria-label="Time clock">${Object.entries(SCREENS).filter(([, s]) => !s.setup).map(([k, s]) =>
+    <nav class="tc-tabs" id="tc-nav" aria-label="Time clock">${Object.entries(SCREENS).filter(([, s]) => !s.setup && !s.under).map(([k, s]) =>
       `<button type="button" data-go="${k}"><span>${s.label}</span><i class="tc-n" data-n="${k}" hidden></i></button>`).join('')}</nav></div>
     <div class="tc-msg" id="tc-msg" role="alert" hidden></div>
     <section class="tc-view" id="tc-view"></section></div>`;
@@ -238,7 +240,7 @@ function build() {
     toTop();
     show(b.dataset.go);
   });
-  $('back').addEventListener('click', () => { toTop(); show('setup'); });
+  $('back').addEventListener('click', () => { toTop(); show(SCREENS[tab].under || 'setup'); });
 }
 
 async function show(name) {
@@ -246,12 +248,13 @@ async function show(name) {
   tab = name;
   const was = $('nav').querySelector('.on');
   $('nav').querySelectorAll('[data-go]').forEach((b) => {
-    const on = b.dataset.go === name || (b.dataset.go === 'setup' && !!s.setup);
+    const on = b.dataset.go === name || (b.dataset.go === 'setup' && !!s.setup) || b.dataset.go === s.under;
     b.classList.toggle('on', on);
     if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
   if (was) JJTouches.stretch($('nav'), was, $('nav').querySelector('.on'));
-  $('back').hidden = !s.setup;
+  $('back').hidden = !s.setup && !s.under;
+  $('back').textContent = s.under ? '‹ Back' : '‹ Setup';
   if (moved) { clearError(); head(s.label); $('view').innerHTML = '<div class="tc-load"><i></i><i></i><i></i></div>'; }
   try {
     // Each draw function fetches, then returns a function that puts it on the page.
@@ -939,18 +942,21 @@ async function drawCallouts() {
   return () => {
     const open = list.filter((c) => !c.closed_at), past = list.filter((c) => c.closed_at);
     head('Snow runs', open.length ? `${open.length === 1 ? 'One is' : `${open.length} are`} on right now.` : 'Nothing is on right now.');
-    const by = (c) => c.note === 'Started by the first tick' ? 'Started by the crew' : `Who: ${c.crew ? c.crew.join(', ') : 'Everyone'}`;
+    const by = (c) => c.note === 'Started by GPS' ? 'Started by itself: GPS saw the crew working at a site.' : c.note === 'Started by the first tick' ? 'Started by the crew' : `Who: ${c.crew ? c.crew.join(', ') : 'Everyone'}`;
     const step = (n, title, text) => `<li><i>${n}</i><span><b>${title}</b><span class="tc-muted">${text}</span></span></li>`;
     const now = open.map((c) => `<section class="tc-card on"><div class="tc-ihead"><span class="tc-ic">${ICON[c.kind === 'other' ? 'late' : 'snow']}</span><span class="tc-grow"><b>${esc(CO_KIND[c.kind])}</b><span class="tc-muted">${Date.parse(c.starts_at) > Date.now() ? 'Starts' : 'Started'} ${esc(fmtWhen(c.starts_at))}</span></span><span class="tc-pill ok">On now</span></div>
-        <p>${esc(by(c))}</p>${c.note ? `<p class="tc-quote">“${esc(c.note)}”</p>` : ''}<p class="tc-muted">${esc(c.clocked_in)} clocked in for it</p>
+        <p>${esc(by(c))}</p>${c.note && !/^Started by (GPS|the first tick)$/.test(c.note) ? `<p class="tc-quote">“${esc(c.note)}”</p>` : ''}<p class="tc-muted">${esc(c.clocked_in)} clocked in for it</p>
         <div class="tc-acts">${c.kind !== 'other' ? `<button class="tc-b go" type="button" data-snow="${esc(c.id)}">See which sites are done</button>` : ''}<button class="tc-b no" type="button" data-close="${esc(c.id)}">End it</button></div></section>`).join('');
     const how = `<section class="tc-card tc-how"><h2>${open.length ? 'Need more people?' : 'Snow or salt tonight?'}</h2><p class="tc-muted">A snow run is one time out plowing or salting all the sites.</p>
-        <ol>${step(1, 'You call the crew in', 'Pick the time and who’s coming.')}${step(2, 'They get a message', 'And they can clock in for it, even at night.')}${step(3, 'You watch it get done', 'Each site shows as done when the crew ticks it.')}</ol>
+        <ol>${step(1, 'You call the crew in', 'Pick the time and who’s coming.')}${step(2, 'They get a message', 'And they can clock in for it, even at night.')}${step(3, 'You watch it get done', 'Each site shows as done when the crew ticks it, or when GPS sees them come and go.')}</ol>
+        <p class="tc-muted">If nobody calls one in, a run starts by itself when a plow works at a site.</p>
         <button class="tc-b ${open.length ? '' : 'go '}big wide" type="button" id="tc-coNew">${ICON.snow}Call the crew in</button></section>`;
     const was = `<section class="tc-card"><h2>Last two weeks</h2>${past.length ? `<div class="tc-rows">${past.map((c) => `<div class="tc-row"><span class="tc-face">${ICON[c.kind === 'other' ? 'late' : 'snow']}</span><span class="tc-grow"><b>${esc(CO_KIND[c.kind])}</b>
         <span class="tc-muted">${esc(fmtWhen(c.starts_at))} to ${esc(fmtWhen(c.closed_at))} · ${esc(c.clocked_in)} clocked in</span></span>${c.kind !== 'other' ? `<button class="tc-b" type="button" data-snow="${esc(c.id)}">Sites</button>` : ''}</div>`).join('')}</div>` : empty('No runs in the last two weeks.')}</section>`;
-    $('view').innerHTML = `<div class="tc-split even"><div class="tc-main">${open.length ? now + was : how}</div><div class="tc-side">${open.length ? how : was}</div></div>`;
+    const rep = `<button class="tc-run tc-report" type="button" data-times=""><span class="tc-ic">${ICON.late}</span><span class="tc-grow"><b>Site times</b><span>When each vehicle got to a site and left. Print it or save it.</span></span>${ICON.go}</button>`;
+    $('view').innerHTML = `${rep}<div class="tc-split even"><div class="tc-main">${open.length ? now + was : how}</div><div class="tc-side">${open.length ? how : was}</div></div>`;
     wireSnow();
+    wireTimes();
     $('view').querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', async () => {
       if (!await ask('End this run?', 'After this, clock-ins go back to the normal rules.', 'End it', true)) return;
       act(b, () => rpc('tc_admin_callout_close', { p_id: b.dataset.close }), () => show('callouts'), 'Run ended');
@@ -997,10 +1003,24 @@ async function loadSnow() {
   renderSnow();
 }
 
+// What GPS saw is never a tick: nobody pressed anything. It always looks different (dashed) and says GPS.
+const STEP = [['plow', 'Plow', 'Plowed'], ['walk', 'Walks', 'Walks done'], ['salt', 'Salt', 'Salted']];
+const byGps = (t) => !t.at && !t.skip && !!t.gps && !t.gps.open;
+const needs = (s) => STEP.map(([k]) => s.steps[k]).filter((t) => t.need);
+const gpsDone = (s) => !s.done_at && needs(s).length > 0 && needs(s).every((t) => t.at || byGps(t));
+const stepPills = (s) => STEP.filter(([k]) => s.steps[k].need).map(([k, w, done]) => {
+  const t = s.steps[k];
+  if (t.skip) return `<i class="tc-st skip">${w}: can’t</i>`;
+  if (t.at) return `<i class="tc-st yes">✓ ${done} ${esc(fmtTime(t.at))}</i>`;
+  if (byGps(t)) return `<i class="tc-st gps">GPS: ${done.toLowerCase()} ${esc(fmtTime(t.gps.depart))}</i>`;
+  if (t.gps) return `<i class="tc-st here">${w}: there now</i>`;
+  return `<i class="tc-st">${w}</i>`;
+}).join('');
+
 // Who ticked each step this site needs, or why it was skipped.
 const stepLines = (s) => [['plow', 'Plow'], ['walk', 'Walks'], ['salt', 'Salt']].filter(([k]) => s.steps[k].need).map(([k, w]) => {
   const t = s.steps[k];
-  return `<div><b>${w}</b> · ${t.skip ? `can’t do it: ${esc(t.skip.reason)} (${esc(t.skip.by)})` : t.at ? `${esc(fmtTime(t.at))}${t.mark ? ` by ${esc(t.mark.by)}` : ''}${t.again ? `, again at ${esc(fmtTime(t.again.at))}` : ''}` : '<span class="tc-muted">not yet</span>'}</div>`;
+  return `<div><b>${w}</b> · ${t.skip ? `can’t do it: ${esc(t.skip.reason)} (${esc(t.skip.by)})` : t.at ? `${esc(fmtTime(t.at))}${t.mark ? ` by ${esc(t.mark.by)}` : ''}${t.again ? `, again at ${esc(fmtTime(t.again.at))}` : ''}` : byGps(t) ? `seen by GPS, not ticked: ${esc(t.gps.truck)}, ${esc(fmtTime(t.gps.at))} to ${esc(fmtTime(t.gps.depart))}` : '<span class="tc-muted">not yet</span>'}</div>`;
 }).join('');
 
 function snowMin(m) { return m < 1 ? `${Math.round(m * 60)} sec` : `${Math.round(m)} min`; }
@@ -1010,13 +1030,19 @@ function renderSnow() {
   const { callout, synced_at, sites } = lastSnow;
   const done = sites.filter((s) => s.done_at).length;
   const nowCount = sites.filter((s) => s.now && s.now.length).length;
-  const allDone = sites.length && done === sites.length;
+  const seen = sites.filter(gpsDone).length, left = sites.length - done - seen;
+  const tally = STEP.map(([k, , word]) => {
+    const on = sites.filter((s) => s.steps[k].need), ticked = on.filter((s) => s.steps[k].at).length, gps = on.filter((s) => byGps(s.steps[k])).length;
+    if (!on.length) return '';
+    return `<div class="tc-tally"><b>${ticked + gps}<small> of ${on.length}</small></b><span>${word}</span><div class="tc-sn-bar"><i style="width:${(ticked / on.length * 100).toFixed(1)}%"></i><i class="gps" style="width:${(gps / on.length * 100).toFixed(1)}%"></i></div>
+      <span class="tc-muted">${ticked} ticked, ${gps} by GPS</span></div>`;
+  }).join('');
 
   const groups = SNOW_GROUPS.map(([g, name, color]) => {
     const all = sites.filter((s) => s.group === g).sort((a, b) => a.stop - b.stop);
     if (!all.length) return '';
-    const gd = all.filter((s) => s.done_at).length;
-    const rows = all.filter((s) => !snowLeft || !s.done_at).map((s) => {
+    const gd = all.filter((s) => s.done_at || gpsDone(s)).length;
+    const rows = all.filter((s) => !snowLeft || !(s.done_at || gpsDone(s))).map((s) => {
       const here = s.now && s.now.length;
       let right = '<span class="tc-sn-st tc-sn-no">Not yet</span>', cls = '';
       if (here) {
@@ -1025,27 +1051,29 @@ function renderSnow() {
         cls = s.done_at ? 'ok now' : 'now';
       } else if (s.done_at) {
         right = `<span class="tc-sn-st tc-sn-ok">✓ ${esc(fmtTime(s.done_at))}</span>`; cls = 'ok';
-      } else if (s.visits && s.visits.length) {
-        right = '<span class="tc-sn-st tc-sn-past">Was there, not ticked</span>';
+      } else if (gpsDone(s)) {
+        right = '<span class="tc-sn-st tc-sn-gps">Done by GPS</span>'; cls = 'gps';
+      } else if (needs(s).some((t) => t.at || byGps(t))) {
+        right = '<span class="tc-sn-st tc-sn-past">Part done</span>';
       }
       const detail = snowOpen[s.id] ? `<div class="tc-sn-detail">${stepLines(s)}${s.visits && s.visits.length
         ? s.visits.map((v) => `<div><b>${esc(v.truck)}</b> · ${esc(fmtTime(v.arrive))}${v.open ? ', still there' : `–${esc(fmtTime(v.depart))}`} · ${esc(snowMin(Number(v.min)))}${v.counts ? '' : ' <span class="tc-muted">(too short to count)</span>'}</div>`).join('')
         : s.tapped_by ? '' : '<div class="tc-muted">No vehicle has stopped here yet.</div>'}${s.tapped_by ? `<div>Tapped “Salted” by <b>${esc(s.tapped_by)}</b></div>` : ''}
         <div class="tc-sn-note">${s.note ? `<span>“${esc(s.note)}”</span>` : ''}<button class="tc-b sm" type="button" data-note="${esc(s.id)}">${s.note ? 'Change the note' : 'Add a note for the crew'}</button></div></div>` : '';
-      return `<button class="tc-sn-row ${cls}" type="button" data-site="${esc(s.id)}"><span class="tc-sn-code" style="background:${color}">${esc(s.code)}</span><span class="tc-sn-name">${esc(s.name)}</span>${right}</button>${detail}`;
+      return `<button class="tc-sn-row ${cls}" type="button" data-site="${esc(s.id)}"><span class="tc-sn-code" style="background:${color}">${esc(s.code)}</span><span class="tc-sn-name">${esc(s.name)}<span class="tc-sts">${stepPills(s)}</span></span>${right}</button>${detail}`;
     }).join('');
     if (!rows) return '';
     return `<div class="tc-sn-group"><div class="tc-sn-gh"><span style="color:${color}">●</span> ${esc(name)}<span class="tc-muted">${gd} of ${all.length}</span></div>${rows}</div>`;
   }).join('');
 
   head('Snow sites', `${CO_KIND[callout.kind]}, started ${fmtWhen(callout.starts_at)}`);
-  el.innerHTML = `<div class="tc-bar"><button class="tc-b" id="tc-snBack">‹ Snow runs</button><button class="tc-b" id="tc-snRefresh">Refresh</button><button class="tc-b" id="tc-snCsv">Save the record</button></div>
+  el.innerHTML = `<div class="tc-bar tc-two"><button class="tc-b" id="tc-snBack">‹ Snow runs</button><button class="tc-b" id="tc-snRefresh">Refresh</button><button class="tc-b go" type="button" data-times="${esc(callout.id)}">Site times</button><button class="tc-b" id="tc-snCsv">Save the record</button></div>
     <section class="tc-card">
-    <div class="tc-sn-hero"><b>${done} of ${sites.length} done</b>
-      <span>${allDone ? 'Every site is done.' : `${nowCount ? `${nowCount} being done right now. ` : ''}The crew tick each site when it’s done.`}</span></div>
-    <div class="tc-sn-bar"><i style="width:${sites.length ? (done / sites.length * 100).toFixed(1) : 0}%"></i></div>
+    <div class="tc-tallies">${tally}</div>
+    <p class="tc-key"><i class="tc-st yes">✓ Plowed</i> The crew pressed it. <i class="tc-st gps">GPS: plowed</i> Nobody pressed it. GPS saw the vehicle come and go.</p>
+    ${nowCount ? `<p><b>${nowCount === 1 ? 'One site is' : `${nowCount} sites are`} being done right now.</b></p>` : ''}
     <p class="tc-muted">${callout.closed_at ? `Ended ${esc(fmtWhen(callout.closed_at))}. ` : ''}Vehicles last checked ${synced_at ? esc(fmtWhen(synced_at)) : 'never'}. This page refreshes every minute.</p>
-    <div class="tc-chips"><button class="tc-chip ${snowLeft ? '' : 'on'}" type="button" data-left="">All sites</button><button class="tc-chip ${snowLeft ? 'on' : ''}" type="button" data-left="1">Left to do (${sites.length - done})</button></div>
+    <div class="tc-chips"><button class="tc-chip ${snowLeft ? '' : 'on'}" type="button" data-left="">All sites</button><button class="tc-chip ${snowLeft ? 'on' : ''}" type="button" data-left="1">Left to do (${left})</button></div>
     <div class="tc-sn-list">${groups || '<p class="tc-empty">Nothing left.</p>'}</div>
     <p class="tc-muted">Tap a site to see which vehicles were there.</p>
   </section>`;
@@ -1053,6 +1081,7 @@ function renderSnow() {
   $('snBack').addEventListener('click', () => { snowId = null; lastSnow = null; show('callouts'); });
   $('snRefresh').addEventListener('click', loadSnow);
   $('snCsv').addEventListener('click', downloadRun);
+  wireTimes();
   el.querySelectorAll('[data-note]').forEach((b) => b.addEventListener('click', () => openSiteNote(sites.find((s) => s.id === b.dataset.note))));
   el.querySelectorAll('[data-left]').forEach((b) => b.addEventListener('click', () => { snowLeft = !!b.dataset.left; renderSnow(); }));
   el.querySelectorAll('[data-site]').forEach((b) => b.addEventListener('click', () => { snowOpen[b.dataset.site] = !snowOpen[b.dataset.site]; renderSnow(); }));
@@ -1075,16 +1104,113 @@ function openSiteNote(s) {
 function downloadRun() {
   const { callout, sites } = lastSnow;
   const t = (iso) => iso ? `${torontoDate(new Date(iso))} ${fmtTime(iso)}` : '';
-  const lines = [['Site', 'Code', 'Step', 'Done', 'Done by', 'Again', 'Can’t do it', 'Said by', 'Vehicles on site (GPS)']];
+  const lines = [['Site', 'Code', 'Step', 'Done', 'Done by', 'Again', 'Can’t do it', 'Said by', 'Seen by GPS, not ticked', 'Vehicles on site (GPS)']];
   for (const s of sites) {
     const seen = (s.visits || []).map((v) => `${v.truck} ${t(v.arrive)} to ${v.open ? 'still there' : t(v.depart)}`).join('; ');
     for (const [k, w] of [['plow', 'Plow'], ['walk', 'Walks'], ['salt', 'Salt']]) {
       const x = s.steps[k];
       if (!x.need) continue;
-      lines.push([s.name, s.code, w, t(x.at), x.mark ? x.mark.by : '', x.again ? x.again.list.map((a) => `${t(a.at)} ${a.by}`).join('; ') : '', x.skip ? x.skip.reason : '', x.skip ? x.skip.by : '', seen]);
+      lines.push([s.name, s.code, w, t(x.at), x.mark ? x.mark.by : '', x.again ? x.again.list.map((a) => `${t(a.at)} ${a.by}`).join('; ') : '', x.skip ? x.skip.reason : '', x.skip ? x.skip.by : '', byGps(x) ? `${x.gps.truck} ${t(x.gps.at)} to ${t(x.gps.depart)}` : '', seen]);
     }
   }
   saveFile('\ufeff' + lines.map((l) => l.map(csvCell).join(',')).join('\r\n') + '\r\n', 'text/csv;charset=utf-8', `snow-record-${torontoDate(new Date(callout.starts_at))}.csv`);
+}
+
+// ---------- Site times: when each vehicle got to a site and left (GPS) ----------
+const DOES = { plow: 'Plow', walk: 'Walks', salt: 'Salt' };
+const secFmt = new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit', second: '2-digit' });
+// The seconds are on paper and in the file; on the screen they are only noise.
+const exact = (iso) => ampm(secFmt.format(new Date(iso))).replace(/(:\d\d)( [ap]m)/, '<small class="tc-sec">$1</small>$2');
+const spent = (m) => m < 60 ? snowMin(m) : fmtHours(m / 60);
+const TIMES_BY = {
+  site: { label: 'Site', all: 'All sites', key: (r) => r.site },
+  truck: { label: 'Vehicle', all: 'All vehicles', key: (r) => r.truck },
+  who: { label: 'Person', all: 'Everyone', key: (r) => r.who || 'Nobody clocked in on it' },
+  time: { label: 'In order', key: () => 'In the order they arrived' },
+};
+const wireTimes = () => $('view').querySelectorAll('[data-times]').forEach((b) => b.addEventListener('click', () => {
+  times = { ...times, when: b.dataset.times, only: '' };
+  toTop();
+  show('sites');
+}));
+
+// From and to as instants, and how to say it. A run covers from its start until it ended.
+function timesRange(runs) {
+  const t = todayStr(), run = runs.find((c) => c.id === times.when), at = (d) => fromLocalInput(`${d}T00:00`);
+  if (run) return [run.starts_at, run.closed_at || new Date().toISOString(), `${CO_KIND[run.kind]}, ${fmtWhen(run.starts_at)} to ${run.closed_at ? fmtWhen(run.closed_at) : 'now'}`];
+  if (times.when === 'season') {
+    const y = +t.slice(0, 4) - (+t.slice(5, 7) < 10 ? 1 : 0);
+    return [at(`${y}-10-01`), at(addDays(t, 1)), `Winter ${y} to ${y + 1}`];
+  }
+  const [a, b] = times.when === 'dates' ? [times.from, times.to] : [addDays(t, -6), t];
+  const full = (d) => dayUTC(d).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', day: 'numeric', year: 'numeric' });
+  return [at(a), at(addDays(b, 1)), a === b ? full(a) : `${full(a)} to ${full(b)}`];
+}
+
+async function drawSites() {
+  const runs = (await rpc('tc_admin_callouts')).filter((c) => c.kind !== 'other');
+  if (!times.when) times.when = runs.length ? runs[0].id : 'week';
+  if (!times.from) { times.from = addDays(todayStr(), -6); times.to = todayStr(); }
+  const [from, to, words] = timesRange(runs);
+  const { rows } = await rpc('tc_admin_site_times', { p_from: from, p_to: to });
+  return () => renderTimes(runs, rows, words);
+}
+
+function renderTimes(runs, rows, words) {
+  const by = TIMES_BY[times.by], names = times.by === 'time' ? [] : [...new Set(rows.map(by.key))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+  if (!names.includes(times.only)) times.only = '';
+  const shown = rows.filter((r) => !times.only || by.key(r) === times.only).sort((a, b) => Date.parse(a.arrive) - Date.parse(b.arrive));
+  const groups = new Map((times.by === 'time' ? [by.key()] : names).map((n) => [n, []]));
+  shown.forEach((r) => groups.get(by.key(r)).push(r));
+  const cols = [['Vehicle', 'truck', (r) => esc(r.truck)], ['Driver', 'who', (r) => r.who ? esc(r.who) : '<span class="tc-muted">Not clocked in</span>'], ['Type', '', (r) => DOES[r.does] || ''], ['Site', 'site', (r) => `${esc(r.site)}${r.code ? ` <span class="tc-muted">${esc(r.code)}</span>` : ''}`]]
+    .filter(([, k]) => k !== times.by).sort((a, b) => (b[1] === 'site') - (a[1] === 'site'));
+  const old = shown.some((r) => r.old);
+  const body = [...groups].filter(([, l]) => l.length).map(([name, l]) => {
+    const place = times.by === 'site' && l[0].address ? `<span class="tc-muted">${esc(l[0].address)}</span>` : '';
+    return `<section class="tc-card tc-tg"><header><h2>${esc(name)}</h2>${place}<span class="tc-pill">${l.length === 1 ? '1 visit' : `${l.length} visits`}</span></header>
+      <table class="tc-tt"><thead><tr><th>Date</th><th>In</th><th>Out</th><th>Time there</th>${cols.map(([w]) => `<th>${w}</th>`).join('')}</tr></thead><tbody>${l.map((r) =>
+        `<tr><td class="d">${esc(fmtDay(torontoDate(new Date(r.arrive))))}</td><td class="t">${exact(r.arrive)}</td><td class="t ${r.open ? '' : 'out'}">${r.open ? '<b class="tc-still">Still there</b>' : exact(r.depart)}${r.old ? ' *' : ''}</td><td class="m">${esc(spent(Number(r.min)))}</td>${cols.map(([w, , f]) => `<td class="c" data-l="${w}">${f(r)}</td>`).join('')}</tr>`).join('')}</tbody></table></section>`;
+  }).join('');
+  const notes = `Times come from the GPS in each vehicle: the moment it crossed into the site and the moment it left, in Ontario time. Passing through, and stops under 1.5 minutes (30 seconds for salt trucks), are left out. Type is what that vehicle is set up to do.${old ? ' Visits marked * were measured with a circle around the site instead of its drawn outline.' : ''}`;
+
+  head('Site times', words);
+  const opt = (v, text, on) => `<option value="${esc(v)}"${on ? ' selected' : ''}>${esc(text)}</option>`;
+  $('view').innerHTML = `<section class="tc-card tc-tpick">
+      <label>When<select id="tc-tmWhen">${runs.map((c) => opt(c.id, `${CO_KIND[c.kind]}, ${c.closed_at ? fmtWhen(c.starts_at) : `on now, since ${fmtWhen(c.starts_at)}`}`, times.when === c.id)).join('')}${opt('week', 'Last 7 days', times.when === 'week')}${opt('season', 'This winter', times.when === 'season')}${opt('dates', 'Pick dates', times.when === 'dates')}</select></label>
+      ${times.when === 'dates' ? `<label>From<input type="date" id="tc-tmFrom" value="${times.from}" max="${todayStr()}"></label><label>To<input type="date" id="tc-tmTo" value="${times.to}" max="${todayStr()}"></label>` : ''}
+      <div class="tc-tby"><span>List by</span><div class="tc-chips">${Object.entries(TIMES_BY).map(([k, b]) => `<button class="tc-chip ${times.by === k ? 'on' : ''}" type="button" data-by="${k}">${b.label}</button>`).join('')}</div></div>
+      ${names.length ? `<label>Show<select id="tc-tmOnly">${opt('', by.all, !times.only)}${names.map((n) => opt(n, n, times.only === n)).join('')}</select></label>` : ''}
+      <div class="tc-acts"><button class="tc-b go" type="button" id="tc-tmPrint"${shown.length ? '' : ' disabled'}>Print or PDF</button><button class="tc-b" type="button" id="tc-tmCsv"${shown.length ? '' : ' disabled'}>Excel</button></div>
+    </section>${body || `<section class="tc-card">${empty('No vehicle was at a site in this time.')}</section>`}<p class="tc-foot">${notes}</p>`;
+
+  const again = (change) => { times = { ...times, ...change }; show('sites'); };
+  $('tmWhen').addEventListener('change', (e) => again({ when: e.target.value }));
+  if (times.when === 'dates') {
+    $('tmFrom').addEventListener('change', (e) => e.target.value && again({ from: e.target.value, to: e.target.value > times.to ? e.target.value : times.to }));
+    $('tmTo').addEventListener('change', (e) => e.target.value && again({ to: e.target.value, from: e.target.value < times.from ? e.target.value : times.from }));
+  }
+  const redraw = (change) => { times = { ...times, ...change }; renderTimes(runs, rows, words); };
+  $('view').querySelectorAll('[data-by]').forEach((b) => b.addEventListener('click', () => redraw({ by: b.dataset.by, only: '' })));
+  if (names.length) $('tmOnly').addEventListener('change', (e) => redraw({ only: e.target.value }));
+  $('tmPrint').addEventListener('click', () => printTimes(body, notes, `${words}${times.only ? `. ${by.label}: ${times.only}` : ''}`));
+  $('tmCsv').addEventListener('click', () => {
+    const t = (iso) => { const d = new Date(iso); return `${toLocalInput(iso).replace('T', ' ')}:${String(d.getUTCSeconds()).padStart(2, '0')}`; };
+    const lines = [['Site', 'Code', 'Address', 'In', 'Out', 'Minutes there', 'Vehicle', 'Type', 'Driver', 'Measured with'],
+      ...shown.map((r) => [r.site, r.code, r.address, t(r.arrive), r.open ? 'Still there' : t(r.depart), Number(r.min).toFixed(1), r.truck, DOES[r.does] || '', r.who || '', r.old ? 'GPS, circle around the site' : 'GPS, outline of the site'])];
+    saveFile('\ufeff' + lines.map((l) => l.map(csvCell).join(',')).join('\r\n') + '\r\n', 'text/csv;charset=utf-8', `${timesName()}.csv`);
+  });
+}
+const timesName = () => `site-times-${times.only ? `${times.only.replace(/[^\w]+/g, '-')}-` : ''}${todayStr()}`;
+
+// Only the record goes on paper. The page's name becomes the PDF's name. Put back at the next touch of the page:
+// a phone says it is done printing before it has taken its picture.
+function printTimes(body, notes, words) {
+  const was = document.title;
+  document.body.insertAdjacentHTML('beforeend', `<div id="tc-print" class="tcl"><header><h1>Jeff White Group</h1><p><b>Site visit record</b></p><p>${esc(words)}</p></header>${body}<footer>${notes}<br>Printed ${esc(new Date().toLocaleString('en-CA', { timeZone: TZ, dateStyle: 'long', timeStyle: 'short' }))}</footer></div>`);
+  document.documentElement.classList.add('tc-printing');
+  document.title = timesName();
+  window.print();
+  setTimeout(() => document.addEventListener('pointerdown', () => { $('print').remove(); document.documentElement.classList.remove('tc-printing'); document.title = was; }, { once: true, capture: true }), 0);
 }
 
 // ---------- for the two pages that load this ----------
